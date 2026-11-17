@@ -29,7 +29,7 @@ use crate::edit::{
     Asked, Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level,
 };
 use crate::handle::handles;
-use crate::highlight::Highlight;
+use crate::highlight::{Highlight, MarkSlot};
 use crate::hit::{Answers, Laid};
 use crate::linked_marks::{self, LinkedMark};
 use crate::notes::NotesCache;
@@ -192,6 +192,9 @@ pub struct CanvasOutput {
     pub standing: bool,
     /// Whether the whole slide lies within its space, none of it scrolled out of sight.
     pub fits: bool,
+    /// In edit mode, the place for the caller's marks over an element: above the slide and
+    /// its highlights, under the selection and its handles.
+    pub marks: Option<MarkSlot>,
 }
 
 /// A piece of the slide's picture drawn where a drag would leave the element it shows.
@@ -833,6 +836,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             waiting: false,
             standing: false,
             fits: false,
+            marks: None,
         };
         if self.ahead && self.mode != Mode::Edit && self.rest_drawn_ahead(state) {
             // A show's slide at rest is its picture: what the place drew played is over.
@@ -930,6 +934,12 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let composed_slot = (self.mode == Mode::Edit).then(|| painter.add(Shape::Noop));
         for h in &state.highlights {
             h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
+        }
+        if self.mode == Mode::Edit {
+            out.marks = Some(MarkSlot {
+                at: painter.add(Shape::Noop),
+                painter: painter.clone(),
+            });
         }
         let pointer = out.response.hover_pos();
         let zoomed = f64::from(t.scale);

@@ -91,6 +91,7 @@ fn state_with(extra: usize) -> State {
         hovered: None,
         transform: None,
         overlay: Default::default(),
+        marks: Vec::new(),
     }
 }
 
@@ -1061,6 +1062,7 @@ fn a_composition_key_on_a_crowded_slide_draws_one_element_and_one_box() {
         hovered: None,
         transform: None,
         overlay: Default::default(),
+        marks: Vec::new(),
     });
     let first = NodeKey::new("long/0").unwrap();
     h.run();

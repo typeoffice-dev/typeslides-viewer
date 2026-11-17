@@ -5,7 +5,7 @@
 mod common;
 mod harness;
 
-use egui::{Color32, Modifiers, Pos2, Rect, Stroke};
+use egui::{Color32, Modifiers, Pos2, Rect, Shape, Stroke, vec2};
 use egui_kittest::Harness;
 use harness::{State, click, elements, harness, off_words, slide_size};
 use image::RgbaImage;
@@ -164,4 +164,28 @@ fn a_turned_rounded_quad_marks_inside_its_corners_only() {
     let corner = t.to_screen(cx + d * 0.8, cy - d * 0.8);
     let p = boxed.get_pixel(corner.x as u32, corner.y as u32);
     assert_eq!([p[0], p[1], p[2]], [fill.r(), fill.g(), fill.b()]);
+}
+
+/// A host's mark painted in the canvas's place for marks lies over the slide and under the
+/// handles: a handle stays drawn over a mark that covers the element.
+#[test]
+fn a_mark_in_the_place_for_marks_lies_under_the_handles() {
+    let mut h = selected();
+    let before = render(&mut h);
+    let handles: Vec<Rect> = h.state().overlay.handles.iter().map(|(_, r)| *r).collect();
+    let cover = handles
+        .iter()
+        .fold(handles[0], |all, r| all.union(*r))
+        .expand(20.0);
+    let red = Color32::from_rgb(0xff, 0x00, 0x00);
+    h.state_mut().marks = vec![Shape::rect_filled(cover, 0.0, red)];
+    let after = render(&mut h);
+    // The mark is drawn where no handle is.
+    let free = cover.left_top() + vec2(2.0, 2.0);
+    let px = |img: &RgbaImage, at: Pos2| *img.get_pixel(at.x as u32, at.y as u32);
+    assert_eq!(px(&after, free).0[..3], [0xff, 0x00, 0x00]);
+    // Each handle's centre is as it was drawn with no mark.
+    for r in &handles {
+        assert_eq!(px(&after, r.center()), px(&before, r.center()), "{r:?}");
+    }
 }

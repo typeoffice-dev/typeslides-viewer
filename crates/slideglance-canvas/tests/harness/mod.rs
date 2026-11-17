@@ -6,7 +6,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{Modifiers, PointerButton, Pos2, vec2};
+// egui's rectangle is named apart from the slide's `Rect`, which the helpers below answer.
+use egui::Rect as ScreenRect;
+use egui::{Area, Event, Id, Modifiers, Order, PointerButton, Pos2, Sense, Shape, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
     Answers, Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache,
@@ -29,6 +31,8 @@ pub struct State {
     pub hovered: Option<NodeKey>,
     pub transform: Option<SlideTransform>,
     pub overlay: Overlay,
+    /// What the host paints in the canvas's place for marks, each frame.
+    pub marks: Vec<Shape>,
 }
 
 /// The canvas's test deck opened from its files, writable when `writable`.
@@ -58,6 +62,7 @@ pub fn state_of(folder: &str, mode: Mode, index: usize, writable: bool) -> State
         hovered: None,
         transform: None,
         overlay: Overlay::default(),
+        marks: Vec::new(),
     }
 }
 
@@ -75,7 +80,7 @@ pub fn harness_stepping(state: State, step: f32) -> Harness<'static, State> {
 pub fn harness_covered(
     state: State,
     step: f32,
-    cover: Option<egui::Rect>,
+    cover: Option<ScreenRect>,
 ) -> Harness<'static, State> {
     harness_built(state, step, cover, 1.0)
 }
@@ -88,7 +93,7 @@ pub fn harness_dense(state: State, pixels_per_point: f32) -> Harness<'static, St
 fn harness_built(
     state: State,
     step: f32,
-    cover: Option<egui::Rect>,
+    cover: Option<ScreenRect>,
     pixels_per_point: f32,
 ) -> Harness<'static, State> {
     Harness::builder()
@@ -111,12 +116,17 @@ fn harness_built(
                 s.hovered = out.hovered;
                 s.transform = out.transform;
                 s.overlay = out.overlay;
+                if let Some(slot) = &out.marks
+                    && !s.marks.is_empty()
+                {
+                    slot.paint(s.marks.clone());
+                }
                 if let Some(cover) = cover {
-                    egui::Area::new(egui::Id::unique("cover"))
-                        .order(egui::Order::Foreground)
+                    Area::new(Id::unique("cover"))
+                        .order(Order::Foreground)
                         .fixed_pos(cover.min)
                         .show(ui.ctx(), |ui| {
-                            ui.allocate_exact_size(cover.size(), egui::Sense::click());
+                            ui.allocate_exact_size(cover.size(), Sense::click());
                         });
                 }
             },
@@ -208,7 +218,7 @@ pub fn click(h: &mut Harness<'static, State>, at: Pos2, modifiers: Modifiers) {
     h.run();
     for pressed in [true, false] {
         h.event_modifiers(
-            egui::Event::PointerButton {
+            Event::PointerButton {
                 pos: at,
                 button: PointerButton::Primary,
                 pressed,
@@ -222,7 +232,7 @@ pub fn click(h: &mut Harness<'static, State>, at: Pos2, modifiers: Modifiers) {
 
 /// Delivers `events` to the widget as the events of one frame, as a loaded machine hands them
 /// over (the harness's own `event` runs a frame for each); runs that one frame only.
-pub fn frame(h: &mut Harness<'static, State>, events: impl IntoIterator<Item = egui::Event>) {
+pub fn frame(h: &mut Harness<'static, State>, events: impl IntoIterator<Item = Event>) {
     h.input_mut().events.extend(events);
     h.step();
 }
