@@ -5518,6 +5518,7 @@ dependencies = [
  "slideglance-look",
  "slideglance-model",
  "slideglance-playback",
+ "slideglance-pptx",
  "slideglance-registry",
  "slideglance-render",
  "slideglance-session",

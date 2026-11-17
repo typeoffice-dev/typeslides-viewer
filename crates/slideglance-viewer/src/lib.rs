@@ -163,13 +163,12 @@ use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
 pub use slideglance_pptx::Written;
-use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
-use slideglance_session::{Holder, Session, Snapshot};
+use slideglance_session::{Holder, LinkedFolder, Session, Snapshot};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
@@ -189,7 +188,33 @@ pub use export_ui::ExportBarAction;
 pub use find::{Hit, HitPlace};
 pub use font_report::{FontReport, UnreadFont};
 pub use hosts::{BarCommand, StatusPopover};
-pub use l10n::{RESOURCES, keys};
+pub use l10n::RESOURCES;
+
+/// The keys of the texts the viewer shows: its own, and the shared panels' sentences of why a
+/// presentation could not be read and of the dialogs a link pressed in a show opens, which both
+/// apps show.
+pub mod keys {
+    pub use crate::l10n::keys::*;
+    pub use slideglance_panels::keys::{
+        VIEWER_LINK_CANCEL, VIEWER_LINK_DEPTH, VIEWER_LINK_DEPTH_HINT, VIEWER_LINK_DEPTH_TITLE,
+        VIEWER_LINK_FILE, VIEWER_LINK_FILE_TITLE, VIEWER_LINK_KIND, VIEWER_LINK_KIND_HINT,
+        VIEWER_LINK_KIND_TITLE, VIEWER_LINK_MACRO, VIEWER_LINK_MACRO_HINT, VIEWER_LINK_MACRO_TITLE,
+        VIEWER_LINK_MISSING, VIEWER_LINK_MISSING_TITLE, VIEWER_LINK_MISSING_WHERE, VIEWER_LINK_OK,
+        VIEWER_LINK_OPEN, VIEWER_LINK_OPEN_HINT, VIEWER_LINK_PRESENTATION,
+        VIEWER_LINK_PRESENTATION_SLIDE, VIEWER_LINK_PRESENTATION_TITLE, VIEWER_LINK_PROGRAM,
+        VIEWER_LINK_PROGRAM_HINT, VIEWER_LINK_PROGRAM_TITLE, VIEWER_LINK_REMOTE,
+        VIEWER_LINK_REMOTE_HINT, VIEWER_LINK_REMOTE_TITLE, VIEWER_LINK_UNREADABLE,
+        VIEWER_LINK_UNREADABLE_TITLE, VIEWER_LINK_VERB, VIEWER_LINK_VERB_HINT,
+        VIEWER_LINK_VERB_TITLE, VIEWER_REASON_ENCRYPTED, VIEWER_REASON_ENCRYPTION_DAMAGED,
+        VIEWER_REASON_ENCRYPTION_UNSUPPORTED, VIEWER_REASON_INTEGRITY, VIEWER_REASON_LAYOUT,
+        VIEWER_REASON_MERGE_PARTS, VIEWER_REASON_MERGE_STRICT, VIEWER_REASON_NEEDS_REPAIR,
+        VIEWER_REASON_NO_PRESENTATION, VIEWER_REASON_NOT_PACKAGE, VIEWER_REASON_OLD_FORMAT,
+        VIEWER_REASON_PART_TOO_LARGE, VIEWER_REASON_READ_FAILED, VIEWER_REASON_SCRIPT,
+        VIEWER_REASON_SOURCE, VIEWER_REASON_STRUCTURE, VIEWER_REASON_TOO_LARGE,
+        VIEWER_REASON_TOO_MANY_PARTS, VIEWER_REASON_TOO_MUCH_CONTENT,
+        VIEWER_REASON_TOO_MUCH_STRUCTURE, VIEWER_REASON_UNKNOWN, VIEWER_REASON_WRONG_PASSWORD,
+    };
+}
 #[cfg(not(target_arch = "wasm32"))]
 pub use links::LinkHost;
 pub use pdf::PdfExportError;
@@ -202,73 +227,7 @@ pub use slideglance_canvas::AheadLimits;
 pub use slideglance_canvas::{IMAGE_BUDGET, ImageCache};
 pub use slideglance_panels::THUMBNAIL_WIDTH;
 pub use slideglance_panels::show::clock;
-
-/// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
-/// The browser holds the package's bytes it was given, once: its pictures, media and other
-/// binary parts are inflated from them only when they are loaded, a video never before
-/// playback. A part loaded whole (a picture, an embedded font, a preview) may hold 64 MiB, and
-/// the deck's files 256 MiB together once one is loaded, the least recently loaded released to
-/// make room. A central directory costs at most twice the directory limit and 48 MB more while
-/// it is parsed (eight end records over 65,534 entries), about 80 MB at 16 MiB. Opened in the
-/// viewer, XML costs about 97 times its bytes at the peak, imported and built: 135 times as the
-/// peak resident memory of `feature-deck.pptx`, the corpus deck with the most XML, over a deck
-/// of little XML measured it while the build's memo copied the evaluated tree four times,
-/// scaled by the fall of its allocation peak from 181.8 MB to 130.0 MB once the memo's trees
-/// share their subtrees. 12 MiB of XML in all costs about 1.2 GiB, eight times the most XML a
-/// corpus deck holds;
-/// one XML part may hold 8 MiB of it, twelve times the largest XML part of the corpus. With a
-/// package of at most 128 MiB and the files loaded, they stay near 1.7 GiB and leave the rest
-/// to the app font set, the slides drawn and the UI. The end record, entry and relationship
-/// limits are the defaults.
-pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
-    input_bytes: 128 << 20,
-    part_bytes: 256 << 20,
-    xml_part_bytes: 8 << 20,
-    total_bytes: 256 << 20,
-    loaded_part_bytes: 64 << 20,
-    loaded_bytes: 256 << 20,
-    total_xml_bytes: 12 << 20,
-    directory_bytes: 16 << 20,
-    end_records: END_RECORDS,
-    entries: ENTRIES,
-    relationships: RELATIONSHIPS,
-};
-
-/// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
-/// of 900 MB. The desktop opens a package from its file (`PackageOrigin::File`) and holds
-/// none of its bytes: each binary part is inflated once to hash it and then from the file only
-/// when it is loaded. A part played from the package rather than loaded whole (a video) is
-/// never held, so a part may inflate to 2 GiB and the package to 4 GiB, its own bytes 4 GiB,
-/// room for full-length videos; opening hashes each part once (one SHA-256 pass over it). A
-/// part loaded whole (a picture, an embedded font, a preview) may hold 64 MiB, refused past it before it is inflated, and the deck's
-/// files 224 MiB together once one is loaded, the least recently loaded released to make room.
-/// XML costs about 97 times its bytes once built (as [`BROWSER_READ_LIMITS`] states): 5 MiB
-/// in all costs about 509 MB, with about 70 MB for the process, 235 MB of loaded files and
-/// 80 MB for a central directory at the 16 MiB directory limit about 894 MB. 5 MiB is 3.6
-/// times the most XML a corpus deck holds, and one XML part may hold all of it, eight times
-/// the largest XML part of the corpus.
-pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
-    input_bytes: INPUT_BYTES,
-    part_bytes: 2 << 30,
-    xml_part_bytes: 5 << 20,
-    total_bytes: 4 << 30,
-    loaded_part_bytes: 64 << 20,
-    loaded_bytes: 224 << 20,
-    total_xml_bytes: 5 << 20,
-    directory_bytes: 16 << 20,
-    end_records: END_RECORDS,
-    entries: ENTRIES,
-    relationships: RELATIONSHIPS,
-};
-
-/// The read limits of the platform the viewer runs on: [`BROWSER_READ_LIMITS`] in wasm32,
-/// [`DESKTOP_READ_LIMITS`] elsewhere. What an app passes to [`Viewer::open_pptx`].
-#[cfg(target_arch = "wasm32")]
-pub const READ_LIMITS: ReadLimits = BROWSER_READ_LIMITS;
-/// The read limits of the platform the viewer runs on: [`BROWSER_READ_LIMITS`] in wasm32,
-/// [`DESKTOP_READ_LIMITS`] elsewhere. What an app passes to [`Viewer::open_pptx`].
-#[cfg(not(target_arch = "wasm32"))]
-pub const READ_LIMITS: ReadLimits = DESKTOP_READ_LIMITS;
+pub use slideglance_session::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 
 /// The app font set a deck is laid out and drawn in, or why there is none. A layout refuses a
 /// set that reads none of the faces every resolver chain ends in
@@ -523,7 +482,7 @@ pub struct Viewer {
     mount_table: links::MountTable,
     /// The session of each linked show of a presentation given as files, and the build under
     /// way ([`linked_folder`]).
-    linked_folder: linked_folder::LinkedFolder,
+    linked_folder: LinkedFolder<Message>,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// The settings in force.
@@ -685,7 +644,7 @@ impl Default for Viewer {
             linked_sessions: linked_show::LinkedSessions::default(),
             #[cfg(not(target_arch = "wasm32"))]
             mount_table: links::MountTable::default(),
-            linked_folder: linked_folder::LinkedFolder::default(),
+            linked_folder: LinkedFolder::default(),
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),

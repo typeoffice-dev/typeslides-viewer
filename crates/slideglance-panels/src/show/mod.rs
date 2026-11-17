@@ -47,8 +47,11 @@ mod answers;
 mod bars;
 mod cx;
 mod keep;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod link_dialog;
 pub mod link_target;
 mod linked;
+pub mod linked_folder;
 mod links;
 mod media_frame;
 mod pen;
