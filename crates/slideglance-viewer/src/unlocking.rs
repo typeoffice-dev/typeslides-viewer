@@ -56,6 +56,8 @@ use slideglance_session::Opening as OpenTarget;
 use crate::READ_LIMITS;
 use crate::hosts::ViewerDialog;
 #[cfg(not(target_arch = "wasm32"))]
+use crate::links::LinkDialog;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::opening::local_civil;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
@@ -76,6 +78,10 @@ pub(crate) enum LockedFrom {
     /// A file the desktop opens on a session thread.
     #[cfg(not(target_arch = "wasm32"))]
     Path { path: PathBuf, kind: RecentKind },
+    /// A presentation a link in a show plays as a show of its own, from the slide `slide` (from
+    /// 0) ([`crate::linked_show`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    Linked { path: PathBuf, slide: usize },
     /// A package read from memory, with what its open was given: the read limits, the app font
     /// set and the file name a locator names it by.
     Memory {
@@ -171,6 +177,29 @@ impl Viewer {
     ) {
         self.reading = None;
         let name = locked_name(&from);
+        // A linked presentation that cannot be read is told by a link dialog over the show; the
+        // presentation shown is not touched.
+        #[cfg(not(target_arch = "wasm32"))]
+        let linked = matches!(from, LockedFrom::Linked { .. });
+        #[cfg(not(target_arch = "wasm32"))]
+        if linked
+            && !matches!(
+                error,
+                DocError::Read(
+                    PptxError::Encrypted
+                        | PptxError::Encryption(CryptoError::Integrity)
+                        | PptxError::NeedsRepair(_)
+                )
+            )
+        {
+            self.hosts
+                .dialogs
+                .open(ViewerDialog::Link(LinkDialog::Unreadable {
+                    name,
+                    reason: Some(reason::doc_error(error)),
+                }));
+            return;
+        }
         let locked = |unlocking| Locked {
             from,
             name: name.clone(),
@@ -262,6 +291,11 @@ impl Viewer {
                         name: presentation_name(&path, kind),
                     });
                 }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            LockedFrom::Linked { path, slide } => {
+                let slide = u32::try_from(slide).ok().map(|s| s.saturating_add(1));
+                self.open_linked_show(path, slide, unlocking);
             }
             LockedFrom::Memory {
                 origin,
@@ -413,7 +447,7 @@ impl Viewer {
 fn locked_name(from: &LockedFrom) -> String {
     match from {
         #[cfg(not(target_arch = "wasm32"))]
-        LockedFrom::Path { path, .. } => path_name(path),
+        LockedFrom::Path { path, .. } | LockedFrom::Linked { path, .. } => path_name(path),
         LockedFrom::Memory { package, .. } => package.clone().unwrap_or_default(),
     }
 }

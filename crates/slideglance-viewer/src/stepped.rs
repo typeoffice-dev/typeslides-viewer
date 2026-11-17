@@ -276,7 +276,7 @@ impl Viewer {
 
 /// The time a frame gives the rest of a presentation's build: [`STEP_BUDGET`], more while the
 /// person gives the window no input.
-fn completion_budget(ctx: &Context) -> Duration {
+pub(crate) fn completion_budget(ctx: &Context) -> Duration {
     let idle = ctx.input(|i| i.events.is_empty() && !i.pointer.is_moving());
     if idle { IDLE_STEP_BUDGET } else { STEP_BUDGET }
 }

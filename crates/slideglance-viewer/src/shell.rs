@@ -118,6 +118,10 @@ impl Viewer {
 
     /// The presentation's name the title bar shows, when one is open from a path.
     pub(crate) fn title_name(&self) -> Option<String> {
+        // A linked show on top is titled with its own presentation.
+        if let Some(name) = self.linked_name() {
+            return Some(name);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         return self.presentation_name();
         #[cfg(target_arch = "wasm32")]

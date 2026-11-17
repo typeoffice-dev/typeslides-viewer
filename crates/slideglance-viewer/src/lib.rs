@@ -93,6 +93,11 @@ mod inking;
 pub mod jobs;
 #[cfg(not(target_arch = "wasm32"))]
 mod link_target;
+#[cfg(not(target_arch = "wasm32"))]
+mod linked_show;
+mod linked_target;
+#[cfg(target_arch = "wasm32")]
+mod linked_web;
 mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod local_fs;
@@ -158,7 +163,7 @@ use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
 use slideglance_panels::show::ink::path::PointerPath;
-use slideglance_panels::show::{Replay, web_address};
+use slideglance_panels::show::{LinkedShows, Replay, web_address};
 use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
@@ -513,6 +518,15 @@ pub struct Viewer {
     /// The links of the slide a show shows, and the link pressed this frame.
     #[cfg(not(target_arch = "wasm32"))]
     link_host: Option<Arc<dyn links::LinkHost>>,
+    /// The presentations links opened in the show, each played as a show of its own over it
+    /// ([`linked_show`]).
+    linked: LinkedShows,
+    /// The session of each linked show and the presentation being read for a link.
+    #[cfg(not(target_arch = "wasm32"))]
+    linked_sessions: linked_show::LinkedSessions,
+    /// In a browser, the session of each linked show and the build under way.
+    #[cfg(target_arch = "wasm32")]
+    linked_web: linked_web::LinkedWeb,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// The settings in force.
@@ -669,6 +683,11 @@ impl Default for Viewer {
             font_report: FontReport::default(),
             #[cfg(not(target_arch = "wasm32"))]
             link_host: None,
+            linked: LinkedShows::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            linked_sessions: linked_show::LinkedSessions::default(),
+            #[cfg(target_arch = "wasm32")]
+            linked_web: linked_web::LinkedWeb::default(),
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
@@ -793,6 +812,7 @@ impl Viewer {
             (None, OpenView::Normal | OpenView::Last) => View::Normal,
         };
         self.deck_view.show = None;
+        self.forget_linked();
         self.deck_view.find.forget_hits();
         self.deck_view.changed.clear();
         self.deck_view.notes.open = self.settings.show_notes;
@@ -1166,6 +1186,7 @@ impl Viewer {
         self.poll_fonts(ctx);
         self.take_dropped(ctx);
         self.follow_threads(ctx, now);
+        self.follow_linked(ctx);
         if self.session.as_ref().is_some_and(Session::needs_drain) {
             self.remember_slide();
         }
@@ -1214,6 +1235,7 @@ impl Viewer {
         self.step_completion(ctx);
         self.step_open(ctx);
         self.poll_fonts(ctx);
+        self.step_linked(ctx);
     }
 
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces

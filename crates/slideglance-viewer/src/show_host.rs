@@ -24,8 +24,8 @@ use slideglance_panels::show::strokes::ShowInk;
 use slideglance_panels::show::{
     AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, MediaFile, MediaHost, MediaKey,
     MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions,
-    ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View, eraser_reach,
-    slide_has_ink,
+    ShowParts, ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View,
+    eraser_reach, slide_has_ink,
 };
 use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 
@@ -405,11 +405,15 @@ impl Viewer {
             Some(ctx) => self.show_command_rows(ctx),
             None => ShowRows::default(),
         };
-        let opts = self.show_options();
+        // A linked show on top is the one played: its presentation, show and canvas stand in
+        // for the presentation shown, whose ink and drawing tools it does not reach.
+        let linked = !self.linked.is_empty();
+        let mut opts = self.show_options();
+        opts.keeps_ink &= !linked;
         let mut prefs = self.show_prefs();
         let mut picks = std::mem::take(&mut self.ink.picks);
         #[cfg(not(target_arch = "wasm32"))]
-        let opened = self.opened().map(|(p, k)| (p.to_path_buf(), k));
+        let opened = self.link_base().map(|(p, k)| (p.to_path_buf(), k));
         let media = self.media_host.clone();
         let (out, answers) = {
             let DeckView {
@@ -418,6 +422,16 @@ impl Viewer {
                 slide,
                 ..
             } = &mut self.deck_view;
+            let parts = match self.linked.top_mut() {
+                Some(top) => top.parts(),
+                None => ShowParts {
+                    shown: self.shown.as_ref(),
+                    view: &mut self.view,
+                    show,
+                    canvas,
+                    slide,
+                },
+            };
             let mut records = ShowRecords {
                 look: &self.look,
                 l10n: &self.l10n,
@@ -430,20 +444,23 @@ impl Viewer {
                 opened,
             };
             let mut cx = ShowCx {
-                shown: self.shown.as_ref(),
-                view: &mut self.view,
-                show,
-                canvas,
-                slide,
+                shown: parts.shown,
+                view: parts.view,
+                show: parts.show,
+                canvas: parts.canvas,
+                slide: parts.slide,
                 look: &self.look,
                 l10n: &self.l10n,
                 form: self.form,
                 prefs: &mut prefs,
                 opts: &opts,
                 rows: &rows,
-                normal: Some(&mut self.drawing.ink),
+                normal: (!linked).then_some(&mut self.drawing.ink),
                 picks: &mut picks,
-                saved: Some(&mut self.ink),
+                saved: match linked {
+                    true => None,
+                    false => Some(&mut self.ink),
+                },
                 pointer: &mut self.pointer,
                 pen_pressure: self.pen_pressure,
                 replay: &mut self.replay,
@@ -456,13 +473,26 @@ impl Viewer {
         };
         self.ink.picks = picks;
         self.keep_show_prefs(prefs);
-        self.apply_show_answers(ctx, answers);
+        self.apply_show_answers(ctx, answers, linked);
         out
     }
 
-    /// Acts on what the show answered, in order.
-    fn apply_show_answers(&mut self, ctx: Option<&Context>, answers: Vec<ShowAnswer<Command>>) {
+    /// Acts on what the show answered, in order; `linked` when the show was a linked one, whose
+    /// end takes it off and plays the show under it again.
+    fn apply_show_answers(
+        &mut self,
+        ctx: Option<&Context>,
+        answers: Vec<ShowAnswer<Command>>,
+        linked: bool,
+    ) {
         for answer in answers {
+            if linked && let ShowAnswer::Ended(_) = answer {
+                self.linked_ended();
+                if let Some(ctx) = ctx {
+                    ctx.request_repaint();
+                }
+                continue;
+            }
             match answer {
                 ShowAnswer::Run(command) => {
                     if let Some(ctx) = ctx {
@@ -491,6 +521,7 @@ impl Viewer {
                         };
                         self.frame.push(FrameEvent::ShowEnded(reason));
                     }
+                    self.forget_linked();
                     self.mark_hits();
                     self.remember_view();
                     if let Some(ctx) = ctx {
@@ -506,6 +537,43 @@ impl Viewer {
                 ShowAnswer::Frameless(event) => self.frameless_event(event),
             }
         }
+    }
+
+    /// The linked show on top ended: it is taken off, and the show under it plays again where
+    /// it stood.
+    fn linked_ended(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.linked_show_ended();
+        #[cfg(target_arch = "wasm32")]
+        self.linked_web_ended();
+    }
+
+    /// Lets every linked show go: the show of the presentation shown ended, or another
+    /// presentation is shown.
+    pub(crate) fn forget_linked(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.forget_linked_shows();
+        #[cfg(target_arch = "wasm32")]
+        self.forget_linked_web();
+    }
+
+    /// The name of the linked presentation whose show is on top, while one is.
+    #[must_use]
+    pub fn linked_name(&self) -> Option<String> {
+        self.linked.top().map(|top| top.name().to_owned())
+    }
+
+    /// How many linked shows stand over the show of the presentation shown.
+    #[must_use]
+    pub fn linked_depth(&self) -> usize {
+        self.linked.depth()
+    }
+
+    /// The slide the linked show on top stands on, or comes into; `None` on its end screen or
+    /// with no linked show.
+    #[must_use]
+    pub fn linked_showing(&self) -> Option<usize> {
+        self.linked.top()?.show()?.slide()
     }
 
     /// Writes an edit of the presentation's saved ink the show made.
@@ -581,7 +649,7 @@ impl Viewer {
     }
 
     /// What a show starting reads of the device: the displays and the time of day.
-    fn show_start(&self) -> ShowStart {
+    pub(crate) fn show_start(&self) -> ShowStart {
         ShowStart {
             displays: self.displays(),
             time_of_day: (self.time_of_day)(),

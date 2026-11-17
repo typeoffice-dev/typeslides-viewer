@@ -37,5 +37,12 @@ viewer-link-verb = 이 링크는 삽입한 개체의 동작을 실행하도록 �
 viewer-link-verb-hint = 개체의 동작은 개체를 만든 앱에서 실행됩니다. 뷰어는 실행하지 않습니다.
 viewer-link-ok = 확인
 
+## A presentation a link plays as a show of its own
+viewer-link-unreadable-title = 프레젠테이션을 열 수 없습니다
+viewer-link-unreadable = 링크가 가리키는 「{ $name }」 프레젠테이션을 열 수 없습니다.
+viewer-link-depth-title = 프레젠테이션을 더 열 수 없습니다
+viewer-link-depth = 링크로 연 프레젠테이션의 쇼는 { $count }단계까지 겹쳐 열 수 있습니다.
+viewer-link-depth-hint = 지금 쇼를 마치면 이 링크를 연 쇼로 돌아갑니다.
+
 ## In a browser
 viewer-link-web-file = 이 링크는 「{ $file }」 파일을 여는데, 브라우저에서는 파일을 열 수 없습니다.

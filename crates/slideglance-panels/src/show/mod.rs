@@ -23,6 +23,10 @@
 //! drew ink, so the app asks), and [`ShowCx::show_view`] draws a frame of it. The commands of
 //! the show's bars run through [`ShowCx::run_show_tool`] and [`ShowCx::presenter_command`].
 //!
+//! **Linked shows.** A presentation a link opens in a show plays as a show of its own over it
+//! ([`LinkedShows`]): the app reads it, and hands the top one's [`ShowParts`] to the `ShowCx` it
+//! builds until its show ends.
+//!
 //! **Live editing.** One edit reaches a show as one build: [`crate::DeckView::rebuilt`] has the
 //! show read the timing of the slides the build changed again ([`ShowState::edited`]) and stay
 //! on the step it stands on; the canvas drops the pictures of those slides only. Nothing of the
@@ -41,6 +45,7 @@ mod answers;
 mod bars;
 mod cx;
 mod keep;
+mod linked;
 mod links;
 mod media_frame;
 mod pen;
@@ -56,6 +61,7 @@ pub use answers::{
 pub use bars::{Bar, BarDrag, INK_BAR, INK_BAR_FIT, InkBarItem};
 pub use cx::{InkPicks, NormalInk, Picked, SavedInk, ShowCx, ShowOptions, ShowPrefs, TitleBarSpec};
 pub use keep::{keep_ink_body, keep_ink_spec};
+pub use linked::{LINKED_DEPTH, LinkedShow, LinkedShows, ShowParts};
 pub use links::{Follow, LinkRequest, Links, follow, open_web};
 pub use media_frame::{
     Caption, HostCommand, MediaFile, MediaHost, MediaKey, MediaKind, MediaState, PlayerId,

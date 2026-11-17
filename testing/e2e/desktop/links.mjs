@@ -4,10 +4,11 @@
 // scenario, 1600 x 900 points as the mockup draws a whole screen, so each screen is held to its
 // frame as it stands: the pointer over a link, the slide a slide jump and a custom show reach,
 // the questions before a file or another presentation opens and the notices for what is not run
-// or not opened.
+// or not opened. A link to a presentation plays it as a show of its own, unasked (viewer.md
+// 「연결된 프레젠테이션」).
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StepError } from "./app.mjs";
@@ -141,6 +142,10 @@ export const linkScenarios = [
         const pptx = join(decks, `${DECK_NAME}.pptx`);
         execFileSync(ctx.sg, ["export", frame, pptx], { env: { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
         execFileSync("python3", ["-I", join(HERE, "link_decks.py"), pptx, decks], { stdio: "pipe" });
+        // The presentations the linked decks name: the frame deck itself, and bytes no package
+        // holds.
+        copyFileSync(pptx, join(decks, "연간 계획.pptx"));
+        writeFileSync(join(decks, "손상됨.pptx"), "not a package");
         const home = ctx.folder("home-links");
         seedSettings(home);
         const t = (id, args) => ctx.t(id, args);
@@ -200,6 +205,25 @@ export const linkScenarios = [
           await pressLink(ctx, app, win, t("viewer-link-presentation-title"));
           await holdDialog(ctx, app, win, "뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인", "presentation");
           await answer(ctx, app, t("viewer-link-cancel"), t("viewer-link-presentation-title"));
+          await app.key(KEY_CODES.Escape);
+        });
+
+        // A presentation the show plays: no question, its show on its first slide over the show,
+        // Escape back on the slide that held the link.
+        await onLink(ctx, home, decks, "linked", async (app, win) => {
+          const [x, y] = centre(win);
+          await pressUntil(ctx, app, [x, y], { role: "AXButton", name: t("viewer-slides-shown", { number: 1 }) }, "the linked presentation's first slide");
+          await app.waitGone({ role: "AXStaticText", contains: t("viewer-link-presentation-title") }, "no question before it plays");
+          await app.key(KEY_CODES.Escape);
+          await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, "back on the slide that held the link");
+          await app.key(KEY_CODES.Escape);
+        });
+
+        // A presentation that cannot be read: told, and the show stays where it was.
+        await onLink(ctx, home, decks, "linked-unreadable", async (app, win) => {
+          await pressLink(ctx, app, win, t("viewer-link-unreadable-title"));
+          await answer(ctx, app, t("viewer-link-ok"), t("viewer-link-unreadable-title"));
+          await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, "the show where it was");
           await app.key(KEY_CODES.Escape);
         });
 
