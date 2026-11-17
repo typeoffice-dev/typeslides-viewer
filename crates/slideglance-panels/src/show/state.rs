@@ -101,6 +101,9 @@ pub struct ShowState {
     /// Why the show is ending, once its end was asked for: a question about its ink may come
     /// between.
     pub(crate) end_cause: Option<ShowEndCause>,
+    /// While a linked show covers this one: the media the cover paused, played again when the
+    /// show is taken up ([`super::ShowCx::cover_show`]).
+    pub(crate) covered: Option<Vec<PlayerId>>,
 }
 
 impl ShowState {

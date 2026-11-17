@@ -26,7 +26,9 @@ use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
-use slideglance_playback::{Input, PlayerCommand, Position, ShowSettings, TriggerAt, TriggerEvent};
+use slideglance_playback::{
+    Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
+};
 use slideglance_render::{RenderError, notes_text, slide_size};
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};
@@ -116,6 +118,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     links: Links::default(),
                     trigger_press: None,
                     end_cause: None,
+                    covered: None,
                 });
             }
         }
@@ -304,10 +307,67 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return;
         };
         let now = ctx.input(|i| i.time);
+        // Taken up after a linked show covered it: the covered time counts for nothing and the
+        // media the cover paused play on.
+        if let Some(paused) = show.covered.take() {
+            show.playback.rest_until(now);
+            for id in &paused {
+                show.playback.media_paused(id, false);
+            }
+        }
         show.playback.tick(&built.deck, now);
         if let Some(i) = show.playback.slide() {
             *self.slide = i;
         }
+    }
+
+    /// A linked show goes over this one (viewer.md 「연결된 프레젠테이션」): its clock stops
+    /// where it stands, so the slide's timings go on from there when the show is taken up, as
+    /// PowerPoint 16.114 took a timed linking slide up; the media playing pause and their videos
+    /// and camera feeds are taken off the screen, and play on when it is taken up.
+    pub fn cover_show(&mut self) {
+        let host = self.media;
+        let Some(show) = self.show.as_mut() else {
+            return;
+        };
+        let playing: Vec<PlayerId> = show
+            .playback
+            .media_states()
+            .into_iter()
+            .filter(|state| !state.paused)
+            .map(|state| state.id)
+            .collect();
+        for id in &playing {
+            show.playback.media_paused(id, true);
+        }
+        let Some(host) = host else {
+            show.covered = Some(playing);
+            return;
+        };
+        // The pauses go to the host now: the show is not drawn while it is covered.
+        for command in show.playback.media_commands() {
+            match command {
+                PlayerCommand::Pause { id, at } => host.command(HostCommand::Pause { id, at }),
+                PlayerCommand::Stop { id } => host.command(HostCommand::Stop { id }),
+                _ => {}
+            }
+        }
+        for id in std::mem::take(&mut show.media_placed).into_keys() {
+            host.command(HostCommand::Place {
+                id,
+                rect: None,
+                origin: None,
+            });
+        }
+        for (slide, spid) in std::mem::take(&mut show.cameras).into_keys() {
+            host.command(HostCommand::Camera {
+                slide,
+                spid,
+                rect: None,
+                origin: None,
+            });
+        }
+        show.covered = Some(playing);
     }
 
     /// Draws each step at its end and no transition from now on, or plays them again.

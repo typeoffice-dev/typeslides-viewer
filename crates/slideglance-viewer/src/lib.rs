@@ -91,16 +91,10 @@ pub use ink_edit::SLIDE_STROKES;
 mod inking;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
-#[cfg(not(target_arch = "wasm32"))]
-mod link_target;
+mod linked_folder;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked_show;
-mod linked_target;
-#[cfg(target_arch = "wasm32")]
-mod linked_web;
 mod links;
-#[cfg(not(target_arch = "wasm32"))]
-mod local_fs;
 pub mod media;
 mod normal;
 mod notes_pane;
@@ -524,9 +518,9 @@ pub struct Viewer {
     /// The session of each linked show and the presentation being read for a link.
     #[cfg(not(target_arch = "wasm32"))]
     linked_sessions: linked_show::LinkedSessions,
-    /// In a browser, the session of each linked show and the build under way.
-    #[cfg(target_arch = "wasm32")]
-    linked_web: linked_web::LinkedWeb,
+    /// The session of each linked show of a presentation given as files, and the build under
+    /// way ([`linked_folder`]).
+    linked_folder: linked_folder::LinkedFolder,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// The settings in force.
@@ -686,8 +680,7 @@ impl Default for Viewer {
             linked: LinkedShows::default(),
             #[cfg(not(target_arch = "wasm32"))]
             linked_sessions: linked_show::LinkedSessions::default(),
-            #[cfg(target_arch = "wasm32")]
-            linked_web: linked_web::LinkedWeb::default(),
+            linked_folder: linked_folder::LinkedFolder::default(),
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
@@ -1187,6 +1180,7 @@ impl Viewer {
         self.take_dropped(ctx);
         self.follow_threads(ctx, now);
         self.follow_linked(ctx);
+        self.step_linked(ctx);
         if self.session.as_ref().is_some_and(Session::needs_drain) {
             self.remember_slide();
         }

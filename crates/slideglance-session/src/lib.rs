@@ -42,6 +42,8 @@ mod cache;
 mod event;
 mod font_files;
 mod history;
+#[cfg(not(target_arch = "wasm32"))]
+mod linked;
 mod lock;
 mod patch;
 mod session;
@@ -66,6 +68,8 @@ pub use history::{
     Change, ComposedStep, ComposedText, ComposedWords, ElementPatches, Entry, HISTORY_LIMIT,
     History, Mark, Origin, Part, PartError, TYPING_PAUSE, Taken, Typing,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use linked::{LinkedRead, LinkedReader};
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
 pub use session::{Completed, Completion, InkSaved, PackageNames, Saved, Session};

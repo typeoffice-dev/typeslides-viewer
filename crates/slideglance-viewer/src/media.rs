@@ -6,7 +6,7 @@
 //! feed stands.
 //!
 //! A media file of the deck is handed over as its bytes; a linked file only once it passes the
-//! checks a file link passes (`crate::link_target`) and is a sound or a video, which plays
+//! checks a file link passes (`slideglance_panels::show::link_target`) and is a sound or a video, which plays
 //! without asking as PowerPoint plays linked media; an online video by its `http` or `https`
 //! address, parsed and written out again (`crate::web_address`). A source that passes none of these is not played, and the status line says so.
 
@@ -22,11 +22,15 @@ use slideglance_playback::{CaptionTrack, MediaSource};
 
 pub use crate::web_address::{WebAddress, WebAddressError};
 
+use slideglance_panels::show::link_target::file_name;
+
 use crate::keys;
-use crate::links::file_name;
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::link_target::{confirmed_of, lexical_of};
+use slideglance_panels::show::link_target::{confirmed_of, lexical_of};
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::links::link_folder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 
@@ -87,7 +91,8 @@ fn source_file(
         #[cfg(not(target_arch = "wasm32"))]
         MediaSource::Linked(link) => {
             let refused = || Unplayable::Linked(link.clone());
-            let path = lexical_of(link, opened, kinds).map_err(|_| refused())?;
+            let folder = link_folder(opened);
+            let path = lexical_of(link, folder.as_deref(), kinds).map_err(|_| refused())?;
             // The file the link resolves to, symbolic links followed, is of the kind too.
             let target = confirmed_of(&path, kinds).map_err(|_| refused())?;
             Ok(MediaFile::Path(target))

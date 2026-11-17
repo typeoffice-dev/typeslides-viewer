@@ -1,4 +1,5 @@
-//! Where a file link of a deck points, checked before and after the person confirms it. A deck
+//! Where a file link of a deck points (viewer.md 「하이퍼링크와 동작」, 「연결된 프레젠테이션」),
+//! checked before and after the person confirms it, for both apps' shows. A deck
 //! is untrusted input, so the target passes these steps in order, and any failing step refuses
 //! it.
 //!
@@ -16,12 +17,13 @@
 //! 3. The extension of the path must be in [`OPENED`].
 //!
 //! A file of a kind PowerPoint also opens without asking ([`UNASKED`]), and a presentation the
-//! show plays as a show of its own (`crate::linked_target::PLAYED`), is not asked about: the press
-//! on the link is the confirmation, and the checks below run at once. A presentation named with a
-//! slide after `#` (`crate::linked_target::slide_named`) is checked as the presentation alone.
+//! show plays as a show of its own ([`PLAYED`]), is not asked about when its path is proven to lie
+//! on this computer's own disks without reading it ([`proven_local`]): the press on the link is the
+//! confirmation, and the checks below run at once. A presentation named with a slide after `#`
+//! ([`slide_named`]) is checked as the presentation alone.
 //!
 //! After the confirmation ([`confirmed`]), the path is resolved by the file system, symbolic
-//! links followed. The final target must be on a local file system (`crate::local_fs`), be a file
+//! links followed. The final target must be on a local file system (`local_fs`), be a file
 //! that is not marked executable and have its extension in [`OPENED`]; a missing target is
 //! refused ([`Refusal::Missing`]). A path that resolves elsewhere than the one confirmed is asked
 //! about again with its resolved path.
@@ -38,15 +40,114 @@
 //! run scripts in the browser that opens them. A link may point anywhere on the computer's own
 //! disks; the confirmation shows the whole path.
 
-use std::path::{Component, Path, PathBuf};
+//!
+//! In a browser a page holds only the files it was given: [`in_folder`] reads a link as a path
+//! inside the presentation folder, and the checks that ask the file system are not built.
+//!
+//! Bound: nothing is kept; each call reads the link, and the file system or the system's mount
+//! table once.
 
-use crate::links::percent_decoded;
-use crate::local_fs;
-use crate::recent::RecentKind;
+#[cfg(not(target_arch = "wasm32"))]
+mod local_fs;
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::fs::Metadata;
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::{Component, PathBuf};
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use local_fs::{Mount, NotProven, PathProbe, SystemProbe, mounts, proven_local};
+
+/// The name a dialog shows for the file `file` names: its last path segment, decoded.
+pub fn file_name(file: &str) -> String {
+    let decoded = percent_decoded(file.strip_prefix("file://").unwrap_or(file));
+    decoded
+        .rsplit(['/', '\\'])
+        .find(|s| !s.is_empty())
+        .unwrap_or(&decoded)
+        .to_owned()
+}
+
+/// `text` with its `%XX` escapes decoded as UTF-8; an escape that is not one is kept as it is.
+pub fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
+        {
+            out.push((h * 16 + l) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The kinds of file a link plays as a show of its own, by lowercase extension: the presentation
+/// package PowerPoint 16.114 opened as a slide show of its own when a file link to it was pressed
+/// in a show (`testing/powerpoint-probes/linked-show`).
+pub const PLAYED: [&str; 2] = ["pptx", "ppsx"];
+
+/// Whether `path` is of a kind a link plays as a show of its own ([`PLAYED`]).
+pub fn plays(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| PLAYED.contains(&e.as_str()))
+}
+
+/// The presentation and the slide `link` names when it names a presentation the show plays
+/// followed by `#` and a slide: `other.pptx#-1,3,` is the third slide of `other.pptx`, as
+/// PowerPoint 16.114 played it. The fragment holds a slide's identifier, its number from 1 and its
+/// title, separated by commas, as PowerPoint writes a link to a slide of another presentation; a
+/// number that does not read as one names no slide. `None` when the text before `#` names no
+/// presentation the show plays.
+pub fn slide_named(link: &str) -> Option<(&str, Option<u32>)> {
+    let (file, fragment) = link.split_once('#')?;
+    if !plays(Path::new(file.trim_end())) {
+        return None;
+    }
+    let slide = fragment
+        .split(',')
+        .nth(1)
+        .and_then(|n| n.trim().parse::<u32>().ok())
+        .filter(|n| *n > 0);
+    Some((file, slide))
+}
+
+/// The path below the presentation folder a link names, as the folder's files are keyed: `%XX`
+/// escapes decoded, `.` dropped and `..` taken back. `None` for a link that names no file of the
+/// folder: a scheme, an absolute or a drive path, a network path, or a path that climbs out of
+/// the folder. A browser holds only the files of the folder the person picked, so a link reaches
+/// no other.
+pub fn in_folder(link: &str) -> Option<String> {
+    let decoded = percent_decoded(link.trim());
+    if decoded.starts_with(['/', '\\']) || decoded.contains(':') || decoded.contains('\0') {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for part in decoded.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            name => parts.push(name),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
 
 /// The file kinds a link opens, by lowercase extension: documents without macros, pictures,
 /// sound and video.
-pub(crate) const OPENED: [&str; 34] = [
+#[cfg(not(target_arch = "wasm32"))]
+pub const OPENED: [&str; 34] = [
     // Documents.
     "pdf", "txt", "rtf", "csv", "md", "docx", "dotx", "xlsx", "xltx", "pptx", "ppsx", "potx", "odt",
     "ods", "odp", // Pictures.
@@ -58,11 +159,13 @@ pub(crate) const OPENED: [&str; 34] = [
 /// PowerPoint 16.114 opens without its security prompt (`bmp`, `wri`, `txt`, `htm`, `html`,
 /// `gif`, `jpg`, `jpeg`) that are also in [`OPENED`] and that only show what they hold in the
 /// program the system opens them with. A linked presentation is no such kind: the viewer plays it
-/// itself (`crate::linked_show`).
-pub(crate) const UNASKED: [&str; 5] = ["txt", "bmp", "gif", "jpg", "jpeg"];
+/// itself (`the app's linked show`).
+#[cfg(not(target_arch = "wasm32"))]
+pub const UNASKED: [&str; 5] = ["txt", "bmp", "gif", "jpg", "jpeg"];
 
 /// Whether `path` is of a kind a link opens without asking ([`UNASKED`]).
-pub(crate) fn unasked(path: &Path) -> bool {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn unasked(path: &Path) -> bool {
     path.extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .is_some_and(|e| UNASKED.contains(&e.as_str()))
@@ -70,7 +173,8 @@ pub(crate) fn unasked(path: &Path) -> bool {
 
 /// Why a file link is not opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Refusal {
+#[cfg(not(target_arch = "wasm32"))]
+pub enum Refusal {
     /// A file on another computer, a network share or a device.
     Remote,
     /// A kind of file links do not open, a path that names a stream or another scheme: `name`
@@ -80,25 +184,23 @@ pub(crate) enum Refusal {
     Missing { looked: PathBuf },
 }
 
-/// The path `link` names for the presentation opened at `opened`, checked without asking the
-/// file system; or why it is not opened.
-pub(crate) fn lexical(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
-    lexical_of(link, opened, &OPENED)
+/// The path `link` names, a relative one read in the folder `base` (the linking presentation's),
+/// checked without asking the file system; or why it is not opened.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn lexical(link: &str, base: Option<&Path>) -> Result<PathBuf, Refusal> {
+    lexical_of(link, base, &OPENED)
 }
 
 /// [`lexical`] for a link whose file is one of `kinds` (lowercase extensions) rather than one of
 /// [`OPENED`]: a caption track read by the show, which no link opens.
-pub(crate) fn lexical_of(
-    link: &str,
-    opened: Option<(&Path, RecentKind)>,
-    kinds: &[&str],
-) -> Result<PathBuf, Refusal> {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn lexical_of(link: &str, base: Option<&Path>, kinds: &[&str]) -> Result<PathBuf, Refusal> {
     let local = local_path(link)?;
     let path = normalized(&local)?;
     let path = if path.is_absolute() || has_drive(&local) {
         path
     } else {
-        match base(opened) {
+        match base {
             Some(base) => base.join(path),
             None => return Err(Refusal::Missing { looked: path }),
         }
@@ -113,13 +215,15 @@ pub(crate) fn lexical_of(
 
 /// The file the confirmed `path` resolves to, symbolic links followed, checked on the file
 /// system; or why it is not opened.
-pub(crate) fn confirmed(path: &Path) -> Result<PathBuf, Refusal> {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn confirmed(path: &Path) -> Result<PathBuf, Refusal> {
     confirmed_of(path, &OPENED)
 }
 
 /// [`confirmed`] for a file whose kind is one of `kinds` (lowercase extensions): the file it
 /// resolves to must be one of them too.
-pub(crate) fn confirmed_of(path: &Path, kinds: &[&str]) -> Result<PathBuf, Refusal> {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn confirmed_of(path: &Path, kinds: &[&str]) -> Result<PathBuf, Refusal> {
     let missing = || Refusal::Missing {
         looked: path.to_path_buf(),
     };
@@ -136,21 +240,23 @@ pub(crate) fn confirmed_of(path: &Path, kinds: &[&str]) -> Result<PathBuf, Refus
     Ok(target)
 }
 
-/// The file `link` points to for the presentation opened at `opened`: [`lexical`], then
-/// [`confirmed`].
+/// The file `link` points to read in `base`: [`lexical`], then [`confirmed`].
 #[cfg(test)]
-fn checked(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
-    confirmed(&lexical(link, opened)?)
+#[cfg(not(target_arch = "wasm32"))]
+fn checked(link: &str, base: Option<&Path>) -> Result<PathBuf, Refusal> {
+    confirmed(&lexical(link, base)?)
 }
 
 /// Whether `path`'s lowercase extension is one of `kinds`.
-pub(crate) fn allowed(path: &Path, kinds: &[&str]) -> bool {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn allowed(path: &Path, kinds: &[&str]) -> bool {
     path.extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .is_some_and(|e| kinds.contains(&e.as_str()))
 }
 
 /// The name a refusal shows for `path`: its last component.
+#[cfg(not(target_arch = "wasm32"))]
 fn name_of(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -158,17 +264,9 @@ fn name_of(path: &Path) -> String {
     )
 }
 
-/// The folder a relative link is read from: the PPTX file's folder, or the presentation folder.
-fn base(opened: Option<(&Path, RecentKind)>) -> Option<PathBuf> {
-    match opened {
-        Some((deck, RecentKind::Pptx)) => deck.parent().map(Path::to_path_buf),
-        Some((folder, RecentKind::Folder)) => Some(folder.to_path_buf()),
-        None => None,
-    }
-}
-
 /// The local path `link` names, `%XX` escapes decoded, or why it names none: a `file:` URL with
 /// another host, a network or device path and any other scheme are refused.
+#[cfg(not(target_arch = "wasm32"))]
 fn local_path(link: &str) -> Result<String, Refusal> {
     let text = link.trim();
     let lower = text.to_ascii_lowercase();
@@ -248,6 +346,7 @@ fn local_path(link: &str) -> Result<String, Refusal> {
 
 /// Whether `path` starts with a scheme (`smb://`, `afp:`): letters before the first `:`, with no
 /// separator before it, and more than one of them.
+#[cfg(not(target_arch = "wasm32"))]
 fn scheme_like(path: &str) -> bool {
     path.split_once(':').is_some_and(|(head, _)| {
         head.len() > 1
@@ -258,12 +357,14 @@ fn scheme_like(path: &str) -> bool {
 }
 
 /// Whether `path` starts with a drive (`C:`).
+#[cfg(not(target_arch = "wasm32"))]
 fn has_drive(path: &str) -> bool {
     let b = path.as_bytes();
     b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
 }
 
 /// The last component of the text `path`, as a refusal names it.
+#[cfg(not(target_arch = "wasm32"))]
 fn name_in(path: &str) -> String {
     path.rsplit(['/', '\\'])
         .find(|s| !s.is_empty())
@@ -273,6 +374,7 @@ fn name_in(path: &str) -> String {
 
 /// `path` with each component's trailing dots and spaces dropped, as Windows reads a name; a
 /// component of dots and spaces only (other than `.` and `..`) is refused.
+#[cfg(not(target_arch = "wasm32"))]
 fn normalized(path: &str) -> Result<PathBuf, Refusal> {
     let (drive, rest) = if has_drive(path) {
         (&path[..2], &path[2..])
@@ -300,22 +402,23 @@ fn normalized(path: &str) -> Result<PathBuf, Refusal> {
 }
 
 #[cfg(unix)]
-fn executable(meta: &std::fs::Metadata) -> bool {
+#[cfg(not(target_arch = "wasm32"))]
+fn executable(meta: &Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     meta.permissions().mode() & 0o111 != 0
 }
 
 #[cfg(not(unix))]
-fn executable(_: &std::fs::Metadata) -> bool {
+#[cfg(not(target_arch = "wasm32"))]
+fn executable(_: &Metadata) -> bool {
     false
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use std::fs;
 
     use super::*;
-    use crate::linked_target::plays;
 
     /// A fresh folder of the test's own, removed when the test ends.
     struct Folder(PathBuf);
@@ -335,8 +438,8 @@ mod tests {
             path
         }
 
-        fn opened(&self) -> Option<(&Path, RecentKind)> {
-            Some((self.0.as_path(), RecentKind::Folder))
+        fn opened(&self) -> Option<&Path> {
+            Some(self.0.as_path())
         }
     }
 
@@ -475,10 +578,7 @@ mod tests {
         // the check reads only its text, so no mount is triggered.
         let base = Path::new("/Users/someone/decks");
         assert_eq!(
-            lexical(
-                "/net/host/share/report.pdf",
-                Some((base, RecentKind::Folder))
-            ),
+            lexical("/net/host/share/report.pdf", Some(base)),
             Ok(PathBuf::from("/net/host/share/report.pdf"))
         );
         assert!(refused_kind(lexical("/net/host/share/tool.exe", None)));
@@ -512,5 +612,68 @@ mod tests {
                 looked: f.0.join("gone.pdf")
             })
         );
+    }
+}
+
+#[cfg(test)]
+mod shared_tests {
+    use super::*;
+
+    /// A presentation named with a slide after `#` is that presentation, at the slide the
+    /// fragment's second field numbers.
+    #[test]
+    fn a_fragment_names_the_slide_of_a_presentation() {
+        assert_eq!(
+            slide_named("other.pptx#-1,3,"),
+            Some(("other.pptx", Some(3)))
+        );
+        assert_eq!(
+            slide_named("sub/Other.PPTX#256,2,Results"),
+            Some(("sub/Other.PPTX", Some(2)))
+        );
+        assert_eq!(slide_named("other.pptx#"), Some(("other.pptx", None)));
+        assert_eq!(slide_named("other.pptx#a,b,c"), Some(("other.pptx", None)));
+        assert_eq!(slide_named("other.pptx#-1,0,"), Some(("other.pptx", None)));
+        assert_eq!(slide_named("other.pptx"), None);
+        assert_eq!(slide_named("report.pdf#page=2"), None);
+        assert_eq!(slide_named("macro.pptm#-1,2,"), None);
+    }
+
+    /// A link names a file of the picked folder only by a path inside it.
+    #[test]
+    fn a_link_names_a_file_of_the_folder_only_inside_it() {
+        assert_eq!(in_folder("other.pptx").as_deref(), Some("other.pptx"));
+        assert_eq!(
+            in_folder("./decks/../talks/My%20Deck.pptx").as_deref(),
+            Some("talks/My Deck.pptx")
+        );
+        assert_eq!(
+            in_folder("sub\\other.pptx").as_deref(),
+            Some("sub/other.pptx")
+        );
+        for link in [
+            "../other.pptx",
+            "/Users/a/other.pptx",
+            "C:\\decks\\other.pptx",
+            "file:///a/other.pptx",
+            "https://a.com/other.pptx",
+            "//server/other.pptx",
+            "",
+            ".",
+        ] {
+            assert_eq!(in_folder(link), None, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_named_by_its_last_segment_decoded() {
+        assert_eq!(
+            file_name("file:///Users/a/My%20Report.xlsx"),
+            "My Report.xlsx"
+        );
+        assert_eq!(file_name("..\\data\\q3.xlsx"), "q3.xlsx");
+        assert_eq!(file_name("plain.txt"), "plain.txt");
+        assert_eq!(percent_decoded("100%"), "100%");
+        assert_eq!(percent_decoded("%E2%80%9C"), "\u{201c}");
     }
 }

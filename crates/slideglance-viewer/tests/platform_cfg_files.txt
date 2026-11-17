@@ -15,9 +15,7 @@ hosts.rs | dialog
 ink_edit.rs | threads
 inking.rs | threads
 lib.rs | availability
-link_target.rs | files
 links.rs | files
-local_fs.rs | files
 media.rs | files
 normal.rs | availability
 pptx_export.rs | device
