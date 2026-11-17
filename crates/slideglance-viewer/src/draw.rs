@@ -30,6 +30,7 @@ use crate::{View, Viewer};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_panels::show::Bar;
 use slideglance_panels::show::NormalInk;
+use slideglance_panels::show::ShowState;
 use slideglance_panels::show::ink::kept::{kept_parts, rgb_of};
 use slideglance_panels::show::starting_ink;
 use slideglance_panels::show::strokes::{ShowInk, Tool};
@@ -62,7 +63,7 @@ impl Viewer {
     /// The ink tools of the window: the show's while a show runs, the normal view's otherwise.
     /// `None` in the views that draw no ink.
     pub(crate) fn tools(&self) -> Option<&ShowInk> {
-        match (&self.deck_view.show, self.view) {
+        match (self.show_on_screen(), self.view) {
             (Some(show), _) => Some(show.ink()),
             (None, View::Normal) => Some(&self.drawing.ink.tools),
             (None, _) => None,
@@ -88,10 +89,13 @@ impl Viewer {
     }
 
     pub(crate) fn tools_mut(&mut self) -> Option<&mut ShowInk> {
-        match (&mut self.deck_view.show, self.view) {
-            (Some(show), _) => Some(show.ink_mut()),
-            (None, View::Normal) => Some(&mut self.drawing.ink.tools),
-            (None, _) => None,
+        let view = self.view;
+        if self.show_on_screen().is_some() {
+            return self.show_on_screen_mut().map(ShowState::ink_mut);
+        }
+        match view {
+            View::Normal => Some(&mut self.drawing.ink.tools),
+            _ => None,
         }
     }
 

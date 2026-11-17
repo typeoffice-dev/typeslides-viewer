@@ -36,15 +36,13 @@ impl Viewer {
 
     /// Where the window stands for the view shown.
     pub(crate) fn window_screen(&self) -> WindowScreen {
-        self.deck_view
-            .show
-            .as_ref()
+        self.show_on_screen()
             .map_or(WindowScreen::Window, |show| show.window_screen(self.view))
     }
 
     /// Whether one of the presenter view's commands runs now, beyond its view.
     pub(crate) fn presenter_need(&self, command: Command) -> bool {
-        let (Some(show), Some(slot)) = (self.deck_view.show.as_ref(), slot_of(command)) else {
+        let (Some(show), Some(slot)) = (self.show_on_screen(), slot_of(command)) else {
             return false;
         };
         show.presenter_need(slot, self.view)

@@ -173,6 +173,18 @@ impl Viewer {
                 }
                 self.linked_sessions.threads.push((thread, path));
                 self.start_linked_show();
+                // A presentation whose first build made no deck has no show to play: it is
+                // taken off at once and told.
+                if !self.linked.top().is_some_and(LinkedShow::running) {
+                    let name = self.linked_name().unwrap_or_default();
+                    self.linked_show_ended();
+                    self.hosts
+                        .dialogs
+                        .open(ViewerDialog::Link(LinkDialog::Unreadable {
+                            name,
+                            reason: None,
+                        }));
+                }
                 ctx.request_repaint();
             }
             Err(OpenError::Doc(error)) => {

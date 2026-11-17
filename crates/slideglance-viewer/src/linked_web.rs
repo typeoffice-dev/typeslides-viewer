@@ -161,6 +161,15 @@ impl Viewer {
                 let view = self.view;
                 let start = self.show_start();
                 self.with_show(None, |cx| cx.set_view(view, &start));
+                // A presentation whose first build made no deck has no show to play.
+                if !self.linked.top().is_some_and(LinkedShow::running) {
+                    let name = self.linked_name().unwrap_or_default();
+                    self.linked_web_ended();
+                    self.notify(Message::new(
+                        keys::VIEWER_LINK_UNREADABLE,
+                        Args::new().text("name", name),
+                    ));
+                }
             }
             Err(error) => {
                 // The page's log keeps why; the status line names the presentation.
