@@ -293,7 +293,7 @@ fn a_presentation_from_before_powerpoint_97_is_refused_with_its_reason() {
         h.state().viewer.bar().map(|bar| bar.kind),
         Some(MessageKind::Error)
     );
-    h.get_by_label_contains("너무 오래된 형식의 프레젠테이션 파일이라");
+    h.get_by_label_contains("너무 오래된 형식의 프레젠테이션 파일입니다");
     drop(message);
 }
 
