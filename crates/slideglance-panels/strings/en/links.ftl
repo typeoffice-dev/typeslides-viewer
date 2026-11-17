@@ -15,7 +15,7 @@ viewer-link-open = Open
 ## The file is not there
 viewer-link-missing-title = The file cannot be found
 viewer-link-missing = The file “{ $file }” cannot be found.
-viewer-link-missing-where = The viewer looked for it here:
+viewer-link-missing-where = Where it was looked for:
 
 ## Files links do not open
 viewer-link-kind-title = The file is not opened
