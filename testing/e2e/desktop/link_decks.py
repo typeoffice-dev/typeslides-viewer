@@ -1,6 +1,6 @@
 """Writes the show-link decks the link scenarios open (links.mjs): the frame deck exported to a
 PPTX, then one copy per link, its third slide covered by a clear rectangle whose click runs the
-link. A slide jump goes to the fifth slide; the custom show 「지역별 상세」 holds the fifth slide.
+link. The presentations two of the links name are links.mjs's to write. A slide jump goes to the fifth slide; the custom show 「지역별 상세」 holds the fifth slide.
 
 Usage: python3 -I link_decks.py <deck.pptx> <out-dir>. Prints the decks written, one name per
 line.
@@ -19,7 +19,12 @@ LINKS = [
     ("macro", "ppaction://macro?name=Module1.ShowTotals", None),
     ("verb", "ppaction://ole?verb=0", None),
     ("file", "ppaction://hlinkfile", (HLINK, "분기 실적.xlsx")),
-    ("presentation", "ppaction://hlinkpres?slideindex=2&amp;slidetitle=", (HLINK, "연간 계획.pptx")),
+    # A template is no presentation the show plays: it is asked about as a file another app opens.
+    ("presentation", "ppaction://hlinkpres?slideindex=2&amp;slidetitle=", (HLINK, "연간 계획.potx")),
+    # A presentation the show plays as a show of its own, and one that cannot be read
+    # (links.mjs writes both beside the decks).
+    ("linked", "ppaction://hlinkfile", (HLINK, "연간 계획.pptx")),
+    ("linked-unreadable", "ppaction://hlinkfile", (HLINK, "손상됨.pptx")),
     ("kind", "ppaction://hlinkfile", (HLINK, "집계.xlsm")),
     ("remote", "ppaction://hlinkfile", (HLINK, "//서버/공유/분기 실적.xlsx")),
     ("jump", "ppaction://hlinksldjump", (SLIDE, "slide5.xml")),

@@ -37,5 +37,12 @@ viewer-link-verb = This link is set to run an action of an embedded object.
 viewer-link-verb-hint = An object’s actions run in the app that made the object. SlideGlance Viewer does not run them.
 viewer-link-ok = OK
 
+## A presentation a link plays as a show of its own
+viewer-link-unreadable-title = The presentation cannot be opened
+viewer-link-unreadable = The presentation “{ $name }” this link points to cannot be opened.
+viewer-link-depth-title = No more presentations can be opened
+viewer-link-depth = Shows of presentations opened from links can stand { $count } deep.
+viewer-link-depth-hint = Ending this show goes back to the show that opened it.
+
 ## In a browser
 viewer-link-web-file = This link opens the file “{ $file }”, which a browser cannot open.

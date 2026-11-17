@@ -2,11 +2,12 @@
 //! the pointer is a pointing hand, and a press follows it. A slide jump, a custom show and the
 //! last slide viewed move the show through the playback's show plan and the show's route; a
 //! web address opens in the system's browser. A file or another presentation is checked first
-//! (`crate::link_target`: a local document, picture, sound or video only) and opens only after
-//! the person confirms its whole resolved path, in the system's app for it; a program, a macro
-//! and an object's action are never run, and a dialog says what the link asked for. The areas a
-//! press is tested against are the drawing's own (`slideglance_render::boxes::links`), read once
-//! per drawing of the slide shown.
+//! (`crate::link_target`: a local document, picture, sound or video only). A presentation the
+//! show plays (`crate::linked_target`) opens at once as a show of its own, read by the viewer's
+//! own session; any other file opens only after the person confirms its whole resolved path, in
+//! the system's app for it. A program, a macro and an object's action are never run, and a
+//! dialog says what the link asked for. The areas a press is tested against are the drawing's
+//! own (`slideglance_render::boxes::links`), read once per drawing of the slide shown.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::io;
@@ -24,7 +25,11 @@ use slideglance_l10n::{Args, Message};
 use slideglance_l10n::{Localizer, ScreenText};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, Tone};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_panels::show::LINKED_DEPTH;
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_pptx::Unlocking;
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
@@ -32,6 +37,8 @@ use crate::hosts::ViewerDialog;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::link_target::{Refusal, confirmed, lexical, unasked};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::linked_target::{plays, slide_named};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{View, Viewer};
@@ -72,6 +79,14 @@ pub(crate) enum LinkDialog {
     Remote,
     /// Nothing where the link points.
     Missing { file: String, looked: PathBuf },
+    /// A presentation a link plays that could not be read: its name and, when the import said,
+    /// the sentence of its kind of failure.
+    Unreadable {
+        name: String,
+        reason: Option<Message>,
+    },
+    /// A link pressed in the deepest linked show the viewer plays.
+    Depth,
 }
 
 /// The name a dialog shows for the file `file` names: its last path segment, decoded.
@@ -116,7 +131,12 @@ fn dialog_for(request: LinkRequest, opened: Option<(&Path, RecentKind)>) -> Link
         LinkRequest::Macro(name) => return LinkDialog::Macro(name),
         LinkRequest::Verb => return LinkDialog::Verb,
     };
-    match lexical(&link, opened) {
+    // A presentation named with a slide after `#` is that presentation at that slide.
+    let (target, slide) = match slide_named(&link) {
+        Some((file, named)) => (file.to_owned(), named.or(slide)),
+        None => (link.clone(), slide),
+    };
+    match lexical(&target, opened) {
         Ok(path) => LinkDialog::Open {
             link,
             path,
@@ -227,9 +247,11 @@ impl Viewer {
     fn ask_link(&mut self, request: LinkRequest) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = dialog_for(request, self.opened());
+            let dialog = dialog_for(request, self.link_base());
             match &dialog {
-                // A kind PowerPoint opens without asking: the press is the confirmation.
+                // A presentation the show plays, and a kind PowerPoint opens without asking: the
+                // press is the confirmation.
+                LinkDialog::Open { path, .. } if plays(path) => self.open_linked(&dialog),
                 LinkDialog::Open {
                     path,
                     presentation: false,
@@ -238,8 +260,12 @@ impl Viewer {
                 _ => self.hosts.dialogs.open(ViewerDialog::Link(dialog)),
             }
         }
+        // A browser plays a presentation of the folder it was given, and says why it opens
+        // nothing else.
         #[cfg(target_arch = "wasm32")]
-        self.notify(web_notice(&request));
+        if !self.open_linked_web(&request) {
+            self.notify(web_notice(&request));
+        }
     }
 
     /// Draws the link dialog while one is open, and acts on what the person did: 「열기」
@@ -287,8 +313,12 @@ impl Viewer {
             }
         };
         // A path that resolves to another file, or one asked about only because its kind is
-        // opened unasked and whose target is of another kind, is asked about with its target.
-        if &target != path || (unasked(path) && !unasked(&target)) {
+        // opened unasked or played and whose target is of another kind, is asked about with its
+        // target.
+        if &target != path
+            || (unasked(path) && !unasked(&target))
+            || (plays(path) && !plays(&target))
+        {
             self.hosts
                 .dialogs
                 .open(ViewerDialog::Link(LinkDialog::Open {
@@ -297,6 +327,11 @@ impl Viewer {
                     presentation: *presentation,
                     slide: *slide,
                 }));
+            return;
+        }
+        // A presentation the show plays is read and played by the viewer itself.
+        if plays(&target) {
+            self.open_linked_show(target, *slide, Unlocking::default());
             return;
         }
         let opened = self
@@ -336,6 +371,8 @@ pub(crate) fn link_spec(l10n: &Localizer, dialog: &LinkDialog) -> DialogSpec {
         LinkDialog::Kind { .. } => (keys::VIEWER_LINK_KIND_TITLE, ok()),
         LinkDialog::Remote => (keys::VIEWER_LINK_REMOTE_TITLE, ok()),
         LinkDialog::Missing { .. } => (keys::VIEWER_LINK_MISSING_TITLE, ok()),
+        LinkDialog::Unreadable { .. } => (keys::VIEWER_LINK_UNREADABLE_TITLE, ok()),
+        LinkDialog::Depth => (keys::VIEWER_LINK_DEPTH_TITLE, ok()),
     };
     DialogSpec {
         title: l10n.text(title),
@@ -429,6 +466,20 @@ pub(crate) fn link_body(l10n: &Localizer, dialog: &LinkDialog) -> Vec<Line> {
             )),
             hint(keys::VIEWER_LINK_MISSING_WHERE),
             Line::Path(looked.display().to_string()),
+        ],
+        LinkDialog::Unreadable { name, reason } => {
+            let mut lines = vec![named(keys::VIEWER_LINK_UNREADABLE, name)];
+            if let Some(reason) = reason {
+                lines.push(Line::Text(l10n.message(reason), true));
+            }
+            lines
+        }
+        LinkDialog::Depth => vec![
+            text(Message::new(
+                keys::VIEWER_LINK_DEPTH,
+                Args::new().number("count", LINKED_DEPTH as f64),
+            )),
+            hint(keys::VIEWER_LINK_DEPTH_HINT),
         ],
     }
 }

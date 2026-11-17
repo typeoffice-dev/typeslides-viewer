@@ -15,8 +15,10 @@
 //!    alternate data stream, `notes.txt:run.exe`) is refused.
 //! 3. The extension of the path must be in [`OPENED`].
 //!
-//! A file of a kind PowerPoint also opens without asking ([`UNASKED`]) is not asked about: the
-//! press on the link is the confirmation, and the checks below run at once.
+//! A file of a kind PowerPoint also opens without asking ([`UNASKED`]), and a presentation the
+//! show plays as a show of its own (`crate::linked_target::PLAYED`), is not asked about: the press
+//! on the link is the confirmation, and the checks below run at once. A presentation named with a
+//! slide after `#` (`crate::linked_target::slide_named`) is checked as the presentation alone.
 //!
 //! After the confirmation ([`confirmed`]), the path is resolved by the file system, symbolic
 //! links followed. The final target must be on a local file system (`crate::local_fs`), be a file
@@ -30,10 +32,11 @@
 //! lenient: in a slide show it opens `bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg` and
 //! `pptx` without asking (a presentation as a show of its own), and asks before `png`, `pdf` and
 //! `rtf` (measured in PowerPoint 16.114 by pressing a file link of each kind in a show,
-//! `testing/powerpoint-probes/file-links`). The viewer passes a linked file to the system's
-//! default program, so it asks for every other kind, `pptx` among them, opens only the
-//! allowlist, and leaves out `htm` and `html`, which run scripts in the browser that opens them. A link may point anywhere on
-//! the computer's own disks; the confirmation shows the whole path.
+//! `testing/powerpoint-probes/file-links`). The viewer plays a linked `pptx` or `ppsx` itself
+//! as a show of its own and passes any other linked file to the system's default program, so it
+//! asks for every other kind, opens only the allowlist, and leaves out `htm` and `html`, which
+//! run scripts in the browser that opens them. A link may point anywhere on the computer's own
+//! disks; the confirmation shows the whole path.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -51,12 +54,11 @@ pub(crate) const OPENED: [&str; 34] = [
     "mp3", "m4a", "wav", "aac", "aiff", "mp4", "m4v", "mov", "avi", "wmv",
 ];
 
-/// The kinds a link opens without asking, by lowercase extension: those PowerPoint 16.114 opens
-/// without its security prompt (`bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg`, `pptx`)
-/// that are also in [`OPENED`] and that only show what they hold in the program the system opens
-/// them with. PowerPoint plays a linked `pptx` as a show inside itself; the viewer hands a linked
-/// file to the system's default program, so a presentation is asked about as every other kind
-/// another program interprets.
+/// The kinds a link opens in another program without asking, by lowercase extension: those
+/// PowerPoint 16.114 opens without its security prompt (`bmp`, `wri`, `txt`, `htm`, `html`,
+/// `gif`, `jpg`, `jpeg`) that are also in [`OPENED`] and that only show what they hold in the
+/// program the system opens them with. A linked presentation is no such kind: the viewer plays it
+/// itself (`crate::linked_show`).
 pub(crate) const UNASKED: [&str; 5] = ["txt", "bmp", "gif", "jpg", "jpeg"];
 
 /// Whether `path` is of a kind a link opens without asking ([`UNASKED`]).
@@ -313,6 +315,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::linked_target::plays;
 
     /// A fresh folder of the test's own, removed when the test ends.
     struct Folder(PathBuf);
@@ -486,12 +489,17 @@ mod tests {
         for name in ["a.txt", "a.BMP", "a.gif", "a.jpg", "a.JPEG"] {
             assert!(unasked(Path::new(name)), "{name}");
         }
-        // PowerPoint opens a linked presentation unasked as a show of its own; the viewer hands
-        // the file to the system, so it asks.
+        // A linked presentation is played by the viewer itself, not handed to another program.
         for name in [
             "a.pptx", "a.pdf", "a.png", "a.rtf", "a.html", "a.htm", "a.wri", "a.docx", "a",
         ] {
             assert!(!unasked(Path::new(name)), "{name}");
+        }
+        for name in ["a.pptx", "a.PPTX", "a.ppsx"] {
+            assert!(plays(Path::new(name)), "{name}");
+        }
+        for name in ["a.pptm", "a.ppsm", "a.potx", "a.ppt", "a.pps", "a.pdf", "a"] {
+            assert!(!plays(Path::new(name)), "{name}");
         }
     }
 
