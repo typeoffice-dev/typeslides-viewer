@@ -1,9 +1,11 @@
 //! The web's first build of a presentation run between frames (viewer.md 「웹」 읽는 중): the
 //! browser has no thread to spare, so the session's first build runs in steps
-//! ([`Session::view_files_stepping`], [`Session::view_pptx_stepping`]), [`STEP_BUDGET`] of
-//! them a frame ([`IDLE_STEP_BUDGET`] while the window gets no input), and the status line and the slide area show its step and its slide count
-//! meanwhile, as the desktop's 「빌드하는 중」 does. The steps are the build run at once, so
-//! what it makes is the same; an edit's build is not stepped.
+//! ([`Session::view_files_stepping`], [`Session::view_pptx_stepping`]),
+//! [`slideglance_panels::stepping::STEP_BUDGET`] of them a frame
+//! ([`slideglance_panels::stepping::IDLE_STEP_BUDGET`] while the window gets no input), and the
+//! status line and the slide area show its step and its slide count meanwhile, as the desktop's
+//! 「빌드하는 중」 does. The steps are the build run at once, so what it makes is the same; an
+//! edit's build is not stepped.
 //!
 //! A presentation opened with a slide first ([`Viewer::open_bytes_from`]) is shown once that
 //! slide is built, from a preview of the deck ([`Session::view_pptx_preview_unlocked`]); the
@@ -18,6 +20,7 @@ use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
+#[cfg(test)]
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -25,6 +28,9 @@ use std::time::Instant;
 use egui::Context;
 use slideglance_doc::steps::step;
 use slideglance_doc::{BuildProgress, DocError};
+use slideglance_panels::stepping::completion_budget;
+#[cfg(test)]
+use slideglance_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use slideglance_pptx::Unlocking;
 use slideglance_session::{BuildState, Completion, Session};
 #[cfg(target_arch = "wasm32")]
@@ -34,9 +40,6 @@ use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::OpenRefusal;
 use crate::unlocking::LockedFrom;
 use crate::{Viewer, reason};
-
-/// The time a frame gives the build: half a 60 Hz frame, the rest left to drawing.
-pub const STEP_BUDGET: Duration = Duration::from_millis(8);
 
 /// The seconds the rest of a build waits for the slide shown first to be drawn.
 const COMPLETION_WAIT_SECONDS: f64 = 1.5;
@@ -52,9 +55,6 @@ fn defers(stood_in: bool, drawing: bool, since: &mut Option<f64>, now: f64) -> b
     let began = *since.get_or_insert(now);
     now - began < COMPLETION_WAIT_SECONDS
 }
-
-/// The time a frame gives the rest of the build while the window gets no input.
-pub const IDLE_STEP_BUDGET: Duration = Duration::from_millis(32);
 
 /// What a first build in steps makes: the session, and when it holds a preview, the rest of
 /// the build.
@@ -272,31 +272,6 @@ impl Viewer {
         }
         ctx.request_repaint();
     }
-}
-
-/// Steps `build` for the time a frame gives a build ([`completion_budget`]); what it ended with,
-/// or `None` while it goes on.
-pub(crate) fn step_for_a_frame<T>(
-    build: Pin<&mut (dyn Future<Output = T> + '_)>,
-    ctx: &Context,
-) -> Option<T> {
-    let until = Instant::now() + completion_budget(ctx);
-    let mut build = build;
-    loop {
-        if let Some(ended) = step(build.as_mut()) {
-            return Some(ended);
-        }
-        if Instant::now() >= until {
-            return None;
-        }
-    }
-}
-
-/// The time a frame gives the rest of a presentation's build: [`STEP_BUDGET`], more while the
-/// person gives the window no input.
-fn completion_budget(ctx: &Context) -> Duration {
-    let idle = ctx.input(|i| i.events.is_empty() && !i.pointer.is_moving());
-    if idle { IDLE_STEP_BUDGET } else { STEP_BUDGET }
 }
 
 #[cfg(test)]

@@ -9,122 +9,20 @@
 
 use std::io::{Error, ErrorKind};
 
-use slideglance_doc::{Diagnostic, DocError, HiddenError, InkEditError, Severity};
+#[cfg(test)]
+use slideglance_doc::DocError;
+use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_l10n::{Args, Message};
-use slideglance_pptx::{
-    CryptoError, DisassembleError, Limit, LimitExceeded, MergeError, PptxError,
-};
+#[cfg(test)]
+use slideglance_pptx::{MergeError, PptxError};
 use slideglance_session::SessionError;
 
-pub use slideglance_panels::reason::{canvas_error, render_error};
+pub use slideglance_panels::reason::{
+    canvas_error, doc_error, merge_error, pptx_error, render_error,
+};
 
 use crate::keys;
 use crate::pptx_export::PptxExportError;
-
-const MIB: f64 = 1_048_576.0;
-
-/// A size in bytes as the megabytes the screen states, to one decimal.
-fn megabytes(bytes: u64) -> f64 {
-    (bytes as f64 / MIB * 10.0).round() / 10.0
-}
-
-/// Why the presentation could not be built.
-#[must_use]
-pub fn doc_error(error: &DocError) -> Message {
-    match error {
-        DocError::Author(diagnostics) | DocError::Model(diagnostics) => {
-            source_problems(diagnostics)
-        }
-        DocError::Script(_) => source_problems(&error.diagnostics()),
-        DocError::Assemble(_) => Message::from(keys::VIEWER_REASON_STRUCTURE),
-        DocError::Write(e) | DocError::Read(e) => pptx_error(e),
-        DocError::Disassemble(e) => disassemble_error(e),
-        DocError::Layout(_) => Message::from(keys::VIEWER_REASON_LAYOUT),
-        // A clipboard package is not the viewer's to read.
-        DocError::Clip(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
-        DocError::Merge(e) => merge_error(e),
-    }
-}
-
-/// The source's problems: the errors among `diagnostics`, or all of them when none is an
-/// error; a script that failed without any is a failure of the script itself.
-fn source_problems(diagnostics: &[Diagnostic]) -> Message {
-    let errors = diagnostics
-        .iter()
-        .filter(|d| d.severity == Severity::Error)
-        .count();
-    let count = match (diagnostics.len(), errors) {
-        (0, _) => return Message::from(keys::VIEWER_REASON_SCRIPT),
-        (all, 0) => all,
-        (_, errors) => errors,
-    };
-    Message::new(
-        keys::VIEWER_REASON_SOURCE,
-        Args::new().number("count", count as f64),
-    )
-}
-
-fn disassemble_error(error: &DisassembleError) -> Message {
-    match error {
-        DisassembleError::NoPresentation => Message::from(keys::VIEWER_REASON_NO_PRESENTATION),
-        DisassembleError::MissingPart(_) | DisassembleError::Relationships { .. } => {
-            Message::from(keys::VIEWER_REASON_NOT_PACKAGE)
-        }
-    }
-}
-
-/// Why an edit could not be written into the package the presentation was imported from.
-#[must_use]
-pub fn merge_error(error: &MergeError) -> Message {
-    match error {
-        MergeError::Package(e) => pptx_error(e),
-        MergeError::Xml { .. } | MergeError::Relationships(_) => {
-            Message::from(keys::VIEWER_REASON_MERGE_PARTS)
-        }
-        MergeError::Strict => Message::from(keys::VIEWER_REASON_MERGE_STRICT),
-    }
-}
-
-/// Why a PPTX package could not be read.
-#[must_use]
-pub fn pptx_error(error: &PptxError) -> Message {
-    match error {
-        PptxError::Zip(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
-        PptxError::Io(_) => Message::from(keys::VIEWER_REASON_READ_FAILED),
-        PptxError::Encrypted => Message::from(keys::VIEWER_REASON_ENCRYPTED),
-        PptxError::Encryption(e) => crypto_error(e),
-        PptxError::OldFormat => Message::from(keys::VIEWER_REASON_OLD_FORMAT),
-        PptxError::NeedsRepair(_) => Message::from(keys::VIEWER_REASON_NEEDS_REPAIR),
-        PptxError::Limit(limit) => limit_exceeded(limit),
-    }
-}
-
-/// Why a package encrypted with a password could not be opened.
-fn crypto_error(error: &CryptoError) -> Message {
-    match error {
-        CryptoError::WrongPassword => Message::from(keys::VIEWER_REASON_WRONG_PASSWORD),
-        CryptoError::Integrity => Message::from(keys::VIEWER_REASON_INTEGRITY),
-        CryptoError::Unsupported(_) => Message::from(keys::VIEWER_REASON_ENCRYPTION_UNSUPPORTED),
-        CryptoError::Damaged(_) => Message::from(keys::VIEWER_REASON_ENCRYPTION_DAMAGED),
-    }
-}
-
-fn limit_exceeded(exceeded: &LimitExceeded) -> Message {
-    let size = Args::new().number("size", megabytes(exceeded.bound));
-    match exceeded.limit {
-        Limit::InputBytes => Message::new(keys::VIEWER_REASON_TOO_LARGE, size),
-        Limit::LoadedPartBytes => Message::new(keys::VIEWER_REASON_PART_TOO_LARGE, size),
-        Limit::PartBytes | Limit::TotalBytes => {
-            Message::new(keys::VIEWER_REASON_TOO_MUCH_CONTENT, size)
-        }
-        Limit::XmlPartBytes | Limit::TotalXmlBytes => {
-            Message::new(keys::VIEWER_REASON_TOO_MUCH_STRUCTURE, size)
-        }
-        Limit::EndRecords | Limit::Entries | Limit::Relationships | Limit::DirectoryBytes => {
-            Message::from(keys::VIEWER_REASON_TOO_MANY_PARTS)
-        }
-    }
-}
 
 /// Why the presentation could not be exported as PPTX.
 #[must_use]
