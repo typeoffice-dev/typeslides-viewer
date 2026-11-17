@@ -25,6 +25,11 @@ LINKS = [
     # (links.mjs writes both beside the decks).
     ("linked", "ppaction://hlinkfile", (HLINK, "연간 계획.pptx")),
     ("linked-unreadable", "ppaction://hlinkfile", (HLINK, "손상됨.pptx")),
+    # Linked shows two deep, each started on its third slide where its link stands, and the
+    # link the deepest one holds (links.mjs names the copies).
+    ("linked-deep", "ppaction://hlinkfile", (HLINK, "깊이 1.pptx#-1,3,")),
+    ("deep-1", "ppaction://hlinkfile", (HLINK, "깊이 2.pptx#-1,3,")),
+    ("deep-2", "ppaction://hlinkfile", (HLINK, "깊이 3.pptx#-1,3,")),
     ("kind", "ppaction://hlinkfile", (HLINK, "집계.xlsm")),
     ("remote", "ppaction://hlinkfile", (HLINK, "//서버/공유/분기 실적.xlsx")),
     ("jump", "ppaction://hlinksldjump", (SLIDE, "slide5.xml")),
