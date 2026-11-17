@@ -1,6 +1,7 @@
 //! The marks a caller puts on a slide ([`Highlight`]): an axis-aligned box or a turned
 //! quadrilateral in slide px, with rounded corners, filled and outlined in the caller's colours.
 
+use egui::layers::ShapeIdx;
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
 use slideglance_draw::{Point, Rect as SlideRect};
 
@@ -32,6 +33,22 @@ pub struct Highlight {
     pub fill: Color32,
     /// The outline drawn outside it, if any.
     pub stroke: Option<Stroke>,
+}
+
+/// A place in the canvas's paint list, above the slide and its highlights and under the
+/// selection and its handles, where the caller paints marks of its own over an element: what
+/// it paints there never covers a handle.
+#[derive(Clone)]
+pub struct MarkSlot {
+    pub(crate) painter: Painter,
+    pub(crate) at: ShapeIdx,
+}
+
+impl MarkSlot {
+    /// Paints `shapes`, in screen points, in the place, clipped to the canvas.
+    pub fn paint(&self, shapes: Vec<Shape>) {
+        self.painter.set(self.at, Shape::Vec(shapes));
+    }
 }
 
 impl Highlight {
