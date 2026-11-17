@@ -89,10 +89,12 @@ fn a_file_link_asks_before_it_opens() {
     held(h, frame, "links_file");
 }
 
+/// A presentation the show does not play (a template) is asked about; a `pptx` plays unasked
+/// (rules_linked_show).
 #[test]
 fn a_link_to_another_presentation_asks_before_it_opens() {
     let frame = "뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인";
-    let target = format!("{DOCS}/연간 계획.pptx");
+    let target = format!("{DOCS}/연간 계획.potx");
     let h = pressed(
         package("ppaction://hlinkpres?slideindex=2", Some(&target)),
         frame,
