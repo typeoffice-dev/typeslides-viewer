@@ -111,3 +111,5 @@ text_effects
 text_paragraph
 link
 comment_add
+add
+subtract
