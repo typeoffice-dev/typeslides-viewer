@@ -31,7 +31,8 @@ use slideglance_panels::show::LINKED_DEPTH;
 use slideglance_panels::show::link_target::file_name;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_panels::show::link_target::{
-    Refusal, SystemProbe, confirmed, lexical, mounts, plays, proven_local, slide_named, unasked,
+    Mount, Refusal, SystemProbe, confirmed, lexical, mounts, plays, proven_local, slide_named,
+    unasked,
 };
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 #[cfg(not(target_arch = "wasm32"))]
@@ -235,7 +236,7 @@ impl Viewer {
             // press as the confirmation, once their path is proven to lie on this computer's own
             // disks from the mount table alone; any other is asked about first.
             match &dialog {
-                LinkDialog::Open { path, .. } if skips && proven_on_this_computer(path) => {
+                LinkDialog::Open { path, .. } if skips && self.mount_table.proves_local(path) => {
                     self.open_linked(&dialog);
                 }
                 _ => self.hosts.dialogs.open(ViewerDialog::Link(dialog)),
@@ -330,11 +331,33 @@ impl Viewer {
     }
 }
 
-/// Whether `path` is proven to lie on this computer's own disks without reading anything of it
-/// on another mount (`slideglance_panels::show::link_target::proven_local`).
+/// The system's table of mounts as the show running read it: read at the first link press that
+/// needs it and kept until the show ends, so a show asks the system for it once. `None` inside
+/// when it could not be read: nothing is proven local then.
 #[cfg(not(target_arch = "wasm32"))]
-fn proven_on_this_computer(path: &Path) -> bool {
-    mounts().is_ok_and(|table| proven_local(path, &table, &SystemProbe).is_ok())
+#[derive(Default)]
+pub(crate) struct MountTable(Option<Option<Vec<Mount>>>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl MountTable {
+    /// Whether `path` is proven to lie on this computer's own disks without reading anything of
+    /// it on another mount (`slideglance_panels::show::link_target::proven_local`).
+    fn proves_local(&mut self, path: &Path) -> bool {
+        let table = self.0.get_or_insert_with(|| mounts().ok());
+        table
+            .as_deref()
+            .is_some_and(|table| proven_local(path, table, &SystemProbe).is_ok())
+    }
+
+    /// Lets the table go: the show ended.
+    pub(crate) fn forget(&mut self) {
+        self.0 = None;
+    }
+
+    /// Whether the table was read during this show.
+    pub(crate) fn read(&self) -> bool {
+        self.0.is_some()
+    }
 }
 
 /// The folder a relative link of the presentation opened at `opened` is read in: the PPTX

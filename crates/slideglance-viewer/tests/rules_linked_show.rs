@@ -617,3 +617,28 @@ fn the_linking_slides_time_does_not_pass_under_a_linked_show() {
         "its own time went on once it was taken up"
     );
 }
+
+/// The system's table of mounts is read at most once a show: at the first link press that needs
+/// it, kept for the presses after, and let go when the show ends.
+#[test]
+fn the_mount_table_is_read_once_a_show() {
+    let dir = folder("rules-linked-mounts");
+    std::fs::write(dir.join("other.pptx"), file_link("deck.pptx")).unwrap();
+    let host = Arc::new(Recording::default());
+    let mut h = show_of(&dir, file_link("other.pptx"), &host);
+    assert!(!h.state().viewer.mount_table_read(), "not before a press");
+    press_link(&mut h);
+    until_read(&mut h);
+    assert!(h.state().viewer.mount_table_read(), "read at the press");
+    key(&mut h, Key::Escape);
+    assert!(
+        h.state().viewer.mount_table_read(),
+        "kept while the show runs"
+    );
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().viewer.view(), View::Normal);
+    assert!(
+        !h.state().viewer.mount_table_read(),
+        "let go when the show ended"
+    );
+}

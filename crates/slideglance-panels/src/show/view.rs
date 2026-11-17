@@ -322,9 +322,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     }
 
     /// A linked show goes over this one (viewer.md 「연결된 프레젠테이션」): its clock stops
-    /// where it stands, so the slide's timings go on from there when the show is taken up, as
-    /// PowerPoint 16.114 took a timed linking slide up; the media playing pause and their videos
-    /// and camera feeds are taken off the screen, and play on when it is taken up.
+    /// where it stands, so the slide's timings go on from there when the show is taken up; the
+    /// media playing pause and their videos and camera feeds are taken off the screen, and play
+    /// on from where they stood when it is taken up. PowerPoint 16.114 did both: a linking slide
+    /// that moves on after 8 s stood its remaining time after a longer linked show, and a video
+    /// playing on it went on from the frame it showed at the press
+    /// (`testing/powerpoint-probes/linked-show`, `timed-still` and `media`).
     pub fn cover_show(&mut self) {
         let host = self.media;
         let Some(show) = self.show.as_mut() else {
