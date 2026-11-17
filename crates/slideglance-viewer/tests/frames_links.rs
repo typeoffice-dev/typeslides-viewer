@@ -11,10 +11,16 @@
 //! | 「뷰어 · 슬라이드 쇼 · 링크 대상 없음」 | `links_missing` |
 //! | 「뷰어 · 슬라이드 쇼 · 열지 않는 파일」 | `links_kind` |
 //! | 「뷰어 · 슬라이드 쇼 · 열지 않는 위치」 | `links_remote` |
+//! | 「뷰어 · 슬라이드 쇼 · 연결된 프레젠테이션 열 수 없음」 | `links_unreadable` |
+//! | 「뷰어 · 슬라이드 쇼 · 연결된 쇼 깊이」 | `links_depth` |
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
+
+use std::path::Path;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
@@ -24,7 +30,7 @@ use slideglance_pptx::PackageOrigin;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use support::board::{Options, window};
 use support::link_deck::link_package;
-use support::{Framed, common, framed, settle};
+use support::{Framed, common, framed, scratch, settle, viewer_in};
 
 /// The package whose link is `action` with `target` as its relationship's target, when it has one.
 fn package(action: &str, target: Option<&str>) -> Vec<u8> {
@@ -162,6 +168,75 @@ fn a_file_on_another_computer_is_told() {
     );
     h.get_by_role_and_label(Role::Dialog, "이 위치는 열지 않습니다");
     held(h, frame, "links_remote");
+}
+
+/// The show of `dir`/deck.pptx, whose first slide links `target` as a file, on the frame's
+/// display; the link is pressed `presses` times, each linked presentation read before the next.
+fn linked_pressed(
+    dir: &Path,
+    target: &str,
+    presses: usize,
+    frame: &str,
+) -> Harness<'static, Framed> {
+    let file = dir.join("deck.pptx");
+    std::fs::write(&file, package("ppaction://hlinkfile", Some(target))).unwrap();
+    let mut viewer = viewer_in(dir);
+    viewer.open_path(&file);
+    support::opened(&mut viewer);
+    viewer.go_to(0);
+    viewer.set_view(View::Show);
+    let (w, h) = window(frame);
+    let mut h = framed(viewer, Language::Korean, (w, h));
+    settle(&mut h, |s| &s.viewer);
+    let at = pos2(w / 2.0, h.ctx.content_rect().height() / 2.0);
+    for _ in 0..presses {
+        h.event(Event::PointerMoved(at));
+        h.step();
+        for down in [true, false] {
+            h.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: down,
+                modifiers: Modifiers::NONE,
+            });
+            h.step();
+        }
+        let ctx = h.ctx.clone();
+        let end = Instant::now() + Duration::from_secs(120);
+        while h.state().viewer.linked_reading() {
+            assert!(Instant::now() < end, "never read");
+            h.state_mut().viewer.logic(&ctx);
+            sleep(Duration::from_millis(10));
+        }
+        settle(&mut h, |s| &s.viewer);
+    }
+    h
+}
+
+#[test]
+fn a_linked_presentation_that_cannot_be_read_is_told() {
+    let frame = "뷰어 · 슬라이드 쇼 · 연결된 프레젠테이션 열 수 없음";
+    let dir = std::fs::canonicalize(scratch("frames-links-unreadable")).unwrap();
+    std::fs::write(dir.join("연간 계획.pptx"), b"not a package").unwrap();
+    let h = linked_pressed(&dir, "연간 계획.pptx", 1, frame);
+    h.get_by_role_and_label(Role::Dialog, "프레젠테이션을 열 수 없습니다");
+    held(h, frame, "links_unreadable");
+}
+
+#[test]
+fn a_link_past_the_deepest_linked_show_is_told() {
+    let frame = "뷰어 · 슬라이드 쇼 · 연결된 쇼 깊이";
+    let dir = std::fs::canonicalize(scratch("frames-links-depth")).unwrap();
+    for (name, next) in [
+        ("a.pptx", "b.pptx"),
+        ("b.pptx", "c.pptx"),
+        ("c.pptx", "a.pptx"),
+    ] {
+        std::fs::write(dir.join(name), package("ppaction://hlinkfile", Some(next))).unwrap();
+    }
+    let h = linked_pressed(&dir, "a.pptx", 3, frame);
+    h.get_by_role_and_label(Role::Dialog, "프레젠테이션을 더 열 수 없습니다");
+    held(h, frame, "links_depth");
 }
 
 /// The link dialogs fit the display in the pseudo language, Korean and English: no text is cut or

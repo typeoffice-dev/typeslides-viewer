@@ -146,6 +146,9 @@ export const linkScenarios = [
         // holds.
         copyFileSync(pptx, join(decks, "연간 계획.pptx"));
         writeFileSync(join(decks, "손상됨.pptx"), "not a package");
+        copyFileSync(join(decks, "deep-1.pptx"), join(decks, "깊이 1.pptx"));
+        copyFileSync(join(decks, "deep-2.pptx"), join(decks, "깊이 2.pptx"));
+        copyFileSync(pptx, join(decks, "깊이 3.pptx"));
         const home = ctx.folder("home-links");
         seedSettings(home);
         const t = (id, args) => ctx.t(id, args);
@@ -222,9 +225,23 @@ export const linkScenarios = [
         // A presentation that cannot be read: told, and the show stays where it was.
         await onLink(ctx, home, decks, "linked-unreadable", async (app, win) => {
           await pressLink(ctx, app, win, t("viewer-link-unreadable-title"));
+          await holdDialog(ctx, app, win, "뷰어 · 슬라이드 쇼 · 연결된 프레젠테이션 열 수 없음", "linked-unreadable");
           await answer(ctx, app, t("viewer-link-ok"), t("viewer-link-unreadable-title"));
           await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, "the show where it was");
           await app.key(KEY_CODES.Escape);
+        });
+
+        // Two linked shows deep, the link of the deepest one is told and opens nothing.
+        await onLink(ctx, home, decks, "linked-deep", async (app, win) => {
+          const [x, y] = centre(win);
+          for (const depth of [1, 2]) {
+            await pressUntil(ctx, app, [x, y], { role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, `the linked show ${depth} deep on its third slide`);
+            await settle(1500);
+          }
+          await pressLink(ctx, app, win, t("viewer-link-depth-title"));
+          await holdDialog(ctx, app, win, "뷰어 · 슬라이드 쇼 · 연결된 쇼 깊이", "linked-depth");
+          await answer(ctx, app, t("viewer-link-ok"), t("viewer-link-depth-title"));
+          for (let i = 0; i < 3; i++) await app.key(KEY_CODES.Escape);
         });
 
         // Refused before the file system is asked: a kind not opened, a place not opened.
