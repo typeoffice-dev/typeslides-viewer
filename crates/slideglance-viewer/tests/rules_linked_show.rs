@@ -18,6 +18,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
+use slideglance_viewer::commands::Command;
 use slideglance_viewer::{LinkHost, View};
 use support::link_deck::link_package;
 use support::{Framed, encrypted, framed, scratch, settle, viewer_in};
@@ -328,4 +329,75 @@ fn a_macro_presentation_is_not_played() {
         assert_eq!(h.state().viewer.linked_depth(), 0, "{name}");
         assert!(host.0.lock().unwrap().is_empty(), "{name}");
     }
+}
+
+/// The show's tools act on the linked show on screen, and what its pen draws stays there: the
+/// show ends without asking to keep the ink, and the presentation shown takes none.
+#[test]
+fn the_tools_reach_the_linked_show_and_its_ink_stays_there() {
+    let dir = folder("rules-linked-ink");
+    std::fs::write(dir.join("other.pptx"), file_link("deck.pptx")).unwrap();
+    let host = Arc::new(Recording::default());
+    let mut h = show_of(&dir, file_link("other.pptx"), &host);
+    press_link(&mut h);
+    until_read(&mut h);
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::Pen), "the pen");
+    h.run_steps(4);
+    assert!(
+        h.state().viewer.checked(Command::Pen),
+        "the pen is on in the linked show"
+    );
+    let (from, to) = (pos2(400.0, 300.0), pos2(800.0, 500.0));
+    h.event(Event::PointerMoved(from));
+    h.event(Event::PointerButton {
+        pos: from,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+    for i in 1..=10 {
+        let t = i as f32 / 10.0;
+        h.event(Event::PointerMoved(from + (to - from) * t));
+        h.step();
+    }
+    h.event(Event::PointerButton {
+        pos: to,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    h.run();
+    // Escape puts the pen down first, then ends the linked show.
+    for _ in 0..3 {
+        if h.state().viewer.linked_depth() == 0 {
+            break;
+        }
+        key(&mut h, Key::Escape);
+        assert!(
+            h.query_by_role(Role::Dialog).is_none(),
+            "no question about keeping the linked show's ink"
+        );
+    }
+    assert_eq!(h.state().viewer.linked_depth(), 0);
+    assert_eq!(h.state().viewer.view(), View::Show);
+}
+
+/// A link pressed in the reading view plays the linked presentation there too.
+#[test]
+fn a_link_in_the_reading_view_plays_there() {
+    let dir = folder("rules-linked-reading");
+    std::fs::write(dir.join("other.pptx"), file_link("deck.pptx")).unwrap();
+    let host = Arc::new(Recording::default());
+    let mut h = show_of(&dir, file_link("other.pptx"), &host);
+    key(&mut h, Key::Escape);
+    h.state_mut().viewer.go_to(0);
+    h.state_mut().viewer.set_view(View::Reading);
+    settle(&mut h, |s| &s.viewer);
+    press_link(&mut h);
+    until_read(&mut h);
+    assert_eq!(h.state().viewer.linked_depth(), 1);
+    assert_eq!(h.state().viewer.linked_showing(), Some(0));
+    assert_eq!(h.state().viewer.view(), View::Reading);
 }

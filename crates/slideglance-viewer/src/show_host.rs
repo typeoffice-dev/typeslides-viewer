@@ -557,6 +557,31 @@ impl Viewer {
         self.forget_linked_web();
     }
 
+    /// The show on screen: the linked show on top, or the presentation's own.
+    pub(crate) fn show_on_screen(&self) -> Option<&ShowState> {
+        match self.linked.top() {
+            Some(top) => top.show(),
+            None => self.deck_view.show.as_ref(),
+        }
+    }
+
+    /// The show on screen, to change.
+    pub(crate) fn show_on_screen_mut(&mut self) -> Option<&mut ShowState> {
+        match self.linked.top_mut() {
+            Some(top) => top.show_mut(),
+            None => self.deck_view.show.as_mut(),
+        }
+    }
+
+    /// The deck of the show on screen: the linked presentation on top, or the presentation
+    /// shown.
+    pub(crate) fn deck_on_screen(&self) -> Option<&Deck> {
+        match self.linked.top() {
+            Some(top) => top.shown().built().map(|b| b.deck.as_ref()),
+            None => self.deck(),
+        }
+    }
+
     /// The name of the linked presentation whose show is on top, while one is.
     #[must_use]
     pub fn linked_name(&self) -> Option<String> {
@@ -721,26 +746,26 @@ impl Viewer {
     /// show.
     #[must_use]
     pub fn showing(&self) -> Option<usize> {
-        self.deck_view.show.as_ref()?.slide()
+        self.show_on_screen()?.slide()
     }
 
     /// Where the show stands in the deck's show plan.
     #[must_use]
     pub fn show_position(&self) -> Option<&Position> {
-        Some(self.deck_view.show.as_ref()?.position())
+        Some(self.show_on_screen()?.position())
     }
 
     /// The trigger sequences played on the slide the show stands on, in the order they were
     /// started; `None` with no show.
     #[must_use]
     pub fn show_triggers(&self) -> Option<&[TriggerAt]> {
-        Some(self.deck_view.show.as_ref()?.played_triggers())
+        Some(self.show_on_screen()?.played_triggers())
     }
 
     /// How many frames the show asked for because something moved or was due.
     #[must_use]
     pub fn show_frames_asked(&self) -> Option<u64> {
-        Some(self.deck_view.show.as_ref()?.frames_asked())
+        Some(self.show_on_screen()?.frames_asked())
     }
 
     /// What the presenter view shows as coming next: the slide, the step and the time into it;
@@ -752,19 +777,19 @@ impl Viewer {
     /// Whether the transition the show stands in waits for its slides to be drawn.
     #[must_use]
     pub fn show_waits(&self) -> Option<bool> {
-        Some(self.deck_view.show.as_ref()?.waits())
+        Some(self.show_on_screen()?.waits())
     }
 
     /// How many slides' timelines the show holds.
     #[must_use]
     pub fn show_timelines(&self) -> Option<usize> {
-        Some(self.deck_view.show.as_ref()?.timelines())
+        Some(self.show_on_screen()?.timelines())
     }
 
     /// How long the show has run, in seconds, as of its last frame.
     #[must_use]
     pub fn elapsed(&self) -> Option<f64> {
-        self.deck_view.show.as_ref().map(|s| s.elapsed())
+        self.show_on_screen().map(|s| s.elapsed())
     }
 
     /// The notes of the slide shown, as the presenter view sets them.
@@ -789,23 +814,20 @@ impl Viewer {
     /// The displays the show stands on, when it stands on two.
     #[must_use]
     pub fn show_screens(&self) -> Option<Screens> {
-        self.deck_view.show.as_ref()?.presenting().screens
+        self.show_on_screen()?.presenting().screens
     }
 
     /// Whether 「발표자 보기 숨기기」 shows the slide show on the presenter view's display.
     #[must_use]
     pub fn presenter_hidden(&self) -> bool {
-        self.deck_view
-            .show
-            .as_ref()
-            .is_some_and(|s| s.presenting().hidden)
+        self.show_on_screen().is_some_and(|s| s.presenting().hidden)
     }
 
     /// The presenter view's timer at its last frame: the seconds it counted and whether it
     /// runs.
     #[must_use]
     pub fn timer(&self) -> Option<(f64, bool)> {
-        let show = self.deck_view.show.as_ref()?;
+        let show = self.show_on_screen()?;
         let timer = show.presenting().timer?;
         Some((show.elapsed(), timer.running()))
     }
@@ -813,15 +835,13 @@ impl Viewer {
     /// The notes' text size in the presenter view, in points at the display it was read on.
     #[must_use]
     pub fn notes_size(&self) -> Option<f32> {
-        Some(self.deck_view.show.as_ref()?.presenting().notes_size)
+        Some(self.show_on_screen()?.presenting().notes_size)
     }
 
     /// The media of the show playing or paused, with where each stands; empty with no show.
     #[must_use]
     pub fn show_media(&self) -> Vec<MediaState> {
-        self.deck_view
-            .show
-            .as_ref()
+        self.show_on_screen()
             .map(|s| s.media_states())
             .unwrap_or_default()
     }
@@ -908,7 +928,7 @@ impl Viewer {
 
     /// Draws ahead again what the show drew ahead.
     pub(crate) fn forget_ahead(&mut self) {
-        if let Some(show) = self.deck_view.show.as_mut() {
+        if let Some(show) = self.show_on_screen_mut() {
             show.forget_ahead();
         }
     }
@@ -966,12 +986,12 @@ impl Viewer {
 
     /// The show's tools; `None` with no show.
     pub(crate) fn show_ink(&self) -> Option<&ShowInk> {
-        self.deck_view.show.as_ref().map(ShowState::ink)
+        self.show_on_screen().map(ShowState::ink)
     }
 
     /// The show's tools, to change; `None` with no show.
     pub(crate) fn show_ink_mut(&mut self) -> Option<&mut ShowInk> {
-        self.deck_view.show.as_mut().map(ShowState::ink_mut)
+        self.show_on_screen_mut().map(ShowState::ink_mut)
     }
 
     /// Whether the tool command `command` is on.
@@ -1006,7 +1026,7 @@ impl Viewer {
     /// Whether the slide the window or the show stands on holds ink to replay, and a view that
     /// replays it.
     pub(crate) fn can_replay_ink(&self) -> bool {
-        let Some(deck) = self.deck() else {
+        let Some(deck) = self.deck_on_screen() else {
             return false;
         };
         let slide = match self.view {

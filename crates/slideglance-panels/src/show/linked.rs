@@ -37,12 +37,18 @@ use crate::shown::Shown;
 /// How many linked shows may stand over the show of the presentation shown: a link pressed in
 /// the deepest one opens nothing. Each linked presentation is read within the read limits of a
 /// presentation the person opens, which are sized so that one presentation stays within the
-/// app's memory budget (`DESKTOP_READ_LIMITS`, `BROWSER_READ_LIMITS` of the viewer); two linked
-/// over the one shown keep the worst case at three such presentations, and cover the two levels
-/// PowerPoint 16.114 was measured to play (a linked show linking a third presentation). A deck is
-/// untrusted input, and two decks that link each other would otherwise open each other without
-/// end.
+/// app's memory budget (`DESKTOP_READ_LIMITS`, `BROWSER_READ_LIMITS` of the viewer). On the
+/// desktop two stand over the one shown, three such presentations at worst, which covers the two
+/// levels PowerPoint 16.114 was measured to play (a linked show linking a third presentation). A
+/// browser page addresses at most 4 GiB and one presentation at its limits costs about 1.7 GiB,
+/// so one stands there. A deck is untrusted input, and two decks that link each other would
+/// otherwise open each other without end.
+#[cfg(not(target_arch = "wasm32"))]
 pub const LINKED_DEPTH: usize = 2;
+/// How many linked shows may stand over the show of the presentation shown in a browser page
+/// (see the desktop's).
+#[cfg(target_arch = "wasm32")]
+pub const LINKED_DEPTH: usize = 1;
 
 /// The parts of a presentation's show a [`super::ShowCx`] borrows: its build, the view, the
 /// show in progress, the canvas and the slide shown.
@@ -118,6 +124,11 @@ impl LinkedShow {
     #[must_use]
     pub fn show(&self) -> Option<&ShowState> {
         self.show.as_ref()
+    }
+
+    /// The show in progress, to change.
+    pub fn show_mut(&mut self) -> Option<&mut ShowState> {
+        self.show.as_mut()
     }
 
     /// The view its show runs in.
