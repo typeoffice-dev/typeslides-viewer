@@ -17,18 +17,18 @@ viewer-reason-layout = The slides could not be laid out.
 viewer-reason-encrypted = The file is protected with a password.
 viewer-reason-wrong-password = The password is incorrect.
 viewer-reason-integrity = The file may have been changed without permission or damaged.
-viewer-reason-encryption-unsupported = The file is encrypted in a way the viewer does not support.
+viewer-reason-encryption-unsupported = The file is encrypted in a way that is not supported.
 viewer-reason-encryption-damaged = The encrypted file is damaged.
-viewer-reason-old-format = The file is in a presentation format too old for the viewer to open. Open it in a current presentation app and save it in a newer format.
+viewer-reason-old-format = The file is in a presentation format too old to open. Open it in a current presentation app and save it in a newer format.
 viewer-reason-needs-repair = The file needs repair before it can be opened.
 viewer-reason-not-package = The file is not a PPTX file or it is damaged.
 viewer-reason-read-failed = The file could not be read.
 viewer-reason-no-presentation = The file holds no presentation.
-viewer-reason-too-large = The file is larger than the { $size } MB the viewer opens.
-viewer-reason-too-much-content = The file holds more content than the viewer reads ({ $size } MB).
-viewer-reason-too-much-structure = The slide data of the file is larger than the viewer reads ({ $size } MB).
-viewer-reason-part-too-large = A picture or other file of the presentation is larger than the viewer loads at once ({ $size } MB).
-viewer-reason-too-many-parts = The file is made of more parts than the viewer reads.
+viewer-reason-too-large = The file is larger than the { $size } MB that can be opened.
+viewer-reason-too-much-content = The file holds more content than can be read ({ $size } MB).
+viewer-reason-too-much-structure = The slide data of the file is larger than can be read ({ $size } MB).
+viewer-reason-part-too-large = A picture or other file of the presentation is larger than can be loaded at once ({ $size } MB).
+viewer-reason-too-many-parts = The file is made of more parts than can be read.
 
 ## Anything else
 viewer-reason-unknown = An unexpected problem occurred.
