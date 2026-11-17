@@ -518,6 +518,9 @@ pub struct Viewer {
     /// The session of each linked show and the presentation being read for a link.
     #[cfg(not(target_arch = "wasm32"))]
     linked_sessions: linked_show::LinkedSessions,
+    /// The system's table of mounts, read once a show and kept until it ends.
+    #[cfg(not(target_arch = "wasm32"))]
+    mount_table: links::MountTable,
     /// The session of each linked show of a presentation given as files, and the build under
     /// way ([`linked_folder`]).
     linked_folder: linked_folder::LinkedFolder,
@@ -680,6 +683,8 @@ impl Default for Viewer {
             linked: LinkedShows::default(),
             #[cfg(not(target_arch = "wasm32"))]
             linked_sessions: linked_show::LinkedSessions::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            mount_table: links::MountTable::default(),
             linked_folder: linked_folder::LinkedFolder::default(),
             app_data: None,
             settings: settings::Settings::default(),

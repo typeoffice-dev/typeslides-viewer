@@ -565,7 +565,17 @@ impl Viewer {
         self.forget_linked_folder();
         self.linked.clear();
         #[cfg(not(target_arch = "wasm32"))]
-        self.forget_linked_shows();
+        {
+            self.forget_linked_shows();
+            self.mount_table.forget();
+        }
+    }
+
+    /// Whether the system's table of mounts was read during the show running.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn mount_table_read(&self) -> bool {
+        self.mount_table.read()
     }
 
     /// The show on screen: the linked show on top, or the presentation's own.
