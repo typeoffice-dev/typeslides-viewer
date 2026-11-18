@@ -966,12 +966,12 @@ fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let (english, korean) = shown(&v, "big.pptx");
     assert_eq!(
         english,
-        "This PPTX file cannot be opened. The slide data of the file is larger than the \
-         viewer reads (8 MB)."
+        "This PPTX file cannot be opened. The slide data of the file is larger than can be \
+         read (8 MB)."
     );
     assert_eq!(
         korean,
-        "이 PPTX 파일을 열 수 없습니다. 파일의 슬라이드 구성 데이터가 뷰어가 읽는 한도(8 MB)보다 많습니다."
+        "이 PPTX 파일을 열 수 없습니다. 파일의 슬라이드 구성 데이터가 읽을 수 있는 한도(8 MB)보다 많습니다."
     );
 }
 
@@ -1002,8 +1002,8 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     let (english, _) = shown(&v, "xml.pptx");
     assert_eq!(
         english,
-        "This PPTX file cannot be opened. The slide data of the file is larger than the \
-         viewer reads (12 MB)."
+        "This PPTX file cannot be opened. The slide data of the file is larger than can be \
+         read (12 MB)."
     );
 }
 
@@ -1028,12 +1028,12 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     let (english, korean) = shown(&v, "large.pptx");
     assert_eq!(
         english,
-        "This PPTX file cannot be opened. The file is larger than the 128 MB the viewer \
-         opens."
+        "This PPTX file cannot be opened. The file is larger than the 128 MB that can be \
+         opened."
     );
     assert_eq!(
         korean,
-        "이 PPTX 파일을 열 수 없습니다. 파일이 뷰어가 열 수 있는 크기(128 MB)를 넘습니다."
+        "이 PPTX 파일을 열 수 없습니다. 파일이 열 수 있는 크기(128 MB)를 넘습니다."
     );
 }
 
@@ -1051,8 +1051,8 @@ fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     let (english, _) = shown(&v, "xml.pptx");
     assert_eq!(
         english,
-        "This PPTX file cannot be opened. The slide data of the file is larger than the \
-         viewer reads (5 MB)."
+        "This PPTX file cannot be opened. The slide data of the file is larger than can be \
+         read (5 MB)."
     );
 }
 
