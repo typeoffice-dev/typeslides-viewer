@@ -294,8 +294,7 @@ fn menu_entries<R: Copy>(look: &Look, ui: &mut Ui, items: &[ContextItem<R>]) -> 
                 };
                 let opener = ui.add(entry);
                 if row.enabled {
-                    let config = MenuConfig::default().style(light_menu_style(colors(ui)));
-                    SubMenu::new().config(config).show(ui, &opener, |ui| {
+                    light_submenu(ui, &opener, |ui| {
                         if let Some(id) = menu_entries(look, ui, items) {
                             pressed = Some(id);
                             ui.close();
@@ -306,6 +305,22 @@ fn menu_entries<R: Copy>(look: &Look, ui: &mut Ui, items: &[ContextItem<R>]) -> 
         }
     }
     pressed
+}
+
+/// Opens the submenu of the light menu's row `opener` (a [`MenuItem`] made a submenu row)
+/// while the pointer is on it or on the submenu, drawing `add` in it; what `add` answered in a
+/// frame it was drawn. A menu an app draws row by row (a ribbon colour button's) opens its
+/// submenus through it, so every submenu has the light menu's frame.
+pub fn light_submenu<R>(
+    ui: &mut Ui,
+    opener: &Response,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    let config = MenuConfig::default().style(light_menu_style(colors(ui)));
+    SubMenu::new()
+        .config(config)
+        .show(ui, opener, add)
+        .map(|shown| shown.inner)
 }
 
 /// The style a submenu of the light menu is drawn in: egui frames a submenu from its style,
