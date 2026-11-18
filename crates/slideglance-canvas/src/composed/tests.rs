@@ -116,7 +116,13 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
     edit.editing = Some(words);
     let mut composed = ComposedSlide::default();
     let drawn = composed
-        .drawn(&deck, 0, &base, &options, (wanted(&edit), layout.as_ref()))
+        .drawn(
+            &deck,
+            0,
+            &base,
+            &options,
+            (wanted(&edit), layout.as_ref(), None),
+        )
         .unwrap();
     // The boxes kept for the element drawn alone are the boxes of the slide's drawing.
     let outlined = element_boxes(drawn.list(), drawn.rendered.faces.as_slice()).unwrap();

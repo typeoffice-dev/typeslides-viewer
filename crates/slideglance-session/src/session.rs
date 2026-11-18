@@ -38,11 +38,15 @@ use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
+mod baking;
 mod draft;
 mod held;
 mod hidden;
 mod preview;
 mod source_index;
+pub use baking::BAKE_THREADS;
+#[cfg(not(target_arch = "wasm32"))]
+use baking::Baking;
 pub use preview::{Completed, Completion};
 mod ink;
 #[cfg(not(target_arch = "wasm32"))]
@@ -206,6 +210,19 @@ pub struct Session {
     index_changed: Option<BTreeSet<String>>,
     /// The change a drag shows before it is let go ([`Session::draft`]).
     draft: Option<draft::Draft>,
+    /// The corrected pictures the builds put off, computed apart ([`Session::poll_bakes`]);
+    /// none in the browser, where no thread computes them.
+    #[cfg(not(target_arch = "wasm32"))]
+    baking: Baking,
+}
+
+/// What a session is opened for, fixed before its first build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Use {
+    /// To write the deck: its builds put off computing corrected pictures.
+    Write,
+    /// To view it: its builds compute them.
+    View,
 }
 
 /// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
@@ -238,7 +255,7 @@ fn held_of(
 impl Session {
     /// A session over files held in memory, with no folder to write to; built at once.
     pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
-        Session::with_sources(Sources::from_files(files), entry, fonts, None)
+        Session::with_sources(Sources::from_files(files), entry, fonts, None, Use::Write)
     }
 
     /// A session over `files`, built at once; the build reports into `progress` when one is
@@ -248,19 +265,30 @@ impl Session {
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
+        using: Use,
     ) -> Self {
         block_on(Session::with_sources_stepping(
-            files, entry, fonts, progress,
+            files, entry, fonts, progress, using,
         ))
     }
 
-    /// A session over `files` that nothing is built of yet.
-    pub(crate) fn unbuilt(files: Sources, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+    /// A session over `files` that nothing is built of yet, for `using`: a session that writes
+    /// its deck has its builds put off computing corrected pictures (`Bakes::set_deferred`), one
+    /// that views it computes them in its builds.
+    pub(crate) fn unbuilt(
+        files: Sources,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        using: Use,
+    ) -> Self {
+        let viewing = using == Use::View;
+        let memo = Memo::default();
+        memo.bakes().set_deferred(!viewing);
         Session {
             files,
             entry: entry.to_string(),
             fonts,
-            memo: Memo::default(),
+            memo,
             built: None,
             problem: None,
             reimport: None,
@@ -273,7 +301,7 @@ impl Session {
             fonts_stale: true,
             slide_keys: Arc::default(),
             change_work: ChangeWork::default(),
-            viewing: false,
+            viewing,
             variant: VariantSelection::default(),
             variants: Arc::default(),
             package: None,
@@ -290,6 +318,8 @@ impl Session {
             source_index: SourceIndex::default(),
             index_changed: None,
             draft: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            baking: Baking::default(),
         }
     }
 
@@ -302,8 +332,9 @@ impl Session {
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
+        using: Use,
     ) -> Self {
-        let mut session = Session::unbuilt(files, entry, fonts);
+        let mut session = Session::unbuilt(files, entry, fonts, using);
         let followed = progress.is_some();
         session.memo.set_progress(progress);
         session.build_stepping().await;
@@ -321,11 +352,14 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Self {
-        let mut session =
-            Session::with_sources_stepping(Sources::from_files(files), entry, fonts, progress)
-                .await;
-        session.viewing = true;
-        session
+        Session::with_sources_stepping(
+            Sources::from_files(files),
+            entry,
+            fonts,
+            progress,
+            Use::View,
+        )
+        .await
     }
 
     /// Opens the deck folder `root`: takes its write lock, watches it, reads its files and
@@ -371,7 +405,6 @@ impl Session {
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
         let mut session = Session::from_folder(root, fonts, None, progress)?;
-        session.viewing = true;
         session.read_writer();
         Ok(session)
     }
@@ -399,6 +432,7 @@ impl Session {
             slideglance_doc::ENTRY,
             fonts,
             progress,
+            Use::Write,
         )
         .await;
         session.browser = Some(BrowserPlace {
@@ -449,9 +483,7 @@ impl Session {
     /// A session over files held in memory that only views them: every change is refused
     /// with [`SessionError::Viewing`].
     pub fn view_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
-        let mut session = Session::from_files(files, entry, fonts);
-        session.viewing = true;
-        session
+        Session::with_sources(Sources::from_files(files), entry, fonts, None, Use::View)
     }
 
     /// A session that only views the PPTX package at `origin`, imported in the literal form
@@ -563,8 +595,8 @@ impl Session {
             }
             f
         });
-        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
-        session.viewing = true;
+        let mut session =
+            Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress, Use::View);
         session.held = held;
         session.package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
@@ -607,9 +639,14 @@ impl Session {
     ) -> Result<Self, DocError> {
         let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let mut session =
-            Session::with_sources_stepping(files, slideglance_doc::ENTRY, fonts, progress).await;
-        session.viewing = true;
+        let mut session = Session::with_sources_stepping(
+            files,
+            slideglance_doc::ENTRY,
+            fonts,
+            progress,
+            Use::View,
+        )
+        .await;
         session.held = held;
         session.package = Some(Arc::new(PackageNames {
             file: String::new(),
@@ -630,7 +667,12 @@ impl Session {
             path: root.to_path_buf(),
             error,
         })?;
-        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
+        let using = match lock {
+            Some(_) => Use::Write,
+            None => Use::View,
+        };
+        let mut session =
+            Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress, using);
         session.followed = Some(Followed {
             place: Place::Folder(Folder {
                 root: root.to_path_buf(),
@@ -1748,6 +1790,10 @@ impl Session {
     /// [`Session::build`] run in steps ([`slideglance_doc::Memo::build_stepping`]).
     async fn build_stepping(&mut self) {
         let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
+        let files_changed = match &changed {
+            Changed::All => true,
+            Changed::Files(paths) => !paths.is_empty(),
+        };
         let config_read = match &changed {
             Changed::All => true,
             Changed::Files(paths) => paths.contains(CONFIG),
@@ -1780,8 +1826,12 @@ impl Session {
             Ok(built) => {
                 let fresh = fresh_known.then(|| self.memo.fresh_slides().to_vec());
                 self.take_built(built, fresh.as_deref());
+                self.take_bakes(true, files_changed);
             }
-            Err(e) => self.problem = Some(e),
+            Err(e) => {
+                self.problem = Some(e);
+                self.take_bakes(false, files_changed);
+            }
         }
         // The index follows the tree in the step that installs it.
         self.update_source_index(match &changed {

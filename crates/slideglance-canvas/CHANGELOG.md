@@ -7,6 +7,8 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `CanvasError::Retouch` and `CanvasError::ImageTable`: a picture could not be drawn from the pixels
+  edit mode was given for it. A match over `CanvasError` takes them.
 - `CanvasOutput::standing`: the picture shown stands in for the one being drawn (a picture of the slide
   at another size, stretched), beside `CanvasOutput::waiting`.
 - `OverlayStyle` and `HandleShape`: the colours, stroke widths, dash, handle size and shape of edit

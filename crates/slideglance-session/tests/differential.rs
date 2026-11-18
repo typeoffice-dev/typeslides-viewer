@@ -4,8 +4,10 @@
 
 mod common;
 
-use common::{Rng, Step, compare, next_step, same, session};
-use slideglance_session::Session;
+use common::{Rng, Step, compare, corrected_deck, landed, next_step, same, session};
+use slideglance_doc::ENTRY;
+use slideglance_registry::complete_bakes;
+use slideglance_session::{Session, SourcePatch};
 
 const STEPS: usize = 50;
 
@@ -111,5 +113,46 @@ fn typed_runs_agent_edits_and_part_reverts_equal_the_full_path() {
     compare(&s).unwrap();
     while s.undo().unwrap() {
         compare(&s).unwrap();
+    }
+}
+
+/// With corrected pictures put off (a writing session's builds), the fast path equals the full
+/// path once each computation has landed, and a copy of the deck completed before it lands
+/// (`complete_bakes`, what a writer does) holds the full path's pictures, after each step of a
+/// run of correction edits, undos and redos.
+#[test]
+fn put_off_corrected_pictures_equal_the_full_path_once_landed_and_completed() {
+    let mut s = Session::from_files(corrected_deck("20%", None), ENTRY, None);
+    let file = "slides/one.tsx";
+    let mut at = 20;
+    for step in 0..3 {
+        match step % 3 {
+            2 => {
+                s.undo().unwrap();
+            }
+            _ => {
+                let text = String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap();
+                let from = format!(r#"brightness: "{at}%""#);
+                let start = text.find(&from).expect("the correction is written");
+                at += 15;
+                s.edit(&[SourcePatch {
+                    file: file.into(),
+                    range: start..start + from.len(),
+                    text: format!(r#"brightness: "{at}%""#),
+                }])
+                .unwrap();
+            }
+        }
+        let full = slideglance_doc::build(s.files(), ENTRY, None).unwrap();
+        let mut deck = (*s.built().unwrap().deck).clone();
+        complete_bakes(&mut deck, s.bakes()).unwrap();
+        assert!(deck == *full.deck, "step {step}: the completed copy");
+        while !s.bakes_idle() {
+            assert!(landed(&mut s), "step {step}: a computation lands");
+        }
+        compare(&s).unwrap_or_else(|e| panic!("step {step}: {e}"));
+        if step % 3 == 2 {
+            at -= 15;
+        }
     }
 }

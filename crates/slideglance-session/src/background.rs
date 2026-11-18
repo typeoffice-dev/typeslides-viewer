@@ -83,6 +83,8 @@ enum Command {
     SetInk { slide: usize, edits: Vec<InkEdit> },
     /// The writer of the PPTX file's ink ended a write.
     InkWritten,
+    /// A computation of a corrected picture ended ([`Session::poll_bakes`]).
+    Baked,
     /// Run a job on the session.
     Run { id: RequestId, job: Job },
     /// The window dropped its end: end the thread.
@@ -288,6 +290,10 @@ impl<P> Worker<P> {
         session.write_ink_in_background(Arc::new(move || {
             let _ = changes.send(Command::InkWritten);
         }));
+        let changes = self.changes.clone();
+        session.set_bake_waker(Arc::new(move || {
+            let _ = changes.send(Command::Baked);
+        }));
         if !self.send(Event::Opened(Ok(Snapshot::take(
             &mut session,
             self.describe,
@@ -418,6 +424,13 @@ impl<P> Worker<P> {
                         return;
                     }
                     if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                        return;
+                    }
+                }
+                Ok(Command::Baked) => {
+                    if session.poll_bakes()
+                        && !self.send(Event::Built(Snapshot::take(session, self.describe)))
+                    {
                         return;
                     }
                 }

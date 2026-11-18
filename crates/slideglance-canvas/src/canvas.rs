@@ -961,7 +961,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 self.index,
                 &base,
                 &options,
-                (wanted, self.layout),
+                (wanted, self.layout, state.edit.retouched.as_ref()),
             )
         };
         let mut drawn = match composed(state) {
