@@ -6,6 +6,9 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use slideglance_doc::{Built, ENTRY, Files};
+use std::time::{Duration, Instant};
+
+use slideglance_image::corrections::encode_png;
 use slideglance_session::{Session, SourcePatch};
 
 pub fn deck_folder() -> PathBuf {
@@ -241,4 +244,65 @@ pub fn deck_of(n: usize) -> Files {
     );
     files.insert("deck.tsx".to_owned(), deck.into_bytes());
     files
+}
+
+/// How long a computation may take before a test gives up on it.
+pub const BOUND: Duration = Duration::from_secs(120);
+
+/// The size of [`big`]: one halving reaches the provisional picture's size, so a provisional
+/// picture is not the computed one.
+const BIG: (u32, u32) = (3840, 2160);
+
+/// An opaque gradient picture of [`BIG`] pixels whose blue is `blue`, as a PNG.
+pub fn big(blue: u8) -> Vec<u8> {
+    let (w, h) = BIG;
+    let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
+    for y in 0..h {
+        for x in 0..w {
+            rgba.extend_from_slice(&[(x * 255 / w) as u8, (y * 255 / h) as u8, blue, 255]);
+        }
+    }
+    encode_png(w, h, &rgba).expect("the picture encodes")
+}
+
+pub const LOGO: &str = r#"<Picture key="logo" src="img/a.png" geometry="rect""#;
+
+/// The test deck with slide one's picture `img/big.png` corrected to `brightness`, and with
+/// `second`, another corrected picture `img/big2.png` beside it on slide two, when asked.
+pub fn corrected_deck(brightness: &str, second: Option<&str>) -> Files {
+    let mut files = deck_files();
+    let one = String::from_utf8(files["slides/one.tsx"].clone()).unwrap();
+    assert!(one.contains(LOGO));
+    let one = one.replace(
+        LOGO,
+        &format!(
+            r#"<Picture key="logo" src="img/big.png" corrections={{{{ brightness: "{brightness}" }}}} geometry="rect""#
+        ),
+    );
+    files.insert("slides/one.tsx".into(), one.into_bytes());
+    files.insert("img/big.png".into(), big(128));
+    if let Some(b) = second {
+        let two = String::from_utf8(files["slides/two.tsx"].clone()).unwrap();
+        let close = two.rfind("</Slide>").expect("slide two closes");
+        let picture = format!(
+            r#"<Picture key="second" src="img/big2.png" corrections={{{{ brightness: "{b}" }}}} frame={{{{ x: "2cm", y: "10cm", width: "4cm", height: "3cm" }}}} />
+    "#
+        );
+        let two = format!("{}{picture}{}", &two[..close], &two[close..]);
+        files.insert("slides/two.tsx".into(), two.into_bytes());
+        files.insert("img/big2.png".into(), big(32));
+    }
+    files
+}
+
+/// Calls `poll_bakes` until it builds or [`BOUND`] passes; whether it built.
+pub fn landed(s: &mut Session) -> bool {
+    let until = Instant::now() + BOUND;
+    while Instant::now() < until {
+        if s.poll_bakes() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
 }

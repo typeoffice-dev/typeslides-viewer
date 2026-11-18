@@ -39,7 +39,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use egui::{Event, Key, Modifiers};
-use slideglance_draw::{NodeKey, Point, Rect};
+use slideglance_draw::{ImageData, NodeKey, Point, Rect};
 use slideglance_layout::Axis;
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::{ElementFrame, ElementKind, Locks};
@@ -198,6 +198,16 @@ pub struct EditState {
     /// What the owner asked of the words outside a pointer or a key ([`EditState::ask`]),
     /// answered at the next draw.
     pub asked: Option<Asked>,
+    /// A picture drawn from other pixels than its build's ([`EditState::retouch`]).
+    pub retouched: Option<Retouched>,
+}
+
+/// A picture drawn from other pixels than its build's while the owner edits its corrections:
+/// the element and the pixels each of its pictures is drawn from, scaled to the picture's frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Retouched {
+    pub key: NodeKey,
+    pub image: ImageData,
 }
 
 /// Every [`Intent::Replace`] asked for and not settled ([`EditState::settle`]), oldest first.
@@ -237,6 +247,19 @@ pub enum Settled {
 }
 
 impl EditState {
+    /// Draws the pictures of the element `key` from `image` until [`EditState::end_retouch`]:
+    /// what the owner shows while a picture's corrections are dragged, and after it lets one
+    /// go until the build holds the picture computed. Only the box the element reaches is drawn
+    /// again; nothing is asked of the deck's owner.
+    pub fn retouch(&mut self, key: NodeKey, image: ImageData) {
+        self.retouched = Some(Retouched { key, image });
+    }
+
+    /// Draws the element's pictures from the build again; whether a retouch was shown.
+    pub fn end_retouch(&mut self) -> bool {
+        self.retouched.take().is_some()
+    }
+
     /// Settles the oldest edit of words handed out, as the owner of the deck answered it, and
     /// hands back the next one waiting, if any. The owner calls this once for every
     /// [`Intent::Replace`] it is handed, in the order handed: with [`Settled::Built`] in the
