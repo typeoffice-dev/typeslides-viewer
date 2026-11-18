@@ -618,13 +618,18 @@ fn light_submenu_area(ui: &mut Ui, s: &mut State) {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-about")));
-                let opener = ui.add(
-                    MenuItem::new(look, MenuKind::Light, copy(l10n, "w-open")).submenu(),
-                );
+                let opener =
+                    ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-open")).submenu());
                 pressed = light_submenu(ui, &opener, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    let other = ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-open-other")));
-                    ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-export")).enabled(false));
+                    let other = ui.add(MenuItem::new(
+                        look,
+                        MenuKind::Light,
+                        copy(l10n, "w-open-other"),
+                    ));
+                    ui.add(
+                        MenuItem::new(look, MenuKind::Light, copy(l10n, "w-export")).enabled(false),
+                    );
                     other.clicked()
                 });
             });
@@ -656,7 +661,10 @@ fn a_light_submenu_opens_on_its_row_and_answers_its_rows() {
             copy(l10n, "w-open-other").as_str().to_owned(),
         )
     };
-    assert!(h.query_by_label(&other).is_none(), "the submenu waits for the pointer");
+    assert!(
+        h.query_by_label(&other).is_none(),
+        "the submenu waits for the pointer"
+    );
     let at = h.get_by_label(&open).rect().center();
     h.hover_at(at);
     h.run();
@@ -2216,7 +2224,10 @@ const GALLERY: &[(&str, &[&str])] = &[
         "context_menu_items",
         &["context_menu_items", "MenuItem", "menu_separator"],
     ),
-    ("light_submenu", &["light_submenu", "MenuItem", "menu_frame"]),
+    (
+        "light_submenu",
+        &["light_submenu", "MenuItem", "menu_frame"],
+    ),
     ("buttons", &["Button", "button_row"]),
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
