@@ -5,6 +5,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::collections::BTreeSet;
+use std::fs::{read_dir, read_to_string};
 use std::path::{Path, PathBuf};
 
 /// The files that cut a text with an ellipsis, with what they cut.
@@ -23,7 +24,7 @@ const CUTTING: [(&str, &str); 5] = [
         "a variant's note, which the deck states",
     ),
     (
-        "slideglance-viewer/src/components/license_table.rs",
+        "slideglance-look/src/widgets/license_table.rs",
         "a library's name and license",
     ),
 ];
@@ -36,7 +37,7 @@ const HELPERS: [&str; 1] = ["slideglance-look/src/widgets/mod.rs"];
 const CHECKS: [&str; 1] = ["slideglance-look/src/fit.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
+    for entry in read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             sources(&path, out);
@@ -60,18 +61,17 @@ fn shortens(text: &str) -> bool {
 #[test]
 fn only_a_name_a_location_and_a_status_sentence_are_shortened_each_with_its_tooltip() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // Every crate of the workspace, so a widget moved to another crate stays found.
     let mut files = Vec::new();
-    for member in [
-        "slideglance-look",
-        "slideglance-panels",
-        "slideglance-viewer",
-        "slideglance-canvas",
-    ] {
-        sources(&crates.join(member).join("src"), &mut files);
+    for member in read_dir(&crates).unwrap() {
+        let src = member.unwrap().path().join("src");
+        if src.is_dir() {
+            sources(&src, &mut files);
+        }
     }
     let mut found = BTreeSet::new();
     for file in &files {
-        let text = std::fs::read_to_string(file).unwrap();
+        let text = read_to_string(file).unwrap();
         if shortens(&text) {
             let relative = file.strip_prefix(&crates).unwrap();
             found.insert(relative.to_string_lossy().replace('\\', "/"));
