@@ -23,7 +23,7 @@ use slideglance_doc::{BuildProgress, Built, Changed, DocError, Files, Memo, Sour
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
-use super::{PackageNames, Session, held_of, import_pptx};
+use super::{PackageNames, Session, Use, held_of, import_pptx};
 use crate::cache::PartChanges;
 
 /// Holds the memo a build runs on and gives it back where it was put when the build ends or is
@@ -100,16 +100,15 @@ impl Session {
         progress: Option<Arc<BuildProgress>>,
         start: usize,
     ) -> (Self, Option<Completion>) {
-        let (mut session, completion) = Session::with_sources_preview(
+        Session::with_sources_preview(
             Sources::from_files(files),
             entry,
             fonts,
             progress,
             start,
+            Use::View,
         )
-        .await;
-        session.viewing = true;
-        (session, completion)
+        .await
     }
 
     /// [`Session::view_pptx_stepping_unlocked`] that shows the slide at `start` before the rest
@@ -128,10 +127,15 @@ impl Session {
     ) -> Result<(Self, Option<Completion>), DocError> {
         let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let (mut session, completion) =
-            Session::with_sources_preview(files, slideglance_doc::ENTRY, fonts, progress, start)
-                .await;
-        session.viewing = true;
+        let (mut session, completion) = Session::with_sources_preview(
+            files,
+            slideglance_doc::ENTRY,
+            fonts,
+            progress,
+            start,
+            Use::View,
+        )
+        .await;
         session.held = held;
         session.package = Some(Arc::new(PackageNames {
             file: String::new(),
@@ -146,8 +150,9 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
         start: usize,
+        using: Use,
     ) -> (Self, Option<Completion>) {
-        let mut session = Session::unbuilt(files, entry, fonts);
+        let mut session = Session::unbuilt(files, entry, fonts, using);
         session.memo.set_progress(progress);
         session.read_variants();
         let completion = session.preview_and_completion(&[start], true).await;
@@ -249,6 +254,7 @@ impl Session {
 
     /// Takes `built` as the session's build.
     fn install(&mut self, built: Result<Built, DocError>) {
+        self.take_bakes(built.is_ok(), true);
         match built {
             Ok(built) => {
                 // A preview and the whole after it are each read from every file.

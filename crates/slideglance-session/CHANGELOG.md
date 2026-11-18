@@ -7,6 +7,10 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed
 
+- A session that writes its deck (`Session::open`, `Session::open_browser`, `Session::from_files`)
+  puts off computing its corrected pictures (`slideglance_registry::Bakes::set_deferred`): its
+  builds show a provisional picture, the session computes the picture apart and builds again to
+  take it. A session that views its deck computes them in its builds, as before.
 - `Holder` gains `tab_opened`, the time a browser tab took the lock (`None` for a process).
 - `Snapshot::files` (every file of the deck) is replaced by `Snapshot::font_files`, an
   `Arc<FontFiles>` of the deck's own font files under `fonts/`, which the session reads again only
@@ -15,6 +19,12 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `Session::poll_bakes` reads the computations of corrected pictures that ended and builds once
+  to take them; `Session::set_bake_waker` (desktop) gives the call each one makes when it ends;
+  `Session::baking(original, corrections)` and `Session::bakes_idle` say what waits;
+  `Session::bakes` gives the bakes a writer completes its copy of the deck with
+  (`slideglance_registry::complete_bakes`); `BAKE_THREADS`. A `SessionThread` opened to write
+  sends the snapshot of the build that takes a landed picture.
 - `Session::value_source(element, path)` answers where a value of the evaluated tree was written
   and its chip (`slideglance_lang::ValueSource`), read through a `slideglance_lang::SourceIndex`
   the session brings to each tree it installs, in the same step; `Session::source_index_work` and

@@ -85,10 +85,16 @@ fn compose_both(
     for text in KEYS {
         let edit = composing(key, cell, at, text);
         let remembered = a
-            .drawn(deck, index, base_with, with, (wanted(&edit), layout))
+            .drawn(deck, index, base_with, with, (wanted(&edit), layout, None))
             .unwrap();
         let fresh = b
-            .drawn(deck, index, base_without, without, (wanted(&edit), layout))
+            .drawn(
+                deck,
+                index,
+                base_without,
+                without,
+                (wanted(&edit), layout, None),
+            )
             .unwrap();
         let place = format!("slide {index}, {key:?} {cell:?} at {at:?}, key {text:?}");
         assert!(
@@ -172,7 +178,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
             0,
             &base,
             &first,
-            (wanted(&edit_state), layout.as_ref()),
+            (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
     assert!(fonts.memo().bytes() > 0, "the first key filled the memo");
@@ -195,7 +201,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
             0,
             &base,
             &next,
-            (wanted(&edit_state), layout.as_ref()),
+            (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
     let fresh_fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
@@ -207,7 +213,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
             0,
             &fresh_base,
             &plain,
-            (wanted(&edit_state), layout.as_ref()),
+            (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
     assert!(
@@ -242,7 +248,7 @@ fn the_memo_holds_the_same_over_many_keys() {
                 index,
                 &base,
                 &options,
-                (wanted(&edit_state), layout.as_ref()),
+                (wanted(&edit_state), layout.as_ref(), None),
             )
             .unwrap();
         if round % KEYS.len() == KEYS.len() - 1 {
@@ -280,7 +286,13 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
                 for text in KEYS {
                     let e = composing(&key, cell, at, text);
                     let now = composed
-                        .drawn(&deck, index, &base, &options, (wanted(&e), layout.as_ref()))
+                        .drawn(
+                            &deck,
+                            index,
+                            &base,
+                            &options,
+                            (wanted(&e), layout.as_ref(), None),
+                        )
                         .unwrap();
                     let reach = composed.made.as_ref().and_then(|m| m.reach).unwrap();
                     for scale in [1.0, 2.0] {
