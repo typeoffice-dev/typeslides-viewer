@@ -155,6 +155,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: ".dropmenu of 「리본과 창 · 도형 바로 가기 메뉴」: mi rows, hr lines and the › rows that open a submenu",
     },
     CatalogueEntry {
+        widget: "light_submenu",
+        parts: &[],
+        mockup: "the .dropmenu a › row opens beside its menu: 「리본과 창 · 도형 바로 가기 메뉴」 and 「리본과 창 · 도형 서식 · 그라데이션」",
+    },
+    CatalogueEntry {
         widget: "menu_separator",
         parts: &[],
         mockup: "hr in .popmenu and in VW_MORE",

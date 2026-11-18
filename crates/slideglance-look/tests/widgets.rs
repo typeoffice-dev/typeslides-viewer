@@ -35,8 +35,8 @@ use slideglance_look::widgets::{
     SettingRow, Sheet, SideMenu, SideMenuAnswer, SideMenuEntry, StartAction, StartPage,
     StatusSegment, StatusState, Surface, TextField, TitleBar, Tone, Toolbar, ToolbarButton,
     ToolbarCommand, ToolbarItem, VariantAxis, VariantBar, WarningLine, WindowLayout, ZoomNames,
-    ZoomSlider, button_row, context_menu, context_menu_items, focus_ring, focus_shown, menu_frame,
-    menu_separator, report_frame, rule, scrolled, status_group,
+    ZoomSlider, button_row, context_menu, context_menu_items, focus_ring, focus_shown,
+    light_submenu, menu_frame, menu_separator, report_frame, rule, scrolled, status_group,
 };
 use slideglance_look::widgets::{
     Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -605,6 +605,73 @@ fn context_menu_items_snapshot() {
     h.run();
     h.run();
     finish(&mut h, "context_menu_items");
+}
+
+/// A light menu drawn row by row, as an app's ribbon menu is, its submenu row opening
+/// [`light_submenu`] beside it.
+fn light_submenu_area(ui: &mut Ui, s: &mut State) {
+    let (look, l10n) = (&s.look, &s.l10n);
+    let mut pressed = None;
+    Frame::new().fill(colors(ui).workspace).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        menu_frame(MenuKind::Light, colors(ui)).show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-about")));
+                let opener =
+                    ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-open")).submenu());
+                pressed = light_submenu(ui, &opener, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let other = ui.add(MenuItem::new(
+                        look,
+                        MenuKind::Light,
+                        copy(l10n, "w-open-other"),
+                    ));
+                    ui.add(
+                        MenuItem::new(look, MenuKind::Light, copy(l10n, "w-export")).enabled(false),
+                    );
+                    other.clicked()
+                });
+            });
+        });
+    });
+    if pressed == Some(true) {
+        s.text = "other".to_string();
+    }
+}
+
+#[test]
+fn light_submenu_snapshot() {
+    let mut h = harness(620.0, 240.0, 1.0, light_submenu_area);
+    let open = copy(&h.state().l10n, "w-open").as_str().to_owned();
+    let at = h.get_by_label(&open).rect().center();
+    h.hover_at(at);
+    h.run();
+    h.run();
+    finish(&mut h, "light_submenu");
+}
+
+#[test]
+fn a_light_submenu_opens_on_its_row_and_answers_its_rows() {
+    let mut h = harness(620.0, 240.0, 1.0, light_submenu_area);
+    let (open, other) = {
+        let l10n = &h.state().l10n;
+        (
+            copy(l10n, "w-open").as_str().to_owned(),
+            copy(l10n, "w-open-other").as_str().to_owned(),
+        )
+    };
+    assert!(
+        h.query_by_label(&other).is_none(),
+        "the submenu waits for the pointer"
+    );
+    let at = h.get_by_label(&open).rect().center();
+    h.hover_at(at);
+    h.run();
+    h.run();
+    h.get_by_label(&other).click();
+    h.run();
+    assert_eq!(h.state().text, "other");
 }
 
 #[test]
@@ -2157,6 +2224,10 @@ const GALLERY: &[(&str, &[&str])] = &[
         "context_menu_items",
         &["context_menu_items", "MenuItem", "menu_separator"],
     ),
+    (
+        "light_submenu",
+        &["light_submenu", "MenuItem", "menu_frame"],
+    ),
     ("buttons", &["Button", "button_row"]),
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
@@ -2535,6 +2606,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("menus_snapshot", menus_snapshot),
         ("context_menu_snapshot", context_menu_snapshot),
         ("context_menu_items_snapshot", context_menu_items_snapshot),
+        ("light_submenu_snapshot", light_submenu_snapshot),
         ("buttons_snapshot", buttons_snapshot),
         ("text_fields_snapshot", text_fields_snapshot),
         ("checkboxes_snapshot", checkboxes_snapshot),
