@@ -115,3 +115,4 @@ add
 subtract
 arrow_autofit_height
 arrow_autofit_width
+arrow_sort
