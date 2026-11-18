@@ -11,6 +11,8 @@ breaking change to it. Versions follow the workspace's.
   puts off computing its corrected pictures (`slideglance_registry::Bakes::set_deferred`): its
   builds show a provisional picture, the session computes the picture apart and builds again to
   take it. A session that views its deck computes them in its builds, as before.
+- A computation of a corrected picture whose original cannot be read is reported by the build
+  that takes it, as a failed one is, and not run again until a file changes.
 - `Holder` gains `tab_opened`, the time a browser tab took the lock (`None` for a process).
 - `Snapshot::files` (every file of the deck) is replaced by `Snapshot::font_files`, an
   `Arc<FontFiles>` of the deck's own font files under `fonts/`, which the session reads again only
