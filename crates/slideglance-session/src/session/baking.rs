@@ -14,9 +14,10 @@
 //! **What lands.** A computation that ends calls the waker the owner gave
 //! ([`Session::set_bake_waker`]); the owner then calls [`Session::poll_bakes`], which builds once
 //! with no file changed when any ended. That build takes a computed picture without computing it
-//! and names the slide that shows it among the drawn changes; a computation that failed is the
-//! build's diagnostic. A computation whose original could not be read is not run again until a
-//! build of a changed file, so an original that stays unreadable is not tried at every build.
+//! and names the slide that shows it among the drawn changes; a computation that failed, its
+//! original unreadable or its picture not corrected, is that build's diagnostic, and the builds
+//! after it report it without putting the picture off again until a file changes (the builder
+//! remembers the failure), so nothing is run again in a loop.
 //!
 //! **One edit.** None of this runs in an edit's build beyond taking the list: the edit's build
 //! makes one provisional picture for a correction it changed, and the computation runs apart.
@@ -36,7 +37,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_apphost::jobs::{JobEnd, JobId, JobRunner, Waker};
+use slideglance_apphost::jobs::{JobId, JobRunner, Waker};
 use slideglance_image::corrections::Corrections;
 use slideglance_registry::Bakes;
 #[cfg(not(target_arch = "wasm32"))]
@@ -69,8 +70,6 @@ pub(super) struct Baking {
 struct Host {
     /// Put off and not started, in the order the last build named them.
     queued: Vec<PendingBake>,
-    /// The computations whose original could not be read, held back until a file changes.
-    unreadable: Vec<Key>,
     runner: JobRunner<(), BakeError>,
     running: Option<(JobId, Key)>,
     /// What a computation calls when it ends, read when it ends: a computation the first build
@@ -83,7 +82,6 @@ impl Default for Host {
     fn default() -> Self {
         Host {
             queued: Vec::new(),
-            unreadable: Vec::new(),
             runner: JobRunner::new(BAKE_THREADS),
             running: None,
             waker: Arc::default(),
@@ -93,19 +91,12 @@ impl Default for Host {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Host {
-    /// Takes what a build put off: `succeeded` when the build succeeded, `files_changed` when it
-    /// was told a file changed (which lets an unreadable original be tried again).
-    fn take(&mut self, jobs: Vec<PendingBake>, succeeded: bool, files_changed: bool) {
-        if files_changed {
-            self.unreadable.clear();
-        }
+    /// Takes what a build put off: `succeeded` when the build succeeded.
+    fn take(&mut self, jobs: Vec<PendingBake>, succeeded: bool) {
         let running = self.running.as_ref().map(|(_, key)| key.clone());
         let wanted: Vec<PendingBake> = jobs
             .into_iter()
-            .filter(|job| {
-                let key = key_of(job);
-                running.as_ref() != Some(&key) && !self.unreadable.contains(&key)
-            })
+            .filter(|job| running.as_ref() != Some(&key_of(job)))
             .collect();
         if succeeded {
             self.queued = wanted;
@@ -150,7 +141,7 @@ impl Host {
     /// Reads the computations that ended since the last look: whether one did.
     fn ended(&mut self) -> bool {
         let mut any = false;
-        for (id, end) in self.runner.poll() {
+        for (id, _) in self.runner.poll() {
             if self
                 .running
                 .as_ref()
@@ -159,11 +150,7 @@ impl Host {
                 continue;
             }
             any = true;
-            if let Some((_, key)) = self.running.take()
-                && let JobEnd::Failed(BakeError::Original(_)) = end
-            {
-                self.unreadable.push(key);
-            }
+            self.running = None;
         }
         any
     }
@@ -181,16 +168,16 @@ impl Host {
 impl Session {
     /// Takes what the build just made put off: queued and started on the desktop, dropped in
     /// the browser, where no thread computes it (the module's 「The browser」).
-    pub(super) fn take_bakes(&mut self, succeeded: bool, files_changed: bool) {
+    pub(super) fn take_bakes(&mut self, succeeded: bool) {
         let jobs = self.memo.bakes().take_pending();
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.baking.host.take(jobs, succeeded, files_changed);
+            self.baking.host.take(jobs, succeeded);
             self.baking.host.start_next();
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (succeeded, files_changed);
+            let _ = succeeded;
             drop(jobs);
         }
     }

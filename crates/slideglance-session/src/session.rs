@@ -1790,10 +1790,6 @@ impl Session {
     /// [`Session::build`] run in steps ([`slideglance_doc::Memo::build_stepping`]).
     async fn build_stepping(&mut self) {
         let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
-        let files_changed = match &changed {
-            Changed::All => true,
-            Changed::Files(paths) => !paths.is_empty(),
-        };
         let config_read = match &changed {
             Changed::All => true,
             Changed::Files(paths) => paths.contains(CONFIG),
@@ -1826,11 +1822,11 @@ impl Session {
             Ok(built) => {
                 let fresh = fresh_known.then(|| self.memo.fresh_slides().to_vec());
                 self.take_built(built, fresh.as_deref());
-                self.take_bakes(true, files_changed);
+                self.take_bakes(true);
             }
             Err(e) => {
                 self.problem = Some(e);
-                self.take_bakes(false, files_changed);
+                self.take_bakes(false);
             }
         }
         // The index follows the tree in the step that installs it.
