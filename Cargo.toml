@@ -28,22 +28,22 @@ slideglance-panels = { path = "crates/slideglance-panels", version = "0.1.0-prev
 slideglance-apphost = { path = "crates/slideglance-apphost", version = "0.1.0-preview.23" }
 # slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches these to the sibling checkout.
-slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-units = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-color = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-slideglance-lang = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
+slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-units = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-color = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+slideglance-lang = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.37"
 eframe = "0.37"
@@ -132,9 +132,9 @@ strip = true
 panic = "abort"
 
 [patch.crates-io]
-emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
-ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
+emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
+ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
 # winit 0.30.13 with the macOS fix that has the input method discard its marked text when IME is
 # disallowed (slideglance-builder vendor/winit); taken from the pinned builder commit.
-winit = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "2bf58042deb043bb1797b809e227fa56be3e3499" }
+winit = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "b5e0edb6c5b3f76db6d9ccd64076acd642285858" }
