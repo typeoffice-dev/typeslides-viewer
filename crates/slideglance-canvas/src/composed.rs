@@ -23,8 +23,17 @@
 //! those rows over the texture ([`band`]). The deck, the session and every other slide are not
 //! touched.
 //!
+//! A picture retouched by its owner ([`EditState::retouch`]: the pixels a drag of its
+//! corrections shows) is drawn the same way: the slide's drawing with that element's pictures
+//! drawn from the owner's pixels ([`DrawnSlide::with_image`]), and the box the element reaches
+//! rastered again and laid over the picture. One drag value: one copy of the shown slide's
+//! drawing, one raster of that box, one texture upload; the deck and the session are not
+//! touched. The box is rastered with an image cache of its own ([`RETOUCH_IMAGE_BYTES`]), so
+//! the pixels of the drag's steps, each new, take nothing from the cache of the deck's pictures.
+//!
 //! Bound: one drawing and one picture of a box (its texture, no pixels kept besides), for the
-//! slide shown; both are dropped when no edit is left. The texture is rastered whole again when
+//! slide shown, and while a picture is retouched the images its box drew, at most
+//! [`RETOUCH_IMAGE_BYTES`]; all are dropped when no edit is left. The texture is rastered whole again when
 //! the slide is drawn again (a build landed, its faces changed), or the box, the picture's size
 //! or its scale change.
 
@@ -40,7 +49,7 @@ use slideglance_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
 use crate::drawn::{CanvasError, DrawnSlide};
-use crate::edit::EditState;
+use crate::edit::{EditState, Retouched};
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
 use crate::place::SlideLayout;
 
@@ -63,17 +72,33 @@ pub struct ComposeWork {
     pub pixels: u64,
 }
 
+/// The bytes of decoded pictures the box of a retouched picture is rastered with: the
+/// retouched pixels of a step and the pictures under and over it.
+pub const RETOUCH_IMAGE_BYTES: usize = 64 << 20;
+
 /// The slide shown drawn with its edits not built yet, and its picture.
 #[derive(Default)]
 pub(crate) struct ComposedSlide {
     made: Option<Made>,
     work: ComposeWork,
+    /// The images the box of a retouched picture was rastered with, while one is retouched.
+    retouch_images: Option<ImageCache>,
+}
+
+/// Whether two retouches are the same element drawn from the same pixels.
+fn same_retouch(a: Option<&Retouched>, b: Option<&Retouched>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.key == b.key && Arc::ptr_eq(&a.image.bytes, &b.image.bytes),
+        _ => false,
+    }
 }
 
 /// One drawing made, with what it was made from.
 struct Made {
     base: Arc<DrawnSlide>,
     wanted: Vec<Wanted>,
+    retouch: Option<Retouched>,
     drawn: Arc<DrawnSlide>,
     /// The box, in slide px, the redrawn elements reach before and after their edits.
     reach: Option<SlideRect>,
@@ -146,15 +171,19 @@ impl ComposedSlide {
         index: usize,
         base: &Arc<DrawnSlide>,
         options: &RenderOptions<'_>,
-        (wanted, layout): (Vec<Wanted>, Option<&SlideLayout>),
+        (wanted, layout, retouch): (Vec<Wanted>, Option<&SlideLayout>, Option<&Retouched>),
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
-        if wanted.is_empty() {
+        if retouch.is_none() {
+            self.retouch_images = None;
+        }
+        if wanted.is_empty() && retouch.is_none() {
             self.made = None;
             return Ok(Arc::clone(base));
         }
         if let Some(made) = &self.made
             && Arc::ptr_eq(&made.base, base)
             && made.wanted == wanted
+            && same_retouch(made.retouch.as_ref(), retouch)
         {
             return Ok(Arc::clone(&made.drawn));
         }
@@ -185,10 +214,17 @@ impl ComposedSlide {
                 redrawn.push((w.key.as_str().to_owned(), drawn));
             }
         }
-        let drawn = Arc::new(DrawnSlide::with_elements(base, &redrawn)?);
+        let mut drawn = DrawnSlide::with_elements(base, &redrawn)?;
+        if let Some(r) = retouch {
+            drawn = DrawnSlide::with_image(&drawn, r.key.as_str(), &r.image)?;
+        }
+        let drawn = Arc::new(drawn);
+        let retouched = retouch.map(|r| r.key.as_str().to_owned());
         let reach = redrawn
             .iter()
-            .flat_map(|(key, _)| {
+            .map(|(key, _)| key.as_str())
+            .chain(retouched.as_deref())
+            .flat_map(|key| {
                 [
                     reach_of_key(&base.list().items, key),
                     reach_of_key(&drawn.list().items, key),
@@ -207,6 +243,7 @@ impl ComposedSlide {
         self.made = Some(Made {
             base: Arc::clone(base),
             wanted,
+            retouch: retouch.cloned(),
             drawn: Arc::clone(&drawn),
             reach,
             picture,
@@ -228,6 +265,12 @@ impl ComposedSlide {
         let Some(made) = self.made.as_mut() else {
             return Ok(None);
         };
+        let images = match made.retouch {
+            Some(_) => &*self
+                .retouch_images
+                .get_or_insert_with(|| ImageCache::new(RETOUCH_IMAGE_BYTES)),
+            None => images,
+        };
         let Some(reach) = made.reach.and_then(|r| intersect(r, shown)) else {
             made.picture = None;
             return Ok(None);
@@ -237,6 +280,8 @@ impl ComposedSlide {
             made.picture = None;
             return Ok(None);
         };
+        // Another retouch's pixels are another image of the drawing's table, which the band
+        // reads as a change of the whole box.
         let kept = made
             .picture
             .as_mut()
@@ -396,5 +441,7 @@ fn intersect(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
 mod band;
 #[cfg(test)]
 mod memo_tests;
+#[cfg(test)]
+mod retouch_tests;
 #[cfg(test)]
 mod tests;

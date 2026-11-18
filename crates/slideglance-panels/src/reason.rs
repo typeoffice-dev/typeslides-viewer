@@ -30,6 +30,9 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         | CanvasError::Stopped
         // Only edit mode's words drawn before they are built fail so.
         | CanvasError::Merge(_)
+        // Only edit mode's picture drawn from the pixels of its corrections' drag fails so.
+        | CanvasError::Retouch(_)
+        | CanvasError::ImageTable
         // Only a host's request for pixels fails so; no screen draws it.
         | CanvasError::BadWidth(_)
         | CanvasError::NoSize

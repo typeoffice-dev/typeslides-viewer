@@ -32,7 +32,11 @@ use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_doc::LayoutFailure;
-use slideglance_draw::{Affine, DisplayList, NodeKey, Point};
+// The display list's picture item is renamed apart from this module's slide picture.
+use slideglance_draw::Picture as ListPicture;
+use slideglance_draw::{
+    Affine, DisplayList, DrawError, ImageData, ImageId, Item, NodeKey, Point, Rect,
+};
 use slideglance_font::SlideFonts;
 use slideglance_model::deck::Deck;
 use slideglance_playback::PlaybackError;
@@ -97,6 +101,11 @@ pub enum CanvasError {
     Merge(MergeError),
     /// The deck has no slide layout at this index of the master at this index.
     NoLayout(usize, usize),
+    /// A picture's pixels could not be drawn in place of an element's own
+    /// ([`crate::EditState::retouch`]).
+    Retouch(DrawError),
+    /// The drawing holds as many images as its table can name.
+    ImageTable,
 }
 
 impl fmt::Display for CanvasError {
@@ -120,6 +129,8 @@ impl fmt::Display for CanvasError {
             CanvasError::NoSize => write!(f, "the slide has no size to draw at"),
             CanvasError::Busy => write!(f, "too many slides wait to be drawn"),
             CanvasError::Merge(e) => write!(f, "{e}"),
+            CanvasError::Retouch(e) => write!(f, "{e}"),
+            CanvasError::ImageTable => write!(f, "the drawing holds as many images as it can name"),
             CanvasError::NoLayout(m, l) => {
                 write!(
                     f,
@@ -133,6 +144,44 @@ impl fmt::Display for CanvasError {
 }
 
 impl std::error::Error for CanvasError {}
+
+/// Points every picture of `items` inside the group keyed `key` (all of them when `inside`) at
+/// the image `to` (its id and size), each source rectangle scaled from its image's size in
+/// `sizes` to `to`'s.
+fn retarget(
+    items: &mut [Item],
+    key: &str,
+    inside: bool,
+    sizes: &[(f64, f64)],
+    to: (ImageId, (f64, f64)),
+) -> Result<(), CanvasError> {
+    for item in items {
+        match item {
+            Item::Group(g) => {
+                let here = inside || g.key.as_ref().is_some_and(|k| k.as_str() == key);
+                retarget(&mut g.items, key, here, sizes, to)?;
+            }
+            Item::Picture(p) if inside => {
+                let (id, (w, h)) = to;
+                let (ow, oh) = sizes
+                    .get(p.image().index())
+                    .copied()
+                    .ok_or(CanvasError::Retouch(DrawError::UnknownImage(p.image())))?;
+                let (sx, sy) = (w / ow, h / oh);
+                let source = p
+                    .source()
+                    .map(|r| Rect::new(r.x * sx, r.y * sy, r.width * sx, r.height * sy));
+                let opacity = p.opacity;
+                let mut moved =
+                    ListPicture::new(id, p.dest(), source).map_err(CanvasError::Retouch)?;
+                moved.opacity = opacity;
+                *p = moved;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
 
 /// One slide drawn, with the answers the canvas reads off the drawing.
 #[derive(Debug)]
@@ -193,6 +242,43 @@ impl DrawnSlide {
             units: base.units,
             parts: base.parts,
             bodies,
+        })
+    }
+
+    /// `base` with every picture the element `key` draws (its body, and the copies its shadow,
+    /// reflection or other effects draw of it) drawn from `image` instead: each picture's
+    /// source rectangle scaled from its own image's pixels to `image`'s, its place, clip, opacity
+    /// and effects kept. Nothing else of the drawing changes, so every answer read off it is
+    /// `base`'s.
+    pub(crate) fn with_image(
+        base: &DrawnSlide,
+        key: &str,
+        image: &ImageData,
+    ) -> Result<DrawnSlide, CanvasError> {
+        let mut rendered = base.rendered.clone();
+        let sizes: Vec<(f64, f64)> = rendered
+            .list
+            .images()
+            .iter()
+            .map(|i| (f64::from(i.width), f64::from(i.height)))
+            .collect();
+        let id = rendered
+            .list
+            .add_image(image.clone())
+            .ok_or(CanvasError::ImageTable)?;
+        let to = (f64::from(image.width), f64::from(image.height));
+        retarget(&mut rendered.list.items, key, false, &sizes, (id, to))?;
+        Ok(DrawnSlide {
+            key: base.key.clone(),
+            index: base.index,
+            rendered,
+            fonts: base.fonts.clone(),
+            boxes: base.boxes.clone(),
+            edit: base.edit,
+            ranges: base.ranges,
+            units: base.units,
+            parts: base.parts,
+            bodies: base.bodies.clone(),
         })
     }
 

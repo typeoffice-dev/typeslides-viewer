@@ -76,7 +76,7 @@ pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
 pub use read_limits::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
-pub use session::{Completed, Completion, InkSaved, PackageNames, Saved, Session};
+pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
 pub use slide_keys::{ChangeWork, SlideKeys};
