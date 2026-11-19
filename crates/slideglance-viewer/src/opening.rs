@@ -39,7 +39,6 @@ use slideglance_session::Session;
 
 use crate::commands::Command;
 use crate::keys;
-pub(crate) use crate::recent::local_civil;
 use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
     local_date_time, presentation_name, rows, shown,
