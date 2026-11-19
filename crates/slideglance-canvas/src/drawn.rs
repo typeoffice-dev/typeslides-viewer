@@ -633,8 +633,10 @@ impl SlideCache {
         self.layouts.release();
     }
 
-    /// The decoded pictures the cache draws with, which a drawing of its own reuses.
-    pub(crate) fn images(&self) -> &ImageCache {
+    /// The decoded pictures the cache draws with, which a drawing of its own reuses and an
+    /// editor that made a picture's pixels seeds before the deck draws it
+    /// ([`ImageCache::seed`]), so the frame that shows it decodes nothing.
+    pub fn images(&self) -> &ImageCache {
         &self.ahead.images
     }
 

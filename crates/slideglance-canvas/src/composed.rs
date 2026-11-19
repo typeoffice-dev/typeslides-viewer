@@ -39,6 +39,8 @@
 
 use std::ops::Range;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::thread::Builder;
 
 use egui::{Context, Rect, TextureHandle, TextureOptions, pos2};
 use slideglance_draw::{Affine, DisplayList, NodeKey, Rect as SlideRect};
@@ -83,6 +85,23 @@ pub(crate) struct ComposedSlide {
     work: ComposeWork,
     /// The images the box of a retouched picture was rastered with, while one is retouched.
     retouch_images: Option<ImageCache>,
+}
+
+/// Lets go of `images`, the decoded pictures of a retouch that ended: freed off the frame on the
+/// desktop, since freeing their pixels costs the frame that ends the retouch several
+/// milliseconds (6 ms for those of a 2000 by 1500 picture, measured); at once in the browser,
+/// which runs no thread.
+fn release(images: ImageCache) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // A thread the system does not give drops the pictures here, with its closure.
+        let _freed_apart = Builder::new()
+            .name("slideglance-retouch-release".to_owned())
+            .spawn(move || drop(images))
+            .is_ok();
+    }
+    #[cfg(target_arch = "wasm32")]
+    drop(images);
 }
 
 /// Whether two retouches are the same element drawn from the same pixels.
@@ -173,8 +192,10 @@ impl ComposedSlide {
         options: &RenderOptions<'_>,
         (wanted, layout, retouch): (Vec<Wanted>, Option<&SlideLayout>, Option<&Retouched>),
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
-        if retouch.is_none() {
-            self.retouch_images = None;
+        if retouch.is_none()
+            && let Some(images) = self.retouch_images.take()
+        {
+            release(images);
         }
         if wanted.is_empty() && retouch.is_none() {
             self.made = None;
