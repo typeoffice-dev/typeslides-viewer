@@ -18,6 +18,7 @@ use slideglance_look::Icon;
 use slideglance_look::widgets::{
     Bar, BarOutcome, DialogHost, MessageHost, MessageKind, PopoverHost,
 };
+use slideglance_panels::unlocking::PasswordForm;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SourceState;
 
@@ -42,7 +43,6 @@ use crate::links::LinkDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::refusal::OpenRefusal;
-use crate::unlocking::PasswordForm;
 
 /// The dialog the PDF export shows.
 #[cfg(not(target_arch = "wasm32"))]

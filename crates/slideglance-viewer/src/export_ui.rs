@@ -29,11 +29,11 @@ use crate::keys::{
 };
 use crate::links::{link_body_ui, link_spec};
 use crate::recent::shown_name;
-use crate::unlocking::{
-    password_body, password_spec, repair_body, repair_spec, unverified_body, unverified_spec,
-};
 use crate::variants::combination_name;
 use slideglance_panels::show::{keep_ink_body, keep_ink_spec};
+use slideglance_panels::unlocking::{
+    password_body, password_spec, repair_body, repair_spec, unverified_body, unverified_spec,
+};
 
 /// The width of the file name field and the location button: what is left of the export
 /// dialog after the labels' column and the body's margins.
