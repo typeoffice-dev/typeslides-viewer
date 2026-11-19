@@ -37,6 +37,7 @@ pub mod show;
 mod shown;
 mod status;
 pub mod stepping;
+pub mod unlocking;
 mod view;
 pub mod widgets;
 

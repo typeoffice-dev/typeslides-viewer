@@ -19,6 +19,7 @@ use std::sync::Arc;
 use slideglance_doc::{BuildProgress, DocError, ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
+use slideglance_panels::unlocking::wrong_password;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 use slideglance_session::{BuildPhase, BuildState, Session};
 
@@ -89,9 +90,7 @@ impl OpenRefusal {
                 keys::VIEWER_OPEN_FOLDER_UNREADABLE,
                 Args::new().text("name", name),
             ),
-            OpenRefusal::WrongPassword { name } => {
-                Message::new(keys::VIEWER_PASSWORD_WRONG, Args::new().text("name", name))
-            }
+            OpenRefusal::WrongPassword { name } => wrong_password(name),
         }
     }
 

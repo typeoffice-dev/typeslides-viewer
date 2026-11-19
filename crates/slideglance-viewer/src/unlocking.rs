@@ -17,7 +17,9 @@
 //! answered (and the password it was given, if any), 「취소」 or Esc keeps what was shown. A
 //! package opened so says on a bar that it was repaired.
 //!
-//! The same flow serves each way a package is opened: a file on the desktop, opened on a session
+//! The questions, the state of the package that waits for an answer and what each answer opens
+//! it with are the shared panels' ([`slideglance_panels::unlocking`]), which the editor asks as
+//! well; this module reads the package again the viewer's ways. The same flow serves each way a package is opened: a file on the desktop, opened on a session
 //! thread ([`Viewer::open_path`]), and a package read from memory, opened in place on the desktop
 //! and in steps between frames in the browser ([`Viewer::open_bytes`]). The password reaches the
 //! session only through the import; the session keeps it with the watched file, so the import
@@ -29,26 +31,20 @@
 //! presentation is chosen. The password typed is held by the dialog alone and is never printed
 //! ([`PasswordForm`]'s `Debug`).
 
-use std::fmt;
 use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
-use std::time::SystemTime;
 
-use egui::{Context, Grid, Key as EguiKey, Ui, Widget};
+use egui::Context;
 use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Language, Localizer, Message};
-use slideglance_look::Look;
-use slideglance_look::tokens::dialog::QUESTION_WIDTH;
-use slideglance_look::widgets::{
-    DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MessageKind, TextField, Tone,
+use slideglance_look::widgets::{DialogOutcome, MessageKind};
+use slideglance_panels::unlocking::{
+    Answer, Locked as Waiting, PasswordForm, Question, password_body, password_spec, repair_body,
+    repair_spec, repaired, unverified_body, unverified_spec,
 };
-use slideglance_pptx::{
-    CryptoError, PackageOrigin, PptxError, ReadLimits, RepairDate, RepairLanguage, Unlocking,
-};
+use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
 
@@ -58,19 +54,10 @@ use crate::hosts::ViewerDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::opening::local_civil;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::OpenRefusal;
-use crate::{Viewer, keys, reason};
-
-/// The label column's width (mockup `.vw-dlgf`: 90).
-const LABEL_WIDTH: f32 = 90.0;
-
-/// The width of the password field: the question's width less its margins, the label column and
-/// the gap after it (mockup `.vw-dlgf`: 10).
-const FIELD_WIDTH: f32 = QUESTION_WIDTH - 32.0 - LABEL_WIDTH - 10.0;
+use crate::{Viewer, reason};
 
 /// Where a package waiting for its password is read from, so it can be opened again.
 #[derive(Clone, Debug)]
@@ -94,75 +81,9 @@ pub(crate) enum LockedFrom {
     },
 }
 
-/// A package that waits for its password, or for the answer to its integrity question.
-#[derive(Clone, Debug)]
-pub(crate) struct Locked {
-    from: LockedFrom,
-    /// The file's name as the dialog and the bar show it.
-    name: String,
-    /// What the last try was given: the password the integrity question opens it with again.
-    unlocking: Unlocking,
-}
-
-/// The 「열기 암호」 dialog's values: the file it names and the password as typed.
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PasswordForm {
-    /// The file's name.
-    pub name: String,
-    /// The password as typed.
-    pub password: String,
-    /// Whether the field was given the keyboard when the dialog opened.
-    focused: bool,
-    /// Whether Return was pressed in the field, which opens the file as 「열기」 does.
-    submitted: bool,
-}
-
-impl PasswordForm {
-    fn new(name: String) -> Self {
-        PasswordForm {
-            name,
-            password: String::new(),
-            focused: false,
-            submitted: false,
-        }
-    }
-}
-
-impl fmt::Debug for PasswordForm {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // The password itself is never printed.
-        f.debug_struct("PasswordForm")
-            .field("name", &self.name)
-            .field("password", &"<typed>")
-            .field("submitted", &self.submitted)
-            .finish()
-    }
-}
-
-/// Today on the system's clock in the system's time zone, for the date a repair writes into the
-/// date field of a master it makes again; `None` when the clock states none.
-#[cfg(not(target_arch = "wasm32"))]
-fn repair_today() -> Option<RepairDate> {
-    let civil = local_civil(SystemTime::now())?;
-    Some(RepairDate {
-        year: i32::from(civil.year()),
-        month: u8::try_from(civil.month()).ok()?,
-        day: u8::try_from(civil.day()).ok()?,
-    })
-}
-
-/// A browser build holds no system clock the viewer reads, so the date field of a master a repair
-/// makes again is left empty.
-#[cfg(target_arch = "wasm32")]
-fn repair_today() -> Option<RepairDate> {
-    None
-}
-
-/// The language a repair writes the text of the parts it makes again in: the UI language when
-/// the repair holds text in it, English otherwise (the pseudo language).
-fn repair_language(language: Language) -> RepairLanguage {
-    RepairLanguage::from_tag(language.tag()).unwrap_or_default()
-}
+/// A package that waits for its password, or for the answer to its integrity or repair
+/// question.
+pub(crate) type Locked = Waiting<LockedFrom>;
 
 impl Viewer {
     /// Answers the open of the package `from` that `unlocking` did not open with `error`: asks
@@ -177,19 +98,14 @@ impl Viewer {
     ) {
         self.reading = None;
         let name = locked_name(&from);
+        let question = Question::of(error);
         // A linked presentation that cannot be read is told by a link dialog over the show; the
-        // presentation shown is not touched.
+        // presentation shown is not touched. A wrong password is such a failure there.
         #[cfg(not(target_arch = "wasm32"))]
-        let linked = matches!(from, LockedFrom::Linked { .. });
-        #[cfg(not(target_arch = "wasm32"))]
-        if linked
+        if matches!(from, LockedFrom::Linked { .. })
             && !matches!(
-                error,
-                DocError::Read(
-                    PptxError::Encrypted
-                        | PptxError::Encryption(CryptoError::Integrity)
-                        | PptxError::NeedsRepair(_)
-                )
+                question,
+                Some(Question::Password | Question::Unverified | Question::Repair)
             )
         {
             self.hosts
@@ -200,34 +116,23 @@ impl Viewer {
                 }));
             return;
         }
-        let locked = |unlocking| Locked {
-            from,
-            name: name.clone(),
-            unlocking,
+        let Some(question) = question else {
+            self.refuse(OpenRefusal::UnreadablePptx {
+                reason: reason::doc_error(error),
+            });
+            return;
         };
-        match error {
-            DocError::Read(PptxError::Encrypted) => {
+        self.locked = Some(Locked::new(from, name.clone(), question, unlocking));
+        match question {
+            Question::Password => {
                 self.frame.password_tries = 0;
-                self.locked = Some(locked(Unlocking::default()));
                 self.hosts
                     .dialogs
                     .open(ViewerDialog::Password(PasswordForm::new(name)));
             }
-            DocError::Read(PptxError::Encryption(CryptoError::WrongPassword)) => {
-                self.locked = Some(locked(Unlocking::default()));
-                self.refuse(OpenRefusal::WrongPassword { name });
-            }
-            DocError::Read(PptxError::Encryption(CryptoError::Integrity)) => {
-                self.locked = Some(locked(unlocking));
-                self.hosts.dialogs.open(ViewerDialog::Unverified(name));
-            }
-            DocError::Read(PptxError::NeedsRepair(_)) => {
-                self.locked = Some(locked(unlocking));
-                self.hosts.dialogs.open(ViewerDialog::Repair(name));
-            }
-            _ => self.refuse(OpenRefusal::UnreadablePptx {
-                reason: reason::doc_error(error),
-            }),
+            Question::WrongPassword => self.refuse(OpenRefusal::WrongPassword { name }),
+            Question::Unverified => self.hosts.dialogs.open(ViewerDialog::Unverified(name)),
+            Question::Repair => self.hosts.dialogs.open(ViewerDialog::Repair(name)),
         }
     }
 
@@ -237,6 +142,8 @@ impl Viewer {
     /// another open or dialog is up.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ask_integrity_again(&mut self) {
+        use slideglance_pptx::{CryptoError, PptxError};
+
         if self.reading.is_some() || self.hosts.dialogs.current().is_some() {
             return;
         }
@@ -268,20 +175,19 @@ impl Viewer {
     pub(crate) fn ask_password_again(&mut self) {
         self.refusal = None;
         if let Some(locked) = &self.locked {
-            let form = PasswordForm::new(locked.name.clone());
+            let form = PasswordForm::new(locked.name().to_owned());
             self.hosts.dialogs.open(ViewerDialog::Password(form));
         }
     }
 
-    /// Opens the package waiting for its password again with `unlocking`, which asks for the
+    /// Opens the package waiting for its password again with what `answer` gives it, and the
     /// text a repair writes in the UI language.
-    fn unlock_with(&mut self, mut unlocking: Unlocking) {
+    fn unlock_with(&mut self, answer: Answer) {
         let Some(locked) = self.locked.take() else {
             return;
         };
-        unlocking.language = repair_language(self.language());
-        unlocking.today = repair_today();
-        match locked.from {
+        let (from, unlocking) = locked.answered(answer, self.language());
+        match from {
             #[cfg(not(target_arch = "wasm32"))]
             LockedFrom::Path { path, kind } => {
                 let target = OpenTarget::PptxUnlocked(path.clone(), READ_LIMITS, unlocking);
@@ -346,7 +252,7 @@ impl Viewer {
             Some(DialogOutcome::Pressed(ViewerDialog::Password(form), 1)) => Some(form.password),
             Some(_) => None,
             None => match self.hosts.dialogs.current() {
-                Some(ViewerDialog::Password(form)) if form.submitted => {
+                Some(ViewerDialog::Password(form)) if form.submitted() => {
                     let password = form.password.clone();
                     self.hosts.dialogs.close();
                     Some(password)
@@ -361,7 +267,7 @@ impl Viewer {
     /// again, `None` (「취소」 or Esc) keeps what was shown.
     pub(crate) fn answer_password(&mut self, password: Option<String>) {
         match password {
-            Some(password) => self.unlock_with(Unlocking::password(password)),
+            Some(password) => self.unlock_with(Answer::Password(password)),
             None => {
                 self.frame.password_tries = 0;
                 self.locked = None;
@@ -387,15 +293,10 @@ impl Viewer {
     /// Acts on the answer to the integrity question: `true` (「예」) opens the package with the
     /// check waived, `false` keeps what was shown.
     pub(crate) fn answer_unverified(&mut self, open: bool) {
-        if !open {
-            self.locked = None;
-            return;
+        match open {
+            true => self.unlock_with(Answer::OpenUnverified),
+            false => self.locked = None,
         }
-        let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
-        self.unlock_with(Unlocking {
-            open_unverified: true,
-            ..tried.unwrap_or_default()
-        });
     }
 
     fn show_repair_dialog(&mut self, ctx: &Context) {
@@ -420,25 +321,17 @@ impl Viewer {
     /// Acts on the answer to the repair question: `true` (「복구」) opens the package repaired,
     /// `false` keeps what was shown.
     pub(crate) fn answer_repair(&mut self, repair: bool) {
-        if !repair {
-            self.locked = None;
-            return;
+        match repair {
+            true => self.unlock_with(Answer::Repair),
+            false => self.locked = None,
         }
-        let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
-        self.unlock_with(Unlocking {
-            repair: true,
-            ..tried.unwrap_or_default()
-        });
     }
 
     /// Says on a bar that the package named `name` was repaired as it opened, when the open
     /// `unlocking` answered the repair question.
     pub(crate) fn tell_if_repaired(&mut self, unlocking: &Unlocking, name: String) {
         if unlocking.repair {
-            self.open_notice = Some((
-                MessageKind::Info,
-                Message::new(keys::VIEWER_REPAIR_DONE, Args::new().text("name", name)),
-            ));
+            self.open_notice = Some((MessageKind::Info, repaired(&name)));
         }
     }
 }
@@ -457,113 +350,5 @@ pub(crate) fn path_name(path: &Path) -> String {
     match path.file_name() {
         Some(name) => shown(name),
         None => presentation_name(path, RecentKind::Pptx),
-    }
-}
-
-/// The title, width and buttons of 「열기 암호」.
-pub(crate) fn password_spec(l10n: &Localizer) -> DialogSpec {
-    DialogSpec {
-        title: l10n.text(keys::VIEWER_PASSWORD_TITLE),
-        kind: DialogKind::Question,
-        buttons: vec![
-            DialogButton::secondary(l10n.text(keys::VIEWER_PASSWORD_CANCEL)),
-            DialogButton::primary(l10n.text(keys::VIEWER_PASSWORD_OPEN)),
-        ],
-    }
-}
-
-/// Draws what 「열기 암호」 asks: the sentence, the file's name and the masked password field,
-/// which has the keyboard when the dialog opens and opens the file on Return.
-pub(crate) fn password_body(ui: &mut Ui, look: &Look, l10n: &Localizer, form: &mut PasswordForm) {
-    ui.add(Label::new(l10n.text(keys::VIEWER_PASSWORD_PROMPT)).wrap());
-    Grid::new("slideglance-viewer-password-fields")
-        .num_columns(2)
-        .min_col_width(LABEL_WIDTH)
-        .show(ui, |ui| {
-            ui.add(Label::new(l10n.text(keys::VIEWER_PASSWORD_FILE_NAME)).tone(Tone::Secondary));
-            ui.add(Label::written(form.name.as_str()));
-            ui.end_row();
-            ui.add(Label::new(l10n.text(keys::VIEWER_PASSWORD_FIELD)).tone(Tone::Secondary));
-            let field = TextField::new(
-                look,
-                &mut form.password,
-                l10n.text(keys::VIEWER_PASSWORD_FIELD),
-                FIELD_WIDTH,
-            )
-            .masked()
-            .ui(ui);
-            if !form.focused {
-                field.request_focus();
-                form.focused = true;
-            }
-            if field.lost_focus() && ui.input(|i| i.key_pressed(EguiKey::Enter)) {
-                form.submitted = true;
-            }
-            ui.end_row();
-        });
-}
-
-/// The title, width and buttons of the question before a package whose integrity check fails.
-pub(crate) fn unverified_spec(l10n: &Localizer) -> DialogSpec {
-    DialogSpec {
-        title: l10n.text(keys::VIEWER_UNVERIFIED_TITLE),
-        kind: DialogKind::Question,
-        buttons: vec![
-            DialogButton::secondary(l10n.text(keys::VIEWER_UNVERIFIED_NO)),
-            DialogButton::primary(l10n.text(keys::VIEWER_UNVERIFIED_YES)),
-        ],
-    }
-}
-
-/// Draws the integrity question's sentence.
-pub(crate) fn unverified_body(ui: &mut Ui, l10n: &Localizer) {
-    ui.add(Label::new(l10n.text(keys::VIEWER_UNVERIFIED_QUESTION)).wrap());
-}
-
-/// The title, width and buttons of the question before a damaged package is repaired.
-pub(crate) fn repair_spec(l10n: &Localizer) -> DialogSpec {
-    DialogSpec {
-        title: l10n.text(keys::VIEWER_REPAIR_TITLE),
-        kind: DialogKind::Question,
-        buttons: vec![
-            DialogButton::secondary(l10n.text(keys::VIEWER_REPAIR_CANCEL)),
-            DialogButton::primary(l10n.text(keys::VIEWER_REPAIR_DO)),
-        ],
-    }
-}
-
-/// Draws the repair question's sentence, which names the file.
-pub(crate) fn repair_body(ui: &mut Ui, l10n: &Localizer, name: &str) {
-    ui.add(
-        Label::new(l10n.message(&Message::new(
-            keys::VIEWER_REPAIR_QUESTION,
-            Args::new().text("name", name),
-        )))
-        .wrap(),
-    );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_repair_writes_its_text_in_the_ui_language() {
-        assert_eq!(repair_language(Language::Korean), RepairLanguage::Korean);
-        assert_eq!(repair_language(Language::English), RepairLanguage::English);
-    }
-
-    #[test]
-    fn the_pseudo_language_repairs_in_english() {
-        assert_eq!(repair_language(Language::Pseudo), RepairLanguage::English);
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_repair_writes_the_date_of_the_system_clock() {
-        let today = repair_today().expect("the system clock states a date");
-        assert!(today.year >= 2026);
-        assert!((1..=12).contains(&today.month));
-        assert!((1..=31).contains(&today.day));
     }
 }
