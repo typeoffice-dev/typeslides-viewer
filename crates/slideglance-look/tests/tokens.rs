@@ -16,8 +16,8 @@ use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
     SIDE_GAP, SIDE_WIDTH, about, animations, backstage, button, dark_menu, dialog, dropdown,
-    errors, field, icon, keys, menu, message, page, popover, presenter, progress, recent, settings,
-    show, slides, status, table, text, timeline, toolbar, window, zoom,
+    errors, field, icon, keys, menu, message, page, picker, popover, presenter, progress, recent,
+    settings, show, slides, status, swatch, table, text, timeline, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -90,7 +90,6 @@ fn hex(c: Color32) -> String {
     format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
 }
 
-/// `v` as viewer.md writes a number: `28`, `12.5`.
 /// A place `[left, top, width, height]` as viewer.md writes it: `왼쪽 24, 위 112, 1513 × 851`.
 fn place([left, top, width, height]: [f32; 4]) -> String {
     format!(
@@ -102,6 +101,16 @@ fn place([left, top, width, height]: [f32; 4]) -> String {
     )
 }
 
+/// `c` as viewer.md names white (「흰」), or what it is when it is not white.
+fn white(c: Color32) -> String {
+    if c == Color32::WHITE {
+        "흰".into()
+    } else {
+        format!("`{}`", hex(c))
+    }
+}
+
+/// `v` as viewer.md writes a number: `28`, `12.5`.
 fn number(v: f32) -> String {
     if v.fract() == 0.0 {
         format!("{v:.0}")
@@ -951,6 +960,74 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("표시 뒤 {}", number(table::FONT_MARK_GAP)),
             ],
         ),
+        (
+            &["색", "색 칸"],
+            vec![
+                format!("{} × {}", number(swatch::SIDE), number(swatch::SIDE)),
+                format!("칸 사이 {}", number(swatch::GAP)),
+                format!("{} 고리 {}", white(swatch::RING), number(swatch::RING_GAP)),
+                format!("선택 색 고리 {}", number(swatch::RING_WIDTH)),
+                format!("테두리 {}", number(swatch::BORDER_WIDTH)),
+                format!("검정 {}", percent(f32::from(swatch::BORDER.a()) / 255.0)),
+            ],
+        ),
+        (
+            &["색 선택", "틀"],
+            vec![
+                format!("안쪽 너비 {}", number(picker::WIDTH)),
+                format!("안쪽 여백 {}", number(f32::from(picker::MARGIN.left))),
+                format!("줄 사이 {}", number(picker::ROW_GAP)),
+            ],
+        ),
+        (
+            &["색 선택", "채도와 밝기 사각형 · 색상 띠"],
+            vec![
+                format!(
+                    "사각형 {} × {}",
+                    number(picker::SQUARE.x),
+                    number(picker::SQUARE.y)
+                ),
+                format!("띠 너비 {}", number(picker::STRIP_WIDTH)),
+                format!("둘 사이 {}", number(picker::GAP)),
+                format!("둥근 모서리 {}", picker::RADIUS),
+                format!("반지름 {}의 고리", number(picker::MARKER)),
+                format!(
+                    "띠보다 {} 넓은 높이 {}의 막대",
+                    number(picker::BAR_REACH),
+                    number(picker::BAR)
+                ),
+                format!("{}색에 어두운 테두리", white(picker::MARKER_FILL)),
+            ],
+        ),
+        (
+            &["색 선택", "새 색과 「현재」"],
+            vec![
+                format!(
+                    "{} × {}",
+                    number(picker::SAMPLE.x),
+                    number(picker::SAMPLE.y)
+                ),
+                format!("둥근 모서리 {}", picker::RADIUS),
+                format!("아래 {}", number(picker::LABEL_GAP)),
+                format!("이름 {}", number(picker::LABEL_TEXT)),
+            ],
+        ),
+        (
+            &["색 선택", "「16진수」와 빨강 · 녹색 · 파랑 칸"],
+            vec![
+                format!("「16진수」 칸 너비 {}", number(picker::HEX_WIDTH)),
+                format!("채널 칸 너비 {}", number(picker::CHANNEL_WIDTH)),
+            ],
+        ),
+        (
+            &["색 선택", "그리는 텍스처와 화살표 키"],
+            vec![
+                format!("{} × {}", picker::SQUARE_PIXELS, picker::SQUARE_PIXELS),
+                format!("텍스처 높이 {}", picker::STRIP_PIXELS),
+                format!("채도나 밝기 {}", number(picker::KEY_STEP)),
+                format!("색상 {}도", number(picker::HUE_STEP)),
+            ],
+        ),
     ];
     let checks: Vec<_> = checks.into_iter().chain(more).collect();
     for (keys, values) in &checks {
@@ -1054,6 +1131,8 @@ fn the_size_tokens_are_viewer_mds() {
 
     let widgets = &tables(&doc, "### 위젯")[0];
     let widget_checks: Vec<(&str, Vec<String>)> = vec![
+        ("색 칸 줄", vec![]),
+        ("색 선택", vec![]),
         (
             "도구 막대 단추",
             vec![
