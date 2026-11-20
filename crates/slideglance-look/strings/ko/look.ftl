@@ -20,3 +20,18 @@ look-message-close = 닫기
 ## Toolbar
 
 look-toolbar-more = 더 보기
+
+## Colour picker
+
+look-picker-hue = 색상
+look-picker-square = 채도와 밝기
+look-picker-square-value = 채도 { $saturation }%, 밝기 { $brightness }%
+look-picker-new = 새 색
+look-picker-current = 현재
+look-picker-hex = 16진수
+look-picker-red = 빨강
+look-picker-green = 녹색
+look-picker-blue = 파랑
+look-picker-recent = 최근에 사용한 색
+look-picker-ok = 확인
+look-picker-cancel = 취소

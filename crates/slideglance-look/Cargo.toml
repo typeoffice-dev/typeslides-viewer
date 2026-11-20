@@ -35,6 +35,7 @@ slideglance-look = { path = ".", features = ["fit"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+image.workspace = true
 libm.workspace = true
 serde_json.workspace = true
 
