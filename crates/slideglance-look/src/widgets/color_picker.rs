@@ -477,7 +477,10 @@ fn strip(
             StrokeKind::Inside,
         );
         let y = rect.top() + state.hue / 360.0 * rect.height();
-        let bar = Rect::from_center_size(pos2(rect.center().x, y), vec2(rect.width() + 4.0, BAR));
+        let bar = Rect::from_center_size(
+            pos2(rect.center().x, y),
+            vec2(rect.width() + BAR_REACH, BAR),
+        );
         let ring = if response.has_focus() {
             p.accent
         } else {
@@ -542,7 +545,7 @@ fn samples(ui: &mut Ui, l10n: &Localizer, state: &mut PickerState) {
     let new_name = l10n.text(keys::LOOK_PICKER_NEW);
     let current_name = l10n.text(keys::LOOK_PICKER_CURRENT);
     let small =
-        |ui: &Ui, text: &ScreenText| line(ui, text, text::SMALL, FontFamily::Proportional, p.ink_2);
+        |ui: &Ui, text: &ScreenText| line(ui, text, LABEL_TEXT, FontFamily::Proportional, p.ink_2);
     let (new_label, current_label) = (small(ui, &new_name), small(ui, &current_name));
     let width = SAMPLE.x.max(new_label.size().x).max(current_label.size().x);
     let label_height = new_label.size().y.max(current_label.size().y);

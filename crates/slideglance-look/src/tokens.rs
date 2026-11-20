@@ -919,8 +919,9 @@ pub mod show {
     pub const SWATCH_CHOSEN: Color32 = Color32::from_rgb(0xE0, 0xE0, 0xE0);
 }
 
-/// A colour swatch (mockup `.vw-sw`): 20 across, 8 apart, a border of black at 18 %
-/// (premultiplied); chosen, a white ring of 2 and a ring of the selection colour of 2 outside it.
+/// A colour swatch (viewer.md 「치수」 색 칸, mockup `.vw-sw`): 20 across, 8 apart, a border of
+/// black at 18 % (premultiplied); chosen, a white ring of 2 and a ring of the selection colour of
+/// 2 outside it.
 pub mod swatch {
     use egui::Color32;
 
@@ -1310,9 +1311,10 @@ pub mod fold {
     pub const TITLE_TEXT: f32 = 12.5;
 }
 
-/// The colour picker a colour menu's 「다른 색...」 opens (editor mockup `colorPicker`, `.cp`):
-/// a saturation and brightness square beside a hue strip, the new and the current colour, the
-/// hexadecimal and channel fields, the recent colours and the buttons, in a popover's frame.
+/// The colour picker a colour menu's 「다른 색...」 opens (viewer.md 「치수」 색 선택, editor
+/// mockup `colorPicker`, `.cp`): a saturation and brightness square beside a hue strip, the new
+/// and the current colour, the hexadecimal and channel fields, the recent colours and the
+/// buttons, in a popover's frame.
 pub mod picker {
     use egui::{Color32, Margin, Vec2};
 
@@ -1330,12 +1332,16 @@ pub mod picker {
     /// The new and the current colour, side by side, each over its name by the gap.
     pub const SAMPLE: Vec2 = Vec2::new(56.0, 28.0);
     pub const LABEL_GAP: f32 = 2.0;
+    /// The size of the samples' names.
+    pub const LABEL_TEXT: f32 = 11.0;
     /// The hexadecimal field and each channel's.
     pub const HEX_WIDTH: f32 = 84.0;
     pub const CHANNEL_WIDTH: f32 = 44.0;
     /// The ring marking the colour on the square, and the bar marking the hue on the strip.
     pub const MARKER: f32 = 6.0;
     pub const BAR: f32 = 3.0;
+    /// How much wider than the strip the bar is.
+    pub const BAR_REACH: f32 = 4.0;
     /// The inside of the ring and the bar, white in both themes inside a dark border.
     pub const MARKER_FILL: Color32 = Color32::WHITE;
     /// The corners of the square, the strip and the samples.
