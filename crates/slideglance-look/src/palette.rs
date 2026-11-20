@@ -126,6 +126,13 @@ pub struct Palette {
     pub scroll_thumb: Color32,
 }
 
+/// A colour that is a widget's value, not the theme's (the colour a picker holds), from its red,
+/// green and blue.
+#[must_use]
+pub const fn value_color([r, g, b]: [u8; 3]) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
 const fn rgb(hex: u32) -> Color32 {
     // A `#RRGGBB` value: each byte is taken from its place, so the cast keeps it whole.
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
