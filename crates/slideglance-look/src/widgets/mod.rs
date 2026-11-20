@@ -6,6 +6,7 @@ mod about;
 mod button;
 mod catalogue;
 mod checkbox;
+mod color_picker;
 mod command_bar;
 mod command_button;
 mod dialog;
@@ -56,6 +57,7 @@ pub use about::{AboutCard, Crumb};
 pub use button::Button;
 pub use catalogue::{CATALOGUE, CatalogueEntry};
 pub use checkbox::Checkbox;
+pub use color_picker::{ColorPicker, PickerAnswer, PickerState};
 pub use command_bar::{
     FindField, FindStep, FindSteps, Toolbar, ToolbarCommand, ToolbarItem, ToolbarResponse,
 };

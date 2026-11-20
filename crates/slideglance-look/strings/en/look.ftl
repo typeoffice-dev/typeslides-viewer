@@ -20,3 +20,18 @@ look-message-close = Close
 ## Toolbar
 
 look-toolbar-more = More
+
+## Colour picker
+
+look-picker-hue = Hue
+look-picker-square = Saturation and brightness
+look-picker-square-value = Saturation { $saturation }%, brightness { $brightness }%
+look-picker-new = New
+look-picker-current = Current
+look-picker-hex = Hex
+look-picker-red = Red
+look-picker-green = Green
+look-picker-blue = Blue
+look-picker-recent = Recent Colors
+look-picker-ok = OK
+look-picker-cancel = Cancel

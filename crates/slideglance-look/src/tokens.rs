@@ -1309,3 +1309,41 @@ pub mod fold {
     pub const GAP: f32 = 6.0;
     pub const TITLE_TEXT: f32 = 12.5;
 }
+
+/// The colour picker a colour menu's 「다른 색...」 opens (editor mockup `colorPicker`, `.cp`):
+/// a saturation and brightness square beside a hue strip, the new and the current colour, the
+/// hexadecimal and channel fields, the recent colours and the buttons, in a popover's frame.
+pub mod picker {
+    use egui::{Margin, Vec2};
+
+    /// The width inside the frame: the recent row of ten swatches
+    /// ([`super::swatch::SIDE`] apart by [`super::swatch::GAP`]).
+    pub const WIDTH: f32 = 272.0;
+    /// The space between the frame and what it holds.
+    pub const MARGIN: Margin = Margin::same(12);
+    /// The square, the strip beside it and the gap between them.
+    pub const SQUARE: Vec2 = Vec2::new(248.0, 160.0);
+    pub const STRIP_WIDTH: f32 = 16.0;
+    pub const GAP: f32 = 8.0;
+    /// The space between the rows.
+    pub const ROW_GAP: f32 = 10.0;
+    /// The new and the current colour, side by side, each over its name by the gap.
+    pub const SAMPLE: Vec2 = Vec2::new(56.0, 28.0);
+    pub const LABEL_GAP: f32 = 2.0;
+    /// The hexadecimal field and each channel's.
+    pub const HEX_WIDTH: f32 = 84.0;
+    pub const CHANNEL_WIDTH: f32 = 44.0;
+    /// The ring marking the colour on the square, and the bar marking the hue on the strip.
+    pub const MARKER: f32 = 6.0;
+    pub const BAR: f32 = 3.0;
+    /// The corners of the square, the strip and the samples.
+    pub const RADIUS: u8 = 3;
+    /// The pixels across the square's texture and down the strip's; the square's is made
+    /// again only when the hue changes.
+    pub const SQUARE_PIXELS: usize = 64;
+    pub const STRIP_PIXELS: usize = 256;
+    /// What an arrow key moves on the square (a share of saturation or brightness) and on the
+    /// strip (degrees of hue).
+    pub const KEY_STEP: f32 = 0.01;
+    pub const HUE_STEP: f32 = 1.0;
+}

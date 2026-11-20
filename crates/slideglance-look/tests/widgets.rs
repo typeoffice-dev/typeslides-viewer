@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::iter;
 use std::path::Path;
 
-use egui::{FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, Theme, Ui, vec2};
+use egui::{Color32, FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
@@ -39,8 +39,8 @@ use slideglance_look::widgets::{
     light_submenu, menu_frame, menu_separator, report_frame, rule, scrolled, status_group,
 };
 use slideglance_look::widgets::{
-    Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
-    scrolled_across,
+    ColorPicker, Dropdown, FoldSection, KeyCap, KeyRow, Logo, PickerState, Swatches, key_card,
+    key_columns, rasterize_logo, scrolled_across,
 };
 use slideglance_look::{Icon, Look, keys, tokens};
 
@@ -116,6 +116,7 @@ struct State {
     filled: String,
     checks: [bool; 4],
     frames: u32,
+    picker: PickerState,
 }
 
 fn harness(
@@ -133,6 +134,7 @@ fn harness(
         filled: "분기 보고.pdf".to_string(),
         checks: [true, false, true, false],
         frames: 0,
+        picker: PickerState::new(Color32::from_rgb(0x4F, 0x81, 0xBD)),
     };
     let mut harness = Harness::builder()
         .with_theme(Theme::Light)
@@ -901,6 +903,24 @@ fn swatches_snapshot() {
             });
     });
     finish(&mut h, "swatches");
+}
+
+/// The colour picker as 「다른 채우기 색...」 opens it, at a theme colour, with three recent
+/// colours.
+#[test]
+fn color_picker_snapshot() {
+    let mut h = harness(440.0, 470.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let recent: Vec<_> = show::INK_COLORS
+            .iter()
+            .take(3)
+            .map(|c| (*c, copy(l10n, "w-notes-pane")))
+            .collect();
+        ColorPicker::new(look, l10n, &mut s.picker, copy(l10n, "w-notes-pane"))
+            .recent(&recent)
+            .show(ui.ctx(), Pos2::new(12.0, 12.0));
+    });
+    finish(&mut h, "color_picker");
 }
 
 #[test]
@@ -2232,6 +2252,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
     ("swatches", &["Swatches", "scrolled_across", "Label"]),
+    ("color_picker", &["ColorPicker"]),
     ("settings_rows", &["SettingRow"]),
     ("setting_groups", &["SettingGroup", "SettingRow"]),
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
@@ -2611,6 +2632,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("text_fields_snapshot", text_fields_snapshot),
         ("checkboxes_snapshot", checkboxes_snapshot),
         ("swatches_snapshot", swatches_snapshot),
+        ("color_picker_snapshot", color_picker_snapshot),
         ("settings_rows_snapshot", settings_rows_snapshot),
         ("setting_groups_snapshot", setting_groups_snapshot),
         (

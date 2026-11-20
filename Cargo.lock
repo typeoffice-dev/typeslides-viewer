@@ -5443,6 +5443,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "fearless_simd 0.7.0",
+ "image",
  "libm",
  "serde_json",
  "slideglance-compose",

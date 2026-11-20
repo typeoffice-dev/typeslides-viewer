@@ -285,6 +285,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "vwSwatches (parts/70-viewer.js: .vw-sw, .vw-sw i.on)",
     },
     CatalogueEntry {
+        widget: "ColorPicker",
+        parts: &["PickerState", "PickerAnswer"],
+        mockup: "colorPicker (parts/97-editor-colors.js: .cp, .cp-sq, .cp-hue, .cp-samples) in 「리본과 창 · 다른 색」",
+    },
+    CatalogueEntry {
         widget: "SectionedList",
         parts: &[
             "ListSection",
