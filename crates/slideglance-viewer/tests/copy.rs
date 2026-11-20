@@ -64,7 +64,8 @@ const CONTENT: [&str; 12] = [
 fn fill(variable: &str) -> Option<Fill> {
     Some(match variable {
         "number" | "count" | "index" | "percent" | "size" | "kinds" | "received" | "total"
-        | "more" | "done" | "meridiem" | "hour" | "month" | "day" | "year" => Fill::Number,
+        | "more" | "done" | "meridiem" | "hour" | "month" | "day" | "year" | "saturation"
+        | "brightness" => Fill::Number,
         "minute" => Fill::Text("05"),
         "name" => Fill::Text(NAME),
         "file" | "files" => Fill::Text(FILE),
