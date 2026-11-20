@@ -23,9 +23,9 @@ use super::{Button, Label, Swatches, TextField, line, name, report_frame};
 use crate::Look;
 use crate::fonts::bold;
 use crate::keys;
-use crate::palette::{colors, colors_of};
+use crate::palette::{colors, colors_of, value_color};
 use crate::tokens::picker::*;
-use crate::tokens::{LINE_WIDTH, swatch, text};
+use crate::tokens::{AS_DRAWN, LINE_WIDTH, swatch, text};
 
 /// What the picker answered this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,8 +99,7 @@ impl PickerState {
     /// The colour now.
     #[must_use]
     pub fn color(&self) -> Color32 {
-        let [r, g, b] = self.rgb;
-        Color32::from_rgb(r, g, b)
+        value_color(self.rgb)
     }
 
     /// Takes `rgb` as the colour, keeping the hue of a grey and the hue and saturation of black.
@@ -417,7 +416,7 @@ fn square(
     let texture = state.square_texture(ui.ctx()).id();
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.image(texture, rect, unit(), Color32::WHITE);
+        painter.image(texture, rect, unit(), AS_DRAWN);
         painter.rect_stroke(
             rect,
             CornerRadius::same(RADIUS),
@@ -470,7 +469,7 @@ fn strip(
     if ui.is_rect_visible(rect) {
         let p = colors(ui);
         let painter = ui.painter();
-        painter.image(texture, rect, unit(), Color32::WHITE);
+        painter.image(texture, rect, unit(), AS_DRAWN);
         painter.rect_stroke(
             rect,
             CornerRadius::same(RADIUS),
@@ -487,7 +486,7 @@ fn strip(
         painter.rect(
             bar,
             CornerRadius::same(1),
-            Color32::WHITE,
+            MARKER_FILL,
             Stroke::new(LINE_WIDTH, ring),
             StrokeKind::Outside,
         );
@@ -529,7 +528,7 @@ fn marker(ui: &Ui, at: Pos2, focused: bool) {
     let p = colors(ui);
     let outer = if focused { p.accent } else { p.ink };
     ui.painter()
-        .circle_stroke(at, MARKER, Stroke::new(LINE_WIDTH * 2.0, Color32::WHITE));
+        .circle_stroke(at, MARKER, Stroke::new(LINE_WIDTH * 2.0, MARKER_FILL));
     ui.painter().circle_stroke(
         at,
         MARKER + LINE_WIDTH * 1.5,
@@ -611,8 +610,7 @@ fn unit() -> Rect {
 
 /// `color` without its alpha.
 fn opaque(color: Color32) -> Color32 {
-    let [r, g, b] = rgb_of(color);
-    Color32::from_rgb(r, g, b)
+    value_color(rgb_of(color))
 }
 
 /// The red, green and blue of `color`, which is opaque.
@@ -743,7 +741,7 @@ mod tests {
 
     #[test]
     fn a_grey_keeps_the_hue_it_was_dragged_from() {
-        let mut state = PickerState::new(Color32::from_rgb(0xFF, 0x00, 0x00));
+        let mut state = PickerState::new(value_color([0xFF, 0x00, 0x00]));
         state.set_hsv(200.0, 0.8, 0.5);
         state.set_rgb([0x80, 0x80, 0x80]);
         assert!((state.hue - 200.0).abs() < f32::EPSILON);

@@ -1,5 +1,7 @@
 //! The two themes: every widget and screen takes its colours from the palette, never a colour
-//! written in place, and the text of each theme stands out from its backgrounds as viewer.md
+//! written in place. A colour that is a widget's value (the colour a picker holds) is data, not
+//! the theme's: the widget receives it or builds it from its channels with
+//! `palette::value_color`. The text of each theme stands out from its backgrounds as viewer.md
 //! 「색」 테마 requires (a contrast ratio of at least 4.5).
 #![cfg(not(target_arch = "wasm32"))]
 

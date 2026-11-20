@@ -1314,7 +1314,7 @@ pub mod fold {
 /// a saturation and brightness square beside a hue strip, the new and the current colour, the
 /// hexadecimal and channel fields, the recent colours and the buttons, in a popover's frame.
 pub mod picker {
-    use egui::{Margin, Vec2};
+    use egui::{Color32, Margin, Vec2};
 
     /// The width inside the frame: the recent row of ten swatches
     /// ([`super::swatch::SIDE`] apart by [`super::swatch::GAP`]).
@@ -1336,6 +1336,8 @@ pub mod picker {
     /// The ring marking the colour on the square, and the bar marking the hue on the strip.
     pub const MARKER: f32 = 6.0;
     pub const BAR: f32 = 3.0;
+    /// The inside of the ring and the bar, white in both themes inside a dark border.
+    pub const MARKER_FILL: Color32 = Color32::WHITE;
     /// The corners of the square, the strip and the samples.
     pub const RADIUS: u8 = 3;
     /// The pixels across the square's texture and down the strip's; the square's is made
