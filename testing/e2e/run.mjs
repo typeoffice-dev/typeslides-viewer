@@ -148,11 +148,15 @@ function findSg(builder) {
   const target = join(builder, "target");
   const found = ["release", "debug"].map((p) => join(target, p, "sg")).find((p) => existsSync(p));
   if (!found) return null;
-  // A build older than the checkout's last commit draws what an earlier builder drew, and its
-  // frames are then the wrong reference for the app the lane runs: it is refused.
-  const committed = Number(execFileSync("git", ["-C", builder, "log", "-1", "--format=%ct"], { encoding: "utf8" }).trim());
+  // A build older than the checkout's last commit that can change it draws what an earlier
+  // builder drew, and its frames are then the wrong reference for the app the lane runs: it is
+  // refused. A commit of documents only (docs/, Markdown files, .plans/) changes no build: cargo
+  // finds the CLI fresh and leaves it as it was.
+  const committed = Number(
+    execFileSync("git", ["-C", builder, "log", "-1", "--format=%ct", "--", ".", ":(exclude)docs", ":(exclude)*.md", ":(exclude).plans"], { encoding: "utf8" }).trim(),
+  );
   if (statSync(found).mtimeMs / 1000 < committed) {
-    throw new Error(`${found} is older than ${builder}'s last commit: run \`cargo build --release -p slideglance-cli\` there or set SLIDEGLANCE_SG`);
+    throw new Error(`${found} is older than ${builder}'s last commit that changes a build: run \`cargo build --release -p slideglance-cli\` there or set SLIDEGLANCE_SG`);
   }
   return found;
 }

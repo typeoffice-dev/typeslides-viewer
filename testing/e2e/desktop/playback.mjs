@@ -970,6 +970,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
         };
         let before = await standing("glowing-0");
         let slowest = 0;
+        let slowestTree = 0;
         for (let n = 1; n <= 3; n++) {
           await app.key(KEY_CODES.Space, [], "「다음」");
           const pressed = Date.now();
@@ -993,6 +994,14 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
             const w = await app.window();
             slowest = Math.max(slowest, Date.now() - asked);
             check(w.ok, "the window answers during the fade");
+            // The whole tree too, as a screen reader reads it while the show moves: it names the
+            // slide the show stands on or the one it goes to.
+            const read = Date.now();
+            const tree = await app.tree();
+            slowestTree = Math.max(slowestTree, Date.now() - read);
+            const names = [ctx.t("viewer-slides-shown", { number: n }), ctx.t("viewer-slides-shown", { number: n + 1 })];
+            const named = (node) => (node.role === "AXImage" && names.includes(node.title ?? node.description)) || (node.children ?? []).some(named);
+            check((tree.roots ?? []).some(named), "the tree read during the fade names the slide shown");
             after = await app.capture(join(evidence, `glowing-${n}.png`));
             return difference(whole(after), whole(before)).share > 0;
             // Each question and capture takes seconds on a loaded machine, and the first changed
@@ -1004,7 +1013,9 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
           before = await standing(`glowing-${n}-rest`);
         }
         ctx.rec.notes.push(`the slowest answer of the window during the fades: ${slowest} ms`);
+        ctx.rec.notes.push(`the slowest read of the whole tree during the fades: ${slowestTree} ms`);
         check(slowest < ANSWER_BOUND, `the window took ${slowest} ms to answer during a fade`);
+        check(slowestTree < ANSWER_BOUND, `the window took ${slowestTree} ms to answer its whole tree during a fade`);
         await app.key(KEY_CODES.Escape, [], "Esc");
       });
     },
