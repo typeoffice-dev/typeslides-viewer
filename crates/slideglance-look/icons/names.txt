@@ -62,6 +62,7 @@ eraser_tool
 clock
 star
 star_emphasis
+sparkle
 star_off
 cursor_click
 arrow_flow_up_right
@@ -75,6 +76,8 @@ text_bold
 text_italic
 text_underline
 text_strikethrough
+text_superscript
+text_subscript
 text_clear_formatting
 text_change_case
 text_color
@@ -98,6 +101,7 @@ slide_multiple
 position_to_back
 align_left
 group
+board
 image
 clipboard_paste
 cut
