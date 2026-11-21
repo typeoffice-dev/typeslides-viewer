@@ -39,6 +39,8 @@ pub struct ToolbarButton<'a> {
     on: bool,
     enabled: bool,
     dark: bool,
+    /// The side of the square the button is drawn as, for a row that holds it.
+    square: Option<f32>,
 }
 
 impl<'a> ToolbarButton<'a> {
@@ -53,6 +55,7 @@ impl<'a> ToolbarButton<'a> {
             on: false,
             enabled: true,
             dark: false,
+            square: None,
         }
     }
 
@@ -96,6 +99,14 @@ impl<'a> ToolbarButton<'a> {
         self
     }
 
+    /// Draws the button as a square of `side` points, the icon in its middle: a list row of
+    /// that height holds it, and a button of the toolbar's size would stand past the row.
+    #[must_use]
+    pub fn square(mut self, side: f32) -> Self {
+        self.square = Some(side);
+        self
+    }
+
     /// The name's size and colour, the icon's colour and the fills under the pointer, pressed
     /// and on.
     fn colors(&self, ui: &Ui) -> (f32, Color32, Color32, [Color32; 3]) {
@@ -130,6 +141,9 @@ impl ToolbarButton<'_> {
     /// The width the button takes in `ui` with its name shown.
     #[must_use]
     pub fn width(&self, ui: &Ui) -> f32 {
+        if let Some(side) = self.square {
+            return side;
+        }
         let icon_side = self.icon_side();
         let (size_pt, color, ..) = self.colors(ui);
         let text_width = match self.show_text {
@@ -166,7 +180,9 @@ impl Widget for ToolbarButton<'_> {
             true => BUTTON_HEIGHT,
             false => m.toolbar_button,
         };
-        let size = vec2(width, height);
+        let size = self
+            .square
+            .map_or(vec2(width, height), |side| vec2(side, side));
         let sense = if self.enabled {
             Sense::click()
         } else {
