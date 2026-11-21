@@ -78,6 +78,10 @@ text_underline
 text_strikethrough
 text_superscript
 text_subscript
+text_column_two
+text_column_one_wide
+textbox_align_middle
+text_direction_vertical
 text_clear_formatting
 text_change_case
 text_color
