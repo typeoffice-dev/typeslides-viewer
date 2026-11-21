@@ -24,6 +24,7 @@ use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::ENTRY;
 use slideglance_draw::Item;
 use slideglance_l10n::Language;
+use slideglance_look::pace::FALLBACK_INTERVAL;
 use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_pptx::PackageOrigin;
@@ -37,6 +38,13 @@ use support::motion::{
 };
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
+
+/// Whether a frame asked for the next one within a display interval, as a moving show does
+/// (`slideglance_look::pace`; the 60 Hz interval with no app telling the rate). A frame that
+/// also lands pictures drawn ahead asks at once.
+fn moves(out: &FullOutput) -> bool {
+    asked(out).is_some_and(|d| d <= FALLBACK_INTERVAL)
+}
 
 /// A viewer over the motion deck `deck`, read from the folder it was written to.
 fn viewer(deck: &MotionDeck, name: &str) -> Viewer {
@@ -559,7 +567,7 @@ fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
         let (slide, t) = in_transition(&v).expect("in the fade");
         assert_eq!((slide, t), (1, ms - 10));
-        assert_eq!(asked(&out), Some(Duration::ZERO), "a transition moves");
+        assert!(moves(&out), "a transition moves: {:?}", asked(&out));
         frames += 1;
     }
     let fade = v.canvas().played().work();
@@ -723,7 +731,7 @@ fn an_animation_is_drawn_by_its_state_and_a_step_rasterises_only_the_shape_it_mo
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
         frames += 1;
         if frames < 10 {
-            assert_eq!(asked(&out), Some(Duration::ZERO), "the fade moves");
+            assert!(moves(&out), "the fade moves: {:?}", asked(&out));
         }
     }
     let after = v.canvas().played().work();
@@ -870,7 +878,7 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     for _ in 0..5 {
         ms += 100;
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
-        assert_eq!(asked(&out), Some(Duration::ZERO));
+        assert!(moves(&out), "{:?}", asked(&out));
     }
     assert_eq!(
         v.show_frames_asked(),
