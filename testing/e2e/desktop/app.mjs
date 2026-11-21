@@ -542,9 +542,13 @@ export class App {
 
 /// Whether `node` (with its ancestors `chain`) meets `match`, as the driver's `find` reads it.
 export function fits(node, match, chain = []) {
-  const title = node.title ?? "";
-  const description = node.description ?? "";
-  const value = node.value ?? "";
+  // A file's name reaches the window as the file system gives it, which on macOS is decomposed
+  // (NFD) Hangul: names and words are compared composed.
+  const nfc = (s) => (typeof s === "string" ? s.normalize("NFC") : s);
+  const title = nfc(node.title ?? "");
+  const description = nfc(node.description ?? "");
+  const value = nfc(node.value ?? "");
+  match = Object.fromEntries(Object.entries(match).map(([k, v]) => [k, nfc(v)]));
   if (match.role && node.role !== match.role) return false;
   if (match.name !== undefined && title !== match.name && description !== match.name) return false;
   if (match.lead !== undefined && ![title, description].some((s) => s === match.lead || s.startsWith(`${match.lead}, `))) {
