@@ -11,6 +11,10 @@
 //! the file alone, by its name: a program that saves it writes another file and renames it
 //! over the first, which a watch on the file itself would not follow.
 //!
+//! The watched folder renamed or removed is held as a mark too: no file under it changes, so
+//! without it a window that drains only when woken would not learn that the deck went. The
+//! drain reads where the folder stands; the watch reports nothing once it is gone.
+//!
 //! Bound: between two drains the watch holds each changed path once, at most
 //! [`WATCH_CAPACITY`] of them, the most a drain every [`DRAIN_INTERVAL`] is sized for. A burst
 //! past it (a checkout, a copy of a whole folder) is held as one mark instead: the next drain
@@ -22,7 +26,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::event::ModifyKind;
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::SessionError;
 use crate::lock::LOCK_FILE;
@@ -60,13 +65,19 @@ struct Pending {
     paths: BTreeSet<String>,
     overflowed: bool,
     lock: bool,
+    /// The watched folder itself was renamed or removed.
+    place: bool,
     /// The first error the watch reported; later ones add nothing a caller could act on.
     error: Option<notify::Error>,
 }
 
 impl Pending {
     fn is_empty(&self) -> bool {
-        self.paths.is_empty() && !self.overflowed && !self.lock && self.error.is_none()
+        self.paths.is_empty()
+            && !self.overflowed
+            && !self.lock
+            && !self.place
+            && self.error.is_none()
     }
 
     fn take(&mut self, event: notify::Result<Event>, root: &Path, scope: &Scope) {
@@ -74,6 +85,9 @@ impl Pending {
             Ok(event) => {
                 if matches!(scope, Scope::Deck) && event.paths.iter().any(|p| is_lock(root, p)) {
                     self.lock = true;
+                }
+                if moves_away(&event.kind) && event.paths.iter().any(|p| p == root) {
+                    self.place = true;
                 }
                 let paths = event.paths.iter().filter_map(|p| match scope {
                     Scope::Deck => deck_path(root, p),
@@ -225,7 +239,8 @@ impl FolderWatch {
     }
 
     /// Whether the watch holds anything for the next drain: a changed path, the mark that
-    /// stands for every file, a change to the write lock or an error.
+    /// stands for every file, a change to the write lock, the watched folder renamed or
+    /// removed, or an error.
     pub fn holds(&self) -> bool {
         !self.shared.lock().is_empty()
     }
@@ -277,6 +292,15 @@ impl FolderWatch {
         }
         Ok(out)
     }
+}
+
+/// Whether an event of `kind` naming the watched folder can mean it is no longer there: a
+/// rename of it, or its removal.
+fn moves_away(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Modify(ModifyKind::Name(_)) | EventKind::Remove(_)
+    )
 }
 
 /// Whether `path` is the write lock's file under `root`, or the folder holding it.
@@ -351,6 +375,40 @@ mod tests {
         let event = Event::new(notify::EventKind::Any).add_path("/d/.slideglance/lock".into());
         pending.take(Ok(event), root, &Scope::Deck);
         assert!(pending.lock && pending.paths.is_empty());
+    }
+
+    #[test]
+    fn the_watched_folder_renamed_or_removed_is_marked() {
+        use notify::event::{CreateKind, MetadataKind, RemoveKind, RenameMode};
+        let root = Path::new("/d");
+        for kind in [
+            EventKind::Create(CreateKind::Folder),
+            EventKind::Modify(ModifyKind::Metadata(MetadataKind::Extended)),
+        ] {
+            let mut pending = Pending::default();
+            pending.take(
+                Ok(Event::new(kind).add_path("/d".into())),
+                root,
+                &Scope::Deck,
+            );
+            assert!(pending.is_empty(), "{kind:?} leaves the folder where it is");
+        }
+        for kind in [
+            EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+            EventKind::Remove(RemoveKind::Folder),
+        ] {
+            let mut pending = Pending::default();
+            pending.take(
+                Ok(Event::new(kind).add_path("/d".into())),
+                root,
+                &Scope::Deck,
+            );
+            assert!(pending.place && pending.paths.is_empty(), "{kind:?}");
+            let mut pending = Pending::default();
+            let other = Event::new(kind).add_path("/d/slides".into());
+            pending.take(Ok(other), root, &Scope::Deck);
+            assert!(!pending.place, "{kind:?} of a folder under it");
+        }
     }
 
     #[test]

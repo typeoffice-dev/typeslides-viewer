@@ -5,6 +5,8 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
@@ -160,6 +162,47 @@ fn a_folder_moved_away_keeps_the_last_build_and_is_followed_again_when_back_k_ti
         held.windows(2).all(|w| w[0] == w[1]),
         "held per round: {held:?}"
     );
+}
+
+/// Waits up to ten seconds, without draining the session, until `woken` passes `from`;
+/// whether it did.
+fn woken_past(woken: &AtomicUsize, from: usize) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if woken.load(Ordering::Acquire) > from {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    woken.load(Ordering::Acquire) > from
+}
+
+#[test]
+fn a_window_standing_still_is_woken_when_its_folder_goes() {
+    let root = deck_copy("follow-woken");
+    let moved = aside(&root);
+    let mut s = Session::open(&root, None).unwrap();
+    let woken = Arc::new(AtomicUsize::new(0));
+    s.set_waker(Arc::new({
+        let woken = Arc::clone(&woken);
+        move || {
+            woken.fetch_add(1, Ordering::AcqRel);
+        }
+    }));
+    settle(&mut s);
+    let before = woken.load(Ordering::Acquire);
+    mv(&root, &moved);
+    assert!(
+        woken_past(&woken, before),
+        "the window was not woken when the folder went"
+    );
+    assert!(
+        s.needs_drain(),
+        "the drain the wake asks for has the going to take"
+    );
+    assert!(!s.poll().unwrap());
+    assert_eq!(s.state().source, SourceState::Gone);
+    mv(&moved, &root);
 }
 
 #[test]
