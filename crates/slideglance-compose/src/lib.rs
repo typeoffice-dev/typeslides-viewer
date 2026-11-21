@@ -36,6 +36,12 @@ pub struct Steps {
     pub joins: bool,
     /// The committed text is what such a key left of the composition (간 and ㅏ commit 가).
     pub splits: bool,
+    /// The input method composed nothing: it showed only the text it committed, and that text
+    /// is ASCII, what the key writes itself (2-Set Korean shows a space as composing and commits
+    /// it unchanged). The commit is typed text: it joins the typed run it
+    /// continues as a key's text does (PowerPoint 16.114: 한, a space, 1, 2 and a space are two
+    /// steps, 한 and the run).
+    pub typed: bool,
 }
 
 /// Whether a composition that something other than the input method ends is kept or dropped.
@@ -254,6 +260,7 @@ impl Composer {
             if stood {
                 shown.pop();
             }
+            let typed = stood && shown.is_empty() && text.is_ascii();
             // A key that takes the syllable's final consonant to the next syllable shows the
             // syllable without it and commits that at once (간 and ㅏ: 가).
             let splits = stood && shown.last().is_some_and(|b| split_off(b, text));
@@ -264,6 +271,7 @@ impl Composer {
                 texts: shown.into_iter().filter(|t| hangul(t)).collect(),
                 joins,
                 splits,
+                typed,
             }
         });
         self.split = stood_commit;
@@ -292,6 +300,7 @@ impl Composer {
                         texts: shown.into_iter().filter(|t| hangul(t)).collect(),
                         joins,
                         splits: false,
+                        typed: false,
                     },
                 }
             }

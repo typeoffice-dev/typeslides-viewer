@@ -276,7 +276,9 @@ impl Words {
             }
             ImeEvent::Commit(text) => {
                 let steps = self.composer.commit(&mut self.composition, text)?;
-                Some(self.replace(self.selection(), text, Some(steps)))
+                // Text the input method passed through unchanged is a key's text.
+                let steps = (!steps.typed).then_some(steps);
+                Some(self.replace(self.selection(), text, steps))
             }
             ImeEvent::DeleteSurrounding {
                 before_chars,

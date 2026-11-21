@@ -22,6 +22,7 @@ fn a_hangul_commit_hands_the_texts_it_showed_as_steps() {
             texts: vec!["ㅎ".into(), "하".into()],
             joins: false,
             splits: false,
+            typed: false,
         }
     );
     assert!(composition.is_none());
@@ -78,4 +79,27 @@ fn the_empty_preedit_before_a_duplicate_commit_keeps_it_dropped() {
     showing(&mut c, &mut composition, &["ㅎ", "한"]);
     c.preedit(&mut composition, "", None);
     assert!(c.commit(&mut composition, "한").is_some());
+}
+
+/// 2-Set Korean shows a space it is handed with nothing composing and commits it unchanged
+/// (recorded: slideglance-ui tests/ime/macos/hang-2set-undo-run.jsonl): the commit is typed
+/// text. A composition that showed more, or a text that is not ASCII, is no such commit.
+#[test]
+fn a_text_the_input_method_passed_through_unchanged_is_typed() {
+    let (mut c, mut composition) = (Composer::default(), None);
+    showing(&mut c, &mut composition, &[" "]);
+    c.preedit(&mut composition, "", None);
+    assert!(c.commit(&mut composition, " ").expect("a commit").typed);
+
+    showing(&mut c, &mut composition, &["한", "한 "]);
+    c.preedit(&mut composition, "", None);
+    assert!(!c.commit(&mut composition, "한 ").expect("a commit").typed);
+
+    showing(&mut c, &mut composition, &["あ"]);
+    c.preedit(&mut composition, "", None);
+    assert!(!c.commit(&mut composition, "あ").expect("a commit").typed);
+
+    showing(&mut c, &mut composition, &["´"]);
+    c.preedit(&mut composition, "", None);
+    assert!(!c.commit(&mut composition, "é").expect("a commit").typed);
 }
