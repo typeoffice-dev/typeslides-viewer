@@ -117,3 +117,34 @@ fn a_text_the_input_method_passed_through_unchanged_is_typed() {
     c.preedit(&mut composition, "", None);
     assert!(!c.commit(&mut composition, "é").expect("a commit").typed);
 }
+
+/// macOS hands the key that ended a dead key's composition on with the committed accent in
+/// front of the key's own text (recorded: slideglance-ui tests/ime/macos/abc-dead-key-x.jsonl,
+/// ⌥E and X give the commit ´ and then the text ´x): the first typed text after the commit is
+/// written without it. A text that does not start with the commit, or is only the commit, is
+/// written whole, and the commit is looked for once.
+#[test]
+fn the_commit_a_typed_text_repeats_is_written_once() {
+    let (mut c, mut composition) = (Composer::default(), None);
+    showing(&mut c, &mut composition, &["´"]);
+    c.preedit(&mut composition, "", None);
+    c.commit(&mut composition, "´").expect("a commit");
+    assert_eq!(c.typed_text("´x"), "x");
+    assert_eq!(c.typed_text("´x"), "´x", "once");
+
+    showing(&mut c, &mut composition, &["´"]);
+    c.preedit(&mut composition, "", None);
+    c.commit(&mut composition, "´").expect("a commit");
+    assert_eq!(c.typed_text("´"), "´", "only the commit");
+
+    showing(&mut c, &mut composition, &["한"]);
+    c.preedit(&mut composition, "", None);
+    c.commit(&mut composition, "한").expect("a commit");
+    assert_eq!(c.typed_text("1"), "1");
+
+    showing(&mut c, &mut composition, &["´"]);
+    c.preedit(&mut composition, "", None);
+    c.commit(&mut composition, "´").expect("a commit");
+    showing(&mut c, &mut composition, &["ㅎ"]);
+    assert_eq!(c.typed_text("´x"), "´x", "a composition in between");
+}
