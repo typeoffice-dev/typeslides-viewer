@@ -5,7 +5,9 @@
 //! it (a press elsewhere, another field taking the keyboard) and the owner changing the value
 //! end a standing composition the way the table says, and the platform is then told to drop
 //! its own copy of it. The input method's own commit of a text the field already kept that way
-//! is dropped once.
+//! is dropped once, and a typed text that repeats the commit just before it in front of the
+//! key's own text (macOS, a dead key followed by a letter it does not go on: ´, then ´x) is
+//! written without it, as the canvas writes it (`Composer::typed_text`).
 //!
 //! egui's text edit shows the composition in its text, at its cursor range, in place of the
 //! selection; the field keeps that text (`shown`) apart from the value it hands back, which is
@@ -110,6 +112,8 @@ impl FieldComposition {
         }
         let events = ui.input(|i| i.events.clone());
         let mut dropped = Vec::new();
+        // Typed texts that repeat the commit before them, with what is written of each.
+        let mut rewritten: Vec<(usize, String)> = Vec::new();
         // Whether an event before this one changed the text edit's text or cursor this frame:
         // its stored selection is then no longer what a composition would stand over.
         let mut touched = false;
@@ -141,7 +145,15 @@ impl FieldComposition {
                         dropped.push(n);
                     }
                 }
-                Event::Text(_) | Event::Paste(_) | Event::Key { pressed: true, .. } => {
+                Event::Text(text) => {
+                    self.composer.typed();
+                    // A dead key's accent the key's text repeats is written once.
+                    let written = self.composer.typed_text(text);
+                    if written.len() != text.len() {
+                        rewritten.push((n, written.to_owned()));
+                    }
+                }
+                Event::Paste(_) | Event::Key { pressed: true, .. } => {
                     self.composer.typed();
                 }
                 _ => {}
@@ -150,6 +162,15 @@ impl FieldComposition {
                 event,
                 Event::Ime(_) | Event::Text(_) | Event::Paste(_) | Event::Key { pressed: true, .. }
             );
+        }
+        if !rewritten.is_empty() {
+            ui.input_mut(|i| {
+                for (n, text) in rewritten {
+                    if let Some(event) = i.events.get_mut(n) {
+                        *event = Event::Text(text);
+                    }
+                }
+            });
         }
         if !dropped.is_empty() {
             ui.input_mut(|i| {
