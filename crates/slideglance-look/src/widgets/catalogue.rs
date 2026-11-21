@@ -182,7 +182,7 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     CatalogueEntry {
         widget: "TextField",
         parts: &[],
-        mockup: "vwFind (.vw-fi) and viewerTool's .find; masked: the 암호 field of 「뷰어 · 열기 암호 · 입력함」 (parts/76-viewer-opening.js, .vw-dlgf .vw-in)",
+        mockup: "vwFind (.vw-fi) and viewerTool's .find; masked: the 암호 field of 「뷰어 · 열기 암호 · 입력함」 (parts/76-viewer-opening.js, .vw-dlgf .vw-in); multiline: the description of 「리본과 창 · 도형 서식 · 대체 텍스트」 (parts/97-editor-shape-tab.js stAltPane, .st-field)",
     },
     CatalogueEntry {
         widget: "Checkbox",
