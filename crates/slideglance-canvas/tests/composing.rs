@@ -429,6 +429,7 @@ fn a_commit_hands_the_texts_its_composition_showed_as_steps() {
             texts: texts.iter().map(|t| (*t).to_owned()).collect(),
             joins,
             splits,
+            typed: false,
         })
     };
     // 한글 and a space: ㄱ commits 한 and starts the next composition; the space is committed
