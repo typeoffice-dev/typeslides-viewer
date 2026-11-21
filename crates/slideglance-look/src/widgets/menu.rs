@@ -546,8 +546,10 @@ impl Widget for MenuItem<'_> {
     }
 }
 
-/// `response` of a disabled control, telling `reason` under the pointer: a disabled control
-/// senses hover only, so the tip shows while the pointer rests on it.
-pub(crate) fn why_disabled(response: Response, reason: ScreenText) -> Response {
+/// `response` of a disabled control, telling `reason` under the pointer and to a screen reader
+/// (the node's description): a disabled control senses hover only, so the tip shows while the
+/// pointer rests on it. Every dimmed control of either app that knows why it is dimmed tells it
+/// through this.
+pub fn why_disabled(response: Response, reason: ScreenText) -> Response {
     response.on_hover_text(reason.as_str())
 }
