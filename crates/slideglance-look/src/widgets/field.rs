@@ -1,4 +1,5 @@
-//! The text field: 26 points high, a `#C8C8C8` border, and when it has the focus the accent
+//! The text field: 26 points high (a field of several lines one line more for each further
+//! line), a `#C8C8C8` border, and when it has the focus the accent
 //! border with a ring of the light accent (viewer.md 「위젯」 글자 칸). It is the one input
 //! widget of both apps: an input method's composition in it follows the canvas's rules
 //! (`field_compose`), so the owner's value changes only when a composition is committed.
@@ -23,7 +24,9 @@ use crate::tokens::{LINE_WIDTH, text};
 
 /// A one-line text field editing `text`, `width` points wide, with an optional icon before the
 /// text and a hint shown while it is empty. The find field of the toolbar is one, 240 wide
-/// (viewer.md 「창 구성」). A masked field ([`TextField::masked`]) draws a bullet for each
+/// (viewer.md 「창 구성」). A field of several lines ([`TextField::multiline`]) wraps its
+/// words and takes Return as a new line, as the description field of 「대체 텍스트」 does; its
+/// composition follows the same rules. A masked field ([`TextField::masked`]) draws a bullet for each
 /// character, as the password field of 「열기 암호」 does: what is typed is never drawn, never
 /// copied and never published to screen readers, which read the field as a password field.
 #[derive(Debug)]
@@ -37,6 +40,8 @@ pub struct TextField<'a> {
     width: f32,
     enabled: bool,
     masked: bool,
+    /// The lines the field shows: one for a one-line field.
+    rows: usize,
     /// What tells this field apart from the other fields of its parent: its name unless given.
     id_salt: Option<IdSalt>,
 }
@@ -55,6 +60,7 @@ impl<'a> TextField<'a> {
             width,
             enabled: true,
             masked: false,
+            rows: 1,
             id_salt: None,
         }
     }
@@ -74,6 +80,14 @@ impl<'a> TextField<'a> {
     #[must_use]
     pub fn masked(mut self) -> Self {
         self.masked = true;
+        self
+    }
+
+    /// A field of `rows` lines (at least one) that wraps its words and takes Return as a new
+    /// line.
+    #[must_use]
+    pub fn multiline(mut self, rows: usize) -> Self {
+        self.rows = rows.max(1);
         self
     }
 
@@ -109,7 +123,13 @@ impl<'a> TextField<'a> {
 
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let height = HEIGHT.max(Metrics::of(ui).min_target);
+        let font = FontId::new(text::BODY, FontFamily::Proportional);
+        let multiline = self.rows > 1;
+        // A field of several lines is a one-line field's height and a line more for each
+        // further line, its first line where a one-line field's stands.
+        let line = ui.ctx().fonts_mut(|f| f.row_height(&font));
+        let extra = (self.rows - 1) as f32 * line;
+        let height = (HEIGHT + extra).max(Metrics::of(ui).min_target);
         let salt = self
             .id_salt
             .unwrap_or_else(|| IdSalt::new(self.name.as_str()));
@@ -139,13 +159,23 @@ impl Widget for TextField<'_> {
             right -= galley.size().x + GAP;
             galley
         });
-        let inner = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
-        let font = FontId::new(text::BODY, FontFamily::Proportional);
+        let inset = match multiline {
+            true => ((HEIGHT - line) / 2.0).max(0.0),
+            false => 0.0,
+        };
+        let inner = Rect::from_min_max(
+            pos2(left, rect.top() + inset),
+            pos2(right, rect.bottom() - inset),
+        );
         let mut composing = FieldComposition::load(ui, edit_id);
         composing.before(ui, edit_id, inner, self.text);
         // The hint gives way to a composition as it does to a value.
         let empty = self.text.is_empty() && !composing.composing();
-        let edit = TextEdit::singleline(composing.shown())
+        let edit = match multiline {
+            true => TextEdit::multiline(composing.shown()).desired_rows(self.rows),
+            false => TextEdit::singleline(composing.shown()),
+        };
+        let edit = edit
             .id(edit_id)
             .password(self.masked)
             .frame(Frame::NONE)
@@ -153,7 +183,10 @@ impl Widget for TextField<'_> {
             .text_color(colors(ui).ink)
             .desired_width(inner.width())
             .margin(Margin::ZERO)
-            .align(Align2::LEFT_CENTER);
+            .align(match multiline {
+                true => Align2::LEFT_TOP,
+                false => Align2::LEFT_CENTER,
+            });
         let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
         let output = child.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner;
         let mut response = output.response.response.on_hover_cursor(CursorIcon::Text);
@@ -178,8 +211,12 @@ impl Widget for TextField<'_> {
                 FontId::new(text::BODY, FontFamily::Proportional),
                 colors(ui).ink_3,
             );
-            let at = pos2(inner.left(), rect.center().y - galley.size().y / 2.0);
-            ui.painter().galley(at, galley, colors(ui).ink_3);
+            let top = match multiline {
+                true => inner.top(),
+                false => rect.center().y - galley.size().y / 2.0,
+            };
+            ui.painter()
+                .galley(pos2(inner.left(), top), galley, colors(ui).ink_3);
         }
         if let Some(galley) = shortcut
             && empty
@@ -218,9 +255,10 @@ impl Widget for TextField<'_> {
         }
         let name = self.name.as_str().to_owned();
         // The text edit refines its node to a password field; the name given here keeps that.
-        let role = match self.masked {
-            true => Role::PasswordInput,
-            false => Role::TextInput,
+        let role = match (self.masked, multiline) {
+            (true, _) => Role::PasswordInput,
+            (false, true) => Role::MultilineTextInput,
+            (false, false) => Role::TextInput,
         };
         response.widget_info(move || WidgetInfo::labeled(role, true, name.clone()));
         response

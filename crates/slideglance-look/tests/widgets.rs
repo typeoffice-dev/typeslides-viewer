@@ -796,6 +796,38 @@ fn text_fields_snapshot() {
     finish(&mut h, "text_fields");
 }
 
+/// A field of several lines, as the description of 「대체 텍스트」 draws it (mockup stAltPane's
+/// .st-field): three lines, words wrapped, empty with its hint and with words in it.
+#[test]
+fn multiline_text_field_snapshot() {
+    let mut h = harness(540.0, 104.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    let mut empty = String::new();
+                    ui.add(
+                        TextField::new(look, &mut empty, copy(l10n, "w-find"), 240.0)
+                            .id_salt("empty")
+                            .hint(copy(l10n, "w-find"))
+                            .multiline(3),
+                    );
+                    let mut words =
+                        String::from("3분기 매출이 신규 계약 34건에 힘입어 늘었다는 요약");
+                    ui.add(
+                        TextField::new(look, &mut words, copy(l10n, "w-pdf-file-name"), 240.0)
+                            .multiline(3),
+                    );
+                });
+            });
+    });
+    finish(&mut h, "text_fields_multiline");
+}
+
 /// A masked field draws, copies and publishes no character of what was typed: a screen reader
 /// reads it as a password field holding bullets.
 #[test]
@@ -2630,6 +2662,10 @@ fn every_gallery_frame_fits_in_every_language() {
         ("light_submenu_snapshot", light_submenu_snapshot),
         ("buttons_snapshot", buttons_snapshot),
         ("text_fields_snapshot", text_fields_snapshot),
+        (
+            "multiline_text_field_snapshot",
+            multiline_text_field_snapshot,
+        ),
         ("checkboxes_snapshot", checkboxes_snapshot),
         ("swatches_snapshot", swatches_snapshot),
         ("color_picker_snapshot", color_picker_snapshot),

@@ -36,9 +36,16 @@ struct State {
     /// Whether a row of another field stands above the first one this frame.
     row_above: bool,
     above: String,
+    /// The lines of the first field: one for a one-line field.
+    rows: usize,
 }
 
 fn harness(first: &str) -> Harness<'static, State> {
+    harness_of(first, 1)
+}
+
+/// The fields with the first one `rows` lines high.
+fn harness_of(first: &str, rows: usize) -> Harness<'static, State> {
     let state = State {
         look: Look::new(),
         l10n: common::localizer(Language::Korean),
@@ -52,6 +59,7 @@ fn harness(first: &str) -> Harness<'static, State> {
         show_first: true,
         row_above: false,
         above: String::new(),
+        rows,
     };
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
@@ -72,7 +80,8 @@ fn harness(first: &str) -> Harness<'static, State> {
                     ui.add(TextField::new(&s.look, &mut s.above, other, 240.0));
                 }
                 if s.show_first {
-                    let first = ui.add(TextField::new(&s.look, &mut s.first, name, 240.0));
+                    let first = ui
+                        .add(TextField::new(&s.look, &mut s.first, name, 240.0).multiline(s.rows));
                     if std::mem::take(&mut s.focus_first) {
                         first.request_focus();
                     }
@@ -383,4 +392,47 @@ fn composing_field_snapshot() {
     }
     assert_eq!(h.state().first, "매출 ");
     h.snapshot("text_field_composing");
+}
+
+/// A field of several lines (the description of 「대체 텍스트」) reads a 2-Set Korean
+/// composition as the one-line field does: no value until a syllable is committed, one change a
+/// commit; Return ends the composition with its syllable kept and starts a new line.
+#[test]
+fn a_field_of_several_lines_composes_as_a_one_line_field_and_return_starts_a_line() {
+    let mut h = harness_of("분기 ", 3);
+    for text in ["ㅎ", "하", "한"] {
+        frame(&mut h, [preedit(text)]);
+        assert_eq!(h.state().first, "분기 ", "{text}: no value yet");
+    }
+    frame(
+        &mut h,
+        [preedit(""), commit("한"), preedit(""), preedit("ㄱ")],
+    );
+    assert_eq!(h.state().first, "분기 한");
+    for text in ["그", "글"] {
+        frame(&mut h, [preedit(text)]);
+        assert_eq!(h.state().first, "분기 한", "{text}");
+    }
+    frame(&mut h, [key(Key::Enter)]);
+    assert_eq!(h.state().first, "분기 한글\n");
+    assert_eq!(h.state().changes, 2);
+}
+
+/// The recorded dead key before a letter it does not take, in a field of several lines: the
+/// accent is written once.
+#[test]
+fn a_field_of_several_lines_writes_a_dead_keys_accent_once() {
+    let mut h = harness_of("분기 ", 3);
+    frame(&mut h, [preedit("´")]);
+    frame(
+        &mut h,
+        [
+            preedit(""),
+            commit("´"),
+            key(Key::X),
+            Event::Text("´x".into()),
+        ],
+    );
+    frame(&mut h, [key(Key::Space), Event::Text(" ".into())]);
+    assert_eq!(h.state().first, "분기 ´x ");
 }
