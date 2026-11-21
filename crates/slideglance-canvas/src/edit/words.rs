@@ -119,7 +119,11 @@ impl Words {
             self.composer.typed();
         }
         out.extend(match event {
-            Event::Text(text) | Event::Paste(text) if !text.is_empty() => {
+            Event::Text(text) => {
+                let text = self.composer.typed_text(text);
+                (!text.is_empty()).then(|| self.replace(self.selection(), text, None))
+            }
+            Event::Paste(text) if !text.is_empty() => {
                 Some(self.replace(self.selection(), text, None))
             }
             Event::Ime(ime) => self.compose(ime, body),

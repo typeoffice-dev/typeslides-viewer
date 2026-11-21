@@ -185,6 +185,10 @@ pub struct Composer {
     /// syllable stood or a key split it, and nothing followed it): the composition that starts
     /// next, with nothing typed in between, joins it.
     split: bool,
+    /// The text the input method just committed of a composition, until the next typed text:
+    /// macOS hands the key that ended a dead key's composition on with the committed text in
+    /// front of its own (⌥E, then X: the accent is committed, then the key's text is ´x).
+    echo: Option<String>,
 }
 
 impl Composer {
@@ -210,6 +214,7 @@ impl Composer {
         // from here on. The empty `Preedit` before a commit (macOS sends the pair) keeps it.
         self.committed = None;
         self.emptied = None;
+        self.echo = None;
         match composition {
             Some(composition) => {
                 if composition.text != text {
@@ -250,9 +255,11 @@ impl Composer {
             None => self.emptied.take(),
         };
         self.emptied = None;
+        self.echo = None;
         if self.committed.take().as_deref() == Some(text) {
             return None;
         }
+        self.echo = composed.is_some().then(|| text.to_owned());
         let mut stood_commit = false;
         let steps = composed.map_or_else(Steps::default, |(mut shown, joins)| {
             // The committed text is the last one shown, or one more (a conversion).
@@ -288,6 +295,7 @@ impl Composer {
     ) -> Option<Ended> {
         let composition = composition.take()?;
         self.interrupt = true;
+        self.echo = None;
         let (shown, joins) = (std::mem::take(&mut self.shown), self.joins);
         (self.split, self.emptied) = (false, None);
         Some(match trigger.ending() {
@@ -311,6 +319,17 @@ impl Composer {
     pub fn typed(&mut self) {
         self.split = false;
         self.emptied = None;
+    }
+
+    /// The part of typed `text` to write: without the text the input method committed just
+    /// before it, when the platform repeats that commit in front of the key's own text (macOS,
+    /// a dead key followed by a letter it does not go on: the commit ´, then the text ´x).
+    /// Anything else is written whole. The commit is looked for once, by the first text after it.
+    pub fn typed_text<'t>(&mut self, text: &'t str) -> &'t str {
+        match self.echo.take() {
+            Some(echo) if text.len() > echo.len() && text.starts_with(&echo) => &text[echo.len()..],
+            _ => text,
+        }
     }
 
     /// The text the composer committed itself is no longer waiting for its duplicate.
