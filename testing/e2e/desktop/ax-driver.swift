@@ -14,7 +14,9 @@
 //   window                    the app's main window: frame, window number, title
 //   resize w h | move x y     AXSize | AXPosition of the main window
 //   raise                     AXRaise on the main window: drawn above the others, not activated
-//   key    code [mods]        a key down and up posted to the app (mods: cmd shift alt ctrl)
+//   key    code [mods] [pid]  a key down and up posted to the app (mods: cmd shift alt ctrl), or
+//                             to the process `pid` names: the system's file panel draws in a
+//                             process of its own (macOS 26), which the app's keys do not reach
 //   path   points             a left-button drag through the screen points [[x, y], ...]
 //   drag   x y x2 y2 [steps] [mods]  a left-button drag from (x, y) to (x2, y2), the modifier keys
 //                             `mods` held from the press to the release (cmd shift alt ctrl)
@@ -219,7 +221,7 @@ let keyMods: [String: CGEventFlags] = [
     "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "ctrl": .maskControl,
 ]
 
-func post(code: Int, mods: [String]) -> Bool {
+func post(code: Int, mods: [String], to target: pid_t) -> Bool {
     guard let source = CGEventSource(stateID: .privateState),
           let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true),
           let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
@@ -227,9 +229,9 @@ func post(code: Int, mods: [String]) -> Bool {
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
     down.flags = flags
     up.flags = flags
-    down.postToPid(pid)
-    up.postToPid(pid)
-    logEvent("key \(code) \(mods.joined(separator: "+"))", to: pid)
+    down.postToPid(target)
+    up.postToPid(target)
+    logEvent("key \(code) \(mods.joined(separator: "+"))", to: target)
     return true
 }
 
@@ -464,7 +466,8 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         let r = AXUIElementPerformAction(w, kAXRaiseAction as CFString)
         return ["ok": r == .success, "code": r.rawValue]
     case "key":
-        let ok = post(code: req["code"] as? Int ?? -1, mods: req["mods"] as? [String] ?? [])
+        let target = (req["pid"] as? Int).map { pid_t($0) } ?? pid
+        let ok = post(code: req["code"] as? Int ?? -1, mods: req["mods"] as? [String] ?? [], to: target)
         return ["ok": ok]
     case "scroll":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)

@@ -350,6 +350,13 @@ export class App {
     await this.checkFocus(step ?? `key ${mods.join("+")}${mods.length ? "+" : ""}${code}`);
   }
 
+  /// Posts the key `code` with `mods` to the process `pid`: a window the app shows that another
+  /// process draws, as the system's file panel on macOS 26.
+  async keyTo(pid, code, mods = [], step) {
+    const r = await this.driver.ask({ op: "key", code, mods, pid });
+    if (!r.ok) throw new StepError(`${step ?? `key ${code}`} to pid ${pid}: not posted`);
+  }
+
   /// Moves the pointer to the screen point (x, y), or with `click` presses and releases the left
   /// button where it stands.
   async pointer(x, y, click = false, step, secondary = false, mods = []) {
