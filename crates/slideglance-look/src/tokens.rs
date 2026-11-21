@@ -488,9 +488,9 @@ pub mod settings {
     pub const NUMBER_DROPDOWN_WIDTH: f32 = 64.0;
 }
 
-/// The backstage menu on the left of the settings page and of the editor's 파일 tab (mockup
-/// `.bs-menu`, `.bs-menu span`, `.bs-menu span.on`, `.bs-menu hr`). viewer.md gives no number for
-/// it; every value is the mockup's.
+/// The backstage menu on the left of the settings page and of the editor's 파일 tab (viewer.md
+/// 「치수」 설정 쪽 왼쪽 메뉴; mockup `.bs-menu`, `.bs-menu span`, `.bs-menu span.on`,
+/// `.bs-menu hr`).
 pub mod backstage {
 
     /// The menu's width and fill (`#F0F0F0`).
