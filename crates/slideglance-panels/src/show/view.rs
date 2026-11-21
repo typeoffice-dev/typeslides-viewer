@@ -23,6 +23,7 @@ use slideglance_canvas::{Canvas, CanvasError, Prepared, Zoom};
 use slideglance_draw::{Link, NodeKey, SlideJump};
 use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::gesture::SwipeReader;
+use slideglance_look::pace::ask_next_frame;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
@@ -406,7 +407,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return;
         };
         match show.playback.due(&built.deck) {
-            Some(0) => ctx.request_repaint(),
+            Some(0) => ask_next_frame(ctx),
             Some(ms) => ctx.request_repaint_after(Duration::from_millis(u64::from(ms))),
             None => {}
         }
@@ -1015,7 +1016,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 Ok(Prepared::Waiting | Prepared::Refused) => all = false,
                 Ok(Prepared::More) => {
                     all = false;
-                    ctx.request_repaint();
+                    ask_next_frame(ctx);
                     break;
                 }
                 Err(e) => {

@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use egui::{Context, Rect, Ui};
+use slideglance_look::pace::ask_next_frame;
 use slideglance_model::deck::{Deck, RelKind};
 use slideglance_model::ink::InkTrace;
 use slideglance_model::schema::p;
@@ -287,7 +288,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             ctx.request_repaint();
             return None;
         }
-        ctx.request_repaint();
+        ask_next_frame(ctx);
         let drawn = replay
             .drawn_at(t)
             .into_iter()

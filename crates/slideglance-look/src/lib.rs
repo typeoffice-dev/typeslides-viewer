@@ -39,6 +39,7 @@ pub mod fonts;
 pub mod form;
 pub mod gesture;
 pub mod icons;
+pub mod pace;
 pub mod palette;
 pub mod style;
 pub mod tokens;

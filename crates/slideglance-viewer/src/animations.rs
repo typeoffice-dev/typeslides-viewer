@@ -18,6 +18,7 @@ use egui::{Context, Key, Modifiers, Ui};
 use slideglance_author::edit::EffectEdit;
 use slideglance_canvas::SlideTransform;
 use slideglance_draw::NodeKey;
+use slideglance_look::pace::ask_next_frame;
 use slideglance_look::tokens::window::ANIMATIONS_WIDTH;
 use slideglance_look::widgets::{Edge, Sheet, Surface, WindowLayout};
 use slideglance_model::effects::effect_rows;
@@ -170,10 +171,13 @@ impl Viewer {
             (false, true) => Some(EffectsEnd::Slide),
             (false, false) => (!preview.tick(now)).then_some(EffectsEnd::Settled),
         };
-        if let Some(reason) = ended {
-            self.end_preview(reason);
+        match ended {
+            Some(reason) => {
+                self.end_preview(reason);
+                ctx.request_repaint();
+            }
+            None => ask_next_frame(ctx),
         }
-        ctx.request_repaint();
     }
 
     /// Notes the elements a frame of the play left out: the rows of their effects are lowered
