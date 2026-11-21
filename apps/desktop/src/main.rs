@@ -39,6 +39,8 @@ use eframe::egui::{Context, RawInput, Ui, ViewportId};
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::{App, Frame, NativeOptions, Result as RunResult};
 #[cfg(not(target_arch = "wasm32"))]
+use slideglance_look::pace;
+#[cfg(not(target_arch = "wasm32"))]
 use slideglance_viewer::wheel::WheelEnds;
 #[cfg(target_os = "macos")]
 use winit::platform::macos::EventLoopBuilderExtMacOS as _;
@@ -115,7 +117,13 @@ impl App for Windows {
         self.wheel.apply(ctx, raw_input);
     }
 
-    fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+    fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
+        // What moves is paced at the refresh rate of the display the window stands on.
+        let rate = frame
+            .winit_window()
+            .and_then(|w| w.current_monitor())
+            .and_then(|m| m.refresh_rate_millihertz());
+        pace::frame_begins(ctx, rate);
         host::with(|host| host.logic(ctx));
     }
 

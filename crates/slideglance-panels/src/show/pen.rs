@@ -19,6 +19,7 @@ use egui::{
 use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_draw::Rect as SlideRect;
 use slideglance_l10n::{Args, Key as TextKey};
+use slideglance_look::pace::ask_next_frame;
 use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
 use slideglance_look::tokens::touch;
 use slideglance_look::widgets::MenuKind;
@@ -1508,7 +1509,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             (Some(at), Some(fitted)) if tools.tool == Tool::Arrow && multi.is_none() && lasers => {
                 tools.held_laser = true;
                 tools.pointer = Some(((at - fitted.min) / fitted.height().max(1.0)).to_pos2());
-                ctx.request_repaint();
+                ask_next_frame(ctx);
             }
             _ if tools.held_laser && !down => {
                 tools.held_laser = false;

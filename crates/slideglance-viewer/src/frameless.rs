@@ -41,6 +41,7 @@ pub use info::{Problem, Properties};
 pub use ink::{InkState, InkTarget, StrokeInfo};
 pub use prompts::{Prompt, PromptKind, PromptReason};
 use slideglance_canvas::{Ahead, CanvasError, Need};
+use slideglance_look::pace::ask_next_frame;
 use slideglance_render::RenderError;
 pub use state::{
     FindState, FrameMode, FrameState, PresenterData, ShowMedia, ShowScreen, ShowState, ZoomState,
@@ -905,7 +906,7 @@ impl Viewer {
             }
             Ahead::Standing(_) | Ahead::Waiting => {
                 self.frame.preparing.insert(index);
-                ctx.request_repaint();
+                ask_next_frame(ctx);
                 Ok(false)
             }
             Ahead::Failed(CanvasError::Render(RenderError::Waiting(_))) => {
