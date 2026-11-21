@@ -83,7 +83,9 @@ fn the_empty_preedit_before_a_duplicate_commit_keeps_it_dropped() {
 
 /// 2-Set Korean shows a space it is handed with nothing composing and commits it unchanged
 /// (recorded: slideglance-ui tests/ime/macos/hang-2set-undo-run.jsonl): the commit is typed
-/// text. A composition that showed more, or a text that is not ASCII, is no such commit.
+/// text. A composition that showed more, or a text that is not ASCII, is no such commit: a
+/// jamo shown alone and committed as it stood (ㅎ, then a digit) keeps the steps of a Hangul
+/// composition, and a kana or a full-width space the same shape stays one composition.
 #[test]
 fn a_text_the_input_method_passed_through_unchanged_is_typed() {
     let (mut c, mut composition) = (Composer::default(), None);
@@ -94,6 +96,18 @@ fn a_text_the_input_method_passed_through_unchanged_is_typed() {
     showing(&mut c, &mut composition, &["한", "한 "]);
     c.preedit(&mut composition, "", None);
     assert!(!c.commit(&mut composition, "한 ").expect("a commit").typed);
+
+    showing(&mut c, &mut composition, &["ㅎ"]);
+    c.preedit(&mut composition, "", None);
+    assert!(!c.commit(&mut composition, "ㅎ").expect("a commit").typed);
+
+    showing(&mut c, &mut composition, &["\u{3000}"]);
+    c.preedit(&mut composition, "", None);
+    assert!(
+        !c.commit(&mut composition, "\u{3000}")
+            .expect("a commit")
+            .typed
+    );
 
     showing(&mut c, &mut composition, &["あ"]);
     c.preedit(&mut composition, "", None);
