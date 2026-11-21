@@ -168,6 +168,28 @@ fn a_composition_is_no_value_until_it_is_committed() {
     assert_eq!(h.state().changes, 2);
 }
 
+/// ⌥E, then X, a letter the accent does not go on, then a space, as macOS sends them (recorded:
+/// `slideglance-editor` crates/slideglance-ui/tests/ime/macos/abc-dead-key-x.jsonl): the accent
+/// is committed and the X key then comes with the text ´x, the accent in front of the letter.
+/// The field writes the accent once.
+#[test]
+fn a_dead_key_before_a_letter_it_does_not_take_writes_the_accent_once() {
+    let mut h = harness("분기 ");
+    frame(&mut h, [preedit("´")]);
+    assert_eq!(h.state().first, "분기 ", "no value yet");
+    frame(
+        &mut h,
+        [
+            preedit(""),
+            commit("´"),
+            key(Key::X),
+            Event::Text("´x".into()),
+        ],
+    );
+    frame(&mut h, [key(Key::Space), Event::Text(" ".into())]);
+    assert_eq!(h.state().first, "분기 ´x ");
+}
+
 /// Chrome sends the commit alone, after the last preedit; Safari's page empties a composition
 /// with an empty commit.
 #[test]
