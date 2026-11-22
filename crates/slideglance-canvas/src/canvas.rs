@@ -1162,11 +1162,23 @@ impl<'a, 'o> Canvas<'a, 'o> {
             .as_mut()
             .is_some_and(Words::take_interrupt);
         let owns_ime = ui.memory(|m| m.owns_ime_events(out.response.id));
-        if state.edit.editing.is_some() && owns_ime {
+        // With one element selected whose words typing writes into, the input method is asked
+        // for too, its candidates at the end of those words: a composition typed over the
+        // element is composed from its first key.
+        let typed_into = match state.edit.editing {
+            Some(_) => None,
+            None => state.edit.typed_into(&slide, |k| drawn.holds_text(k)),
+        };
+        if (state.edit.editing.is_some() || typed_into.is_some()) && owns_ime {
+            let typed_caret = typed_into.as_ref().and_then(|w| {
+                let c = slide.body(&w.key, w.cell)?.caret(w.cursor.pos)?;
+                Some([t.to_screen(c.from.x, c.from.y), t.to_screen(c.to.x, c.to.y)])
+            });
             let answered = out
                 .overlay
                 .ime_caret
                 .or_else(|| out.overlay.composition.last().map(|(segment, _)| *segment))
+                .or(typed_caret)
                 .map(|[a, b]| Rect::from_two_pos(a, b));
             let cursor_rect = answered
                 .or(state.ime_rect)

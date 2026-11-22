@@ -16,7 +16,8 @@
 //! Tab after a press on a member goes on from the group it is drawn in.
 //!
 //! Words are entered by a press on one of their drawn characters, or by Enter on the one
-//! element selected when it draws words; a press elsewhere in them places the caret, a drag
+//! element selected when it draws words, or by typing over it, which writes after its last
+//! character (a shape stating no words draws an empty body in edit mode); a press elsewhere in them places the caret, a drag
 //! selects, and Escape leaves them with the element selected. A table's words are its cells':
 //! a press on a cell's characters, or anywhere in a cell of a table already selected, enters
 //! that cell, a press in another cell of the table being edited moves the caret there and
@@ -38,7 +39,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use egui::{Event, Key, Modifiers};
+use egui::{Event, ImeEvent, Key, Modifiers};
 use slideglance_draw::{ImageData, NodeKey, Point, Rect};
 use slideglance_layout::Axis;
 use slideglance_render::boxes::ElementBox;
@@ -200,6 +201,10 @@ pub struct EditState {
     pub asked: Option<Asked>,
     /// A picture drawn from other pixels than its build's ([`EditState::retouch`]).
     pub retouched: Option<Retouched>,
+    /// The elements of the slide shown that stand locked, which its owner names after each
+    /// build: text typed over one of them selected writes nothing, as PowerPoint 16.114 writes
+    /// nothing typed over a shape it locked (measured).
+    pub locked: Vec<NodeKey>,
 }
 
 /// A picture drawn from other pixels than its build's while the owner edits its corrections:
@@ -274,6 +279,12 @@ impl EditState {
             self.unsettled.sent = false;
             if settled == Settled::Refused {
                 self.refused(&done);
+            } else if let Some(words) = &mut self.editing
+                && words.bare
+                && words.key == done.key
+            {
+                // The build holds the edit: the shape states its words now.
+                words.bare = false;
             }
         }
         self.next_edit()
@@ -623,7 +634,8 @@ impl EditState {
     /// [`crate::SlideLayout::step`]), ⇧ and an arrow key size the selected elements a step about
     /// their centres ([`SCALE_STEP`]), ⌥← and ⌥→ turn them 15 degrees each about its own centre,
     /// Tab and ⇧Tab select the next and the previous element drawn on the slide (wrapping), ⌘A selects every element drawn on the slide, Enter enters the words of the
-    /// one element selected with the caret at their end, and Escape clears the selection.
+    /// one element selected with the caret at their end, text typed or composed is written at
+    /// that end ([`EditState::entered`]), and Escape clears the selection.
     pub fn event(
         &mut self,
         event: &Event,
@@ -634,6 +646,50 @@ impl EditState {
         self.queued(out)
     }
 
+    /// The words Enter enters, and text typed outside words is written into: those of the one
+    /// element selected when it draws words, or is a shape that states none, and they may be
+    /// edited, with the caret at their end. A table's words are its cells': its first cell's.
+    pub fn entered(
+        &self,
+        slide: &dyn Answers,
+        holds_text: impl Fn(&NodeKey) -> bool,
+    ) -> Option<Words> {
+        let [key] = self.selected.as_slice() else {
+            return None;
+        };
+        // A shape of the slide that records no words states none: its words are the empty
+        // body its first letter starts.
+        let bare = !holds_text(key)
+            && slide
+                .element(key)
+                .is_some_and(|e| e.kind == ElementKind::Shape && e.on_slide);
+        if !(holds_text(key) || bare) || !writable(slide, key) {
+            return None;
+        }
+        let cell = slide
+            .element(key)
+            .and_then(|e| e.cells.first())
+            .map(|c| (c.row, c.column));
+        let end = slide
+            .body(key, cell)
+            .map(|b| b.body().end())
+            .unwrap_or_default();
+        let mut words = Words::at(key.clone(), cell, end);
+        words.bare = bare;
+        Some(words)
+    }
+
+    /// The words text typed or composed outside words is written into: those [`EditState::entered`]
+    /// answers, unless the element stands locked ([`EditState::locked`]).
+    pub fn typed_into(
+        &self,
+        slide: &dyn Answers,
+        holds_text: impl Fn(&NodeKey) -> bool,
+    ) -> Option<Words> {
+        self.entered(slide, holds_text)
+            .filter(|w| !self.locked.contains(&w.key))
+    }
+
     /// [`EditState::event`], every intent handed back as it is asked for.
     fn took(
         &mut self,
@@ -641,6 +697,19 @@ impl EditState {
         slide: &dyn Answers,
         holds_text: impl Fn(&NodeKey) -> bool,
     ) -> Vec<Intent> {
+        // Text typed, or composed, with one element selected and no words entered goes after
+        // that element's words, as PowerPoint 16.114 writes a letter typed over a selected
+        // shape, with or without words, a group's member or a placeholder after its last
+        // character, and over a table after its first cell's (measured; over a group, a
+        // picture, a connector, several elements or a locked shape it writes nothing). The
+        // words are entered by the edit itself: the owner is handed the one replace, and a
+        // composition asks for nothing until it is committed.
+        if self.editing.is_none()
+            && starts_words(event)
+            && let Some(words) = self.typed_into(slide, &holds_text)
+        {
+            self.editing = Some(words);
+        }
         if let Some(words) = &mut self.editing {
             if let Event::Key {
                 key: Key::Escape,
@@ -653,11 +722,12 @@ impl EditState {
                 out.push(Intent::Text(None));
                 return out;
             }
-            let Some(body) = slide.body(&words.key, words.cell) else {
+            let body = slide.body(&words.key, words.cell);
+            if body.is_none() && !words.bare {
                 return Vec::new();
-            };
+            }
             let spans = linked::spans_of(&self.linked, &words.key, words.cell);
-            return words.event(event, &body, &spans);
+            return words.event(event, body.as_ref(), &spans);
         }
         self.event_outside(event, slide, holds_text)
             .into_iter()
@@ -721,24 +791,12 @@ impl EditState {
                     .map(|b| b.key.clone())
                     .collect(),
             ),
-            Key::Enter => match self.selected.as_slice() {
-                [key] if holds_text(key) && writable(slide, key) => {
-                    // A table's words are its cells': Enter takes the first.
-                    let cell = slide
-                        .element(key)
-                        .and_then(|e| e.cells.first())
-                        .map(|c| (c.row, c.column));
-                    let end = slide
-                        .body(key, cell)
-                        .map(|b| b.body().end())
-                        .unwrap_or_default();
-                    let words = Words::at(key.clone(), cell, end);
-                    let editing = words.editing();
-                    self.editing = Some(words);
-                    Some(Intent::Text(Some(editing)))
-                }
-                _ => None,
-            },
+            Key::Enter => {
+                let words = self.entered(slide, &holds_text)?;
+                let editing = words.editing();
+                self.editing = Some(words);
+                Some(Intent::Text(Some(editing)))
+            }
             // ⌥← and ⌥→ turn the selected elements a step, each about its own centre (15 degrees:
             // PowerPoint 16.114 turned two shapes 15 degrees clockwise on ⌥→ and back on ⌥←, and left one locked against rotation
             // where it was).
@@ -868,6 +926,16 @@ fn writable(slide: &dyn Answers, key: &NodeKey) -> bool {
     slide
         .element(key)
         .is_none_or(|e| !e.locks.no_text_edit && !e.preserved)
+}
+
+/// Whether `event` writes into the words of the element selected when none are entered: text
+/// typed, or an input method's composition or commit that is not empty.
+fn starts_words(event: &Event) -> bool {
+    match event {
+        Event::Text(text) => !text.is_empty(),
+        Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => !text.is_empty(),
+        _ => false,
+    }
 }
 
 pub(crate) fn point(at: (f64, f64)) -> Point {
