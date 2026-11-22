@@ -973,6 +973,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("{} × {}", number(swatch::SIDE), number(swatch::SIDE)),
                 format!("칸 사이 {}", number(swatch::GAP)),
+                format!("줄 사이 {}", number(swatch::ROW_GAP)),
                 format!("{} 고리 {}", white(swatch::RING), number(swatch::RING_GAP)),
                 format!("선택 색 고리 {}", number(swatch::RING_WIDTH)),
                 format!("테두리 {}", number(swatch::BORDER_WIDTH)),

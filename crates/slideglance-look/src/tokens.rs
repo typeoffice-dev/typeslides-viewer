@@ -927,6 +927,9 @@ pub mod swatch {
 
     pub const SIDE: f32 = 20.0;
     pub const GAP: f32 = 8.0;
+    /// The space between two rows of swatches in a grid (a colour menu's theme colours): the
+    /// space between two swatches of a row.
+    pub const ROW_GAP: f32 = GAP;
     pub const BORDER: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 46);
     pub const BORDER_WIDTH: f32 = 1.0;
     pub const RING_GAP: f32 = 2.0;
