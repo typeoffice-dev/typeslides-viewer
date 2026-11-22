@@ -1309,6 +1309,10 @@ pub mod fold {
     pub const PAD: f32 = 8.0;
     pub const GAP: f32 = 6.0;
     pub const TITLE_TEXT: f32 = 12.5;
+    /// The space above and below a body that has no padding of its own (the animation pane's
+    /// `.vae-body`: 4 above, 6 below).
+    pub const BODY_TOP: f32 = 4.0;
+    pub const BODY_BOTTOM: f32 = 6.0;
 }
 
 /// The colour picker a colour menu's 「다른 색...」 opens (viewer.md 「치수」 색 선택, editor

@@ -18,6 +18,8 @@ pub struct FoldSection<'a> {
     id: Id,
     title: ScreenText,
     open_at_first: bool,
+    /// The space above and below the body.
+    body_space: (f32, f32),
 }
 
 impl<'a> FoldSection<'a> {
@@ -29,6 +31,7 @@ impl<'a> FoldSection<'a> {
             id,
             title,
             open_at_first: false,
+            body_space: (BODY_TOP, BODY_BOTTOM),
         }
     }
 
@@ -36,6 +39,14 @@ impl<'a> FoldSection<'a> {
     #[must_use]
     pub fn open_at_first(mut self, open: bool) -> Self {
         self.open_at_first = open;
+        self
+    }
+
+    /// Puts no space above and below the body, for a body that draws its own padding (the
+    /// format pane's `.sec-b`, flush under its `.sec-h`).
+    #[must_use]
+    pub fn flush(mut self) -> Self {
+        self.body_space = (0.0, 0.0);
         self
     }
 
@@ -83,9 +94,10 @@ impl<'a> FoldSection<'a> {
         }
         now.then(|| {
             ui.scope(|ui| {
-                ui.add_space(4.0);
+                let (top, bottom) = self.body_space;
+                ui.add_space(top);
                 let r = body(ui);
-                ui.add_space(6.0);
+                ui.add_space(bottom);
                 r
             })
             .inner
