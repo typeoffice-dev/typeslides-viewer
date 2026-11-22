@@ -157,6 +157,19 @@ pub(crate) fn wanted(edit: &EditState) -> Vec<Wanted> {
     {
         add(&words.key, words.cell, words.selection(), &composition.text);
     }
+    // A bare shape's words are drawn composed, with no edits, until its build states them.
+    if let Some(words) = &edit.editing
+        && words.bare
+        && !out
+            .iter()
+            .any(|w| w.key == words.key && w.cell == words.cell)
+    {
+        out.push(Wanted {
+            key: words.key.clone(),
+            cell: words.cell,
+            edits: Vec::new(),
+        });
+    }
     out
 }
 

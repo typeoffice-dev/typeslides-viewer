@@ -34,6 +34,10 @@ pub struct Words {
     /// The other end of the selection; the caret's place for none.
     pub anchor: TextPos,
     pub composition: Option<Composition>,
+    /// Whether they are the words of a shape that states none yet: until the build of the first
+    /// edit gives it a body, the canvas draws its empty one composed ([`crate::Composing`] with
+    /// no edits) to answer places in it.
+    pub bare: bool,
     /// What the words keep of the input method's work besides the composition.
     composer: Composer,
 }
@@ -49,6 +53,7 @@ impl Words {
             cursor: Cursor::from(pos),
             anchor: pos,
             composition: None,
+            bare: false,
             composer: Composer::default(),
         }
     }
@@ -99,10 +104,14 @@ impl Words {
     ///
     /// `linked` are the runs of linked text of these words: a caret move steps over each as one
     /// piece, and a deletion that reaches into one takes it whole.
+    ///
+    /// Words with no body drawn yet (`body` none: a bare shape's in the frame its first letter
+    /// is typed) take typed text, a paste and an input method's composition and commit; a key
+    /// that moves or deletes waits for the body.
     pub(crate) fn event(
         &mut self,
         event: &Event,
-        body: &Placed<'_>,
+        body: Option<&Placed<'_>>,
         linked: &[TextSpan],
     ) -> Vec<Intent> {
         let mut out = Vec::new();
@@ -132,7 +141,7 @@ impl Words {
                 pressed: true,
                 modifiers,
                 ..
-            } => self.key(*key, *modifiers, body, linked),
+            } => body.and_then(|body| self.key(*key, *modifiers, body, linked)),
             _ => None,
         });
         out
@@ -268,7 +277,7 @@ impl Words {
     /// An input method's event, read by the [`Composer`]: a `Preedit` changes what is
     /// composing and writes nothing, a `Commit` is the one edit, replacing the selection
     /// (which composing never moved) with the texts the composition showed ([`Steps`]).
-    fn compose(&mut self, ime: &ImeEvent, body: &Placed<'_>) -> Option<Intent> {
+    fn compose(&mut self, ime: &ImeEvent, body: Option<&Placed<'_>>) -> Option<Intent> {
         match ime {
             ImeEvent::Preedit {
                 text,
@@ -288,7 +297,7 @@ impl Words {
                 before_chars,
                 after_chars,
             } => {
-                let range = body.surrounding(self.cursor.pos, *before_chars, *after_chars);
+                let range = body?.surrounding(self.cursor.pos, *before_chars, *after_chars);
                 (!range.is_empty()).then(|| self.replace(range, "", None))
             }
             _ => None,
