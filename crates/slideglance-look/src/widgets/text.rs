@@ -84,6 +84,9 @@ pub struct Label {
     content: Content,
     tone: Tone,
     wrap: bool,
+    /// The text's size and the height of its lines, in points, when not the tone's.
+    size: Option<f32>,
+    line_height: Option<f32>,
 }
 
 impl Label {
@@ -94,6 +97,8 @@ impl Label {
             content: Content::Screen(text),
             tone: Tone::Body,
             wrap: false,
+            size: None,
+            line_height: None,
         }
     }
 
@@ -105,6 +110,8 @@ impl Label {
             content: Content::Written(text.into()),
             tone: Tone::Body,
             wrap: false,
+            size: None,
+            line_height: None,
         }
     }
 
@@ -121,6 +128,26 @@ impl Label {
         self.wrap = true;
         self
     }
+
+    /// Draws the text `points` large instead of the tone's size, for a part whose text the
+    /// mockup sets apart (the alt text pane's sentences).
+    #[must_use]
+    pub fn size(mut self, points: f32) -> Self {
+        self.size = Some(points);
+        self
+    }
+
+    /// Lays the wrapped lines `points` apart, baseline to baseline, instead of the font's own
+    /// height.
+    #[must_use]
+    pub fn line_height(mut self, points: f32) -> Self {
+        self.line_height = Some(points);
+        self
+    }
+
+    fn points(&self) -> f32 {
+        self.size.unwrap_or(self.tone.size())
+    }
 }
 
 impl Label {
@@ -129,7 +156,7 @@ impl Label {
         ui.painter()
             .layout_no_wrap(
                 self.content.as_str().to_owned(),
-                FontId::new(self.tone.size(), FontFamily::Proportional),
+                FontId::new(self.points(), FontFamily::Proportional),
                 self.tone.color(colors(ui)),
             )
             .size()
@@ -140,7 +167,8 @@ impl Label {
 impl Widget for Label {
     fn ui(self, ui: &mut Ui) -> Response {
         let rich = RichText::new(self.content.as_str())
-            .size(self.tone.size())
+            .size(self.points())
+            .line_height(self.line_height)
             .family(FontFamily::Proportional)
             .color(self.tone.color(colors(ui)));
         let label = EguiLabel::new(rich).selectable(false);
