@@ -1,13 +1,16 @@
 //! The message bar laid over the top of the slide area: information, a warning or an error,
 //! one at a time (viewer.md 「창 구성」 메시지 막대, 「색」).
 
+use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke, Ui, Vec2, pos2, vec2,
+    CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
+    pos2, vec2,
 };
-use slideglance_l10n::{Localizer, ScreenText};
+use slideglance_l10n::{Args, Localizer, ScreenText};
 
 use super::{Button, name};
 use crate::Look;
+use crate::fonts::bold;
 use crate::form::{Form, Metrics};
 use crate::icons::{Icon, IconSize};
 use crate::keys;
@@ -61,14 +64,16 @@ pub struct MessageBarResponse {
 }
 
 /// A message bar as wide as the place it is drawn in: a 16 point icon, its text in 12.5
-/// points, its buttons and, when it can be closed, a close button.
+/// points (after its lead in bold, where it has one), its buttons, each with its icon where it
+/// has one, and, when it can be closed, a close button.
 #[derive(Debug)]
 pub struct MessageBar<'a> {
     look: &'a Look,
     l10n: &'a Localizer,
     kind: MessageKind,
+    lead: Option<ScreenText>,
     text: ScreenText,
-    actions: Vec<(ScreenText, bool)>,
+    actions: Vec<(ScreenText, bool, Option<Icon>)>,
     closable: bool,
     icon: Option<Icon>,
     progress: Option<f32>,
@@ -82,6 +87,7 @@ impl<'a> MessageBar<'a> {
             look,
             l10n,
             kind,
+            lead: None,
             text,
             actions: Vec::new(),
             closable: false,
@@ -106,10 +112,27 @@ impl<'a> MessageBar<'a> {
         self
     }
 
+    /// Puts `lead` in bold before the text, the look's separator between them, as the write
+    /// lock's 「읽기 전용 · …」 (viewer.md 「창 구성」 메시지 막대). Screen readers read the lead,
+    /// the separator and the text as one name.
+    #[must_use]
+    pub fn lead(mut self, lead: ScreenText) -> Self {
+        self.lead = Some(lead);
+        self
+    }
+
     /// Adds the secondary button `text` after the ones added before.
     #[must_use]
     pub fn action(mut self, text: ScreenText) -> Self {
-        self.actions.push((text, false));
+        self.actions.push((text, false, None));
+        self
+    }
+
+    /// Adds the secondary button `text` with `icon` before its name, after the ones added
+    /// before, as 「다시 시도」 and 「복제본으로 편집」 are.
+    #[must_use]
+    pub fn action_with_icon(mut self, text: ScreenText, icon: Icon) -> Self {
+        self.actions.push((text, false, Some(icon)));
         self
     }
 
@@ -117,7 +140,7 @@ impl<'a> MessageBar<'a> {
     /// 「글꼴」).
     #[must_use]
     pub fn primary_action(mut self, text: ScreenText) -> Self {
-        self.actions.push((text, true));
+        self.actions.push((text, true, None));
         self
     }
 
@@ -150,11 +173,15 @@ impl<'a> MessageBar<'a> {
         let buttons: Vec<Button<'_>> = self
             .actions
             .iter()
-            .map(|(t, primary)| {
-                if *primary {
+            .map(|(t, primary, icon)| {
+                let button = if *primary {
                     Button::primary(self.look, t.clone())
                 } else {
                     Button::secondary(self.look, t.clone())
+                };
+                match icon {
+                    Some(icon) => button.icon(*icon),
+                    None => button,
                 }
             })
             .collect();
@@ -172,9 +199,27 @@ impl<'a> MessageBar<'a> {
             None => 0.0,
         };
         let text_width = (width - padding.1 - right_width - text_left - progress_width).max(0.0);
-        let galley =
-            ui.painter()
-                .layout(self.text.as_str().to_owned(), font, colors.text, text_width);
+        let lead = self.lead.as_ref().map(|lead| {
+            self.l10n.text_with(
+                keys::LOOK_MESSAGE_LEAD,
+                &Args::new().text("lead", lead.as_str()),
+            )
+        });
+        let mut job = LayoutJob::default();
+        job.wrap.max_width = text_width;
+        if let Some(lead) = &lead {
+            job.append(
+                lead.as_str(),
+                0.0,
+                TextFormat::simple(FontId::new(size, bold()), colors.text),
+            );
+        }
+        job.append(
+            self.text.as_str(),
+            0.0,
+            TextFormat::simple(font, colors.text),
+        );
+        let galley = ui.painter().layout_job(job);
         let tallest = sizes.iter().map(|s| s.y).fold(0.0, f32::max);
         let first = match narrow {
             true => galley
@@ -269,7 +314,13 @@ impl<'a> MessageBar<'a> {
             name(&close, Role::Button, true, &close_name);
             closed = close.clicked();
         }
-        name(&response, Role::Label, true, &self.text);
+        match &lead {
+            Some(lead) => {
+                let label = format!("{}{}", lead.as_str(), self.text.as_str());
+                response.widget_info(move || WidgetInfo::labeled(Role::Label, true, label.clone()));
+            }
+            None => name(&response, Role::Label, true, &self.text),
+        }
         MessageBarResponse {
             response,
             action,

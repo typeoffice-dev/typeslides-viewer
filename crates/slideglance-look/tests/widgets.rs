@@ -345,7 +345,7 @@ fn status_bar_with_a_long_sentence_snapshot() {
 
 #[test]
 fn message_bars_snapshot() {
-    let mut h = harness(1100.0, 160.0, 1.0, |ui, s| {
+    let mut h = harness(1100.0, 210.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         Frame::new().fill(colors(ui).workspace).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
@@ -364,6 +364,13 @@ fn message_bars_snapshot() {
             MessageBar::new(look, l10n, MessageKind::Info, copy(l10n, "w-fetch-fonts"))
                 .primary_action(copy(l10n, "w-fetch"))
                 .action(copy(l10n, "w-later"))
+                .show(ui);
+            // A lead in bold, an icon of the bar's own and buttons with icons.
+            MessageBar::new(look, l10n, MessageKind::Warning, copy(l10n, "w-held"))
+                .lead(copy(l10n, "w-bar-lead"))
+                .icon(Icon::LockClosed)
+                .action_with_icon(copy(l10n, "w-retry"), Icon::ArrowSync)
+                .action_with_icon(copy(l10n, "w-edit-copy"), Icon::Copy)
                 .show(ui);
         });
     });
