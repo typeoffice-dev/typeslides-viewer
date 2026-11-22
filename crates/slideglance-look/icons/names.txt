@@ -124,3 +124,6 @@ subtract
 arrow_autofit_height
 arrow_autofit_width
 arrow_sort
+accessibility_checkmark
+image_alt_text
+table
