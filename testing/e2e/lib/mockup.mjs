@@ -88,6 +88,17 @@ export class Mockup {
       const win = page.locator(part ? `.stage .scaler ${part}` : ".stage .scaler > *").first();
       await win.waitFor();
       if (prepare) await prepare(page);
+      // A frame wider or taller than the page's view (a 1900 wide window) is drawn whole: the
+      // view grows to hold it, since what stands past the view's edge is not drawn.
+      const edge = await win.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { right: Math.ceil(r.right + window.scrollX), bottom: Math.ceil(r.bottom + window.scrollY) };
+      });
+      const view = page.viewportSize();
+      if (edge.right > view.width || edge.bottom > view.height) {
+        await page.setViewportSize({ width: Math.max(view.width, edge.right + 20), height: Math.max(view.height, edge.bottom + 20) });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+      }
       // The mockup's icons and fonts are inline; one frame settles the layout.
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
       await win.screenshot({ path: out, animations: "disabled" });
