@@ -413,7 +413,7 @@ impl<'u> WindowLayout<'u> {
             .exact_size(size + along(band, edge))
             .show_separator_line(line)
             .frame(surface.frame(colors(self.ui)).inner_margin(band))
-            .show(self.ui, add)
+            .show(self.ui, |ui| kept(ui, add))
             .inner
     }
 
@@ -442,7 +442,7 @@ impl<'u> WindowLayout<'u> {
             .resizable(false)
             .exact_size(*size + along(band, edge))
             .frame(surface.frame(colors(self.ui)).inner_margin(band))
-            .show(self.ui, add);
+            .show(self.ui, |ui| kept(ui, add));
         let rect = shown.response.rect;
         let reach = RESIZE_REACH / 2.0;
         let (handle, cursor) = match edge {
@@ -519,6 +519,20 @@ impl<'u> WindowLayout<'u> {
             .show(self.ui, add)
             .inner
     }
+}
+
+/// Runs `add` in a part's frame without letting what it draws make the part larger: a pane or
+/// a band keeps the size it is given, what does not fit is clipped at its edge, and the body
+/// beside it takes exactly what is left. Egui keeps a panel's outer edge and moves its inner
+/// edge by whatever its content runs past it, which would put the body under a right or bottom
+/// pane whose content is too wide or too tall.
+fn kept<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut inner = ui.new_child(
+        UiBuilder::new()
+            .max_rect(ui.max_rect())
+            .layout(*ui.layout()),
+    );
+    add(&mut inner)
 }
 
 /// The inset of `band` on the outer side of a part at `edge`, which the part grows by.
