@@ -1838,7 +1838,7 @@ fn start_page_empty_under_a_bar_snapshot() {
 
 #[test]
 fn labels_and_notice_snapshot() {
-    let mut h = harness(760.0, 360.0, 1.0, |ui, s| {
+    let mut h = harness(760.0, 440.0, 1.0, |ui, s| {
         let l10n = &s.l10n;
         Frame::new()
             .fill(colors(ui).panel)
@@ -1876,6 +1876,17 @@ fn labels_and_notice_snapshot() {
                 .flush()
                 .show(ui, |ui| {
                     ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
+                });
+                // A label set apart in size and line height, wrapped in a narrow column (the
+                // editor's alt text pane, mockup `.st-alt p`).
+                ui.scope(|ui| {
+                    ui.set_max_width(260.0);
+                    ui.add(
+                        Label::new(copy(l10n, "w-warning-line"))
+                            .size(12.0)
+                            .line_height(17.4)
+                            .wrap(),
+                    );
                 });
                 ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
             });
