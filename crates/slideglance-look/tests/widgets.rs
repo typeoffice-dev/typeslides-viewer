@@ -1838,7 +1838,7 @@ fn start_page_empty_under_a_bar_snapshot() {
 
 #[test]
 fn labels_and_notice_snapshot() {
-    let mut h = harness(760.0, 300.0, 1.0, |ui, s| {
+    let mut h = harness(760.0, 360.0, 1.0, |ui, s| {
         let l10n = &s.l10n;
         Frame::new()
             .fill(colors(ui).panel)
@@ -1863,6 +1863,17 @@ fn labels_and_notice_snapshot() {
                     copy(l10n, "w-fold-section"),
                 )
                 .open_at_first(true)
+                .show(ui, |ui| {
+                    ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
+                });
+                // A fold whose body draws its own padding, flush under its header.
+                FoldSection::new(
+                    &s.look,
+                    ui.scope_id().with("flush fold"),
+                    copy(l10n, "w-fold-section"),
+                )
+                .open_at_first(true)
+                .flush()
                 .show(ui, |ui| {
                     ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
                 });
