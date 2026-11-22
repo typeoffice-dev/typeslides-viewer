@@ -16,6 +16,8 @@ look-recent-none = No presentations opened recently.
 ## Message bar
 
 look-message-close = Close
+# A bar's lead in bold and the separator after it, before the bar's sentence.
+look-message-lead = { $lead }{" · "}
 
 ## Toolbar
 
