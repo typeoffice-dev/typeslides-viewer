@@ -38,14 +38,16 @@ export class Mockup {
   }
 
   /// The texts frame `name` draws, each with its rectangle in window points: every element
-  /// with text of its own (its label, not its children's), as the screen shows it.
-  async texts(name) {
+  /// with text of its own (its label, not its children's), as the screen shows it. `prepare`,
+  /// when given, runs on the page once the frame is shown and before it is read.
+  async texts(name, prepare) {
     const file = await this.pageOf(name);
     const page = await this.browser.newPage({ viewport: { width: 1900, height: 1300 } });
     try {
       await page.goto(`file://${file}#s=${encodeURIComponent(name)}`, { timeout: MOCKUP_LOAD_MS });
       await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
       await page.locator(".stage .scaler > *").first().waitFor();
+      if (prepare) await prepare(page);
       return await page.evaluate(() => {
         const win = document.querySelector(".stage .scaler > *");
         const origin = win.getBoundingClientRect();
@@ -72,7 +74,8 @@ export class Mockup {
   }
 
   /// Draws the window of frame `name` at `scale` pixels per point into `out`; returns the image.
-  async draw(name, scale, out, part) {
+  /// `prepare`, when given, runs on the page once the frame is shown and before it is drawn.
+  async draw(name, scale, out, part, prepare) {
     const file = await this.pageOf(name);
     const page = await this.browser.newPage({
       viewport: { width: 1900, height: 1300 },
@@ -84,6 +87,7 @@ export class Mockup {
       // A touch frame stands its page in a device beside a legend: `part` names the page.
       const win = page.locator(part ? `.stage .scaler ${part}` : ".stage .scaler > *").first();
       await win.waitFor();
+      if (prepare) await prepare(page);
       // The mockup's icons and fonts are inline; one frame settles the layout.
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
       await win.screenshot({ path: out, animations: "disabled" });
