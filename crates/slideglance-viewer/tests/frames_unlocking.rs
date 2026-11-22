@@ -31,6 +31,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use slideglance_look::tokens::{dialog, text};
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::PackageOrigin;
 use slideglance_viewer::{OpenRefusal, READ_LIMITS, Viewer};
@@ -144,6 +145,23 @@ fn password() {
     assert_eq!(h.state().viewer.bar(), None);
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("unlocking_password");
+}
+
+/// 「열기 암호」's lines stand a line and the body's gap apart: the prompt's line (12.5 at the line
+/// height 1.2) and 10 (viewer.md 「치수」 대화상자; mockup `.dlg .db` gap 10), from the prompt to the
+/// file's name, which no row's least height pushes down.
+#[test]
+fn the_password_dialogs_lines_step_a_line_and_the_bodys_gap() {
+    let h = harness(password_state(&scratch("unlock-frame-password-step")));
+    let prompt = h
+        .get_by_label("이 프레젠테이션을 열려면 암호를 입력하세요.")
+        .rect();
+    let name = h.get_by_label("파일 이름").rect();
+    let step = name.top() - prompt.top();
+    assert!(
+        (step - (text::BODY * 1.2 + dialog::BODY_GAP)).abs() < 0.5,
+        "{step} {prompt:?} {name:?}"
+    );
 }
 
 #[test]
