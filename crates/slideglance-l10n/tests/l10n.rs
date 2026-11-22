@@ -7,8 +7,8 @@ use std::path::Path;
 use icu_calendar::{Date, Iso};
 use icu_datetime::input::Time;
 use slideglance_l10n::{
-    Args, DateTime, Key, Language, Localizer, Message, RESOURCES, ResourceFile, Resources,
-    SUPPORTED, Unit, choose,
+    Args, DateTime, KEEP_TOGETHER, Key, Language, Localizer, Message, RESOURCES, ResourceFile,
+    Resources, SUPPORTED, Unit, choose,
 };
 use slideglance_l10n_build::{check_tree, strings_folders};
 
@@ -70,7 +70,7 @@ static TEST_FILES: [ResourceFile; 2] = [
     ResourceFile::new(
         "ko",
         "t.ftl",
-        "both = 둘 다\ncount = 항목 { $n }개\nname = 안녕 { $who }\n    .tooltip = { $who } 인사\nfailed = 실패했습니다. { $reason }\nreason-sheets = 종이가 { $n }장 남았습니다.\njosa = 슬라이드 { $n }{ JOSA($n, \"을\") } 고칩니다.\n    .list = 슬라이드 { $list }{ JOSA($list, \"를\") } 고칩니다.\n",
+        "both = 둘 다\nkept = 효과\u{a0}옵션\ncount = 항목 { $n }개\nname = 안녕 { $who }\n    .tooltip = { $who } 인사\nfailed = 실패했습니다. { $reason }\nreason-sheets = 종이가 { $n }장 남았습니다.\njosa = 슬라이드 { $n }{ JOSA($n, \"을\") } 고칩니다.\n    .list = 슬라이드 { $list }{ JOSA($list, \"를\") } 고칩니다.\n",
     ),
 ];
 static TEST: Resources = Resources::new("test", &TEST_FILES);
@@ -100,6 +100,23 @@ fn a_text_is_found_in_the_ui_language_then_english_then_shown_as_its_key() {
         )
         .as_str(),
         "민 인사"
+    );
+}
+
+/// A no-break space in a resource marks where a text laid out in lines does not break: the layout
+/// text keeps it, every other text shows it as a space.
+#[test]
+fn a_layout_mark_is_kept_for_the_layout_and_a_space_elsewhere() {
+    let ko = l(Language::Korean);
+    assert_eq!(ko.text(Key::message("kept")).as_str(), "효과 옵션");
+    assert_eq!(
+        ko.layout_text(Key::message("kept")).as_str(),
+        format!("효과{KEEP_TOGETHER}옵션")
+    );
+    assert_eq!(ko.layout_text(Key::message("both")).as_str(), "둘 다");
+    assert_eq!(
+        ko.layout_text(Key::message("kept")).plain().as_str(),
+        "효과 옵션"
     );
 }
 

@@ -52,6 +52,11 @@ pub use l10n::keys;
 /// The language the apps fall back to and the key check compares every language with.
 pub const FALLBACK: Language = Language::English;
 
+/// A no-break space in a resource's text: a mark of where a text laid out in lines (a ribbon's
+/// large button's name) does not break, read by [`Localizer::layout_text`]. Every other text of
+/// the resource shows it as a space.
+pub const KEEP_TOGETHER: char = '\u{a0}';
+
 /// A UI language: one of [`SUPPORTED`], or the pseudo language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Language {
@@ -234,6 +239,13 @@ impl ScreenText {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// The text with its layout marks ([`KEEP_TOGETHER`]) shown as spaces: what a text laid out
+    /// in lines from [`Localizer::layout_text`] is named and read as.
+    #[must_use]
+    pub fn plain(&self) -> ScreenText {
+        ScreenText(self.0.replace(KEEP_TOGETHER, " "))
     }
 }
 
@@ -502,7 +514,18 @@ impl Localizer {
         self.text_with(message.key, &message.args)
     }
 
+    /// The text of `key` with its layout marks ([`KEEP_TOGETHER`]) kept, for a text laid out in
+    /// lines that honours them; [`Localizer::text`] shows them as spaces.
+    #[must_use]
+    pub fn layout_text(&self, key: Key) -> ScreenText {
+        self.marked(key, None)
+    }
+
     fn format(&self, key: Key, args: Option<&Args>) -> ScreenText {
+        self.marked(key, args).plain()
+    }
+
+    fn marked(&self, key: Key, args: Option<&Args>) -> ScreenText {
         let (language, text) = self.raw(key, args);
         ScreenText(match language {
             Language::Pseudo => format!("\u{27e6}{text}\u{27e7}"),
