@@ -344,6 +344,14 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "밝은 메뉴의 아이콘"],
+            vec![
+                format!("왼쪽 여백 {}", number(menu::LIGHT_PADDING.0)),
+                format!("아이콘 {}", IconSize::S16.points()),
+                format!("이름 사이 {}", number(menu::ICON_GAP)),
+            ],
+        ),
+        (
             &["창", "애니메이션 번호 상자"],
             vec![
                 format!("높이 {}", number(animations::TAG_HEIGHT)),
