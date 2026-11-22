@@ -19,7 +19,7 @@
 
 use std::fmt;
 
-use egui::{Grid, Key as EguiKey, Ui, Widget};
+use egui::{Grid, Key as EguiKey, Ui, Widget, vec2};
 use slideglance_doc::DocError;
 use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::Look;
@@ -39,9 +39,13 @@ use crate::show::platform::system_date;
 /// The label column's width (mockup `.vw-dlgf`: 90).
 const LABEL_WIDTH: f32 = 90.0;
 
+/// The gap after the label column and between the rows (mockup `.vw-dlgf`: gap 8 10).
+const COLUMN_GAP: f32 = 10.0;
+const ROW_GAP: f32 = 8.0;
+
 /// The width of the password field: the question's width less its margins, the label column and
-/// the gap after it (mockup `.vw-dlgf`: 10).
-const FIELD_WIDTH: f32 = QUESTION_WIDTH - 32.0 - LABEL_WIDTH - 10.0;
+/// the gap after it.
+const FIELD_WIDTH: f32 = QUESTION_WIDTH - 32.0 - LABEL_WIDTH - COLUMN_GAP;
 
 /// What an open that did not read a package asks, by its failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,6 +243,9 @@ pub fn password_body(ui: &mut Ui, look: &Look, l10n: &Localizer, form: &mut Pass
     Grid::new("slideglance-viewer-password-fields")
         .num_columns(2)
         .min_col_width(LABEL_WIDTH)
+        // A row is as high as what it holds: the file's name a line, the field its height.
+        .min_row_height(0.0)
+        .spacing(vec2(COLUMN_GAP, ROW_GAP))
         .show(ui, |ui| {
             ui.add(Label::new(l10n.text(VIEWER_PASSWORD_FILE_NAME)).tone(Tone::Secondary));
             ui.add(Label::written(form.name.as_str()));
