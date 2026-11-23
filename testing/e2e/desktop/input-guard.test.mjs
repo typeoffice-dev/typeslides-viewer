@@ -1,5 +1,6 @@
 // Checks the accessibility driver's input guard: for an app that is not in front, no pointer,
-// click, button, drag, path or scroll event leaves the driver, and the request fails saying why.
+// click, button, drag, path or scroll event leaves the driver, and the request fails saying why;
+// a gesture refused after its press posts only the release of that press.
 // The driver runs in its dry mode (SLIDEGLANCE_E2E_DRY), which never posts: an event the guard
 // let through would only be written as a "would post" line, so the test cannot reach the screen.
 // Run with `node --test testing/e2e/desktop/input-guard.test.mjs` (it compiles the driver).
@@ -13,15 +14,15 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/// Answers each request of `requests` from the dry driver over the process `pid`, and the lines
-/// it wrote to standard error.
-async function ask(pid, requests) {
+/// Answers each request of `requests` from the dry driver over the process `pid` (with `env`
+/// added), and the lines it wrote to standard error.
+async function ask(pid, requests, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sg-input-guard-"));
   try {
     const binary = join(dir, "ax-driver");
     execFileSync("swiftc", ["-O", join(HERE, "ax-driver.swift"), "-o", binary]);
     const child = spawn(binary, [String(pid)], {
-      env: { ...process.env, SLIDEGLANCE_E2E_DRY: "1" },
+      env: { ...process.env, SLIDEGLANCE_E2E_DRY: "1", ...env },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "";
@@ -57,6 +58,25 @@ test("no session event is posted for an app that is not in front", async () => {
       assert.match(a.error ?? "", /not the app under test/, `${requests[i].op}: ${a.error}`);
     }
     assert.doesNotMatch(stderr, /would post/, stderr);
+  } finally {
+    absent.kill();
+  }
+});
+
+test("a drag refused after its press lets the button go at the last point and posts nothing else", async () => {
+  const absent = spawn("/bin/sleep", ["60"]);
+  try {
+    // Three checks pass (the gesture, its move, its press); the first drag event is refused.
+    const { answers, stderr } = await ask(
+      absent.pid,
+      [{ op: "drag", x: 400, y: 300, x2: 500, y2: 400, steps: 4 }],
+      { SLIDEGLANCE_E2E_DRY_FRONT: "3" },
+    );
+    assert.equal(answers[0].ok, false);
+    assert.match(answers[0].error ?? "", /lost the front/);
+    const posted = stderr.trim().split("\n").map((l) => l.replace(/ at .*/, ""));
+    assert.deepEqual(posted, ["would post drag move", "would post drag down", "would post release after a refusal"]);
+    assert.match(stderr, /release after a refusal at 400(\.0)?,300/);
   } finally {
     absent.kill();
   }

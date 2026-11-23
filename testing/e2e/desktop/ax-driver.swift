@@ -8,8 +8,9 @@
 // A pointer or scroll event goes to the session and reaches the window under the point, whatever
 // app owns it: before each one (and before a scroll warps the pointer) `refusal` checks that the
 // app under test is frontmost and that the window on top at the point is its own, and the request
-// fails, posting nothing more, when either is not so. With SLIDEGLANCE_E2E_DRY set nothing is
-// posted at all: each event that would go out is written to standard error as "would post ...".
+// fails, posting nothing more but the release of a button its own press still holds. With
+// SLIDEGLANCE_E2E_DRY set nothing is posted at all: each event that would go out is written to
+// standard error as "would post ...".
 //
 // Requests ({"op": ..., ...}):
 //   tree                      the app's windows and menu bar as nested nodes
@@ -234,6 +235,15 @@ var allowedFronts: [String] = []
 /// Why the request stopped without posting, when it did.
 var refused: String?
 
+/// In dry mode, SLIDEGLANCE_E2E_DRY_FRONT=<n> lets the first `n` checks find the app in front
+/// with its window under the point and refuses every later one: the app losing the front in the
+/// middle of a gesture, as the lane test of the release needs it.
+var dryFrontChecks = dryRun ? Int(ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY_FRONT"] ?? "") : nil
+
+/// The button a posted press holds down and the point of the last event posted, while it is
+/// down: what a refusal in the middle of a gesture lets go of.
+var held: (button: CGMouseButton, at: CGPoint)?
+
 func dryLine(_ what: String, at: CGPoint) {
     FileHandle.standardError.write("would post \(what) at \(at.x),\(at.y)\n".data(using: .utf8)!)
 }
@@ -242,6 +252,10 @@ func dryLine(_ what: String, at: CGPoint) {
 /// frontmost (nor a front the request allows), or the window on top at a point is not the app's.
 /// None when it may.
 func refusal(at points: [CGPoint]) -> String? {
+    if let left = dryFrontChecks {
+        dryFrontChecks = left - 1
+        return left > 0 ? nil : "the app under test lost the front (dry run, after its checks)"
+    }
     let front = NSWorkspace.shared.frontmostApplication
     let frontName = front?.localizedName ?? "no app"
     if front?.processIdentifier != pid && !allowedFronts.contains(frontName) {
@@ -268,19 +282,56 @@ func refusal(at points: [CGPoint]) -> String? {
     return nil
 }
 
-/// Posts the session event `e` at `at` when `refusal` finds nothing against it; otherwise posts
-/// nothing, keeps the reason in `refused` and answers false.
+/// Posts the session event `e` at `at` when `refusal` finds nothing against it; otherwise keeps
+/// the reason in `refused` and answers false, and posts nothing but the release of a button a
+/// press of this driver still holds, at the last point posted: a button left down in the system
+/// does more harm than one release reaching another window.
 func postSession(_ e: CGEvent, at: CGPoint, what: String) -> Bool {
     if let why = refusal(at: [at]) {
         refused = why
+        release()
         return false
     }
+    send(e, at: at, what: what)
+    switch e.type {
+    case .leftMouseDown: held = (.left, at)
+    case .rightMouseDown: held = (.right, at)
+    case .leftMouseUp, .rightMouseUp: held = nil
+    default: if held != nil { held?.at = at }
+    }
+    return true
+}
+
+/// The name of a pointer event's type, as the dry lines write it.
+func kind(_ type: CGEventType) -> String {
+    switch type {
+    case .mouseMoved: return "move"
+    case .leftMouseDown, .rightMouseDown: return "down"
+    case .leftMouseUp, .rightMouseUp: return "up"
+    case .leftMouseDragged: return "dragged"
+    default: return "event \(type.rawValue)"
+    }
+}
+
+func send(_ e: CGEvent, at: CGPoint, what: String) {
     if dryRun {
         dryLine(what, at: at)
-        return true
+        return
     }
     e.post(tap: .cghidEventTap)
-    return true
+}
+
+/// The matching release of the button `held` names, at its last point, unchecked.
+func release() {
+    guard let (button, at) = held else { return }
+    held = nil
+    let type: CGEventType = button == .right ? .rightMouseUp : .leftMouseUp
+    guard let source = CGEventSource(stateID: .hidSystemState),
+          let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: button)
+    else { return }
+    e.setIntegerValueField(.mouseEventClickState, value: 1)
+    send(e, at: at, what: "release after a refusal")
+    logEvent("release after a refusal at \(at.x),\(at.y)", to: pid)
 }
 
 /// Checks the points of a gesture before its first event: one that cannot be posted at its end
@@ -390,7 +441,7 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
             e.setIntegerValueField(.mouseEventClickState, value: 1)
             e.flags = flags
         }
-        guard postSession(e, at: at, what: "\(type.rawValue)") else { return false }
+        guard postSession(e, at: at, what: kind(type)) else { return false }
         // The window draws a frame with the pointer over the point before the button goes down,
         // and another between the press and the release: a press that reaches the frame of the
         // move finds no control under the pointer, and a release in the frame of its press is
@@ -447,7 +498,7 @@ func path(_ points: [CGPoint], release: Bool = true, gap: UInt32 = 30_000) -> Bo
         if type != .mouseMoved {
             e.setIntegerValueField(.mouseEventClickState, value: 1)
         }
-        guard postSession(e, at: at, what: "path \(type.rawValue)") else { return false }
+        guard postSession(e, at: at, what: "path \(kind(type))") else { return false }
         usleep(gap)
         return true
     }
@@ -482,7 +533,7 @@ func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
             e.setIntegerValueField(.mouseEventClickState, value: 1)
             e.flags = flags
         }
-        guard postSession(e, at: at, what: "drag \(type.rawValue)") else { return false }
+        guard postSession(e, at: at, what: "drag \(kind(type))") else { return false }
         usleep(30_000)
         return true
     }
