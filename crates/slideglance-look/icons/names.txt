@@ -127,3 +127,5 @@ arrow_sort
 accessibility_checkmark
 image_alt_text
 table
+group_list
+style_guide
