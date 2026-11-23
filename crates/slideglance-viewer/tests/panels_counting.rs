@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Event, vec2};
+use egui::{Event, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
@@ -41,6 +41,9 @@ use slideglance_render::UiLanguage;
 use slideglance_session::{Session, Snapshot, SourcePatch};
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
 
 /// The app font set the slides are measured and drawn in (`SLIDEGLANCE_FONTS`).
 fn font_dir() -> PathBuf {
@@ -382,7 +385,10 @@ struct ListWindow {
     l10n: Localizer,
 }
 
-fn list_window(n: usize) -> Harness<'static, ListWindow> {
+/// The size of [`list_window`]'s window: the slide list's width and a window's height.
+const LIST_WINDOW: [f32; 2] = [260.0, 800.0];
+
+fn list_window(n: usize, language: Language) -> Harness<'static, ListWindow> {
     let fonts = Arc::new(
         AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
     );
@@ -399,11 +405,12 @@ fn list_window(n: usize) -> Harness<'static, ListWindow> {
         shown,
         view,
         look: Look::new(),
-        l10n: Localizer::new(Language::Korean, &resources()),
+        l10n: Localizer::new(language, &resources()),
     };
     Harness::builder()
         .with_step_dt(0.05)
-        .with_size(vec2(260.0, 800.0))
+        .with_size(vec2(LIST_WINDOW[0], LIST_WINDOW[1]))
+        .with_context_setup(|ctx| ctx.set_fonts(pseudo::ui_fonts()))
         .build_ui_state(
             |ui, w: &mut ListWindow| {
                 let menu = |_: &BTreeSet<usize>| Vec::new();
@@ -446,7 +453,7 @@ fn previews(h: &Harness<'static, ListWindow>) -> (usize, usize) {
 /// opened, and one edit draws the edited slide's preview again and no other.
 #[test]
 fn without_drawing_threads_previews_are_drawn_in_still_frames_and_one_edit_draws_one_again() {
-    let mut h = list_window(20);
+    let mut h = list_window(20, Language::Korean);
     assert!(
         h.state().view.canvas.cache().source().is_none(),
         "no drawing threads"
@@ -499,4 +506,22 @@ fn without_drawing_threads_previews_are_drawn_in_still_frames_and_one_edit_draws
         1,
         "the edited slide's preview alone is rastered"
     );
+}
+
+/// The slide list drawn with its previews fits its window in the pseudo language and in both
+/// real ones: a preview's number and its states.
+#[test]
+fn the_slide_list_with_its_previews_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        let mut h = list_window(20, language);
+        for _ in 0..200 {
+            h.step();
+            if previews(&h).1 == 0 {
+                break;
+            }
+        }
+        assert_eq!(previews(&h).1, 0, "{language:?}: every preview is drawn");
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(LIST_WINDOW[0], LIST_WINDOW[1]));
+        pseudo::assert_fits(h.output(), screen, &format!("slide list, {language:?}"));
+    });
 }
