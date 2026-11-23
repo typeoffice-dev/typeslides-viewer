@@ -44,6 +44,8 @@ function measure() {
   const texts = [];
   for (const el of screen.querySelectorAll("*")) {
     if (el.closest(".slide")) continue;
+    // Drawing the app does not publish to accessibility carries no words to compare.
+    if (el.closest('[aria-hidden="true"]')) continue;
     const own = [...el.childNodes]
       .filter((n) => n.nodeType === Node.TEXT_NODE)
       .map((n) => n.textContent)

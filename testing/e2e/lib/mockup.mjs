@@ -38,8 +38,10 @@ export class Mockup {
   }
 
   /// The texts frame `name` draws, each with its rectangle in window points: every element
-  /// with text of its own (its label, not its children's), as the screen shows it. `prepare`,
-  /// when given, runs on the page once the frame is shown and before it is read.
+  /// with text of its own (its label, not its children's), as the screen shows it. Text under an
+  /// element marked `aria-hidden="true"` is drawing the app does not publish to accessibility (a
+  /// ruler's numbers), so it is not read. `prepare`, when given, runs on the page once the frame
+  /// is shown and before it is read.
   async texts(name, prepare) {
     const file = await this.pageOf(name);
     const page = await this.browser.newPage({ viewport: { width: 1900, height: 1300 } });
@@ -53,6 +55,7 @@ export class Mockup {
         const origin = win.getBoundingClientRect();
         const out = [];
         for (const el of win.querySelectorAll("*")) {
+          if (el.closest('[aria-hidden="true"]')) continue;
           const own = [...el.childNodes]
             .filter((n) => n.nodeType === Node.TEXT_NODE)
             .map((n) => n.textContent)
