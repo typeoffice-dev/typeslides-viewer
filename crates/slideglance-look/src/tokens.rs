@@ -252,6 +252,12 @@ pub mod window {
     /// bar the app draws under them, up to where its own buttons start: the mockup's
     /// `.titlebar` padding 12, the three 12 point lights 8 apart and their margin 18.
     pub const WINDOW_BUTTONS_WIDTH: f32 = 82.0;
+    /// The title bar's buttons (viewer.md 「치수」 창 · 제목 표시줄 단추, PowerPoint 16.114's quick
+    /// access, measured): the first stands 100 from the window's left edge when the window has
+    /// the system's buttons, each 28 wide with no space between them, its icon 16 in its middle.
+    pub const TITLE_BUTTONS_LEFT: f32 = 100.0;
+    pub const TITLE_BUTTON_WIDTH: f32 = 28.0;
+    pub const TITLE_BUTTON_HEIGHT: f32 = 24.0;
     /// The space between the title bar's buttons and the presentation's name, and between the
     /// name's icon, the name and its state (mockup `.titlebar` gap 10, `.doc-title` gap 6).
     pub const TITLE_GAP: f32 = 6.0;
