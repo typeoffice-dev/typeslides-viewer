@@ -12,11 +12,9 @@
 //! Bound: the time of the last movement; the requests and the threads are the canvas's.
 
 use std::mem;
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 use egui::{Context, Event, Vec2};
-#[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
 
 use crate::shown::Shown;
@@ -68,8 +66,8 @@ impl DeckView {
     /// words are drawn in, both shared with the window, so nothing is copied; no deck stops
     /// them. A build that failed leaves the threads the deck before it, which the screens still
     /// show. Called after each build's drops ([`DeckView::rebuilt`]) that changed a slide or
-    /// the faces, and when the threads have no deck yet.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// the faces, and when the threads have no deck yet. Where no thread runs (the web) the
+    /// cache keeps no source ([`slideglance_canvas::SlideCache::set_source`]).
     pub fn share_build(&mut self, shown: Option<&Shown>) {
         let Some(shown) = shown else {
             self.canvas.cache_mut().set_source(None);

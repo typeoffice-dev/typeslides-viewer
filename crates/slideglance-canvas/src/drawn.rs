@@ -716,9 +716,15 @@ impl SlideCache {
     /// Makes the drawing threads draw from `source` from now on, the deck of the build the
     /// screens show; `None` draws what is asked for in a still frame instead
     /// ([`SlideCache::pump`]). Set once a build, after the build's drops
-    /// ([`SlideCache::invalidate`]).
+    /// ([`SlideCache::invalidate`]). Where no thread runs (wasm32) no source is kept, so every
+    /// reader of [`SlideCache::source`] takes the still frames' path.
     pub fn set_source(&mut self, source: Option<DrawSource>) {
-        self.ahead.source = source.map(Arc::new);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.ahead.source = source.map(Arc::new);
+        }
+        #[cfg(target_arch = "wasm32")]
+        drop(source);
     }
 
     /// The drawing threads, which also draw a show's layers ahead (`crate::played`).
