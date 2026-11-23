@@ -208,8 +208,9 @@ impl<'a> MessageBar<'a> {
         let mut job = LayoutJob::default();
         job.wrap.max_width = text_width;
         if let Some(lead) = &lead {
+            // The space between the separator and the sentence is the lead's, in bold.
             job.append(
-                lead.as_str(),
+                &format!("{} ", lead.as_str()),
                 0.0,
                 TextFormat::simple(FontId::new(size, bold()), colors.text),
             );
@@ -316,7 +317,7 @@ impl<'a> MessageBar<'a> {
         }
         match &lead {
             Some(lead) => {
-                let label = format!("{}{}", lead.as_str(), self.text.as_str());
+                let label = format!("{} {}", lead.as_str(), self.text.as_str());
                 response.widget_info(move || WidgetInfo::labeled(Role::Label, true, label.clone()));
             }
             None => name(&response, Role::Label, true, &self.text),

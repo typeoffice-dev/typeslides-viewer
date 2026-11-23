@@ -17,7 +17,7 @@ look-recent-none = 최근에 연 프레젠테이션이 없습니다.
 
 look-message-close = 닫기
 # A bar's lead in bold and the separator after it, before the bar's sentence.
-look-message-lead = { $lead }{" · "}
+look-message-lead = { $lead } ·
 
 ## Toolbar
 
