@@ -5,6 +5,12 @@
 // AXFocused, the window is sized and placed with AXSize and AXPosition, and keys are posted to
 // the app's process (CGEvent.postToPid), never to the session.
 //
+// A pointer or scroll event goes to the session and reaches the window under the point, whatever
+// app owns it: before each one (and before a scroll warps the pointer) `refusal` checks that the
+// app under test is frontmost and that the window on top at the point is its own, and the request
+// fails, posting nothing more, when either is not so. With SLIDEGLANCE_E2E_DRY set nothing is
+// posted at all: each event that would go out is written to standard error as "would post ...".
+//
 // Requests ({"op": ..., ...}):
 //   tree                      the app's windows and menu bar as nested nodes
 //   find   match [nth]        the nth node (depth first) the match selects, with its path
@@ -217,6 +223,76 @@ func logEvent(_ what: String, to target: pid_t) {
     }
 }
 
+/// When SLIDEGLANCE_E2E_DRY is set, the driver posts nothing and warps nothing: each event it
+/// would give is written to standard error as one "would post <what> at <x>,<y>" line.
+let dryRun = ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY"] != nil
+
+/// The app names the request lets hold the front (a player the show starts for a sound), from
+/// its `allow`: the front check only, never the window at the point.
+var allowedFronts: [String] = []
+
+/// Why the request stopped without posting, when it did.
+var refused: String?
+
+func dryLine(_ what: String, at: CGPoint) {
+    FileHandle.standardError.write("would post \(what) at \(at.x),\(at.y)\n".data(using: .utf8)!)
+}
+
+/// Why a session event at the points `points` may not be posted now: the app under test is not
+/// frontmost (nor a front the request allows), or the window on top at a point is not the app's.
+/// None when it may.
+func refusal(at points: [CGPoint]) -> String? {
+    let front = NSWorkspace.shared.frontmostApplication
+    let frontName = front?.localizedName ?? "no app"
+    if front?.processIdentifier != pid && !allowedFronts.contains(frontName) {
+        return "\(frontName) is in front, not the app under test (pid \(pid))"
+    }
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    for at in points {
+        // The list runs from the front window back: the first that holds the point is the one a
+        // pointer event there reaches.
+        let top = list.first { w in
+            guard (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let b = w[kCGWindowBounds as String] as? [String: Any] else { return false }
+            let rect = CGRect(
+                x: b["X"] as? Double ?? 0, y: b["Y"] as? Double ?? 0,
+                width: b["Width"] as? Double ?? 0, height: b["Height"] as? Double ?? 0)
+            return rect.contains(at)
+        }
+        let owner = top?[kCGWindowOwnerPID as String] as? Int32
+        if owner != pid {
+            let name = top?[kCGWindowOwnerName as String] as? String ?? "no window"
+            return "the window at \(at.x),\(at.y) is \(name)'s, not the app under test's (pid \(pid))"
+        }
+    }
+    return nil
+}
+
+/// Posts the session event `e` at `at` when `refusal` finds nothing against it; otherwise posts
+/// nothing, keeps the reason in `refused` and answers false.
+func postSession(_ e: CGEvent, at: CGPoint, what: String) -> Bool {
+    if let why = refusal(at: [at]) {
+        refused = why
+        return false
+    }
+    if dryRun {
+        dryLine(what, at: at)
+        return true
+    }
+    e.post(tap: .cghidEventTap)
+    return true
+}
+
+/// Checks the points of a gesture before its first event: one that cannot be posted at its end
+/// is not begun.
+func gestureRefused(_ points: [CGPoint]) -> Bool {
+    if let why = refusal(at: points) {
+        refused = why
+        return true
+    }
+    return false
+}
+
 let keyMods: [String: CGEventFlags] = [
     "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "ctrl": .maskControl,
 ]
@@ -229,6 +305,10 @@ func post(code: Int, mods: [String], to target: pid_t) -> Bool {
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
     down.flags = flags
     up.flags = flags
+    if dryRun {
+        dryLine("key \(code) to pid \(target)", at: .zero)
+        return true
+    }
     down.postToPid(target)
     up.postToPid(target)
     logEvent("key \(code) \(mods.joined(separator: "+"))", to: target)
@@ -240,10 +320,16 @@ func post(code: Int, mods: [String], to target: pid_t) -> Bool {
 /// the pointer: it warps it to the point, posts the events to the session and warps it back to
 /// where it stood (the event log records both places).
 func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
-    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    guard let source = CGEventSource(stateID: .hidSystemState), !gestureRefused([at]) else { return false }
     let back = CGEvent(source: nil)?.location ?? at
-    CGWarpMouseCursorPosition(at)
-    defer { CGWarpMouseCursorPosition(back) }
+    if !dryRun {
+        CGWarpMouseCursorPosition(at)
+    }
+    defer {
+        if !dryRun {
+            CGWarpMouseCursorPosition(back)
+        }
+    }
     usleep(100_000)
     for spec in events {
         // A pause lets the window draw the frames of what was posted before the next event comes:
@@ -265,7 +351,7 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
             e.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(spec["momentum"] as? Int ?? 0))
         }
         e.location = at
-        e.post(tap: .cghidEventTap)
+        guard postSession(e, at: at, what: "scroll") else { return false }
         usleep(useconds_t(gap * 1000))
     }
     usleep(100_000)
@@ -283,7 +369,7 @@ let POINTER_FRAME_PAUSE: useconds_t = 600_000
 
 func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] = []) -> Bool {
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
-    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    guard let source = CGEventSource(stateID: .hidSystemState), !gestureRefused([at]) else { return false }
     let here = CGEvent(source: nil)?.location ?? at
     let press: [CGEventType] = secondary ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
     // A press is preceded by a move to its point, as a person's pointer arrives before the
@@ -304,7 +390,7 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
             e.setIntegerValueField(.mouseEventClickState, value: 1)
             e.flags = flags
         }
-        e.post(tap: .cghidEventTap)
+        guard postSession(e, at: at, what: "\(type.rawValue)") else { return false }
         // The window draws a frame with the pointer over the point before the button goes down,
         // and another between the press and the release: a press that reaches the frame of the
         // move finds no control under the pointer, and a release in the frame of its press is
@@ -324,7 +410,7 @@ func button(at: CGPoint, down: Bool) -> Bool {
                           mouseCursorPosition: at, mouseButton: .left)
     else { return false }
     e.setIntegerValueField(.mouseEventClickState, value: 1)
-    e.post(tap: .cghidEventTap)
+    guard postSession(e, at: at, what: down ? "button down" : "button up") else { return false }
     logEvent("pointer \(down ? "down" : "up") at \(at.x),\(at.y)", to: pid)
     return true
 }
@@ -332,13 +418,13 @@ func button(at: CGPoint, down: Bool) -> Bool {
 /// A left press at `count` times in a row at the point the pointer stands on (a double click
 /// when 2), each press carrying its click count as AppKit counts them.
 func clicks(at: CGPoint, count: Int) -> Bool {
-    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    guard let source = CGEventSource(stateID: .hidSystemState), !gestureRefused([at]) else { return false }
     for n in 1...max(count, 1) {
         for type in [CGEventType.leftMouseDown, .leftMouseUp] {
             guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
             else { return false }
             e.setIntegerValueField(.mouseEventClickState, value: Int64(n))
-            e.post(tap: .cghidEventTap)
+            guard postSession(e, at: at, what: "click \(n)") else { return false }
             // Each press and release has a frame of its own (a double click's interval is
             // still far under the system's).
             usleep(40_000)
@@ -354,14 +440,14 @@ func clicks(at: CGPoint, count: Int) -> Bool {
 /// a release at the last, each step 30 ms apart.
 func path(_ points: [CGPoint], release: Bool = true, gap: UInt32 = 30_000) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState), let first = points.first,
-          let last = points.last else { return false }
+          let last = points.last, !gestureRefused(points) else { return false }
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
         else { return false }
         if type != .mouseMoved {
             e.setIntegerValueField(.mouseEventClickState, value: 1)
         }
-        e.post(tap: .cghidEventTap)
+        guard postSession(e, at: at, what: "path \(type.rawValue)") else { return false }
         usleep(gap)
         return true
     }
@@ -381,7 +467,12 @@ let DRAG_PHASE_PAUSE: useconds_t = 400_000
 
 /// `mods` are held from the press to the release (⌥ copies, ⌘ takes an item out of its layout).
 func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
-    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let n = max(steps, 1)
+    let line = (0...n).map { i -> CGPoint in
+        let t = CGFloat(i) / CGFloat(n)
+        return CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+    }
+    guard let source = CGEventSource(stateID: .hidSystemState), !gestureRefused(line) else { return false }
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
@@ -391,7 +482,7 @@ func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
             e.setIntegerValueField(.mouseEventClickState, value: 1)
             e.flags = flags
         }
-        e.post(tap: .cghidEventTap)
+        guard postSession(e, at: at, what: "drag \(type.rawValue)") else { return false }
         usleep(30_000)
         return true
     }
@@ -401,10 +492,7 @@ func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
     usleep(DRAG_PHASE_PAUSE)
     guard send(.leftMouseDown, from) else { return false }
     usleep(DRAG_PHASE_PAUSE)
-    let n = max(steps, 1)
-    for i in 1...n {
-        let t = CGFloat(i) / CGFloat(n)
-        let at = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+    for at in line.dropFirst() {
         guard send(.leftMouseDragged, at) else { return false }
     }
     usleep(DRAG_PHASE_PAUSE)
@@ -414,6 +502,18 @@ func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
 }
 
 func answer(_ req: [String: Any]) -> [String: Any] {
+    allowedFronts = req["allow"] as? [String] ?? []
+    refused = nil
+    var reply = act(req)
+    // A request that stopped before posting says why.
+    if let why = refused {
+        reply["ok"] = false
+        reply["error"] = why
+    }
+    return reply
+}
+
+func act(_ req: [String: Any]) -> [String: Any] {
     let op = req["op"] as? String ?? ""
     switch op {
     case "tree":
@@ -498,6 +598,10 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         // Gives the keyboard back to the app that held it before the viewer took it.
         let target = pid_t(req["pid"] as? Int ?? 0)
         let other = NSRunningApplication(processIdentifier: target)
+        if dryRun {
+            dryLine("activate pid \(target)", at: .zero)
+            return ["ok": true]
+        }
         let ok = other?.activate(options: []) ?? false
         logEvent("activate", to: target)
         return ["ok": ok]
