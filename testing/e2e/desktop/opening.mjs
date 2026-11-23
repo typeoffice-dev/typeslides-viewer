@@ -7,7 +7,7 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, readdirSync, renameSy
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { changed } from "./window.mjs";
-import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, toFrameSlide, using, waitPosition, waitText, STATUS_INDICATORS } from "./helpers.mjs";
+import { DECK_NAME, SIDE_MENU, check, label, menu, position, previewsDrawn, settle, start, title, toFrameSlide, using, waitPosition, waitText, STATUS_INDICATORS } from "./helpers.mjs";
 
 /// The bars and the title bar of the window, which every frame shares; the body under them is
 /// the normal view V10 builds.
@@ -153,6 +153,9 @@ export const openingScenarios = [
         await waitPosition(ctx, app, 1);
         const [, count] = await position(ctx, app);
         check(count === 7, `the quarterly deck shows ${count} slides`);
+        // Every preview the slide list shows is drawn while nothing is pressed and no other
+        // slide is opened.
+        await previewsDrawn(ctx, app, 10);
         const expected = ctx.t("viewer-window-title-open", { name: DECK_NAME });
         check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
         for (const id of ["from-start", "from-current", "presenter", "normal", "sorter", "reading", "export-pdf"]) {

@@ -10,8 +10,14 @@
 //!
 //! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use egui::accesskit::Role;
+use egui::{Event, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::{ENTRY, Files, face_parses};
@@ -21,13 +27,15 @@ use slideglance_look::Look;
 use slideglance_look::form::Form;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
-use slideglance_panels::keys::VIEWER_REASON_SLIDE;
+use slideglance_panels::keys::{VIEWER_REASON_SLIDE, VIEWER_SLIDES_STATE_PENDING};
 use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{
     AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
     ShowStart, ShowState, View, WindowScreen,
 };
-use slideglance_panels::{DeckView, Shown};
+use slideglance_panels::{
+    DeckView, FontWaits, PanelEnv, STILL_AFTER, Shown, SlideListOptions, slide_list,
+};
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_render::UiLanguage;
 use slideglance_session::{Session, Snapshot, SourcePatch};
@@ -353,4 +361,140 @@ fn a_show_open_reads_the_edited_slide_again_in_a_deck_of_20_and_of_200() {
         assert_eq!(view.show.as_ref().and_then(ShowState::slide), Some(3));
         assert_eq!(view.slide, 3, "{n} slides: on its slide");
     }
+}
+
+/// No font group waits for the user.
+struct NoWaits;
+
+impl FontWaits for NoWaits {
+    fn waits_for_user(&self, _: &[String]) -> bool {
+        false
+    }
+}
+
+/// A window of the slide list alone over a build, drawn as an app draws it: the list, then the
+/// frame's step of the pictures drawn ahead ([`DeckView::end_frame`]).
+struct ListWindow {
+    session: Session,
+    shown: Shown,
+    view: DeckView,
+    look: Look,
+    l10n: Localizer,
+}
+
+fn list_window(n: usize) -> Harness<'static, ListWindow> {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut session = Session::from_files(deck_of(n), ENTRY, Some(fonts));
+    let mut shown = Shown::new(
+        Snapshot::take(&mut session, doc_error),
+        UiLanguage::default(),
+    );
+    let mut view = DeckView::default();
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    let window = ListWindow {
+        session,
+        shown,
+        view,
+        look: Look::new(),
+        l10n: Localizer::new(Language::Korean, &resources()),
+    };
+    Harness::builder()
+        .with_step_dt(0.05)
+        .with_size(vec2(260.0, 800.0))
+        .build_ui_state(
+            |ui, w: &mut ListWindow| {
+                let menu = |_: &BTreeSet<usize>| Vec::new();
+                let options = SlideListOptions::<()> {
+                    across: false,
+                    menu: &menu,
+                    editing: None,
+                };
+                let env = PanelEnv {
+                    look: &w.look,
+                    l10n: &w.l10n,
+                    form: Form::default(),
+                    waits: &NoWaits,
+                };
+                slide_list(ui, &w.shown, &mut w.view, &env, &options);
+                w.view.end_frame(ui.ctx(), &w.shown, false);
+            },
+            window,
+        )
+}
+
+/// The previews the list shows and how many of them wait to be drawn, read as a screen reader
+/// reads them.
+fn previews(h: &Harness<'static, ListWindow>) -> (usize, usize) {
+    let pending = h.state().l10n.text(VIEWER_SLIDES_STATE_PENDING);
+    let tiles: Vec<String> = h
+        .query_all_by_role(Role::ListItem)
+        .filter_map(|n| n.label())
+        .collect();
+    let waiting = tiles
+        .iter()
+        .filter(|l| l.contains(pending.as_str()))
+        .count();
+    (tiles.len(), waiting)
+}
+
+/// Without drawing threads, as on the web, a preview is drawn in a frame only once nothing has
+/// moved for [`STILL_AFTER`]: no frame that brings a key draws one, so typing is never held up by
+/// a preview. With the input still every preview on the screen is drawn without a slide being
+/// opened, and one edit draws the edited slide's preview again and no other.
+#[test]
+fn without_drawing_threads_previews_are_drawn_in_still_frames_and_one_edit_draws_one_again() {
+    let mut h = list_window(20);
+    assert!(
+        h.state().view.canvas.cache().source().is_none(),
+        "no drawing threads"
+    );
+    // Typing: a key in every frame, for longer than the still time.
+    let frames = (STILL_AFTER / 0.05) as usize * 4;
+    for _ in 0..frames {
+        h.input_mut().events.push(Event::Text("a".to_owned()));
+        h.step();
+    }
+    assert_eq!(
+        h.state().view.canvas.cache().work().drawn,
+        0,
+        "no preview is drawn in a frame a key arrives in"
+    );
+    let (shown, waiting) = previews(&h);
+    assert!(shown >= 4, "the list shows {shown} previews");
+    assert_eq!(waiting, shown, "every preview waits while keys arrive");
+    // Still: the previews are drawn one a frame.
+    for _ in 0..200 {
+        h.step();
+        if previews(&h).1 == 0 {
+            break;
+        }
+    }
+    assert_eq!(previews(&h).1, 0, "every preview on the screen is drawn");
+    // The previews asked for ahead come to rest too.
+    for _ in 0..200 {
+        h.step();
+    }
+    let before = h.state().view.canvas.cache().work();
+    {
+        let w = h.state_mut();
+        edit(&mut w.session, &mut w.shown, &mut w.view, 1, "Slide two");
+    }
+    for _ in 0..200 {
+        h.step();
+    }
+    let after = h.state().view.canvas.cache().work();
+    assert_eq!(previews(&h).1, 0, "the edited preview is drawn again");
+    assert_eq!(
+        after.drawn - before.drawn,
+        1,
+        "the edited slide alone is drawn"
+    );
+    assert_eq!(
+        after.rastered - before.rastered,
+        1,
+        "the edited slide's preview alone is rastered"
+    );
 }

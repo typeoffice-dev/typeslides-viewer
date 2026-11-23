@@ -20,6 +20,7 @@ use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
 };
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
+use slideglance_panels::keys::VIEWER_SLIDES_STATE_PENDING;
 use slideglance_panels::{
     FontWaits, Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
 };
@@ -178,7 +179,13 @@ impl Viewer {
                             .failed(failed.then_some(look))
                             .no_font(no_font.then_some(look))
                             .chosen(index == chosen || chosen_set.contains(&index))
-                            .hidden(hidden),
+                            .hidden(hidden)
+                            .states(
+                                pending
+                                    .then(|| l10n.text(VIEWER_SLIDES_STATE_PENDING))
+                                    .into_iter()
+                                    .collect(),
+                            ),
                     );
                     if response.double_clicked() || (opens_on_press && response.clicked()) {
                         opened = Some(index);

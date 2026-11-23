@@ -79,6 +79,8 @@ pub struct DeckView {
     pub show: Option<ShowState>,
     /// The generation of the build shown each panel last drew, one entry per panel.
     drawn: BTreeMap<Panel, u64>,
+    /// The time of the last frame something on the screen moved in ([`DeckView::end_frame`]).
+    pub(crate) moved_at: Option<f64>,
 }
 
 impl DeckView {

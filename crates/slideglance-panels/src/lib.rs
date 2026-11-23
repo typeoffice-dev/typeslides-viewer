@@ -23,6 +23,7 @@
 // compiler checks the copy is `Send` past its default depth.
 #![recursion_limit = "256"]
 
+mod ahead;
 mod animations;
 mod build_errors;
 mod changed;
@@ -45,6 +46,7 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
+pub use ahead::STILL_AFTER;
 pub use animations::{
     EffectTarget, PlacedTag, SlideEffect, animation_tags, effect_codes, effect_edit_names,
     effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,

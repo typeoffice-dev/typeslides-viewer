@@ -2,5 +2,6 @@
 
 viewer-slides-state-hidden = 숨긴 슬라이드
 viewer-slides-state-failed = 그리지 못함
+viewer-slides-state-pending = 그리는 중
 viewer-slides-state-changed = 방금 바뀜
 viewer-slides-state-hits = 결과 { $count }개
