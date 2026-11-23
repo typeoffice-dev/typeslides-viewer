@@ -331,6 +331,7 @@ fn export_dialog_body(
                 l10n.text(VIEWER_PDF_FILE_NAME),
                 FIELD_WIDTH,
             )
+            .dialog()
             .ui(ui);
             ui.end_row();
             ui.add(Label::new(l10n.text(VIEWER_PDF_LOCATION)).tone(Tone::Secondary));

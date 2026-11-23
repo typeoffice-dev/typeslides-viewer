@@ -75,6 +75,9 @@ pub struct Palette {
     /// A link, as the 「정보」 of the breadcrumb above the license list (viewer.md 「색」 링크;
     /// mockup `.vw-crumb .lnk`).
     pub link: Color32,
+    /// The title bar's command search: its magnifier and its hint, on no ground and no border
+    /// (viewer.md 「색」 제목 표시줄 검색).
+    pub search_ink: Color32,
     /// Error icons and 「결과 없음」 (viewer.md 「색」 오류 빨강).
     pub error: Color32,
     /// The mark of a font group fetched (viewer.md 「색」 확인 초록).
@@ -83,6 +86,8 @@ pub struct Palette {
     pub popover_border: Color32,
     /// The border of a text field and of a secondary button (viewer.md 「색」 테두리).
     pub field_border: Color32,
+    /// The border of a field that cannot be used (viewer.md 「색」 흐린 글자 칸 테두리).
+    pub field_border_off: Color32,
     /// The border of an unchecked checkbox (viewer.md 「색」 테두리).
     pub check_border: Color32,
     /// The menu row under the pointer (viewer.md 「색」 행 포인터 아래).
@@ -161,10 +166,12 @@ pub const LIGHT: Palette = Palette {
     on: rgb(0xD6D6D6),
     on_ink: rgb(0x5C5C5C),
     link: rgb(0x1F5FBF),
+    search_ink: rgb(0x7A7A7A),
     error: rgb(0xC42B1C),
     ok: rgb(0x107C10),
     popover_border: rgb(0xD0D0D0),
-    field_border: rgb(0xC8C8C8),
+    field_border: rgb(0xCCCCCC),
+    field_border_off: rgb(0xDEDEDE),
     check_border: rgb(0xA8A8A8),
     menu_hover: rgb(0xEEF4FD),
     row_hover: rgb(0xF3F3F3),
@@ -229,10 +236,12 @@ pub const DARK: Palette = Palette {
     on: rgb(0x626262),
     on_ink: rgb(0xFFFFFF),
     link: rgb(0x7AAEF5),
+    search_ink: rgb(0x929392),
     error: rgb(0xFF6B5B),
     ok: rgb(0x6CCB5F),
     popover_border: rgb(0x4A4A4A),
     field_border: rgb(0x5A5A5A),
+    field_border_off: rgb(0x3C3C3C),
     check_border: rgb(0x7A7A7A),
     menu_hover: rgb(0x2D3B52),
     row_hover: rgb(0x383838),

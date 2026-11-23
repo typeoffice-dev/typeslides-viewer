@@ -257,6 +257,7 @@ pub fn password_body(ui: &mut Ui, look: &Look, l10n: &Localizer, form: &mut Pass
                 l10n.text(VIEWER_PASSWORD_FIELD),
                 FIELD_WIDTH,
             )
+            .dialog()
             .masked()
             .ui(ui);
             if !form.focused {

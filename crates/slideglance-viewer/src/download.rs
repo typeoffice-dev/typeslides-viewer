@@ -140,12 +140,15 @@ pub(crate) fn download_body(
 ) {
     let pages = if form.hidden { shown + hidden } else { shown };
     ui.add(Label::new(l10n.text(VIEWER_PDF_FILE_NAME)).tone(Tone::Secondary));
-    ui.add(TextField::new(
-        look,
-        &mut form.name,
-        l10n.text(VIEWER_PDF_FILE_NAME),
-        FIELD_WIDTH,
-    ));
+    ui.add(
+        TextField::new(
+            look,
+            &mut form.name,
+            l10n.text(VIEWER_PDF_FILE_NAME),
+            FIELD_WIDTH,
+        )
+        .dialog(),
+    );
     ui.add(
         Checkbox::new(
             look,
