@@ -30,8 +30,6 @@ import { alive, reap, record } from "./registry.mjs";
 /// The code-signing identity the scratch bundle is signed with on every run: a self-signed
 /// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
 /// stays in that keychain, never in a repository or a release.
-/// How long the viewer is asked for the front again before a step fails.
-export const FRONT_RESTORE_MS = 3000;
 
 export const SIGNING_IDENTITY = "SlideGlance E2E";
 
@@ -160,9 +158,12 @@ class Driver {
   }
   ask(request) {
     if (this.closed) return Promise.resolve({ ok: false, error: "the driver is closed" });
+    // The apps the scenario lets hold the front go with every request: the driver checks the
+    // front before each event it posts to the session.
+    const sent = this.allow?.length ? { ...request, allow: this.allow } : request;
     return new Promise((done) => {
       this.waiting.push(done);
-      this.child.stdin.write(`${JSON.stringify(request)}\n`);
+      this.child.stdin.write(`${JSON.stringify(sent)}\n`);
     });
   }
   close() {
@@ -242,25 +243,16 @@ export class App {
   /// player, which comes to the front for a video.
   allowFront(name) {
     this.fronts = [...(this.fronts ?? []), name];
+    if (this.driver) this.driver.allow = this.fronts;
   }
 
-  /// Before a step posts input or takes a picture: when another app holds the front, says which
-  /// one, brings the viewer (this lane's own process) forward again and waits until it is in
-  /// front; fails by name when it does not come. Input posted while another app is in front
-  /// reaches that app's window, and a window behind another gives no picture.
+  /// Before a step posts input or takes a picture: when another app holds the front, the step
+  /// fails by that app's name and nothing is posted. The viewer is never brought forward again:
+  /// the app in front is a person's, and input posted then reaches that person's window.
   async ensureFront(step) {
-    let now = await this.driver.ask({ op: "front" });
+    const now = await this.driver.ask({ op: "front" });
     if (now.pid === this.pid || (this.fronts ?? []).includes(now.name)) return;
-    const first = now.name;
-    console.log(`⚠ ${first} held the front before ${step}; the viewer was brought forward again`);
-    const end = Date.now() + FRONT_RESTORE_MS;
-    while (Date.now() < end) {
-      await this.driver.ask({ op: "activate", pid: this.pid });
-      await sleep(150);
-      now = await this.driver.ask({ op: "front" });
-      if (now.pid === this.pid) return;
-    }
-    throw new StepError(`${step}: ${first} took the front from the viewer and ${now.name} held it ${FRONT_RESTORE_MS} ms after it was asked to give it back`);
+    throw new StepError(`${step}: ${now.name} is in front, not the viewer: nothing was posted`);
   }
 
   async checkFocus(step) {
@@ -450,9 +442,9 @@ export class App {
           const front = await this.driver.ask({ op: "front" });
           throw new StepError(`capture: the window ${number} gave no image in ${CAPTURE_TRIES} tries (front: ${front.name}, the viewer's windows: ${JSON.stringify(w.windows)}): ${e.message}`);
         }
-        // The window is brought forward again and its number read anew: the system makes no
-        // image of a window that is behind another or has changed its number.
-        await this.driver.ask({ op: "activate", pid: this.pid });
+        // The window's number is read anew (the system makes no image of a window that has
+        // changed its number); a window behind another app's fails the capture by name.
+        await this.ensureFront(`capture retry ${tries}`);
         await sleep(300 * tries);
         w = await this.window();
         number = mainNumber(w.windows) ?? number;
