@@ -40,6 +40,8 @@ enum Fill {
 }
 
 const NAME: &str = "SampleName";
+/// The bold lead a message bar puts before its sentence: another message's title.
+const LEAD: &str = "SampleLead";
 const FILE: &str = "SampleFile";
 const FOLDER: &str = "SampleFolder";
 const FONT: &str = "SampleFont";
@@ -76,6 +78,7 @@ fn fill(variable: &str) -> Option<Fill> {
         "version" => Fill::Text(VERSION),
         "commit" => Fill::Text(COMMIT),
         "names" => Fill::Text(NAMES),
+        "lead" => Fill::Text(LEAD),
         "set" => Fill::Text("sans-jp"),
         // A domain, never a path or a file: the address stops at the host.
         "address" | "addresses" => Fill::Text(ADDRESS),
