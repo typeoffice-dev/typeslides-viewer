@@ -21,8 +21,7 @@ use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
 use crate::tokens::show::{self, READING_TITLE_GAP, READING_TITLE_HEIGHT};
 use crate::tokens::text;
-use crate::tokens::toolbar::BUTTON_GAP;
-use crate::tokens::window::{TITLE_BAR_HEIGHT, TITLE_GAP};
+use crate::tokens::window::{TITLE_BAR_HEIGHT, TITLE_BUTTONS_LEFT, TITLE_GAP};
 
 /// What the title bar's user did this frame.
 #[derive(Debug)]
@@ -186,18 +185,24 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             drag_started: bar.drag_started(),
             double_clicked: bar.double_clicked(),
         };
+        // The buttons start where PowerPoint's quick access starts in a window with the
+        // system's buttons, and at the bar's left end in one without.
+        let start = match self.window_buttons > 0.0 {
+            true => self.window_buttons.max(TITLE_BUTTONS_LEFT),
+            false => 0.0,
+        };
         let mut row = ui.new_child(
             UiBuilder::new()
                 .max_rect(Rect::from_min_max(
-                    pos2(area.left() + self.window_buttons, area.top()),
+                    pos2(area.left() + start, area.top()),
                     area.max,
                 ))
                 .layout(Layout::left_to_right(Align::Center)),
         );
-        row.spacing_mut().item_spacing.x = BUTTON_GAP;
+        row.spacing_mut().item_spacing.x = 0.0;
         for b in mem::take(&mut self.buttons) {
             let button = match b.icon {
-                Some(icon) => ToolbarButton::icon_only(self.look, icon, b.text),
+                Some(icon) => ToolbarButton::icon_only(self.look, icon, b.text).title_bar(),
                 None => ToolbarButton::text(self.look, b.text),
             }
             .enabled(b.enabled);

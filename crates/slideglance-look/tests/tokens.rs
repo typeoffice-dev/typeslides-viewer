@@ -313,6 +313,19 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "제목 표시줄 단추"],
+            vec![
+                format!("왼쪽 {}", number(window::TITLE_BUTTONS_LEFT)),
+                format!(
+                    "{} × {}",
+                    number(window::TITLE_BUTTON_WIDTH),
+                    number(window::TITLE_BUTTON_HEIGHT)
+                ),
+                format!("아이콘 {}", IconSize::S16.points()),
+                hex(LIGHT.ink_2),
+            ],
+        ),
+        (
             &["창", "진행 막대"],
             vec![
                 format!("{} × {}", number(progress::WIDTH), number(progress::HEIGHT)),

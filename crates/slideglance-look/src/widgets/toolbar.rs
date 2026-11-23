@@ -11,6 +11,7 @@ use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
 use crate::tokens::toolbar::*;
+use crate::tokens::window::{TITLE_BUTTON_HEIGHT, TITLE_BUTTON_WIDTH};
 use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, text};
 
 /// The toolbar row: the chrome colour, a line under it and the space at its ends (mockup
@@ -41,6 +42,8 @@ pub struct ToolbarButton<'a> {
     dark: bool,
     /// The side of the square the button is drawn as, for a row that holds it.
     square: Option<f32>,
+    /// Drawn as a title bar's button: its size, a 16 point icon in the second ink.
+    title: bool,
 }
 
 impl<'a> ToolbarButton<'a> {
@@ -56,6 +59,7 @@ impl<'a> ToolbarButton<'a> {
             enabled: true,
             dark: false,
             square: None,
+            title: false,
         }
     }
 
@@ -107,12 +111,21 @@ impl<'a> ToolbarButton<'a> {
         self
     }
 
+    /// Draws the button as a title bar's (viewer.md 「치수」 창 · 제목 표시줄 단추): 28 by 24, its
+    /// 16 point icon in the second ink.
+    #[must_use]
+    pub fn title_bar(mut self) -> Self {
+        self.title = true;
+        self
+    }
+
     /// The name's size and colour, the icon's colour and the fills under the pointer, pressed
     /// and on.
     fn colors(&self, ui: &Ui) -> (f32, Color32, Color32, [Color32; 3]) {
         let p = colors(ui);
         let size = Metrics::of(ui).toolbar_text;
         match (self.dark, self.enabled) {
+            (false, true) if self.title => (size, p.ink, p.ink_2, [p.hover, p.pressed, p.on]),
             (false, true) => (size, p.ink, p.ink, [p.hover, p.pressed, p.on]),
             (false, false) => (size, p.ink_3, p.ink, [p.hover, p.pressed, p.on]),
             (true, enabled) => {
@@ -130,7 +143,17 @@ impl<'a> ToolbarButton<'a> {
 
 impl ToolbarButton<'_> {
     fn icon_side(&self) -> f32 {
-        self.icon.map_or(0.0, |_| f32::from(IconSize::S20.points()))
+        self.icon
+            .map_or(0.0, |_| f32::from(self.icon_size().points()))
+    }
+
+    /// The icon's size: 16 on a title bar, 20 elsewhere.
+    fn icon_size(&self) -> IconSize {
+        if self.title {
+            IconSize::S16
+        } else {
+            IconSize::S20
+        }
     }
 
     /// The gap between the icon and the name: none without an icon.
@@ -143,6 +166,9 @@ impl ToolbarButton<'_> {
     pub fn width(&self, ui: &Ui) -> f32 {
         if let Some(side) = self.square {
             return side;
+        }
+        if self.title {
+            return TITLE_BUTTON_WIDTH;
         }
         let icon_side = self.icon_side();
         let (size_pt, color, ..) = self.colors(ui);
@@ -180,9 +206,11 @@ impl Widget for ToolbarButton<'_> {
             true => BUTTON_HEIGHT,
             false => m.toolbar_button,
         };
-        let size = self
-            .square
-            .map_or(vec2(width, height), |side| vec2(side, side));
+        let size = match (self.square, self.title) {
+            (Some(side), _) => vec2(side, side),
+            (None, true) => vec2(TITLE_BUTTON_WIDTH, TITLE_BUTTON_HEIGHT),
+            (None, false) => vec2(width, height),
+        };
         let sense = if self.enabled {
             Sense::click()
         } else {
@@ -208,8 +236,14 @@ impl Widget for ToolbarButton<'_> {
             let left = rect.center().x - content / 2.0;
             if let Some(icon) = self.icon {
                 let icon_at = pos2(left, rect.center().y - icon_side / 2.0);
-                self.look
-                    .paint_icon(ui, icon, IconSize::S20, icon_at, icon_color, self.enabled);
+                self.look.paint_icon(
+                    ui,
+                    icon,
+                    self.icon_size(),
+                    icon_at,
+                    icon_color,
+                    self.enabled,
+                );
             }
             if let Some(galley) = galley {
                 let at = pos2(
