@@ -32,7 +32,7 @@ use slideglance_render::RenderError;
 
 use crate::keys::{
     VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,
-    VIEWER_SLIDES_STATE_HITS,
+    VIEWER_SLIDES_STATE_HITS, VIEWER_SLIDES_STATE_PENDING,
 };
 use crate::sections::SlideRun;
 use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
@@ -456,6 +456,9 @@ pub fn slide_list<R: Copy>(
         let mut states = Vec::new();
         if hidden {
             states.push(l10n.text(VIEWER_SLIDES_STATE_HIDDEN));
+        }
+        if pending {
+            states.push(l10n.text(VIEWER_SLIDES_STATE_PENDING));
         }
         if failed {
             states.push(l10n.text(VIEWER_SLIDES_STATE_FAILED));

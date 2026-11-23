@@ -181,6 +181,34 @@ export function tile(n) {
   return { role: "AXGroup", lead: String(n) };
 }
 
+/// Waits `seconds` at most for every preview the window shows (the slide list's rows and the
+/// sorter's) to be drawn: a preview's name is its number and its states, and none may name the
+/// pending state (「그리는 중」). The slide rows are a document region for the pixels, so this is
+/// what holds them drawn. Answers the names read last.
+export async function previewsDrawn(ctx, app, seconds = 10) {
+  const pending = ctx.t("viewer-slides-state-pending");
+  let names = [];
+  const read = async () => {
+    const out = [];
+    const walk = (n) => {
+      const name = [n.title, n.description].find((s) => typeof s === "string" && /^\d+(,|$)/.test(s));
+      if (n.role === "AXGroup" && name && n.frame?.[2] > 0) out.push(name);
+      for (const c of n.children ?? []) walk(c);
+    };
+    for (const root of (await app.tree()).roots ?? []) walk(root);
+    return out;
+  };
+  try {
+    return await app.until("every slide preview drawn", async () => {
+      names = await read();
+      return names.length > 0 && !names.some((name) => name.includes(pending)) ? names : null;
+    }, seconds * 1000);
+  } catch (e) {
+    const waiting = names.filter((name) => name.includes(pending));
+    throw new StepError(`after ${seconds} s, ${waiting.length} of ${names.length} previews wait to be drawn: ${waiting.join(" · ")}`);
+  }
+}
+
 /// Waits for a static text that is exactly `value`.
 export function waitText(app, value, what, ms) {
   return app.waitFor({ role: "AXStaticText", value }, what ?? `the text 「${value}」`, ms);
