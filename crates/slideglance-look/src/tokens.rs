@@ -448,8 +448,10 @@ pub mod dialog {
 
 /// The text field (viewer.md 「위젯」 글자 칸; mockup `.vtool .find`, `.vw-find .vw-fi`).
 pub mod field {
-    /// Its height (viewer.md).
-    pub const HEIGHT: f32 = 26.0;
+    /// Its height on the ribbon, a pane and a toolbar, and in a dialog (viewer.md 「위젯」 글자 칸,
+    /// 대화상자 글자 칸; PowerPoint 16.114's fields, measured).
+    pub const HEIGHT: f32 = 24.0;
+    pub const DIALOG_HEIGHT: f32 = 25.5;
     /// The toolbar's find field's width (viewer.md 「창 구성」 도구 막대: 찾기 칸 너비 240).
     pub const FIND_WIDTH: f32 = 240.0;
     /// The narrowest the find field is drawn in a narrow window before it becomes an icon

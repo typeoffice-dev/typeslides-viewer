@@ -44,6 +44,13 @@ pub struct TextField<'a> {
     rows: usize,
     /// What tells this field apart from the other fields of its parent: its name unless given.
     id_salt: Option<IdSalt>,
+    /// Drawn on the ground it stands on, with no fill and no border (the title bar's command
+    /// search, viewer.md 「색」 제목 표시줄 검색).
+    bare: bool,
+    /// A dialog's field: 25.5 high where the others are 24 (viewer.md 「위젯」 대화상자 글자 칸).
+    dialog: bool,
+    /// The room kept at its right end for what the owner draws inside it (a size field's arrows).
+    inset_right: f32,
 }
 
 impl<'a> TextField<'a> {
@@ -62,7 +69,34 @@ impl<'a> TextField<'a> {
             masked: false,
             rows: 1,
             id_salt: None,
+            bare: false,
+            dialog: false,
+            inset_right: 0.0,
         }
+    }
+
+    /// Draws the field on the ground it stands on: no fill, no border, its icon, hint and
+    /// shortcut in the title bar search's colour (PowerPoint 16.114's title bar search,
+    /// measured). The focus ring stays.
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
+        self
+    }
+
+    /// Draws the field as a dialog's: 25.5 high (viewer.md 「위젯」 대화상자 글자 칸).
+    #[must_use]
+    pub fn dialog(mut self) -> Self {
+        self.dialog = true;
+        self
+    }
+
+    /// Keeps `width` points at the field's right end free of its text, for what the owner draws
+    /// inside the field there (a size field's arrows, PowerPoint 16.114's, measured).
+    #[must_use]
+    pub fn inset_right(mut self, width: f32) -> Self {
+        self.inset_right = width;
+        self
     }
 
     /// Tells this field apart from another field of the same name in the same parent. A field's
@@ -129,7 +163,11 @@ impl Widget for TextField<'_> {
         // further line, its first line where a one-line field's stands.
         let line = ui.ctx().fonts_mut(|f| f.row_height(&font));
         let extra = (self.rows - 1) as f32 * line;
-        let height = (HEIGHT + extra).max(Metrics::of(ui).min_target);
+        let base = match self.dialog {
+            true => DIALOG_HEIGHT,
+            false => HEIGHT,
+        };
+        let height = (base + extra).max(Metrics::of(ui).min_target);
         let salt = self
             .id_salt
             .unwrap_or_else(|| IdSalt::new(self.name.as_str()));
@@ -140,6 +178,11 @@ impl Widget for TextField<'_> {
         let (rect, _) = ui.allocate_exact_size(vec2(self.width, height), Sense::hover());
         let frame = ui.painter().add(Shape::Noop);
         let ring = ui.painter().add(Shape::Noop);
+        // The icon, the hint and the shortcut: faint, or the title bar search's colour.
+        let quiet = match self.bare {
+            true => colors(ui).search_ink,
+            false => colors(ui).ink_3,
+        };
         let mut left = rect.left() + PADDING;
         if let Some(icon) = self.icon {
             let side = f32::from(IconSize::S14.points());
@@ -148,19 +191,19 @@ impl Widget for TextField<'_> {
                 icon,
                 IconSize::S14,
                 pos2(left, rect.center().y - side / 2.0),
-                colors(ui).ink_3,
+                quiet,
                 self.enabled,
             );
             left += side + GAP;
         }
-        let mut right = rect.right() - PADDING;
+        let mut right = rect.right() - PADDING - self.inset_right;
         let shortcut = self.shortcut.as_ref().map(|s| {
             let galley = shortcut_galley(ui, s);
             right -= galley.size().x + GAP;
             galley
         });
         let inset = match multiline {
-            true => ((HEIGHT - line) / 2.0).max(0.0),
+            true => ((base - line) / 2.0).max(0.0),
             false => 0.0,
         };
         let inner = Rect::from_min_max(
@@ -209,14 +252,13 @@ impl Widget for TextField<'_> {
             let galley = ui.painter().layout_no_wrap(
                 hint.as_str().to_owned(),
                 FontId::new(text::BODY, FontFamily::Proportional),
-                colors(ui).ink_3,
+                quiet,
             );
             let top = match multiline {
                 true => inner.top(),
                 false => rect.center().y - galley.size().y / 2.0,
             };
-            ui.painter()
-                .galley(pos2(inner.left(), top), galley, colors(ui).ink_3);
+            ui.painter().galley(pos2(inner.left(), top), galley, quiet);
         }
         if let Some(galley) = shortcut
             && empty
@@ -226,25 +268,30 @@ impl Widget for TextField<'_> {
                 rect.right() - PADDING - galley.size().x,
                 rect.center().y - galley.size().y / 2.0,
             );
-            ui.painter().galley(at, galley, colors(ui).ink_3);
+            ui.painter().galley(at, galley, quiet);
         }
         let radius = CornerRadius::same(RADIUS);
-        let border = if focused {
-            colors(ui).accent
-        } else {
-            colors(ui).field_border
+        let border = match (focused, self.enabled) {
+            (true, _) => colors(ui).accent,
+            (false, true) => colors(ui).field_border,
+            (false, false) => colors(ui).field_border_off,
         };
-        ui.painter()
-            .set(frame, Shape::rect_filled(rect, radius, colors(ui).panel));
-        ui.painter().set(
-            ring,
-            Shape::rect_stroke(
-                rect,
-                radius,
-                Stroke::new(LINE_WIDTH, border),
-                StrokeKind::Inside,
-            ),
-        );
+        // A bare field draws its border only while it has the keyboard.
+        if !self.bare {
+            ui.painter()
+                .set(frame, Shape::rect_filled(rect, radius, colors(ui).panel));
+        }
+        if !self.bare || focused {
+            ui.painter().set(
+                ring,
+                Shape::rect_stroke(
+                    rect,
+                    radius,
+                    Stroke::new(LINE_WIDTH, border),
+                    StrokeKind::Inside,
+                ),
+            );
+        }
         if focused {
             ui.painter().rect_stroke(
                 rect.expand(RING / 2.0),

@@ -179,6 +179,8 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
         ("포인터 아래 · 누름", vec![p.hover, p.pressed]),
         ("보기 단추 켜짐", vec![p.on, p.on_ink]),
         ("링크", vec![p.link]),
+        ("제목 표시줄 검색", vec![p.search_ink]),
+        ("흐린 글자 칸 테두리", vec![p.field_border_off]),
         ("오류 빨강", vec![p.error]),
         ("확인 초록", vec![p.ok]),
         (
@@ -1211,7 +1213,12 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("높이 {}", number(field::HEIGHT)),
                 format!("테두리 `{}`", hex(LIGHT.field_border)),
+                format!("`{}`", hex(LIGHT.field_border_off)),
             ],
+        ),
+        (
+            "대화상자 글자 칸",
+            vec![format!("높이 {}", number(field::DIALOG_HEIGHT))],
         ),
         (
             "드롭다운",
