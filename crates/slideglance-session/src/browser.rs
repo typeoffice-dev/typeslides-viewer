@@ -20,7 +20,7 @@ use std::rc::Rc;
 use js_sys::{
     Array, AsyncIterator, Date, Error as JsError, Function, Object, Promise, Reflect, Uint8Array,
 };
-use slideglance_doc::Files;
+use slideglance_doc::{Files, KEPT_HIDDEN_FILES, skipped_in_deck_folder};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
@@ -169,8 +169,10 @@ impl BrowserFolder {
         Ok(())
     }
 
-    /// Every file of the folder by deck path, names starting with a dot left out as a deck
-    /// folder read from disk leaves them; records their modification times.
+    /// Every file of the folder by deck path, as `slideglance_doc::read_folder` reads a deck
+    /// folder from disk: hidden entries and `node_modules` left out, but for
+    /// `slideglance_doc::KEPT_HIDDEN_FILES` (the deck config, which pins its components'
+    /// versions, the plan and the glossary); records their modification times.
     ///
     /// # Errors
     ///
@@ -219,7 +221,7 @@ impl BrowserFolder {
                     .map_err(|e| browser(&prefix, &e))?
                     .unchecked_into();
                 let name = pair.get(0).as_string().unwrap_or_default();
-                if name.starts_with('.') {
+                if skipped_in_deck_folder(&name) {
                     continue;
                 }
                 let path = format!("{prefix}{name}");
@@ -232,8 +234,26 @@ impl BrowserFolder {
                 }
             }
         }
+        for kept in KEPT_HIDDEN_FILES {
+            if let Some(handle) = self.kept_file(kept).await? {
+                out.push((kept.to_owned(), handle));
+            }
+        }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(out)
+    }
+
+    /// The handle of the kept hidden file at the deck path `path`, `None` when the folder holds
+    /// no such file.
+    async fn kept_file(&self, path: &str) -> Result<Option<FileSystemFileHandle>, SessionError> {
+        let (Some(folder), name) = self.parent_of(path, false).await? else {
+            return Ok(None);
+        };
+        match JsFuture::from(folder.get_file_handle(name)).await {
+            Ok(handle) => Ok(Some(handle.unchecked_into())),
+            Err(e) if is_not_found(&e) => Ok(None),
+            Err(e) => Err(browser(path, &e)),
+        }
     }
 
     /// Writes `bytes` at `path`, or removes the file at `path` for `None`, and records the
