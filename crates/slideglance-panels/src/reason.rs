@@ -50,7 +50,10 @@ pub fn render_error(error: &RenderError) -> Message {
         RenderError::Resolve(_)
         | RenderError::Color(_)
         | RenderError::Draw(_)
-        | RenderError::Text(_) => Message::from(keys::VIEWER_REASON_SLIDE),
+        | RenderError::Text(_)
+        // An element of another product reached the presentation's drawing: a fault of the
+        // drawing, not of the slide's content.
+        | RenderError::ForeignElement(_) => Message::from(keys::VIEWER_REASON_SLIDE),
         // Its text waits for faces that have not arrived: it is not drawn in another face
         // (viewer.md D11).
         RenderError::Waiting(_) => Message::from(keys::VIEWER_REASON_SLIDE_WAITING),

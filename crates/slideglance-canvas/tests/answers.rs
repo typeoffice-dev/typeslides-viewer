@@ -20,9 +20,10 @@ use slideglance_canvas::{
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Point};
+use slideglance_model::element::ElementKind;
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementGeometry, ElementKind, SlideSite};
+use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
 use slideglance_session::{Session, SourcePatch};
 use slideglance_text::editing::{Placed, TextPos, TextSpan};
 

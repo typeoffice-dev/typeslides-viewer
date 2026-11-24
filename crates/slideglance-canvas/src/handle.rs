@@ -19,7 +19,8 @@
 use std::collections::BTreeMap;
 
 use slideglance_draw::{Affine, Point, Rect};
-use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry, ElementKind};
+use slideglance_model::element::ElementKind;
+use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry};
 
 /// How far above the top of a selected box its rotation handle stands, in screen points.
 pub const ROTATION_REACH: f64 = 20.0;
