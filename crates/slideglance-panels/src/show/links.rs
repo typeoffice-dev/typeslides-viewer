@@ -12,7 +12,7 @@ use egui::Context;
 use egui::OpenUrl;
 
 use slideglance_canvas::DrawnSlide;
-use slideglance_draw::{Link, Run, SlideJump};
+use slideglance_draw::{Jump, Link, Run};
 use slideglance_render::boxes::links::{LinkArea, link_areas};
 
 use super::web_address::WebAddress;
@@ -93,13 +93,14 @@ pub enum LinkRequest {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Follow {
     /// A move through the show.
-    Jump(SlideJump),
+    Jump(Jump),
     /// A web page or a mail address, parsed and written out again, opened in the system's
     /// browser.
     Web(WebAddress),
     /// A request the app answers with a dialog.
     Ask(LinkRequest),
-    /// Nothing: a link whose scheme runs code (`javascript:`) is never followed.
+    /// Nothing: a link whose scheme runs code (`javascript:`) is never followed, and a named
+    /// place is no target in a presentation, which holds none.
     Refused,
 }
 
@@ -133,7 +134,8 @@ pub fn follow(link: &Link) -> Follow {
         return Follow::Refused;
     }
     match link {
-        Link::Slide(jump) => Follow::Jump(*jump),
+        Link::Internal(jump) => Follow::Jump(*jump),
+        Link::Anchor(_) => Follow::Refused,
         Link::Url(url) => {
             let lower = url.trim_start().to_ascii_lowercase();
             if WEB_SCHEMES.iter().any(|s| lower.starts_with(s)) {
@@ -144,9 +146,9 @@ pub fn follow(link: &Link) -> Follow {
             }
         }
         Link::File(file) => Follow::Ask(LinkRequest::File { file: file.clone() }),
-        Link::Presentation { path, slide } => Follow::Ask(LinkRequest::Presentation {
+        Link::Document { path, part } => Follow::Ask(LinkRequest::Presentation {
             file: path.clone(),
-            slide: slide.map(|s| s.get()),
+            slide: part.map(|s| s.get()),
         }),
         Link::Run(Run::Program(program)) => Follow::Ask(LinkRequest::Program(program.clone())),
         Link::Run(Run::Macro(name)) => Follow::Ask(LinkRequest::Macro(name.clone())),

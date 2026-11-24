@@ -20,7 +20,7 @@ use egui::{
     ViewportCommand, WidgetInfo, vec2,
 };
 use slideglance_canvas::{Canvas, CanvasError, Prepared, Zoom};
-use slideglance_draw::{Link, NodeKey, SlideJump};
+use slideglance_draw::{Jump, Link, NodeKey};
 use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::gesture::SwipeReader;
 use slideglance_look::pace::ask_next_frame;
@@ -1357,13 +1357,13 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// is the app's.
     fn follow_link(&mut self, link: &Link) {
         match link {
-            Link::Slide(jump) if !link.runs_code() => self.jump(*jump),
+            Link::Internal(jump) if !link.runs_code() => self.jump(*jump),
             _ => self.answers.push(ShowAnswer::Link(link.clone())),
         }
     }
 
     /// Moves the show as a link to a slide asks.
-    pub fn jump(&mut self, jump: SlideJump) {
+    pub fn jump(&mut self, jump: Jump) {
         let (Some(session), Some(show)) = (self.shown, self.show.as_mut()) else {
             return;
         };
