@@ -20,7 +20,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use slideglance_draw::{NodeKey, SlideJump};
+use slideglance_draw::{Jump, NodeKey};
 use slideglance_model::deck::Deck;
 use slideglance_model::schema::{a, p};
 use slideglance_playback::{
@@ -223,7 +223,7 @@ impl Playback {
 
     /// Moves the show as a link's `jump` asks, through the plan and the show's route, as of
     /// egui's input time `now`.
-    pub fn follow(&mut self, deck: &Deck, jump: SlideJump, now: Option<f64>) {
+    pub fn follow(&mut self, deck: &Deck, jump: Jump, now: Option<f64>) {
         self.input(deck, Input::Jump(jump), now);
     }
 

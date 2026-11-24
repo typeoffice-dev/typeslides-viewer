@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::Context;
-use slideglance_draw::{Link, SlideJump};
+use slideglance_draw::{Jump, Link};
 #[cfg(target_arch = "wasm32")]
 use slideglance_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
@@ -136,7 +136,7 @@ impl Viewer {
     }
 
     /// Moves the show as `jump` asks, through the show's playback, which keeps its route.
-    pub(crate) fn jump(&mut self, jump: SlideJump) {
+    pub(crate) fn jump(&mut self, jump: Jump) {
         self.with_show(None, |cx| cx.jump(jump));
     }
 
@@ -332,9 +332,9 @@ mod tests {
         assert_eq!(
             told(
                 &mut viewer,
-                Link::Presentation {
+                Link::Document {
                     path: "other.pptx".to_owned(),
-                    slide: NonZeroU32::new(3),
+                    part: NonZeroU32::new(3),
                 }
             ),
             vec![("presentation", "other.pptx".to_owned(), Some(3))]
@@ -433,9 +433,9 @@ mod tests {
         }
         for link in [
             Link::File("budget.xlsx".to_owned()),
-            Link::Presentation {
+            Link::Document {
                 path: "other.pptx".to_owned(),
-                slide: None,
+                part: None,
             },
             Link::Run(Run::Program("cmd.exe".to_owned())),
             Link::Run(Run::Macro("Module1.Go".to_owned())),
@@ -469,9 +469,9 @@ mod tests {
         for link in [
             Link::File("budget.xlsx".to_owned()),
             Link::Url("budget.xlsx".to_owned()),
-            Link::Presentation {
+            Link::Document {
                 path: "other.pptx".to_owned(),
-                slide: None,
+                part: None,
             },
             Link::Run(Run::Program("cmd.exe".to_owned())),
             Link::Run(Run::Macro("Module1.Go".to_owned())),
@@ -539,8 +539,9 @@ mod tests {
 
     #[test]
     fn a_link_is_followed_by_its_kind() {
-        let next = Link::Slide(SlideJump::Next);
-        assert_eq!(follow(&next), Follow::Jump(SlideJump::Next));
+        let next = Link::Internal(Jump::Next);
+        assert_eq!(follow(&next), Follow::Jump(Jump::Next));
+        assert_eq!(follow(&Link::Anchor("results".to_owned())), Follow::Refused);
         let web = |url: &str| Follow::Web(WebAddress::parse_link(url).expect("an address"));
         assert_eq!(
             follow(&Link::Url("https://example.com".to_owned())),
@@ -562,9 +563,9 @@ mod tests {
             Follow::Refused
         );
         assert_eq!(
-            follow(&Link::Presentation {
+            follow(&Link::Document {
                 path: "other.pptx".to_owned(),
-                slide: NonZeroU32::new(2)
+                part: NonZeroU32::new(2)
             }),
             Follow::Ask(LinkRequest::Presentation {
                 file: "other.pptx".to_owned(),
