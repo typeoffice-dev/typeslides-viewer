@@ -180,4 +180,68 @@ mod tests {
         assert_eq!(Zoom::step(4.0, true), Zoom::Scale(4.0));
         assert_eq!(Zoom::step(0.05, false), Zoom::Scale(0.1));
     }
+
+    /// Sizes smaller and larger than their spaces, fitted and at scales, panned before, within
+    /// and past both ends.
+    fn grid() -> Vec<((f64, f64), Rect, Zoom, Vec2)> {
+        let mut out = Vec::new();
+        for size in [(960.0, 540.0), (540.0, 960.0), (100.0, 100.0), (0.0, 0.0)] {
+            for space in [
+                Rect::from_min_size(pos2(10.0, 20.0), vec2(500.0, 500.0)),
+                Rect::from_min_size(pos2(252.5, 73.25), vec2(1348.0, 850.0)),
+                Rect::from_min_size(pos2(0.0, 0.0), vec2(30.0, 400.0)),
+            ] {
+                for zoom in [
+                    Zoom::Fit,
+                    Zoom::Scale(0.33),
+                    Zoom::Scale(1.0),
+                    Zoom::Scale(4.0),
+                ] {
+                    for pan in [
+                        vec2(-5.0, -5.0),
+                        Vec2::ZERO,
+                        vec2(30.0, 17.5),
+                        vec2(5000.0, 5000.0),
+                    ] {
+                        out.push((size, space, zoom, pan));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The origin, scale and clamped pan of every case of [`grid`], as bits: placing a slide
+    /// gives these exact values.
+    const PINNED: &str = include_str!("transform_pins/grid.txt");
+
+    #[test]
+    fn placing_over_the_grid_gives_the_pinned_values_bit_for_bit() {
+        let pinned: Vec<Vec<u32>> = PINNED
+            .lines()
+            .map(|l| {
+                l.split_whitespace()
+                    .map(|v| u32::from_str_radix(v.trim_start_matches("0x"), 16).unwrap())
+                    .collect()
+            })
+            .collect();
+        let cases = grid();
+        assert_eq!(pinned.len(), cases.len());
+        for ((size, space, zoom, pan), want) in cases.into_iter().zip(pinned) {
+            let t = SlideTransform::place(size, space, zoom, pan);
+            let c = SlideTransform::clamp_pan(size, space, zoom, pan);
+            let got = [
+                t.origin.x.to_bits(),
+                t.origin.y.to_bits(),
+                t.scale.to_bits(),
+                c.x.to_bits(),
+                c.y.to_bits(),
+            ];
+            assert_eq!(
+                got.as_slice(),
+                want.as_slice(),
+                "{size:?} {space:?} {zoom:?} {pan:?}"
+            );
+        }
+    }
 }
