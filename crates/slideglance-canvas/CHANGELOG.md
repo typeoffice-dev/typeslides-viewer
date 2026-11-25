@@ -28,6 +28,9 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- `Canvas::new` takes a `SlideSurface` (`SlideSurface::new(&deck)`) in place of the deck: the canvas
+  reads the page count and a page's key through `Surface`, and draws the slides of
+  `SlideSurface::deck`. `Surface`, `SlideSurface` and `PageId` are new.
 - `SlideTransform::place` and `SlideTransform::clamp_pan` take the pages (`&[PageBox]`) and their
   `Arrangement` (`Arrangement::Single` for a slide) in place of a size; `SlideTransform::slide_rect`
   takes a `PageBox`. `PageBox` converts from `(width, height)`.

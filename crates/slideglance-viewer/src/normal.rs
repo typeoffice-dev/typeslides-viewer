@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
-use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, Zoom};
+use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, SlideSurface, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
@@ -1006,7 +1006,7 @@ impl Viewer {
         // A slide whose ink is replayed is drawn without it.
         let deck_now = replayed_deck(self.replay.as_ref(), &built.deck, self.deck_view.slide);
         let playing = self.preview_drawn();
-        let canvas = Canvas::new(&deck_now, self.deck_view.slide, &options)
+        let canvas = Canvas::new(SlideSurface::new(&deck_now), self.deck_view.slide, &options)
             .mode(Mode::Read)
             .label(label.as_str())
             .reading(self.settings.announce)

@@ -19,7 +19,7 @@ use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
     ViewportCommand, WidgetInfo, vec2,
 };
-use slideglance_canvas::{Canvas, CanvasError, Prepared, Zoom};
+use slideglance_canvas::{Canvas, CanvasError, Prepared, SlideSurface, Zoom};
 use slideglance_draw::{Jump, Link, NodeKey};
 use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::gesture::SwipeReader;
@@ -916,7 +916,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let deck = Arc::clone(&session.built()?.deck);
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
-        let ready = Canvas::new(&deck, index, &options)
+        let ready = Canvas::new(SlideSurface::new(&deck), index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
             .ahead()
@@ -1004,7 +1004,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let Some((index, playing)) = playing_of(&drawn) else {
                 continue;
             };
-            let prepared = Canvas::new(&deck, index, &options)
+            let prepared = Canvas::new(SlideSurface::new(&deck), index, &options)
                 .zoom(Zoom::Fit)
                 .playing(playing)
                 .ahead()
@@ -1087,7 +1087,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let since = show.playback.slide_ms();
             self.canvas.played_mut().set_since(since);
         }
-        let canvas = Canvas::new(&deck, index, &options)
+        let canvas = Canvas::new(SlideSurface::new(&deck), index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
             .ahead();
