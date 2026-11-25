@@ -19,12 +19,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use slideglance_doc::steps::step;
-use slideglance_doc::{BuildProgress, Built, Changed, DocError, Files, Memo, Sources};
+use slideglance_doc::{BuildProgress, Built, Changed, DocError, Files, Memo, PartChanges, Sources};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
 use super::{PackageNames, Session, Use, held_of, import_pptx};
-use crate::cache::PartChanges;
 
 /// Holds the memo a build runs on and gives it back where it was put when the build ends or is
 /// dropped between two of its steps.

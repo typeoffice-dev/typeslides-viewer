@@ -7,6 +7,8 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed
 
+- `PartChanges`, `SlideKeys` and `ChangeWork` are `slideglance_doc`'s: the slides two builds differ
+  in are found beside the build that made them. The session holds and reports them as before.
 - A session that writes its deck (`Session::open`, `Session::open_browser`, `Session::from_files`)
   puts off computing its corrected pictures (`slideglance_registry::Bakes::set_deferred`): its
   builds show a provisional picture, the session computes the picture apart and builds again to

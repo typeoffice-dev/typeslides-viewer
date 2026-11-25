@@ -23,15 +23,14 @@ use slideglance_canvas::DeckFonts;
 use slideglance_doc::{
     DeckFaces, FolderFace, LayoutFailure, UnreadFace, VariantSelection, VariantSettings,
 };
+use slideglance_doc::{PartChanges, SlideKeys};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 use slideglance_render::UiLanguage;
-use slideglance_session::{
-    BuildState, FontFiles, Holder, PackageNames, PartChanges, SlideKeys, Snapshot, SourceState,
-};
+use slideglance_session::{BuildState, FontFiles, Holder, PackageNames, Snapshot, SourceState};
 
 use crate::build_errors::{BuildError, build_errors};
 use crate::sections::{SlideRun, slide_runs};

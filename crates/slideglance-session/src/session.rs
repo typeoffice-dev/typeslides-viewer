@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
-    AssetError, Axis, BuildProgress, Built, CONFIG, Changed, DiagnosticPlace, DocError, Evaluated,
-    Files, ImportForm, ImportOptions, Memo, PlacedDiagnostic, Sources, VariantSelection,
-    VariantSettings, Work, deck_config, import_pptx_deferred, is_font_path, place_diagnostics,
-    variant_settings,
+    AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, Changed, DiagnosticPlace, DocError,
+    Evaluated, Files, Fresh, ImportForm, ImportOptions, Memo, PartChanges, PlacedDiagnostic,
+    SlideKeys, Sources, VariantSelection, VariantSettings, Work, deck_config, import_pptx_deferred,
+    is_font_path, place_diagnostics, variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -24,7 +24,6 @@ use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 use crate::SessionError;
 #[cfg(target_arch = "wasm32")]
 use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
-use crate::cache::PartChanges;
 use crate::font_files::FontFiles;
 use crate::history::{
     Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
@@ -33,7 +32,6 @@ use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::{PatchError, SourcePatch};
-use crate::slide_keys::{ChangeWork, Fresh, SlideKeys};
 use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
