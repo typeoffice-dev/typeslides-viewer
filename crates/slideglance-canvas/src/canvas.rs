@@ -38,7 +38,7 @@ use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::pointed::{Pointed, lands};
 use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
-use crate::transform::{SlideTransform, Zoom};
+use crate::transform::{Arrangement, SlideTransform, Zoom};
 use slideglance_registry::part::PartChanges;
 
 /// What the canvas does with input.
@@ -884,13 +884,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             None => state.pan,
         };
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
-        let t = SlideTransform::place(size, space, zoom, pan);
+        let t = SlideTransform::place(&[size.into()], Arrangement::Single, space, zoom, pan);
         out.transform = Some(t);
-        out.slide = Some(t.slide_rect(size));
-        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
+        out.slide = Some(t.slide_rect(size.into()));
+        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size.into()));
         let painter = ui.painter_at(rect);
         if let Some(shadow) = self.shadow {
-            painter.add(shadow.as_shape(t.slide_rect(size), 0));
+            painter.add(shadow.as_shape(t.slide_rect(size.into()), 0));
         }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let mut played = false;
@@ -920,7 +920,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             {
                 Ok((texture, pixels)) => {
                     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                    painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                    painter.image(texture, t.slide_rect(size.into()), uv, Color32::WHITE);
                     picture_size = Some(pixels);
                     Some(texture)
                 }
@@ -1125,7 +1125,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .picture(ui.ctx(), drawn_at, shown, state.cache.images())
             {
                 Ok(Some((texture, place))) => {
-                    let r = t.slide_rect(size);
+                    let r = t.slide_rect(size.into());
                     let at =
                         |u: f32, v: f32| pos2(r.min.x + u * r.width(), r.min.y + v * r.height());
                     let screen = Rect::from_min_max(
@@ -1344,7 +1344,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let size = state.cache.size_ahead(self.deck, self.index);
             let space =
                 SlideTransform::space(rect, self.zoom.unwrap_or(state.zoom), self.fit_margin);
-            let t = SlideTransform::place(size, space, self.zoom.unwrap_or(state.zoom), Vec2::ZERO);
+            let t = SlideTransform::place(
+                &[size.into()],
+                Arrangement::Single,
+                space,
+                self.zoom.unwrap_or(state.zoom),
+                Vec2::ZERO,
+            );
             let scale = f64::from(t.scale * ctx.pixels_per_point());
             // Asked for, it is done here: the thread that draws it wakes the window.
             return match state.cache.picture_ahead(
@@ -1375,7 +1381,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             None => state.pan,
         };
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
-        let t = SlideTransform::place(size, space, zoom, pan);
+        let t = SlideTransform::place(&[size.into()], Arrangement::Single, space, zoom, pan);
         let scale = f64::from(t.scale * ctx.pixels_per_point());
         // A picture at rest is the whole slide's raster: drawn ahead only when it fits.
         let whole = (size.0 * scale) * (size.1 * scale);
@@ -1454,13 +1460,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             None => state.pan,
         };
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
-        let t = SlideTransform::place(size, space, zoom, pan);
+        let t = SlideTransform::place(&[size.into()], Arrangement::Single, space, zoom, pan);
         out.transform = Some(t);
-        out.slide = Some(t.slide_rect(size));
-        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
+        out.slide = Some(t.slide_rect(size.into()));
+        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size.into()));
         let painter = ui.painter_at(rect);
         if let Some(shadow) = self.shadow {
-            painter.add(shadow.as_shape(t.slide_rect(size), 0));
+            painter.add(shadow.as_shape(t.slide_rect(size.into()), 0));
         }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let shown =
@@ -1489,10 +1495,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         match shown {
             Ahead::Drawn(texture) => {
-                painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                painter.image(texture, t.slide_rect(size.into()), uv, Color32::WHITE);
             }
             Ahead::Standing(texture) => {
-                painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                painter.image(texture, t.slide_rect(size.into()), uv, Color32::WHITE);
                 out.standing = true;
             }
             Ahead::Waiting => out.waiting = true,
@@ -1645,11 +1651,17 @@ impl<'a, 'o> Canvas<'a, 'o> {
         size: (f64, f64),
         rect: Rect,
     ) {
-        let overhangs =
-            SlideTransform::clamp_pan(size, rect, state.zoom, Vec2::splat(f32::MAX)) != Vec2::ZERO;
+        let overhangs = SlideTransform::clamp_pan(
+            &[size.into()],
+            Arrangement::Single,
+            rect,
+            state.zoom,
+            Vec2::splat(f32::MAX),
+        ) != Vec2::ZERO;
         if response.dragged() && overhangs && ui.input(|i| i.any_touches()) {
             state.pan = SlideTransform::clamp_pan(
-                size,
+                &[size.into()],
+                Arrangement::Single,
                 rect,
                 state.zoom,
                 state.pan - response.drag_delta(),
@@ -1705,7 +1717,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             played,
             &moving,
             scale,
-            t.slide_rect(drawn.size()),
+            t.slide_rect(drawn.size().into()),
         )?;
         Ok((painted, skipped))
     }
@@ -1716,10 +1728,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let size = state.cache.size_ahead(self.deck, self.index);
         let zoom = self.zoom.unwrap_or(state.zoom);
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
-        let t = SlideTransform::place(size, space, zoom, Vec2::ZERO);
+        let t = SlideTransform::place(&[size.into()], Arrangement::Single, space, zoom, Vec2::ZERO);
         out.transform = Some(t);
-        out.slide = Some(t.slide_rect(size));
-        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
+        out.slide = Some(t.slide_rect(size.into()));
+        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size.into()));
     }
 
     /// The drawing of the slide `from` that a change to this canvas's slide fades out, or
@@ -1753,7 +1765,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .memory(|m| m.focused().is_none_or(|id| id == response.id));
         if free {
             let space = SlideTransform::space(rect, state.zoom, self.fit_margin);
-            let shown = SlideTransform::place(size, space, state.zoom, state.pan).scale;
+            let shown = SlideTransform::place(
+                &[size.into()],
+                Arrangement::Single,
+                space,
+                state.zoom,
+                state.pan,
+            )
+            .scale;
             let (larger, smaller, fit) = ui.input_mut(|i| {
                 (
                     ZOOM_IN.iter().any(|k| i.consume_shortcut(k)),
@@ -1771,7 +1790,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let scrolled = ui.input(|i| i.smooth_scroll_delta);
             state.pan -= scrolled;
         }
-        state.pan = SlideTransform::clamp_pan(size, rect, state.zoom, state.pan);
+        state.pan = SlideTransform::clamp_pan(
+            &[size.into()],
+            Arrangement::Single,
+            rect,
+            state.zoom,
+            state.pan,
+        );
     }
 }
 

@@ -90,4 +90,4 @@ pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;
 pub use slideglance_registry::layout::PlanKey;
 pub use style::{HandleShape, OverlayStyle};
-pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};
+pub use transform::{Arrangement, PageBox, SlideTransform, ZOOM_STEPS, Zoom};
