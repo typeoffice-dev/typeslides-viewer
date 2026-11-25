@@ -663,7 +663,7 @@ impl EditState {
         let bare = !holds_text(key)
             && slide
                 .element(key)
-                .is_some_and(|e| e.kind == ElementKind::Shape && e.on_slide);
+                .is_some_and(|e| e.kind == ElementKind::Shape && e.own_part);
         if !(holds_text(key) || bare) || !writable(slide, key) {
             return None;
         }
