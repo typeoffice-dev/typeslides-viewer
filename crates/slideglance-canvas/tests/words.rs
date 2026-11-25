@@ -81,7 +81,7 @@ fn apply_last(h: &mut Harness<'static, State>) {
         }])
         .unwrap();
     let changes = s.session.take_drawn_changes();
-    s.canvas.invalidate(changes.all, &changes.slides);
+    s.canvas.invalidate(&changes);
     let next = s.canvas.edit.settle(Settled::Built);
     s.intents.extend(next);
     let built = s.session.built().unwrap();

@@ -8,6 +8,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use slideglance_doc::SLIDE;
 use slideglance_session::{Origin, Session, SessionError};
 
 fn two_retitled(s: &Session, title: &str) -> Vec<u8> {
@@ -25,7 +26,7 @@ fn a_change_from_outside_is_one_step_and_rebuilds_its_slide() {
     )]);
     assert!(s.take_outside(changed).unwrap());
     assert_eq!(
-        s.take_drawn_changes().slides.iter().collect::<Vec<_>>(),
+        s.take_drawn_changes().keys(SLIDE).collect::<Vec<_>>(),
         ["two"]
     );
     let origins: Vec<Origin> = s
@@ -76,7 +77,7 @@ fn writes_the_folder_refused_take_back_what_it_holds_and_drop_the_history() {
     assert_eq!(s.files().read("slides/two.tsx").unwrap().to_vec(), before);
     assert!(s.history().entries().is_empty());
     assert_eq!(
-        s.take_drawn_changes().slides.iter().collect::<Vec<_>>(),
+        s.take_drawn_changes().keys(SLIDE).collect::<Vec<_>>(),
         ["two"]
     );
     common::compare(&s).unwrap();

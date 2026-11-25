@@ -6,6 +6,7 @@
 
 use js_sys::{Date, Promise};
 use slideglance_doc::Files;
+use slideglance_doc::SLIDE;
 use slideglance_session::{BrowserFolder, Origin, Session, SessionError, SourcePatch};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -147,7 +148,7 @@ async fn a_local_folder_changed_from_outside_rebuilds_the_slide_it_changed() {
     assert_eq!(changed.keys().collect::<Vec<_>>(), ["slides/two.tsx"]);
     assert!(s.take_outside(changed).unwrap());
     assert_eq!(
-        s.take_drawn_changes().slides.iter().collect::<Vec<_>>(),
+        s.take_drawn_changes().keys(SLIDE).collect::<Vec<_>>(),
         ["two"]
     );
     assert_eq!(

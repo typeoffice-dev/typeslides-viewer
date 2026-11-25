@@ -5,7 +5,7 @@
 //! Bound: the drawings of [`NOTES_LIMIT`] slides, the ones used last, and one picture, the one
 //! the pane drew last. A slide a build changed loses both ([`NotesCache::invalidate`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_model::deck::Deck;
@@ -15,6 +15,8 @@ use slideglance_render::{
 };
 
 use crate::drawn::CanvasError;
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// How many slides' notes drawings the cache keeps.
 pub const NOTES_LIMIT: usize = 8;
@@ -181,18 +183,18 @@ impl NotesCache {
         Ok((id, size))
     }
 
-    /// Drops the notes of the slides `slides` names, or of every slide.
-    pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
-        if all {
+    /// Drops the notes of the slides `changes` names, or of every slide.
+    pub fn invalidate(&mut self, changes: &PartChanges) {
+        if changes.all {
             self.drawn.clear();
             self.picture = None;
             return;
         }
-        self.drawn.retain(|key, _| !slides.contains(key));
+        self.drawn.retain(|key, _| !changes.contains(SLIDE, key));
         if self
             .picture
             .as_ref()
-            .is_some_and(|p| slides.contains(&p.key))
+            .is_some_and(|p| changes.contains(SLIDE, &p.key))
         {
             self.picture = None;
         }

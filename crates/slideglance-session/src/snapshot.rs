@@ -15,13 +15,14 @@
 use std::sync::Arc;
 
 use slideglance_doc::{
-    DocError, FolderFace, PartChanges, PlacedDiagnostic, SlideKeys, UnreadFace, VariantSelection,
+    DocError, FolderFace, PlacedDiagnostic, SlideKeys, UnreadFace, VariantSelection,
     VariantSettings,
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
+use slideglance_registry::part::PartChanges;
 
 use crate::Session;
 use crate::font_files::FontFiles;

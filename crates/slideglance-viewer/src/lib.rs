@@ -173,6 +173,8 @@ use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
 
 use crate::settings::{OpenView, OpenZoom, Section};
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 pub use comments::{Note, Thread, has_comments, threads};
 pub use dispatch::{OpenRequest, Page};
@@ -937,7 +939,7 @@ impl Viewer {
             .as_mut()
             .is_some_and(|shown| shown.set_ui_language(drawn))
         {
-            self.deck_view.canvas.invalidate(true, &BTreeSet::new());
+            self.deck_view.canvas.invalidate(&PartChanges::everything());
             self.forget_ahead();
             #[cfg(not(target_arch = "wasm32"))]
             self.share_build();
@@ -1211,7 +1213,7 @@ impl Viewer {
                 .slides
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| changes.slides.contains(&s.key))
+                .filter(|(_, s)| changes.contains(SLIDE, &s.key))
                 .map(|(i, _)| i)
                 .collect()
         });
@@ -1280,7 +1282,7 @@ impl Viewer {
             // What this window did itself (ink, slides hidden, a variant, faces that arrived) is
             // no change from outside: it is neither marked 「방금 바뀜」 nor followed.
             if !own {
-                self.note_changes(changes.all, &changes.slides);
+                self.note_changes(&changes);
             }
             // The show read the timing of the slides the build changed again (`DeckView::rebuilt`)
             // and stands on its slide.
@@ -1307,7 +1309,7 @@ impl Viewer {
                 .deck_view
                 .canvas
                 .cache_mut()
-                .invalidate(true, &BTreeSet::new()),
+                .invalidate(&PartChanges::everything()),
         }
         true
     }

@@ -4,7 +4,6 @@
 //! The deck's words are set in the test face under `tests/deck/fonts/`, which the chain reads
 //! before the app font set; the app font set ends the chain, as a layout requires.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
 
@@ -13,7 +12,9 @@ mod common;
 use common::app_fonts;
 use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
+use slideglance_doc::SLIDE;
 use slideglance_model::deck::{Deck, Slide};
+use slideglance_registry::part::PartChanges;
 use slideglance_render::RenderOptions;
 use slideglance_session::{Session, SourcePatch};
 
@@ -156,7 +157,7 @@ fn a_kept_picture_is_shown_without_drawing_its_slide_again() {
 
     // A build that changed the slide drops its drawing; its picture stays only to stand in
     // for the new one, and is not shown as drawn.
-    cache.invalidate(false, &[first.clone()].into());
+    cache.invalidate(&PartChanges::of(SLIDE, [first.as_str()]));
     assert_eq!(cache.pictures().0, 1);
     let (redrawn, _) = cache
         .picture(&ctx, &deck, 0, &fonts.options(), 0.5)
@@ -213,11 +214,11 @@ fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
         let changes = s.take_drawn_changes();
         assert!(!changes.all, "round {round}: {changes:?}");
         assert_eq!(
-            changes.slides.iter().collect::<Vec<_>>(),
+            changes.keys(SLIDE).collect::<Vec<_>>(),
             [&keys[0]],
             "round {round}"
         );
-        cache.invalidate(changes.all, &changes.slides);
+        cache.invalidate(&changes);
         assert!(!cache.holds_drawing(&keys[0]));
         assert!(cache.holds_drawing(&keys[1]), "the other slide is reused");
         let fonts = fonts(&s);
@@ -262,7 +263,7 @@ fn the_fonts_of_the_slides_drawn_stay_one_a_slide() {
     let deck = &s.built().unwrap().deck;
     let fonts = fonts(&s);
     let mut cache = SlideCache::default();
-    let first = BTreeSet::from([deck.slides[0].key.clone()]);
+    let first = PartChanges::of(SLIDE, [deck.slides[0].key.as_str()]);
     let mut changes = Vec::new();
     for _ in 0..K {
         for index in 0..deck.slides.len() {
@@ -276,7 +277,7 @@ fn the_fonts_of_the_slides_drawn_stay_one_a_slide() {
             "{kept:?}"
         );
         changes.push(cache.fonts_changes());
-        cache.invalidate(false, &first);
+        cache.invalidate(&first);
         assert_eq!(cache.fonts(deck).count(), deck.slides.len() - 1);
         assert!(cache.fonts(deck).all(|(index, _)| index != 0));
     }
@@ -329,15 +330,15 @@ fn slides_dropped_under_k_keys_that_come_and_go_leave_no_marks_behind() {
     let fonts = fonts(&s);
     let ctx = egui::Context::default();
     let mut cache = SlideCache::default();
-    let live: BTreeSet<String> = deck.slides.iter().map(|s| s.key.clone()).collect();
+    let live = PartChanges::of(SLIDE, deck.slides.iter().map(|s| s.key.as_str()));
     let mut top = 0;
     for round in 0..(40 * K) {
         // A key of its own each round, as a slide renamed by every edit has.
-        cache.invalidate(false, &[format!("gone-{round}")].into());
+        cache.invalidate(&PartChanges::of(SLIDE, [format!("gone-{round}").as_str()]));
         top = top.max(cache.drop_marks());
         if round % 100 == 0 {
             // The slides really drawn are dropped and drawn again as an edit does.
-            cache.invalidate(false, &live);
+            cache.invalidate(&live);
             for index in 0..deck.slides.len() {
                 cache
                     .picture(&ctx, &deck, index, &fonts.options(), 1.0)

@@ -10,7 +10,7 @@
 mod common;
 mod harness;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::Path;
 
@@ -29,6 +29,8 @@ use slideglance_session::{Session, SourcePatch};
 use slideglance_text::editing::{TextPos, TextSpan};
 
 use crate::common::app_fonts;
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 const FILE: &str = "slides/bodies.tsx";
 
@@ -184,7 +186,7 @@ fn build_edit(h: &mut Harness<'static, State>, literal: &str, range: TextSpan, t
         }])
         .unwrap();
     let changes = s.session.take_drawn_changes();
-    s.canvas.invalidate(changes.all, &changes.slides);
+    s.canvas.invalidate(&changes);
     let built = s.session.built().unwrap();
     s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
     let next = s.canvas.edit.settle(Settled::Built);
@@ -364,7 +366,7 @@ fn a_build_of_the_same_slide_that_does_not_hold_the_edit_keeps_it_drawn() {
         }])
         .unwrap();
     let changes = s.session.take_drawn_changes();
-    s.canvas.invalidate(changes.all, &changes.slides);
+    s.canvas.invalidate(&changes);
     h.run();
     assert_eq!(
         h.state().overlay.caret,
@@ -1018,7 +1020,8 @@ fn a_key_after_the_slide_is_drawn_again_rasters_the_box_whole() {
     // (`SlideCache::invalidate_installed` drops it so) and the build's chain is made again.
     let s = h.state_mut();
     let slide = s.session.built().unwrap().deck.slides[0].key.clone();
-    s.canvas.invalidate(false, &BTreeSet::from([slide]));
+    s.canvas
+        .invalidate(&PartChanges::of(SLIDE, [slide.as_str()]));
     let built = s.session.built().unwrap();
     s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
     pixels.push(key(&mut h, "한"));

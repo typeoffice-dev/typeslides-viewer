@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_doc::DocError;
+use slideglance_doc::SLIDE;
 use slideglance_session::{
     Event, Job, OpenError, Opening, Origin, QUIET, Session, SessionError, SessionThread, Snapshot,
     SourcePatch,
@@ -119,11 +120,11 @@ fn one_edit_is_answered_then_built_once_and_its_own_write_is_no_outside_change()
         Some(Event::Built(snapshot)) => {
             assert!(!snapshot.drawn_changes.all);
             assert_eq!(
-                snapshot.drawn_changes.slides.iter().collect::<Vec<_>>(),
+                snapshot.drawn_changes.keys(SLIDE).collect::<Vec<_>>(),
                 ["two"],
                 "the edit redraws its slide alone"
             );
-            assert_eq!(snapshot.changes.slides.iter().collect::<Vec<_>>(), ["two"]);
+            assert_eq!(snapshot.changes.keys(SLIDE).collect::<Vec<_>>(), ["two"]);
         }
         _ => panic!("the job's build did not follow"),
     }
@@ -172,7 +173,7 @@ fn a_change_from_outside_enters_the_writing_sessions_history() {
     std::fs::write(&file, text.replace("지역별 현황", "Outside")).unwrap();
     match thread.wait_event(PATIENCE) {
         Some(Event::Built(snapshot)) => assert_eq!(
-            snapshot.drawn_changes.slides.iter().collect::<Vec<_>>(),
+            snapshot.drawn_changes.keys(SLIDE).collect::<Vec<_>>(),
             ["two"]
         ),
         _ => panic!("the outside change was not built"),

@@ -18,6 +18,7 @@ use slideglance_canvas::{
     SlideCache, SlideLayout, SlideTransform,
 };
 use slideglance_doc::ENTRY;
+use slideglance_doc::SLIDE as SLIDE_UNIT;
 use slideglance_draw::NodeKey;
 use slideglance_registry::layout::PartRef;
 use slideglance_render::RenderOptions;
@@ -580,8 +581,8 @@ fn a_drop_in_a_layout_is_one_edit_that_rebuilds_and_redraws_one_slide() {
         "one slide built: {work:?}"
     );
     let changes = state.session.take_drawn_changes();
-    assert_eq!(changes.slides.len(), 1);
-    state.canvas.invalidate(changes.all, &changes.slides);
+    assert_eq!(changes.keys(SLIDE_UNIT).count(), 1);
+    state.canvas.invalidate(&changes);
     state.layout = SlideLayout::of(state.session.built().unwrap(), 0).unwrap();
     let drawn = state.canvas.cache().work();
     h.run();

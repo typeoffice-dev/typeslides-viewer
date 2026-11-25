@@ -536,7 +536,7 @@ fn a_letter_typed_in_a_cell_through_the_widget_redraws_one_slide_with_the_caret_
         }])
         .unwrap();
     let changes = s.session.take_drawn_changes();
-    s.canvas.invalidate(changes.all, &changes.slides);
+    s.canvas.invalidate(&changes);
     assert_eq!(s.canvas.edit.settle(Settled::Built), None);
     let built = s.session.built().unwrap();
     s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();

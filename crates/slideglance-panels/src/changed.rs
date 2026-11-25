@@ -4,11 +4,13 @@
 //! Bound: one entry for each slide the last builds changed, each released when its time
 //! passes or when another presentation opens.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use egui::Context;
+use slideglance_doc::SLIDE;
 use slideglance_model::deck::Deck;
+use slideglance_registry::part::PartChanges;
 
 /// How long a slide carries 「방금 바뀜」, in seconds of egui's input time: as long as the bar
 /// that says the presentation was shown again stays.
@@ -38,11 +40,11 @@ impl ChangedMarks {
         self.slides.clear();
     }
 
-    /// Marks the slides of `deck` that `changed` names, and lets go of the marks of slides the
+    /// Marks the slides of `deck` that `changes` names, and lets go of the marks of slides the
     /// deck no longer holds.
-    pub fn mark(&mut self, deck: &Deck, changed: &BTreeSet<String>) {
+    pub fn mark(&mut self, deck: &Deck, changes: &PartChanges) {
         for slide in &deck.slides {
-            if changed.contains(&slide.key) {
+            if changes.contains(SLIDE, &slide.key) {
                 self.slides.insert(slide.key.clone(), None);
             }
         }

@@ -8,8 +8,7 @@ mod common;
 use std::sync::Arc;
 
 use common::{Rng, Step, next_step};
-use slideglance_doc::PartChanges;
-use slideglance_doc::{Built, ENTRY, Files};
+use slideglance_doc::{Built, ENTRY, Files, SLIDE, changes_between, drawn_changes_between};
 use slideglance_session::{Session, SourcePatch};
 
 /// The patch retitling the slide `slides/s<i>.tsx` of a generated deck.
@@ -50,11 +49,11 @@ fn one_edit_reads_one_slide_in_a_deck_of_20_and_of_200() {
         let drawn = s.take_drawn_changes();
         assert!(!drawn.all);
         assert_eq!(
-            drawn.slides.iter().collect::<Vec<_>>(),
+            drawn.keys(SLIDE).collect::<Vec<_>>(),
             edited.iter().collect::<Vec<_>>()
         );
         assert_eq!(
-            s.take_changes().slides.iter().collect::<Vec<_>>(),
+            s.take_changes().keys(SLIDE).collect::<Vec<_>>(),
             edited.iter().collect::<Vec<_>>()
         );
         assert!(
@@ -78,8 +77,8 @@ fn agrees(s: &mut Session, step: impl FnOnce(&mut Session), what: &str) {
     let (Some(old), Some(new)) = (old, s.built().cloned()) else {
         return;
     };
-    let applied = PartChanges::between(&old, &new);
-    let drawn = PartChanges::drawn_between(&old, &new, &applied);
+    let applied = changes_between(&old, &new);
+    let drawn = drawn_changes_between(&old, &new, &applied);
     let (got_applied, got_drawn) = (s.take_changes(), s.take_drawn_changes());
     assert_eq!(got_applied, applied, "{what}: applied");
     assert_eq!(got_drawn, drawn, "{what}: drawn");

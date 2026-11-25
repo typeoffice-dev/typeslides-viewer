@@ -28,5 +28,8 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- `CanvasState::invalidate`, `SlideCache::invalidate`, `PlayedCache::invalidate` and
+  `NotesCache::invalidate` take the build's `slideglance_registry::part::PartChanges` in place of
+  `all` and a set of slide keys.
 - `Highlight { rect, fill, stroke }` is `Highlight { area, radius, fill, stroke }`: a box is
   `Highlight::boxed(rect, fill)` (with `.stroke(s)` for an outline).

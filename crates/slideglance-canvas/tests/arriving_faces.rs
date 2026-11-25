@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slideglance_canvas::{DeckFonts, SlideCache};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::{ENTRY, Files, SLIDE};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
 use slideglance_render::RenderError;
 use slideglance_session::Session;
@@ -147,11 +147,11 @@ fn faces_arriving_while_a_deck_is_shown_end_in_the_eager_pixels() {
         let changes = session.take_drawn_changes();
         assert!(!changes.all, "an arrival draws every slide again");
         assert!(
-            changes.slides.is_subset(&waited),
+            changes.keys(SLIDE).all(|key| waited.contains(key)),
             "an arrival draws again {:?}, which did not wait ({waited:?})",
-            changes.slides
+            changes.keys(SLIDE).collect::<Vec<_>>()
         );
-        cache.invalidate(changes.all, &changes.slides);
+        cache.invalidate(&changes);
         let redrawn = draw_through(&session, &mut cache);
         drawn = pixels(&session);
         let now_drawn = drawn

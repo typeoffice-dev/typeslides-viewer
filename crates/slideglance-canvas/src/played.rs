@@ -62,6 +62,8 @@ use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
 use crate::drawn::{CanvasError, DrawnSlide};
 use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// The most places the cache draws played slides in at once: the show's slide on the audience's
 /// display, the same slide in the presenter view and the presenter's preview of the next one.
@@ -520,10 +522,10 @@ impl PlayedCache {
             .sum()
     }
 
-    /// Drops what is held of the slides `slides` names, or of every slide.
-    pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
+    /// Drops what is held of the slides `changes` names, or of every slide.
+    pub fn invalidate(&mut self, changes: &PartChanges) {
         self.refused.clear();
-        if all {
+        if changes.all {
             self.slots.clear();
             self.rests.clear();
             self.pending.clear();
@@ -531,13 +533,13 @@ impl PlayedCache {
             return;
         }
         self.pending.retain(|p| match &p.scene {
-            Scene::Step(k) => !slides.contains(k),
-            Scene::Transition(a, b) => !slides.contains(a) && !slides.contains(b),
+            Scene::Step(k) => !changes.contains(SLIDE, k),
+            Scene::Transition(a, b) => !changes.contains(SLIDE, a) && !changes.contains(SLIDE, b),
         });
-        self.rests.retain(|r| !slides.contains(&r.key));
+        self.rests.retain(|r| !changes.contains(SLIDE, &r.key));
         self.slots.retain(|s| match &s.scene {
-            Scene::Step(k) => !slides.contains(k),
-            Scene::Transition(a, b) => !slides.contains(a) && !slides.contains(b),
+            Scene::Step(k) => !changes.contains(SLIDE, k),
+            Scene::Transition(a, b) => !changes.contains(SLIDE, a) && !changes.contains(SLIDE, b),
         });
     }
 

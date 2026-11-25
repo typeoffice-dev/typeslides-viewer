@@ -11,7 +11,6 @@
 // and `Sync` past its default depth.
 #![recursion_limit = "256"]
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -26,7 +25,9 @@ use harness::{State, state};
 use slideglance_canvas::{
     Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache, Zoom,
 };
+use slideglance_doc::SLIDE;
 use slideglance_model::deck::{Deck, Slide};
+use slideglance_registry::part::PartChanges;
 use slideglance_render::RenderOptions;
 
 /// The source the drawing threads draw the state's deck from.
@@ -173,7 +174,8 @@ fn a_changed_slide_is_drawn_again_alone_with_its_old_picture_standing_in() {
     let before = s.canvas.cache().work();
     let deck = s.session.built().unwrap().deck.clone();
     let changed = deck.slides[1].key.clone();
-    s.canvas.invalidate(false, &BTreeSet::from([changed]));
+    s.canvas
+        .invalidate(&PartChanges::of(SLIDE, [changed.as_str()]));
     let options = s.fonts.options();
     for index in 0..deck.slides.len() {
         let got = s
@@ -229,7 +231,8 @@ fn without_drawing_threads_a_still_frame_draws_one_slide_and_a_moving_one_none()
     assert!(all.iter().all(|a| matches!(a, Ahead::Drawn(_))), "{all:?}");
 
     let changed = deck.slides[1].key.clone();
-    s.canvas.invalidate(false, &BTreeSet::from([changed]));
+    s.canvas
+        .invalidate(&PartChanges::of(SLIDE, [changed.as_str()]));
     let asked = ask(s.canvas.cache_mut());
     assert!(matches!(asked[1], Ahead::Standing(_)), "{:?}", asked[1]);
     s.canvas.cache_mut().pump(&ctx, &deck, &options, false);
@@ -253,7 +256,7 @@ fn a_picture_asked_for_before_its_slide_changed_is_not_taken() {
     assert_eq!(s.canvas.cache().ahead_count(), (0, 1));
     // The slide changes while its picture is drawn: what lands is from before.
     s.canvas
-        .invalidate(false, &BTreeSet::from([deck.slides[0].key.clone()]));
+        .invalidate(&PartChanges::of(SLIDE, [deck.slides[0].key.as_str()]));
     let end = Instant::now() + Duration::from_secs(60);
     while s.canvas.cache().ahead_count().1 > 0 {
         assert!(Instant::now() < end, "the drawing threads never landed");
@@ -311,7 +314,7 @@ fn asking_for_every_slide_k_times_keeps_what_the_cache_holds_flat() {
         };
         draw(&mut cache);
         let key = deck.slides[pass % deck.slides.len()].key.clone();
-        cache.invalidate(false, &BTreeSet::from([key]));
+        cache.invalidate(&PartChanges::of(SLIDE, [key.as_str()]));
         draw(&mut cache);
         let now = held(&cache);
         assert!(now.1 <= PICTURE_BUDGET, "pass {pass}: {now:?}");

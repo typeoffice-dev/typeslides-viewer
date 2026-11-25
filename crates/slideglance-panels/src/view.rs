@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Modifiers;
 use slideglance_canvas::CanvasState;
-use slideglance_doc::PartChanges;
+use slideglance_registry::part::PartChanges;
 
 use crate::changed::ChangedMarks;
 use crate::comments::CommentsPane;
@@ -97,18 +97,18 @@ impl DeckView {
         self.drawn.clear();
         let changed = !changes.is_empty();
         if changed {
-            self.canvas.invalidate(changes.all, &changes.slides);
+            self.canvas.invalidate(changes);
             // A show reads the timing of the slides the build changed again and stays on its
             // step; nothing of the other slides is read.
             if let (Some(show), Some(deck)) = (self.show.as_mut(), deck)
-                && let Some(i) = show.edited(deck, changes.all, &changes.slides)
+                && let Some(i) = show.edited(deck, changes)
             {
                 self.slide = i;
             }
         }
-        self.comments.rebuilt(deck, changes.all, &changes.slides);
+        self.comments.rebuilt(deck, changes);
         let failures = match changed {
-            true => self.search_again(Some(shown), changes.all, &changes.slides),
+            true => self.search_again(Some(shown), changes),
             false => Vec::new(),
         };
         Rebuilt { changed, failures }

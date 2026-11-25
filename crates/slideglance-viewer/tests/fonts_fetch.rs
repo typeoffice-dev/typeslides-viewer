@@ -12,7 +12,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::{ENTRY, Files, SLIDE};
 use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_look::widgets::BarOutcome;
 use slideglance_session::Session;
@@ -157,9 +157,9 @@ fn an_arrived_group_changes_only_the_slides_that_waited() {
     let changes = session.take_changes();
     assert!(!changes.all, "not every slide is laid out again");
     assert!(
-        changes.slides.iter().all(|key| key == "words"),
+        changes.keys(SLIDE).all(|key| key == "words"),
         "{:?}",
-        changes.slides
+        changes.keys(SLIDE).collect::<Vec<_>>()
     );
 }
 

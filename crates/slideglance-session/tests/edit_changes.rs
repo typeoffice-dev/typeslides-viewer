@@ -6,11 +6,9 @@
 
 mod common;
 
-use std::collections::BTreeSet;
-
 use common::{blue_png, compare, deck_copy, deck_files, session};
-use slideglance_doc::PartChanges;
-use slideglance_doc::{Built, ENTRY, Files};
+use slideglance_doc::{Built, ENTRY, Files, SLIDE};
+use slideglance_registry::part::PartChanges;
 use slideglance_session::{Change, Session, SessionError, SourcePatch, Work};
 
 const K: usize = 30;
@@ -314,10 +312,7 @@ fn one_step_builds_only_the_slides_whose_modules_changed() {
     assert_eq!(after.evaluations - work.evaluations, 1);
     let changed = s.take_changes();
     assert!(!changed.all, "{changed:?}");
-    assert_eq!(
-        changed.slides,
-        BTreeSet::from(["one".to_string(), "three".to_string()])
-    );
+    assert_eq!(changed.keys(SLIDE).collect::<Vec<_>>(), ["one", "three"]);
 }
 
 #[test]

@@ -20,7 +20,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use slideglance_canvas::{CanvasError, Skipped};
-use slideglance_doc::{ENTRY, Files, face_parses};
+use slideglance_doc::{ENTRY, Files, SLIDE, face_parses};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_look::Look;
@@ -111,7 +111,10 @@ fn edit(
     let changes = shown.take_drawn_changes();
     let rebuilt = view.rebuilt(shown, &changes);
     assert!(rebuilt.failures.is_empty(), "every slide searched draws");
-    (changes.all, changes.slides.into_iter().collect())
+    (
+        changes.all,
+        changes.keys(SLIDE).map(str::to_owned).collect(),
+    )
 }
 
 #[test]
