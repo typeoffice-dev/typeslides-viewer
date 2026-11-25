@@ -36,6 +36,27 @@ impl Zoom {
     }
 }
 
+/// A page of a surface: its size at 100 %, in px. A slide is one page in slide px.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PageBox {
+    pub width: f64,
+    pub height: f64,
+}
+
+impl From<(f64, f64)> for PageBox {
+    fn from((width, height): (f64, f64)) -> Self {
+        PageBox { width, height }
+    }
+}
+
+/// How the canvas arranges the pages of a surface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Arrangement {
+    /// One page, centred: a slide.
+    #[default]
+    Single,
+}
+
 /// A slide placed on the screen: its top left corner in screen points and the screen
 /// points one slide px takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,12 +66,22 @@ pub struct SlideTransform {
 }
 
 impl SlideTransform {
-    /// The slide of `size` (slide px) placed in `space` at `zoom`: scaled to fit it or at the
-    /// zoom's scale, centred in it where it is smaller than the space, and scrolled by `pan`
-    /// screen points where it is larger, `pan` kept within how far it overhangs.
+    /// The `pages` arranged by `arrangement` placed in `space` at `zoom`: a single page
+    /// (the first; none is a page of no size) scaled to fit the space or at the zoom's scale,
+    /// centred in it where it is smaller than the space, and scrolled by `pan` screen points
+    /// where it is larger, `pan` kept within how far it overhangs.
     #[must_use]
-    pub fn place(size: (f64, f64), space: Rect, zoom: Zoom, pan: Vec2) -> Self {
-        let slide = vec2(size.0 as f32, size.1 as f32);
+    pub fn place(
+        pages: &[PageBox],
+        arrangement: Arrangement,
+        space: Rect,
+        zoom: Zoom,
+        pan: Vec2,
+    ) -> Self {
+        let page = match arrangement {
+            Arrangement::Single => pages.first().copied().unwrap_or_default(),
+        };
+        let slide = vec2(page.width as f32, page.height as f32);
         let scale = match zoom {
             Zoom::Fit if slide.x > 0.0 && slide.y > 0.0 => {
                 (space.width() / slide.x).min(space.height() / slide.y)
@@ -80,11 +111,21 @@ impl SlideTransform {
         }
     }
 
-    /// `pan` kept within how far the slide of `size` placed in `space` at `zoom` overhangs it.
+    /// `pan` kept within how far the `pages` arranged by `arrangement` and placed in `space`
+    /// at `zoom` overhang it.
     #[must_use]
-    pub fn clamp_pan(size: (f64, f64), space: Rect, zoom: Zoom, pan: Vec2) -> Vec2 {
-        let t = SlideTransform::place(size, space, zoom, Vec2::ZERO);
-        let slide = vec2(size.0 as f32, size.1 as f32) * t.scale;
+    pub fn clamp_pan(
+        pages: &[PageBox],
+        arrangement: Arrangement,
+        space: Rect,
+        zoom: Zoom,
+        pan: Vec2,
+    ) -> Vec2 {
+        let t = SlideTransform::place(pages, arrangement, space, zoom, Vec2::ZERO);
+        let page = match arrangement {
+            Arrangement::Single => pages.first().copied().unwrap_or_default(),
+        };
+        let slide = vec2(page.width as f32, page.height as f32) * t.scale;
         pan.clamp(Vec2::ZERO, (slide - space.size()).max(Vec2::ZERO))
     }
 
@@ -110,10 +151,13 @@ impl SlideTransform {
         (f64::from(at.x), f64::from(at.y))
     }
 
-    /// The screen rectangle the whole slide of `size` covers.
+    /// The screen rectangle the whole of the placed `page` covers.
     #[must_use]
-    pub fn slide_rect(&self, size: (f64, f64)) -> Rect {
-        Rect::from_min_size(self.origin, vec2(size.0 as f32, size.1 as f32) * self.scale)
+    pub fn slide_rect(&self, page: PageBox) -> Rect {
+        Rect::from_min_size(
+            self.origin,
+            vec2(page.width as f32, page.height as f32) * self.scale,
+        )
     }
 }
 
@@ -125,9 +169,15 @@ mod tests {
     #[test]
     fn a_fitted_slide_is_centred_and_maps_back_to_itself() {
         let space = Rect::from_min_size(pos2(10.0, 20.0), vec2(500.0, 500.0));
-        let t = SlideTransform::place((960.0, 540.0), space, Zoom::Fit, Vec2::ZERO);
+        let t = SlideTransform::place(
+            &[(960.0, 540.0).into()],
+            Arrangement::Single,
+            space,
+            Zoom::Fit,
+            Vec2::ZERO,
+        );
         assert!((t.scale - 500.0 / 960.0).abs() < 1e-6);
-        let rect = t.slide_rect((960.0, 540.0));
+        let rect = t.slide_rect((960.0, 540.0).into());
         assert!((rect.center().x - space.center().x).abs() < 1e-3);
         assert!((rect.center().y - space.center().y).abs() < 1e-3);
         let (x, y) = t.to_slide(t.to_screen(123.5, 456.25));
@@ -138,8 +188,14 @@ mod tests {
     fn a_fitted_slide_keeps_its_margin_and_a_zoomed_one_none() {
         let rect = Rect::from_min_size(pos2(252.0, 73.0), vec2(1348.0, 850.0));
         let space = SlideTransform::space(rect, Zoom::Fit, 28.0);
-        let t = SlideTransform::place((960.0, 540.0), space, Zoom::Fit, Vec2::ZERO);
-        let slide = t.slide_rect((960.0, 540.0));
+        let t = SlideTransform::place(
+            &[(960.0, 540.0).into()],
+            Arrangement::Single,
+            space,
+            Zoom::Fit,
+            Vec2::ZERO,
+        );
+        let slide = t.slide_rect((960.0, 540.0).into());
         // The width holds the slide: 28 points left and right, centred down.
         assert!((slide.left() - (252.0 + 28.0)).abs() < 1e-3, "{slide:?}");
         assert!(
@@ -157,12 +213,24 @@ mod tests {
     #[test]
     fn a_zoomed_slide_larger_than_its_space_starts_at_its_corner() {
         let space = Rect::from_min_size(pos2(5.0, 5.0), vec2(100.0, 100.0));
-        let t = SlideTransform::place((960.0, 540.0), space, Zoom::Scale(2.0), Vec2::ZERO);
+        let t = SlideTransform::place(
+            &[(960.0, 540.0).into()],
+            Arrangement::Single,
+            space,
+            Zoom::Scale(2.0),
+            Vec2::ZERO,
+        );
         assert_eq!(t.origin, pos2(5.0, 5.0));
         assert_eq!(t.to_screen(10.0, 10.0), pos2(25.0, 25.0));
         // Scrolled by 30 points across and past the end down: the slide overhangs by 1820
         // and 980 points.
-        let t = SlideTransform::place((960.0, 540.0), space, Zoom::Scale(2.0), vec2(30.0, 5000.0));
+        let t = SlideTransform::place(
+            &[(960.0, 540.0).into()],
+            Arrangement::Single,
+            space,
+            Zoom::Scale(2.0),
+            vec2(30.0, 5000.0),
+        );
         assert_eq!(t.origin, pos2(5.0 - 30.0, 5.0 - 980.0));
     }
 
@@ -228,8 +296,9 @@ mod tests {
         let cases = grid();
         assert_eq!(pinned.len(), cases.len());
         for ((size, space, zoom, pan), want) in cases.into_iter().zip(pinned) {
-            let t = SlideTransform::place(size, space, zoom, pan);
-            let c = SlideTransform::clamp_pan(size, space, zoom, pan);
+            let pages = [PageBox::from(size)];
+            let t = SlideTransform::place(&pages, Arrangement::Single, space, zoom, pan);
+            let c = SlideTransform::clamp_pan(&pages, Arrangement::Single, space, zoom, pan);
             let got = [
                 t.origin.x.to_bits(),
                 t.origin.y.to_bits(),

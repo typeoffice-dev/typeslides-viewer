@@ -28,6 +28,9 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- `SlideTransform::place` and `SlideTransform::clamp_pan` take the pages (`&[PageBox]`) and their
+  `Arrangement` (`Arrangement::Single` for a slide) in place of a size; `SlideTransform::slide_rect`
+  takes a `PageBox`. `PageBox` converts from `(width, height)`.
 - `CanvasState::invalidate`, `SlideCache::invalidate`, `PlayedCache::invalidate` and
   `NotesCache::invalidate` take the build's `slideglance_registry::part::PartChanges` in place of
   `all` and a set of slide keys.

@@ -1165,7 +1165,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let size = self.canvas.cache().size_ahead(&deck, index);
             let groups = groups.clone();
             self.host
-                .waiting_card(ui, t.slide_rect(size), index, &groups);
+                .waiting_card(ui, t.slide_rect(size.into()), index, &groups);
         } else if let (Some(error), Some(t)) = (&out.error, out.transform) {
             let size = self.canvas.cache().size_ahead(&deck, index);
             let title = self.l10n.text_with(
@@ -1177,7 +1177,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 self.look,
                 title,
                 reason,
-                t.slide_rect(size),
+                t.slide_rect(size.into()),
             ));
         }
         let mut press = pressed_at(ui, &out.response, label.as_str());

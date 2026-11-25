@@ -1049,7 +1049,7 @@ impl Viewer {
                 .canvas
                 .cache()
                 .size_ahead(&deck_now, self.deck_view.slide);
-            ui.put(t.slide_rect(size), PendingSlide);
+            ui.put(t.slide_rect(size.into()), PendingSlide);
         }
         if let (Some(error), Some(t)) = (&out.error, out.transform)
             && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
@@ -1068,7 +1068,7 @@ impl Viewer {
                 &self.look,
                 title,
                 reason,
-                t.slide_rect(size),
+                t.slide_rect(size.into()),
             ));
         }
         if self.deck_view.canvas.zoom == Zoom::Fit
@@ -1084,7 +1084,8 @@ impl Viewer {
                 .canvas
                 .cache()
                 .size_ahead(&deck_now, self.deck_view.slide);
-            let scrolled = SlideScrollBars::new(out.response.rect, t.slide_rect(size)).show(ui);
+            let scrolled =
+                SlideScrollBars::new(out.response.rect, t.slide_rect(size.into())).show(ui);
             if scrolled != Vec2::ZERO {
                 self.deck_view.canvas.pan += scrolled;
             }
@@ -1100,7 +1101,13 @@ impl Viewer {
                 .cache()
                 .size_ahead(&deck_now, self.deck_view.slide);
             let groups = groups.clone();
-            self.waiting_card(ui, t.slide_rect(size), self.deck_view.slide, &groups, true);
+            self.waiting_card(
+                ui,
+                t.slide_rect(size.into()),
+                self.deck_view.slide,
+                &groups,
+                true,
+            );
         }
         self.drew(self.deck_view.slide, out.error.as_ref());
         if let Some(t) = out.transform {
@@ -1109,7 +1116,7 @@ impl Viewer {
                 .canvas
                 .cache()
                 .size_ahead(&deck_now, self.deck_view.slide);
-            let slide_rect = t.slide_rect(size);
+            let slide_rect = t.slide_rect(size.into());
             // A drawing tool on takes the presses over the slide; with none (or the part
             // eraser) a press on a stroke picks it, and the strokes drawn and not yet written
             // stay drawn.
