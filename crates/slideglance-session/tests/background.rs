@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use slideglance_doc::{Axis, CONFIG, DocError, SLIDE, VariantSelection};
 use slideglance_model::assets::DeckFiles;
-use slideglance_session::{Event, Opening, QUIET, SessionError, SessionThread, Snapshot};
+use slideglance_session::{
+    Event, Opening, QUIET, SessionError, SessionThread, SlidesEvent, Snapshot,
+};
 
 /// How long the tests wait for an event before they call it lost.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -36,13 +38,14 @@ fn next_built(thread: &SessionThread<String>) -> Snapshot<String> {
         Some(Event::Waiting) => panic!("a change was held"),
         Some(Event::Failed(e)) => panic!("the watch failed: {e}"),
         Some(Event::Opened(_)) => panic!("opened twice"),
-        Some(Event::Hidden { .. }) => panic!("no slide was asked to be hidden"),
         Some(Event::Variant(_)) => panic!("no variant was picked"),
-        Some(Event::Ink { .. }) => panic!("no ink was asked to change"),
-        Some(Event::InkUnsaved { .. }) => panic!("no ink was written"),
-        Some(Event::InkSignatureDropped) => panic!("no ink was written"),
+        Some(Event::Product(product)) => {
+            panic!(
+                "no slide, ink or package was asked: {:?}",
+                SlidesEvent::of(product)
+            )
+        }
         Some(Event::Done { .. }) => panic!("no job was run"),
-        Some(Event::Unverified { .. }) => panic!("no package was viewed"),
         None => panic!("no build came"),
     }
 }

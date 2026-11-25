@@ -31,7 +31,9 @@ use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 use slideglance_registry::part::PartChanges;
 use slideglance_render::UiLanguage;
-use slideglance_session::{BuildState, FontFiles, Holder, PackageNames, Snapshot, SourceState};
+use slideglance_session::{
+    BuildState, FontFiles, ForeignProduct, Holder, PackageNames, Snapshot, SourceState,
+};
 
 use crate::build_errors::{BuildError, build_errors};
 use crate::sections::{SlideRun, slide_runs};
@@ -181,10 +183,10 @@ impl Shown {
         self.snapshot.sites.as_ref()
     }
 
-    /// What names the slides of the PPTX package shown; `None` for a deck folder.
-    #[must_use]
-    pub fn package(&self) -> Option<&PackageNames> {
-        self.snapshot.package.as_deref()
+    /// What names the slides of the PPTX package shown; `None` for a deck folder. Refused when
+    /// the session is another product's.
+    pub fn package(&self) -> Result<Option<&PackageNames>, ForeignProduct> {
+        Ok(self.snapshot.slides()?.and_then(|s| s.package.as_deref()))
     }
 
     /// The presentation's document variants; none for one without them.

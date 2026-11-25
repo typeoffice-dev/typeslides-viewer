@@ -18,7 +18,9 @@ use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, SLIDE, import_
 use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
-use slideglance_session::{Event, Opening, Saved, Session, SessionError, SessionThread};
+use slideglance_session::{
+    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent,
+};
 
 /// The test deck imported from the package it exports: modules carrying the import marker,
 /// which a content part is written in.
@@ -389,10 +391,13 @@ fn a_thread_answers_where_the_ink_was_kept_and_builds_it() {
         }],
     );
     match thread.wait_event(patience) {
-        Some(Event::Ink { slide, result, .. }) => {
-            assert_eq!(slide, 1);
-            assert_eq!(result.unwrap().saved, Saved::File);
-        }
+        Some(Event::Product(product)) => match SlidesEvent::of(product).unwrap() {
+            SlidesEvent::Ink { slide, result, .. } => {
+                assert_eq!(slide, 1);
+                assert_eq!(result.unwrap().saved, Saved::File);
+            }
+            other => panic!("not the answer: {other:?}"),
+        },
         _ => panic!("no answer"),
     }
     match thread.wait_event(patience) {
@@ -786,9 +791,12 @@ fn a_thread_answers_ink_at_once_and_a_dropped_thread_leaves_it_written() {
             }],
         );
         match thread.wait_event(patience) {
-            Some(Event::Ink { result, .. }) => {
-                assert_eq!(result.unwrap().ticket, u64::from(i) + 1);
-            }
+            Some(Event::Product(product)) => match SlidesEvent::of(product).unwrap() {
+                SlidesEvent::Ink { result, .. } => {
+                    assert_eq!(result.unwrap().ticket, u64::from(i) + 1);
+                }
+                other => panic!("not the answer: {other:?}"),
+            },
             _ => panic!("no answer"),
         }
         assert!(matches!(thread.wait_event(patience), Some(Event::Built(_))));
@@ -874,11 +882,14 @@ fn a_thread_says_which_ink_the_file_could_not_take() {
     let (mut answered, mut unsaved, mut last_parts) = (false, None, None);
     while unsaved.is_none() || last_parts != Some(0) {
         match thread.wait_event(patience) {
-            Some(Event::Ink { result, .. }) => {
-                assert_eq!(result.unwrap().ticket, 1);
-                answered = true;
-            }
-            Some(Event::InkUnsaved { from, .. }) => unsaved = Some(from),
+            Some(Event::Product(product)) => match SlidesEvent::of(product).unwrap() {
+                SlidesEvent::Ink { result, .. } => {
+                    assert_eq!(result.unwrap().ticket, 1);
+                    answered = true;
+                }
+                SlidesEvent::InkUnsaved { from, .. } => unsaved = Some(from),
+                other => panic!("an event the test does not expect: {other:?}"),
+            },
             Some(Event::Built(snapshot)) => {
                 let snapshot: slideglance_session::Snapshot<String> = snapshot;
                 last_parts = Some(content_parts(&snapshot.deck.unwrap().slides[1].slide));

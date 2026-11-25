@@ -63,7 +63,7 @@ pub use background::{Opening, SessionThread};
 #[cfg(target_arch = "wasm32")]
 pub use browser::{BrowserFolder, BrowserPoll, BrowserWrites, WriteFailure};
 pub use cache::{AppliedCache, NodePath};
-pub use event::{Event, Job, OpenError, QUIET, RequestId};
+pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
 pub use font_files::FontFiles;
 pub use history::{
     Change, ComposedStep, ComposedText, ComposedWords, ElementPatches, Entry, HISTORY_LIMIT,
@@ -83,7 +83,7 @@ use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_lang::QueryError;
 use slideglance_model::assets::AssetError;
 use slideglance_pptx::{InkError, ShownError};
-pub use snapshot::Snapshot;
+pub use snapshot::{SlidesSnapshot, Snapshot};
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};

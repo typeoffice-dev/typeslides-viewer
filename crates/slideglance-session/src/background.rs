@@ -40,7 +40,7 @@ use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 
-use crate::event::{Event, OpenError, QUIET};
+use crate::event::{Event, OpenError, QUIET, SlidesEvent};
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
 use crate::watch::Waker;
@@ -181,14 +181,14 @@ impl<P: Send + 'static> SessionThread<P> {
     }
 
     /// Hides the slides at `slides` from the slide show (`hidden`) or shows them there again
-    /// ([`Session::set_slides_hidden`]); the thread answers [`Event::Hidden`].
+    /// ([`Session::set_slides_hidden`]); the thread answers [`SlidesEvent::Hidden`].
     pub fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {
         self.asked.fetch_add(1, Ordering::AcqRel);
         let _ = self.commands.send(Command::SetHidden { slides, hidden });
     }
 
     /// Applies `edits` to the ink of the slide at `slide` ([`Session::set_slide_ink`]); the
-    /// thread answers [`Event::Ink`].
+    /// thread answers [`SlidesEvent::Ink`].
     pub fn set_slide_ink(&self, slide: usize, edits: Vec<InkEdit>) {
         self.asked.fetch_add(1, Ordering::AcqRel);
         let _ = self.commands.send(Command::SetInk { slide, edits });
@@ -380,11 +380,14 @@ impl<P> Worker<P> {
                     let result = session.set_slides_hidden(&slides, hidden);
                     self.asked.fetch_sub(1, Ordering::AcqRel);
                     let kept = result.is_ok();
-                    if !self.send(Event::Hidden {
-                        slides,
-                        hidden,
-                        result,
-                    }) {
+                    if !self.send(
+                        SlidesEvent::Hidden {
+                            slides,
+                            hidden,
+                            result,
+                        }
+                        .into(),
+                    ) {
                         return;
                     }
                     if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
@@ -402,11 +405,14 @@ impl<P> Worker<P> {
                         .store(session.unwritten_ink(), Ordering::Release);
                     self.asked.fetch_sub(1, Ordering::AcqRel);
                     let kept = result.is_ok();
-                    if !self.send(Event::Ink {
-                        slide,
-                        edits,
-                        result,
-                    }) {
+                    if !self.send(
+                        SlidesEvent::Ink {
+                            slide,
+                            edits,
+                            result,
+                        }
+                        .into(),
+                    ) {
                         return;
                     }
                     if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
@@ -483,14 +489,17 @@ impl<P> Worker<P> {
     /// window still listens.
     fn unsaved(&self, session: &mut Session) -> bool {
         if let Some(lost) = session.take_ink_lost()
-            && !(self.send(Event::InkUnsaved {
-                from: lost.from,
-                reason: lost.reason,
-            }) && self.send(Event::Built(Snapshot::take(session, self.describe))))
+            && !(self.send(
+                SlidesEvent::InkUnsaved {
+                    from: lost.from,
+                    reason: lost.reason,
+                }
+                .into(),
+            ) && self.send(Event::Built(Snapshot::take(session, self.describe))))
         {
             return false;
         }
-        !session.take_ink_signature_dropped() || self.send(Event::InkSignatureDropped)
+        !session.take_ink_signature_dropped() || self.send(SlidesEvent::InkSignatureDropped.into())
     }
 
     /// Drains the watch and builds what it reported; says whether the window still listens.
@@ -507,7 +516,7 @@ impl<P> Worker<P> {
                 );
                 if refused
                     && let Some((file, unlocking)) = session.package_file()
-                    && !self.send(Event::Unverified { file, unlocking })
+                    && !self.send(SlidesEvent::Unverified { file, unlocking }.into())
                 {
                     return false;
                 }

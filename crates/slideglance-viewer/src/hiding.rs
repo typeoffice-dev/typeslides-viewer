@@ -106,7 +106,7 @@ impl Viewer {
 
     /// Hides the slides the commands act on from the slide show (`hidden`), or shows them there
     /// again, through the session; a session on its thread answers later
-    /// ([`slideglance_session::Event::Hidden`]).
+    /// ([`slideglance_session::SlidesEvent::Hidden`]).
     pub(crate) fn set_slides_hidden(&mut self, hidden: bool) {
         let Some(deck) = self.deck() else {
             return;

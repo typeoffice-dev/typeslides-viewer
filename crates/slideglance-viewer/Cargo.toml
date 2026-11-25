@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 libm.workspace = true
+log.workspace = true
 slideglance-session.workspace = true
 slideglance-canvas.workspace = true
 slideglance-draw.workspace = true
@@ -37,7 +38,6 @@ slideglance-apphost.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dirs.workspace = true
-log.workspace = true
 flexi_logger.workspace = true
 jiff.workspace = true
 icu_calendar.workspace = true
