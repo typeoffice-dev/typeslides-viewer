@@ -55,6 +55,7 @@ mod played;
 mod pointed;
 mod reading;
 mod style;
+mod surface;
 mod transform;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
@@ -90,4 +91,5 @@ pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;
 pub use slideglance_registry::layout::PlanKey;
 pub use style::{HandleShape, OverlayStyle};
+pub use surface::{PageId, SlideSurface, Surface};
 pub use transform::{Arrangement, PageBox, SlideTransform, ZOOM_STEPS, Zoom};

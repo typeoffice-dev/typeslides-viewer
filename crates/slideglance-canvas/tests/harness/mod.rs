@@ -12,7 +12,7 @@ use egui::{Area, Event, Id, Modifiers, Order, PointerButton, Pos2, Sense, Shape,
 use egui_kittest::Harness;
 use slideglance_canvas::{
     Answers, Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache,
-    SlideTransform,
+    SlideSurface, SlideTransform,
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Rect};
@@ -108,7 +108,7 @@ fn harness_built(
                     Mode::Edit => s.fonts.edit_options(),
                     _ => s.fonts.options(),
                 };
-                let out = Canvas::new(deck, s.index, &options)
+                let out = Canvas::new(SlideSurface::new(deck), s.index, &options)
                     .mode(s.mode)
                     .show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);

@@ -16,7 +16,6 @@ use egui::{
     TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
-use slideglance_model::deck::Deck;
 use slideglance_playback::transition::Transition;
 use slideglance_playback::{Skipped, TransitionKind};
 use slideglance_raster::ImageCache;
@@ -38,6 +37,7 @@ use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::pointed::{Pointed, lands};
 use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
+use crate::surface::{SlideSurface, Surface};
 use crate::transform::{Arrangement, SlideTransform, Zoom};
 use slideglance_registry::part::PartChanges;
 
@@ -633,7 +633,7 @@ const TRANSITION_SAMPLES: [(u32, u32); 3] = [(0, 1), (1, 2), (1, 1)];
 
 /// The slide widget.
 pub struct Canvas<'a, 'o> {
-    deck: &'a Deck,
+    surface: SlideSurface<'a>,
     index: usize,
     options: &'a RenderOptions<'o>,
     mode: Mode,
@@ -652,9 +652,9 @@ pub struct Canvas<'a, 'o> {
 impl<'a, 'o> Canvas<'a, 'o> {
     /// The slide at `index` of `deck`, drawn with `options`, in view mode.
     #[must_use]
-    pub fn new(deck: &'a Deck, index: usize, options: &'a RenderOptions<'o>) -> Self {
+    pub fn new(surface: SlideSurface<'a>, index: usize, options: &'a RenderOptions<'o>) -> Self {
         Canvas {
-            deck,
+            surface,
             index,
             options,
             mode: Mode::View,
@@ -748,7 +748,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let Some(playing) = &self.playing else {
             return true;
         };
-        let Some(slide) = self.deck.slides.get(self.index) else {
+        let Some(slide) = self.surface.deck().slides.get(self.index) else {
             return false;
         };
         let drawn = state.cache.kept(&slide.key, self.index);
@@ -784,7 +784,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let label = self.label.clone();
         let reading = self
             .reading
-            .then(|| self.deck.slides.get(self.index).map(|s| slide_reading(s)))
+            .then(|| {
+                self.surface
+                    .deck()
+                    .slides
+                    .get(self.index)
+                    .map(|s| slide_reading(s))
+            })
             .flatten();
         let out = self.show_slide(ui, state);
         // The slide's node stands where the slide is drawn, not over the space around it.
@@ -859,7 +865,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             graphic_parts: self.playing.is_some_and(|p| p.graphic_parts()),
             ..*self.options
         };
-        let drawn = match state.cache.drawn(self.deck, self.index, &options) {
+        let drawn = match state.cache.drawn(self.surface.deck(), self.index, &options) {
             Ok(d) => d,
             Err(e) => {
                 // A show's slide that cannot be drawn, or waits for faces, is placed as it
@@ -914,10 +920,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let mut picture_size = None;
         let picture = match played {
             true => None,
-            false => match state
-                .cache
-                .picture(ui.ctx(), self.deck, self.index, &options, scale)
-            {
+            false => match state.cache.picture(
+                ui.ctx(),
+                self.surface.deck(),
+                self.index,
+                &options,
+                scale,
+            ) {
                 Ok((texture, pixels)) => {
                     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                     painter.image(texture, t.slide_rect(size.into()), uv, Color32::WHITE);
@@ -958,7 +967,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let composed = |state: &mut CanvasState| {
             let wanted = wanted(&state.edit);
             state.composed.drawn(
-                self.deck,
+                self.surface.deck(),
                 self.index,
                 &base,
                 &options,
@@ -1287,7 +1296,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return self.prepare_frame(ctx, rect, state, ahead);
         };
         let change = self
-            .deck
+            .surface
+            .deck()
             .slides
             .get(self.index)
             .and_then(|s| Transition::of(s.slide.transition.as_deref(), &s.key));
@@ -1341,7 +1351,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
         // be shown at, off this frame; its picture lands for the frame that shows it.
         if self.ahead && self.playing.is_some() && self.rest_drawn_ahead(state) {
-            let size = state.cache.size_ahead(self.deck, self.index);
+            let size = state.cache.size_ahead(self.surface.deck(), self.index);
             let space =
                 SlideTransform::space(rect, self.zoom.unwrap_or(state.zoom), self.fit_margin);
             let t = SlideTransform::place(
@@ -1355,7 +1365,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             // Asked for, it is done here: the thread that draws it wakes the window.
             return match state.cache.picture_ahead(
                 ctx,
-                self.deck,
+                self.surface.deck(),
                 self.index,
                 scale,
                 Need::Ahead,
@@ -1368,12 +1378,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
             };
         }
         let laid_out = |state: &CanvasState, index: usize| {
-            ahead.lay_out || state.cache.holds(self.deck, index, &options)
+            ahead.lay_out || state.cache.holds(self.surface.deck(), index, &options)
         };
         if !laid_out(state, self.index) {
             return Ok(Prepared::Ready);
         }
-        let drawn = state.cache.drawn(self.deck, self.index, &options)?;
+        let drawn = state
+            .cache
+            .drawn(self.surface.deck(), self.index, &options)?;
         let size = drawn.size();
         let zoom = self.zoom.unwrap_or(state.zoom);
         let pan = match self.zoom {
@@ -1390,7 +1402,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             if picture_fits {
                 state
                     .cache
-                    .picture(ctx, self.deck, self.index, &options, scale)?;
+                    .picture(ctx, self.surface.deck(), self.index, &options, scale)?;
             }
             return Ok(Prepared::Ready);
         };
@@ -1408,7 +1420,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Playing::Step { .. } => None,
         };
         let Some(played) = state.played.played(
-            self.deck,
+            self.surface.deck(),
             self.index,
             &drawn,
             from.as_ref(),
@@ -1419,7 +1431,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             if picture_fits {
                 state
                     .cache
-                    .picture(ctx, self.deck, self.index, &options, scale)?;
+                    .picture(ctx, self.surface.deck(), self.index, &options, scale)?;
             }
             return Ok(Prepared::Ready);
         };
@@ -1447,7 +1459,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// as far as it is drawn, the hits marked, and the element under the pointer read from
     /// its drawing once that is kept.
     fn show_ahead(&self, ui: &Ui, state: &mut CanvasState, rect: Rect, out: &mut CanvasOutput) {
-        let size = state.cache.size_ahead(self.deck, self.index);
+        let size = state.cache.size_ahead(self.surface.deck(), self.index);
         if self.zoom.is_none() {
             self.zoom_input(ui, &out.response, state, size, rect);
         }
@@ -1469,10 +1481,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
             painter.add(shadow.as_shape(t.slide_rect(size.into()), 0));
         }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
-        let shown =
-            state
-                .cache
-                .picture_ahead(ui.ctx(), self.deck, self.index, scale, Need::Shown, true);
+        let shown = state.cache.picture_ahead(
+            ui.ctx(),
+            self.surface.deck(),
+            self.index,
+            scale,
+            Need::Shown,
+            true,
+        );
         // Once the slide shown is drawn, the slides a move on and a move back go to are drawn
         // ahead at its scale, so moving to one shows it drawn rather than its smaller
         // picture stretched while it is drawn. A show knows what its next press shows, which
@@ -1480,10 +1496,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if matches!(shown, Ahead::Drawn(_)) && self.playing.is_none() {
             let neighbours = [self.index.checked_add(1), self.index.checked_sub(1)];
             for index in neighbours.into_iter().flatten() {
-                if index < self.deck.slides.len() {
+                if index < self.surface.page_count() {
                     let _ = state.cache.picture_ahead(
                         ui.ctx(),
-                        self.deck,
+                        self.surface.deck(),
                         index,
                         scale,
                         Need::Ahead,
@@ -1507,7 +1523,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         for h in &state.highlights {
             h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
         }
-        let key = self.deck.slides.get(self.index).map(|s| s.key.as_str());
+        let key = self.surface.page_key(self.index);
         out.hovered = out.response.hover_pos().and_then(|p| {
             let drawn = state.cache.kept(key?, self.index)?;
             let (x, y) = t.to_slide(p);
@@ -1543,7 +1559,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             text_units: false,
             ..*self.options
         };
-        let drawn = match state.cache.drawn(self.deck, self.index, &options) {
+        let drawn = match state.cache.drawn(self.surface.deck(), self.index, &options) {
             Ok(d) => d,
             Err(e) => {
                 out.error = Some(e);
@@ -1695,7 +1711,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Playing::Step { .. } => None,
         };
         let Some(mut played) = state.played.played(
-            self.deck,
+            self.surface.deck(),
             self.index,
             drawn,
             from.as_ref(),
@@ -1725,7 +1741,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// Places the slide of this canvas, which has no drawing, in `rect` by the size the cache
     /// knows or the deck's, as [`Canvas::show`] places a slide it drew.
     fn place_undrawn(&self, state: &CanvasState, rect: Rect, out: &mut CanvasOutput) {
-        let size = state.cache.size_ahead(self.deck, self.index);
+        let size = state.cache.size_ahead(self.surface.deck(), self.index);
         let zoom = self.zoom.unwrap_or(state.zoom);
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
         let t = SlideTransform::place(&[size.into()], Arrangement::Single, space, zoom, Vec2::ZERO);
@@ -1745,7 +1761,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         from: Option<usize>,
         options: &RenderOptions<'_>,
     ) -> Option<Arc<DrawnSlide>> {
-        from.and_then(|from| state.cache.drawn(self.deck, from, options).ok())
+        from.and_then(|from| state.cache.drawn(self.surface.deck(), from, options).ok())
     }
 
     /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard and the host has not kept them

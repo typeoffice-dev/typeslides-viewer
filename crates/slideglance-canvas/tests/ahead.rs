@@ -23,7 +23,8 @@ use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use harness::{State, state};
 use slideglance_canvas::{
-    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache, Zoom,
+    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache,
+    SlideSurface, Zoom,
 };
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
@@ -57,7 +58,7 @@ fn ahead_harness(mut s: State) -> Harness<'static, (State, Seen)> {
                 let deck = &s.session.built().unwrap().deck;
                 let options = s.fonts.options();
                 let before = s.canvas.cache().work().drawn;
-                let out = Canvas::new(deck, s.index, &options)
+                let out = Canvas::new(SlideSurface::new(deck), s.index, &options)
                     .ahead()
                     .fit_margin(28.0)
                     .touch_pan()
