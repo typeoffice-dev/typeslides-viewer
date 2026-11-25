@@ -15,7 +15,8 @@
 use std::sync::Arc;
 
 use slideglance_doc::{
-    DocError, FolderFace, PlacedDiagnostic, UnreadFace, VariantSelection, VariantSettings,
+    DocError, FolderFace, PartChanges, PlacedDiagnostic, SlideKeys, UnreadFace, VariantSelection,
+    VariantSettings,
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
@@ -23,11 +24,9 @@ use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 
 use crate::Session;
-use crate::cache::PartChanges;
 use crate::font_files::FontFiles;
 use crate::lock::Holder;
 use crate::session::PackageNames;
-use crate::slide_keys::SlideKeys;
 use crate::state::{BuildState, SourceState};
 
 /// What a window draws of one build: the deck of the last build that succeeded and what the

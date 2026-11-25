@@ -9,8 +9,9 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::{blue_png, compare, deck_copy, deck_files, session};
+use slideglance_doc::PartChanges;
 use slideglance_doc::{Built, ENTRY, Files};
-use slideglance_session::{Change, PartChanges, Session, SessionError, SourcePatch, Work};
+use slideglance_session::{Change, Session, SessionError, SourcePatch, Work};
 
 const K: usize = 30;
 

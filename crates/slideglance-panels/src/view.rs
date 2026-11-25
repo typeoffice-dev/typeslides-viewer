@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Modifiers;
 use slideglance_canvas::CanvasState;
-use slideglance_session::PartChanges;
+use slideglance_doc::PartChanges;
 
 use crate::changed::ChangedMarks;
 use crate::comments::CommentsPane;
