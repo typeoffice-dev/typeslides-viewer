@@ -29,7 +29,7 @@ use slideglance_session::{Session, SourcePatch};
 use slideglance_text::editing::{TextPos, TextSpan};
 
 use crate::common::app_fonts;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 const FILE: &str = "slides/bodies.tsx";

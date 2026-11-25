@@ -15,7 +15,7 @@ use slideglance_render::{
 };
 
 use crate::drawn::CanvasError;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 /// How many slides' notes drawings the cache keeps.

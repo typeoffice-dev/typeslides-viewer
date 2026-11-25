@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use egui::Context;
-use slideglance_doc::SLIDE;
 use slideglance_model::deck::Deck;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 /// How long a slide carries 「방금 바뀜」, in seconds of egui's input time: as long as the bar

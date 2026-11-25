@@ -18,8 +18,8 @@ use slideglance_canvas::{
     SlideCache, SlideLayout, SlideTransform,
 };
 use slideglance_doc::ENTRY;
-use slideglance_doc::SLIDE as SLIDE_UNIT;
 use slideglance_draw::NodeKey;
+use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_registry::layout::PartRef;
 use slideglance_render::RenderOptions;
 use slideglance_session::{Session, SourcePatch};

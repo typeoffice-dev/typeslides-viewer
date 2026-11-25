@@ -6,8 +6,8 @@ mod common;
 use std::cell::Cell;
 
 use common::{Rng, blue_png, deck_copy, next_step, session};
-use slideglance_doc::SLIDE;
 use slideglance_model::assets::AssetError;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{AppliedCache, Session, SourcePatch, Work};
 
 const K: usize = 30;

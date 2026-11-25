@@ -29,7 +29,7 @@ use crate::keys::{
 };
 use crate::widgets::{FindResults, ResultRow, hit_mark};
 use crate::{DeckView, PanelEnv, Shown};
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 /// Both places a search looks.

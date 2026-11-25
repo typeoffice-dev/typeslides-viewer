@@ -28,7 +28,7 @@ use slideglance_playback::{
 };
 
 use super::media::ShowMedia;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 /// What the show draws at its position.

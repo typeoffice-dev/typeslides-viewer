@@ -38,7 +38,7 @@ use crate::widgets::{
     CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard, element_mark,
 };
 use crate::{DeckView, Panel, PanelEnv, Shown};
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in

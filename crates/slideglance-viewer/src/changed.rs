@@ -3,7 +3,7 @@
 //! 「바뀐 슬라이드로 이동」 opens one the user is not looking at.
 
 use crate::Viewer;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 impl Viewer {
