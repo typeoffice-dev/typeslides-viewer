@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use egui::Context;
 use slideglance_l10n::{Args, Message};
 use slideglance_pptx::Unlocking;
-use slideglance_session::{Event, OpenError, Opening, SessionThread, SourceState};
+use slideglance_session::{Event, OpenError, Opening, SessionThread, SlidesEvent, SourceState};
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
@@ -194,21 +194,10 @@ impl Viewer {
                         }
                     }
                 }
-                Event::Hidden { result, .. } => {
-                    self.own_build = result.is_ok();
-                    self.hidden_answered(result);
-                }
-                Event::Ink { result, .. } => {
-                    self.own_build = result.is_ok();
-                    self.ink_answered(result);
-                }
-                // The build that follows has the ink gone: this window's own, not a change from
-                // outside.
-                Event::InkUnsaved { reason, .. } => {
-                    self.own_build = true;
-                    self.ink_unsaved(&reason);
-                }
-                Event::InkSignatureDropped => self.ink_signature_dropped(),
+                Event::Product(product) => match SlidesEvent::of(product) {
+                    Ok(event) => self.slides_answered(event),
+                    Err(e) => log::error!("a session event was not read: {e}"),
+                },
                 // A job this window asked: the build that follows is its own.
                 Event::Done { result, .. } => self.own_build = result.is_ok(),
                 // A variant this window picked is no change from outside either.
@@ -219,10 +208,6 @@ impl Viewer {
                         keys::VIEWER_WATCH_FAILED,
                         Args::new().message("reason", reason::session_error(&e)),
                     ));
-                }
-                // The answer to the integrity question was for other bytes: asked again.
-                Event::Unverified { file, unlocking } => {
-                    self.integrity_again = Some((file, unlocking));
                 }
                 // A thread reports its opening once, to the pending open.
                 Event::Opened(_) => {}
@@ -235,6 +220,32 @@ impl Viewer {
                 self.refresh.updated = None;
             } else {
                 ctx.request_repaint_after(UPDATED_FOR - shown);
+            }
+        }
+    }
+
+    /// Takes what the presentation's own jobs reported: hidden slides and ink this window asked
+    /// for, whose builds are its own, and a file to ask the integrity question of again.
+    fn slides_answered(&mut self, event: SlidesEvent) {
+        match event {
+            SlidesEvent::Hidden { result, .. } => {
+                self.own_build = result.is_ok();
+                self.hidden_answered(result);
+            }
+            SlidesEvent::Ink { result, .. } => {
+                self.own_build = result.is_ok();
+                self.ink_answered(result);
+            }
+            // The build that follows has the ink gone: this window's own, not a change from
+            // outside.
+            SlidesEvent::InkUnsaved { reason, .. } => {
+                self.own_build = true;
+                self.ink_unsaved(&reason);
+            }
+            SlidesEvent::InkSignatureDropped => self.ink_signature_dropped(),
+            // The answer to the integrity question was for other bytes: asked again.
+            SlidesEvent::Unverified { file, unlocking } => {
+                self.integrity_again = Some((file, unlocking));
             }
         }
     }

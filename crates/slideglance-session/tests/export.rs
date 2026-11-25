@@ -555,12 +555,16 @@ fn a_protected_package_opened_though_its_integrity_failed_is_never_sealed_again(
 #[test]
 fn a_snapshot_says_whether_a_change_waits_for_the_package() {
     let mut s = viewed(&package());
+    let package = |snapshot: &Snapshot<String>| {
+        let slides = snapshot.slides().unwrap().expect("a presentation's part");
+        (slides.holds_package, slides.package_changed)
+    };
     let first = Snapshot::<String>::take(&mut s, |e| e.to_string());
-    assert!(first.holds_package && !first.package_changed);
+    assert_eq!(package(&first), (true, false));
     s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
     let hidden = Snapshot::<String>::take(&mut s, |e| e.to_string());
-    assert!(hidden.holds_package && hidden.package_changed);
+    assert_eq!(package(&hidden), (true, true));
     let mut folder = common::session();
     let none = Snapshot::<String>::take(&mut folder, |e| e.to_string());
-    assert!(!none.holds_package && !none.package_changed);
+    assert_eq!(package(&none), (false, false));
 }

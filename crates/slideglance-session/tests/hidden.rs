@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 use common::{deck_copy, deck_files};
 use slideglance_doc::{Built, ENTRY, HiddenError};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
-use slideglance_session::{Event, Opening, Saved, Session, SessionError, SessionThread, Snapshot};
+use slideglance_session::{
+    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent, Snapshot,
+};
 
 fn hidden(built: Option<&Built>) -> Vec<usize> {
     let deck = &built.unwrap().deck;
@@ -301,15 +303,18 @@ fn a_thread_answers_where_the_change_was_kept_and_builds_it_and_its_own_write_is
     thread.hold(true);
     thread.set_slides_hidden(BTreeSet::from([0, 1]), true);
     match thread.wait_event(PATIENCE) {
-        Some(Event::Hidden {
-            slides,
-            hidden,
-            result,
-        }) => {
-            assert_eq!(slides, BTreeSet::from([0, 1]));
-            assert!(hidden);
-            assert_eq!(result.unwrap(), Saved::File);
-        }
+        Some(Event::Product(product)) => match SlidesEvent::of(product).unwrap() {
+            SlidesEvent::Hidden {
+                slides,
+                hidden,
+                result,
+            } => {
+                assert_eq!(slides, BTreeSet::from([0, 1]));
+                assert!(hidden);
+                assert_eq!(result.unwrap(), Saved::File);
+            }
+            other => panic!("not the answer: {other:?}"),
+        },
         Some(Event::Built(_)) => panic!("built before the answer"),
         Some(Event::Waiting) => panic!("waiting before the answer"),
         Some(Event::Failed(e)) => panic!("failed: {e}"),

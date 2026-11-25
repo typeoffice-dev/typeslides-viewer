@@ -49,7 +49,11 @@ impl Viewer {
     /// The origin locators of the presentation shown are written against.
     fn origin(&self) -> Option<DeckOrigin<'_>> {
         let shown = self.shown.as_ref()?;
-        Some(match shown.package() {
+        let package = shown
+            .package()
+            .inspect_err(|e| log::error!("no locator origin: {e}"))
+            .ok()?;
+        Some(match package {
             Some(names) => DeckOrigin::Package {
                 file: &names.file,
                 slide_ids: &names.slide_ids,

@@ -10,6 +10,12 @@ breaking change to it. Versions follow the workspace's.
 - `SlideKeys` and `ChangeWork` are `slideglance_doc`'s, and the slides two builds differ in are found
   beside the build that made them (`slideglance_doc::changes_between`, `drawn_changes_between`).
   The session holds and reports them as before.
+- `Event::Hidden`, `Event::Unverified`, `Event::Ink`, `Event::InkUnsaved` and
+  `Event::InkSignatureDropped` are the variants of `SlidesEvent`, carried by `Event::Product` and
+  read with `SlidesEvent::of`. `Snapshot::package`, `Snapshot::holds_package` and
+  `Snapshot::package_changed` are the fields of `SlidesSnapshot`, carried by `Snapshot::product`
+  and read with `Snapshot::slides`. Both readers refuse another product's value with
+  `ForeignProduct`.
 - `PartChanges` is `slideglance_registry::part`'s and names build units by `PartId` (a kind and a
   key) in `parts`, in place of slide keys in `slides`. A slide is the kind `slideglance_doc::SLIDE`:
   `contains(SLIDE, key)` and `keys(SLIDE)` read what `slides` held.

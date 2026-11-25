@@ -3,7 +3,10 @@
 //! session on the screen's thread (the browser) queues the same events, so a window reads one
 //! sequence wherever its session lives.
 
+use std::any::{Any, type_name};
 use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -46,6 +49,24 @@ pub enum Event<P> {
     Waiting,
     /// The watch failed; the deck stays as it was built.
     Failed(SessionError),
+    /// The deck is built in another document variant (`SessionThread::set_variant`); the
+    /// snapshot of its build follows ([`Event::Built`]).
+    Variant(VariantSelection),
+    /// What the product's own jobs report (a presentation's: [`SlidesEvent`]), read with the
+    /// product's reader ([`SlidesEvent::of`]).
+    Product(Box<dyn Any + Send>),
+    /// The job asked with `id` ran (`SessionThread::run`, or a host running a [`Job`] on a
+    /// session it holds): what it returned. A job that succeeded is followed by the snapshot
+    /// of its build ([`Event::Built`]); until then the snapshot before is the one drawn.
+    Done {
+        id: RequestId,
+        result: Result<(), SessionError>,
+    },
+}
+
+/// What a presentation's own jobs report, carried by [`Event::Product`].
+#[derive(Debug)]
+pub enum SlidesEvent {
     /// The slides asked to be hidden or shown again (`SessionThread::set_slides_hidden`):
     /// where the change was kept, or why it was refused. A change kept is followed by the
     /// snapshot of its build ([`Event::Built`]).
@@ -58,9 +79,6 @@ pub enum Event<P> {
     /// waived for the bytes it had before: it is not imported, and the window asks again. The
     /// unlocking holds the password alone.
     Unverified { file: PathBuf, unlocking: Unlocking },
-    /// The deck is built in another document variant (`SessionThread::set_variant`); the
-    /// snapshot of its build follows ([`Event::Built`]).
-    Variant(VariantSelection),
     /// A slide's ink asked to change (`SessionThread::set_slide_ink`): where the change was
     /// kept and the files it added, or why it was refused. A change kept is followed by the
     /// snapshot of its build ([`Event::Built`]).
@@ -77,11 +95,62 @@ pub enum Event<P> {
     /// A write of the PPTX file's ink dropped the digital signature the file carried, as
     /// PowerPoint drops it; the edits answered stand.
     InkSignatureDropped,
-    /// The job asked with `id` ran (`SessionThread::run`, or a host running a [`Job`] on a
-    /// session it holds): what it returned. A job that succeeded is followed by the snapshot
-    /// of its build ([`Event::Built`]); until then the snapshot before is the one drawn.
-    Done {
-        id: RequestId,
-        result: Result<(), SessionError>,
-    },
+}
+
+impl SlidesEvent {
+    /// The presentation's report `product` carries; refused when another product made it.
+    pub fn of(product: Box<dyn Any + Send>) -> Result<SlidesEvent, ForeignProduct> {
+        product
+            .downcast::<SlidesEvent>()
+            .map(|event| *event)
+            .map_err(|_| ForeignProduct {
+                expected: type_name::<SlidesEvent>(),
+            })
+    }
+}
+
+impl<P> From<SlidesEvent> for Event<P> {
+    fn from(event: SlidesEvent) -> Self {
+        Event::Product(Box::new(event))
+    }
+}
+
+/// A product value read as another product's: a session hands a window only its own product's
+/// values, so this names a window that reads a session of another product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForeignProduct {
+    /// The type the reader expected.
+    pub expected: &'static str,
+}
+
+impl fmt::Display for ForeignProduct {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "a product value is not a {}", self.expected)
+    }
+}
+
+impl Error for ForeignProduct {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_presentation_report_reads_back_and_another_products_is_refused() {
+        let event: Event<()> = SlidesEvent::InkSignatureDropped.into();
+        let Event::Product(product) = event else {
+            panic!("a presentation's report is a product event");
+        };
+        assert!(matches!(
+            SlidesEvent::of(product),
+            Ok(SlidesEvent::InkSignatureDropped)
+        ));
+        let foreign = SlidesEvent::of(Box::new("a report of another product"));
+        assert_eq!(
+            foreign.unwrap_err(),
+            ForeignProduct {
+                expected: type_name::<SlidesEvent>()
+            }
+        );
+    }
 }

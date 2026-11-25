@@ -12,6 +12,7 @@
 //! the builds since the snapshot before changed. Nothing else in a snapshot grows with the
 //! number of slides or with the module sources.
 
+use std::any::{Any, type_name};
 use std::sync::Arc;
 
 use slideglance_doc::{
@@ -25,6 +26,7 @@ use slideglance_registry::Sites;
 use slideglance_registry::part::PartChanges;
 
 use crate::Session;
+use crate::event::ForeignProduct;
 use crate::font_files::FontFiles;
 use crate::lock::Holder;
 use crate::session::PackageNames;
@@ -39,9 +41,6 @@ pub struct Snapshot<P> {
     /// Where the elements of the last build that succeeded were written: what
     /// `slideglance_doc::locate` reads beside the deck to name an element.
     pub sites: Option<Arc<Sites>>,
-    /// What names the slides of the PPTX package viewed, as a locator names them; `None` for a
-    /// deck folder.
-    pub package: Option<Arc<PackageNames>>,
     /// The deck's own font files as the last build that succeeded read them: what its text is
     /// drawn through beside its embedded faces and the app font set ([`Session::font_files`]).
     pub font_files: Arc<FontFiles>,
@@ -75,17 +74,44 @@ pub struct Snapshot<P> {
     /// The slides of the deck by key ([`Session::slide_keys`]), shared until a build changes
     /// the slide count or the key or slide layout at an index.
     pub slide_keys: Arc<SlideKeys>,
-    /// Whether the session holds a PPTX package read from memory ([`Session::holds_package`]).
-    pub holds_package: bool,
-    /// Whether a change waits to be written into that package ([`Session::package_changed`]).
-    pub package_changed: bool,
     /// The deck's document variants ([`Session::variants`]).
     pub variants: Arc<VariantSettings>,
     /// The document variant the deck was built in ([`Session::variant`]).
     pub variant: VariantSelection,
+    /// What the product adds to a snapshot (a presentation's: [`SlidesSnapshot`]), read with
+    /// [`Snapshot::slides`].
+    pub product: Option<Arc<dyn Any + Send + Sync>>,
+}
+
+/// What a presentation adds to a snapshot: its PPTX package.
+#[derive(Debug, Clone, Default)]
+pub struct SlidesSnapshot {
+    /// What names the slides of the PPTX package viewed, as a locator names them; `None` for a
+    /// deck folder.
+    pub package: Option<Arc<PackageNames>>,
+    /// Whether the session holds a PPTX package read from memory ([`Session::holds_package`]).
+    pub holds_package: bool,
+    /// Whether a change waits to be written into that package ([`Session::package_changed`]).
+    pub package_changed: bool,
 }
 
 impl<P> Snapshot<P> {
+    /// What the presentation added to the snapshot; `None` when no product added anything, and
+    /// refused when another product did.
+    pub fn slides(&self) -> Result<Option<&SlidesSnapshot>, ForeignProduct> {
+        match &self.product {
+            None => Ok(None),
+            Some(product) => {
+                product
+                    .downcast_ref::<SlidesSnapshot>()
+                    .map(Some)
+                    .ok_or(ForeignProduct {
+                        expected: type_name::<SlidesSnapshot>(),
+                    })
+            }
+        }
+    }
+
     /// What `session` holds now, its changes taken, its problems said by `describe`. Costs
     /// nothing that grows with the deck: what it holds of the build is shared, and the changes
     /// are the slides the builds since the snapshot before changed.
@@ -97,7 +123,6 @@ impl<P> Snapshot<P> {
         Snapshot {
             deck: session.built().map(|b| Arc::clone(&b.deck)),
             sites: session.built().map(|b| Arc::clone(&b.sites)),
-            package: session.package().cloned(),
             font_files: Arc::clone(session.font_files()),
             fonts: session.fonts().cloned(),
             linked: session.linked().cloned(),
@@ -118,10 +143,64 @@ impl<P> Snapshot<P> {
             drawn_changes,
             changes,
             slide_keys: Arc::clone(session.slide_keys()),
-            holds_package: session.holds_package(),
-            package_changed: session.package_changed(),
             variants: Arc::clone(session.variants()),
             variant: session.variant().clone(),
+            product: Some(Arc::new(SlidesSnapshot {
+                package: session.package().cloned(),
+                holds_package: session.holds_package(),
+                package_changed: session.package_changed(),
+            })),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::type_name;
+    use std::sync::Arc;
+
+    use crate::state::{BuildState, SourceState};
+
+    use super::*;
+
+    fn snapshot(product: Option<Arc<dyn Any + Send + Sync>>) -> Snapshot<()> {
+        Snapshot {
+            deck: None,
+            sites: None,
+            font_files: FontFiles::none(),
+            fonts: None,
+            linked: None,
+            unread_faces: Vec::new(),
+            folder_faces: Vec::new(),
+            problem: None,
+            placed: Vec::new(),
+            reimport: None,
+            build: BuildState::Stale,
+            writer: None,
+            source: SourceState::Followed,
+            drawn_changes: PartChanges::default(),
+            changes: PartChanges::default(),
+            slide_keys: Arc::default(),
+            variants: Arc::default(),
+            variant: VariantSelection::default(),
+            product,
+        }
+    }
+
+    #[test]
+    fn a_presentation_reads_its_own_part_and_is_refused_another_products() {
+        let own = snapshot(Some(Arc::new(SlidesSnapshot {
+            holds_package: true,
+            ..SlidesSnapshot::default()
+        })));
+        assert!(own.slides().unwrap().unwrap().holds_package);
+        assert!(snapshot(None).slides().unwrap().is_none());
+        let foreign = snapshot(Some(Arc::new("another product's part")));
+        assert_eq!(
+            foreign.slides().unwrap_err(),
+            ForeignProduct {
+                expected: type_name::<SlidesSnapshot>()
+            }
+        );
     }
 }
