@@ -455,7 +455,7 @@ fn every_element_edit_mode_records_has_a_box_and_its_drawing_is_view_modes() {
                 "{deck_folder} slide {index}"
             );
             assert!(!edit.elements().is_empty(), "{deck_folder} slide {index}");
-            for e in edit.elements().iter().filter(|e| e.on_slide) {
+            for e in edit.elements().iter().filter(|e| e.own_part) {
                 assert!(
                     edit.boxes.iter().any(|b| b.key.as_str() == e.key),
                     "{deck_folder} slide {index}: {} has no box",
