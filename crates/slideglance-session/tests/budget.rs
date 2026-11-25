@@ -6,6 +6,7 @@ mod common;
 use std::cell::Cell;
 
 use common::{Rng, blue_png, deck_copy, next_step, session};
+use slideglance_doc::SLIDE;
 use slideglance_model::assets::AssetError;
 use slideglance_session::{AppliedCache, Session, SourcePatch, Work};
 
@@ -143,7 +144,7 @@ fn the_cache_drops_only_the_slides_a_build_changed() {
     title(&mut s, "slides/two.tsx", "Regions");
     let changes = s.take_changes();
     assert!(!changes.all);
-    assert_eq!(changes.slides.iter().collect::<Vec<_>>(), ["two"]);
+    assert_eq!(changes.keys(SLIDE).collect::<Vec<_>>(), ["two"]);
     cache.invalidate(&changes);
     fill(&s, &mut cache);
     assert_eq!(computed.get(), 3, "only the edited slide computed again");
@@ -158,7 +159,7 @@ fn the_cache_drops_only_the_slides_a_build_changed() {
     }])
     .unwrap();
     let changes = s.take_changes();
-    assert_eq!(changes.slides.len(), 2, "{changes:?}");
+    assert_eq!(changes.keys(SLIDE).count(), 2, "{changes:?}");
     cache.invalidate(&changes);
     fill(&s, &mut cache);
     assert_eq!(computed.get(), 5);
@@ -171,7 +172,10 @@ fn the_cache_drops_only_the_slides_a_build_changed() {
     title(&mut s, "slides/one.tsx", "x");
     title(&mut s, "slides/two.tsx", "y");
     let changes = s.take_changes();
-    assert!(changes.all || changes.slides.len() == 2, "{changes:?}");
+    assert!(
+        changes.all || changes.keys(SLIDE).count() == 2,
+        "{changes:?}"
+    );
     assert!(s.take_changes().is_empty());
 }
 
@@ -356,14 +360,14 @@ fn a_picture_changed_under_its_path_redraws_its_slide_and_leaves_applied_values(
     assert!(applied.is_empty(), "no part changed: {applied:?}");
     let drawn = s.take_drawn_changes();
     assert!(!drawn.all, "{drawn:?}");
-    assert_eq!(drawn.slides.iter().collect::<Vec<_>>(), ["one"]);
+    assert_eq!(drawn.keys(SLIDE).collect::<Vec<_>>(), ["one"]);
     assert!(s.take_drawn_changes().is_empty());
 
     // A part change is a drawing change too.
     title(&mut s, "slides/two.tsx", "Regions");
-    assert_eq!(s.take_changes().slides.iter().collect::<Vec<_>>(), ["two"]);
+    assert_eq!(s.take_changes().keys(SLIDE).collect::<Vec<_>>(), ["two"]);
     assert_eq!(
-        s.take_drawn_changes().slides.iter().collect::<Vec<_>>(),
+        s.take_drawn_changes().keys(SLIDE).collect::<Vec<_>>(),
         ["two"]
     );
 }

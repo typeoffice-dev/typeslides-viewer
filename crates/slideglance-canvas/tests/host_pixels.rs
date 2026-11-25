@@ -12,7 +12,9 @@ use common::app_fonts;
 use egui::{ColorImage, Context};
 use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
+use slideglance_doc::SLIDE;
 use slideglance_model::deck::Deck;
+use slideglance_registry::part::PartChanges;
 use slideglance_session::Session;
 
 fn session() -> Session {
@@ -147,7 +149,7 @@ fn a_slide_asked_for_again_is_not_drawn_again_until_a_build_changes_it() {
     assert_eq!(cache.work().rastered, drawn, "nothing was drawn again");
 
     let changed = BTreeSet::from([deck.slides[1].key.clone()]);
-    cache.invalidate(false, &changed);
+    cache.invalidate(&PartChanges::of(SLIDE, changed.iter().map(String::as_str)));
     for (token, index) in (0..deck.slides.len()).enumerate() {
         cache
             .want_pixels(deck, index, 160, 0, 200 + token as u64)

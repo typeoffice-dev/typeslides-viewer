@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_doc::{Axis, CONFIG, DocError, VariantSelection};
+use slideglance_doc::{Axis, CONFIG, DocError, SLIDE, VariantSelection};
 use slideglance_model::assets::DeckFiles;
 use slideglance_session::{Event, Opening, QUIET, SessionError, SessionThread, Snapshot};
 
@@ -262,9 +262,9 @@ fn a_snapshot_takes_the_changes_of_the_builds_since_the_one_before() {
     s.set_file("slides/one.tsx", Some(retitled_one(&s, "Edited")))
         .unwrap();
     let edited = Snapshot::<String>::take(&mut s, describe);
-    assert_eq!(edited.changes.slides.iter().collect::<Vec<_>>(), ["one"]);
+    assert_eq!(edited.changes.keys(SLIDE).collect::<Vec<_>>(), ["one"]);
     assert_eq!(
-        edited.drawn_changes.slides.iter().collect::<Vec<_>>(),
+        edited.drawn_changes.keys(SLIDE).collect::<Vec<_>>(),
         ["one"]
     );
     assert!(!edited.changes.all && !edited.drawn_changes.all);

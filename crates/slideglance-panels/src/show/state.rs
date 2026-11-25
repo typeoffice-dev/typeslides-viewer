@@ -1,6 +1,6 @@
 //! A show in progress ([`ShowState`]) and the views an app shows a presentation in ([`View`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use egui::{Rect, Vec2};
 use slideglance_canvas::{AheadLimits, Playing};
@@ -20,6 +20,7 @@ use super::rows::ShowSlot;
 use super::strokes::ShowInk;
 use super::tools::ToolsShown;
 use slideglance_look::tokens::presenter as presenter_tokens;
+use slideglance_registry::part::PartChanges;
 
 /// How an app shows the presentation, as PowerPoint names its views.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,11 +251,11 @@ impl ShowState {
         self.trigger_press.as_ref()
     }
 
-    /// After a build of `deck` that redrew the slides `changed`, or every slide: the show reads
+    /// After a build of `deck` that redrew the slides `changes` names, or every slide: the show reads
     /// their timing again and stays on the step it stands on, on its end screen when the slide
     /// is gone; what was drawn ahead is drawn again. The slide the show then stands on.
-    pub fn edited(&mut self, deck: &Deck, all: bool, changed: &BTreeSet<String>) -> Option<usize> {
-        self.playback.edited(deck, all, changed);
+    pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) -> Option<usize> {
+        self.playback.edited(deck, changes);
         self.ahead_drawn = None;
         self.playback.slide()
     }

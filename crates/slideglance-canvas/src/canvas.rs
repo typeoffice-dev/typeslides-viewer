@@ -39,6 +39,7 @@ use crate::pointed::{Pointed, lands};
 use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
 use crate::transform::{SlideTransform, Zoom};
+use slideglance_registry::part::PartChanges;
 
 /// What the canvas does with input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,17 +101,17 @@ pub struct CanvasState {
 
 impl CanvasState {
     /// Drops what the canvas keeps of the slides a build changed, or of every slide.
-    pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
-        self.cache.invalidate(all, slides);
-        self.played.invalidate(all, slides);
-        self.notes.invalidate(all, slides);
+    pub fn invalidate(&mut self, changes: &PartChanges) {
+        self.cache.invalidate(changes);
+        self.played.invalidate(changes);
+        self.notes.invalidate(changes);
     }
 
     /// Lets go of what a show held and no other view needs: the played slides and the pictures
     /// larger than a slide list's, which the normal view draws again at its own size. Pictures
     /// of the slide `keep` stay, to stand in for its picture at the size now drawn.
     pub fn release_show(&mut self, keep: &str) {
-        self.played.invalidate(true, &BTreeSet::new());
+        self.played.invalidate(&PartChanges::everything());
         self.cache.release_larger_than(LIST_PICTURE_BYTES, keep);
     }
 

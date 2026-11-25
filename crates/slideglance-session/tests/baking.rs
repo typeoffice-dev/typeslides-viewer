@@ -13,6 +13,7 @@ use slideglance_doc::ENTRY;
 use slideglance_image::corrections::Corrections;
 
 use slideglance_doc::DocError;
+use slideglance_doc::SLIDE;
 use slideglance_model::assets::AssetId;
 use slideglance_model::deck::Deck;
 use slideglance_session::{Event, Opening, Session, SessionThread, SourcePatch};
@@ -62,7 +63,7 @@ fn a_writing_session_computes_its_corrected_pictures_apart_and_takes_them() {
     assert!(s.bakes_idle());
     assert!(!s.baking("img/big.png", &brightness(20)));
     let drawn = s.take_drawn_changes();
-    assert!(drawn.all || drawn.slides.contains("one"), "{drawn:?}");
+    assert!(drawn.all || drawn.contains(SLIDE, "one"), "{drawn:?}");
     compare(&s).unwrap();
     assert!(!s.poll_bakes(), "nothing more to take");
 }

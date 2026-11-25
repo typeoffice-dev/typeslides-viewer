@@ -53,6 +53,8 @@ use crate::ahead::DRAWERS;
 use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
 use crate::host_pixels::{Answer, HostPixels, MAX_PIXELS_SIDE, Pixels, Wanted, pixel_size};
 use crate::layouts::LayoutPictures;
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
 /// and a press back move to, which it draws ahead, and the presenter view's next, with room for
@@ -640,13 +642,13 @@ impl SlideCache {
         &self.ahead.images
     }
 
-    /// Drops what the canvas keeps of the slides `slides` names, or of every slide.
+    /// Drops what the canvas keeps of the slides `changes` names, or of every slide.
     /// The pictures of those slides stay, out of date, to stand in for their new ones
     /// ([`SlideCache::picture_ahead`]); none of them is shown as drawn again.
-    pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
+    pub fn invalidate(&mut self, changes: &PartChanges) {
         self.drops += 1;
-        self.host.forget(all, slides);
-        if all {
+        self.host.forget(changes);
+        if changes.all {
             self.drawn.clear();
             self.sizes.clear();
             if !self.fonts.is_empty() {
@@ -660,20 +662,21 @@ impl SlideCache {
                 p.stale = true;
             }
         } else {
-            self.drawn.retain(|key, _| !slides.contains(key));
-            self.sizes.retain(|key, _| !slides.contains(key));
+            self.drawn.retain(|key, _| !changes.contains(SLIDE, key));
+            self.sizes.retain(|key, _| !changes.contains(SLIDE, key));
             let before = self.fonts.len();
-            self.fonts.retain(|key, _| !slides.contains(key));
+            self.fonts.retain(|key, _| !changes.contains(SLIDE, key));
             if self.fonts.len() != before {
                 self.fonts_changes += 1;
             }
-            self.failed.retain(|(key, _), _| !slides.contains(key));
-            for key in slides {
-                self.dropped.insert(key.clone(), self.drops);
+            self.failed
+                .retain(|(key, _), _| !changes.contains(SLIDE, key));
+            for key in changes.keys(SLIDE) {
+                self.dropped.insert(key.to_owned(), self.drops);
             }
             self.prune_dropped();
             for ((key, _, _), p) in &mut self.pictures {
-                if slides.contains(key) {
+                if changes.contains(SLIDE, key) {
                     p.stale = true;
                 }
             }
@@ -958,16 +961,17 @@ impl SlideCache {
         if families.is_empty() {
             return;
         }
-        let touched: BTreeSet<String> = self
-            .fonts
-            .iter()
-            .filter(|(_, (_, fonts))| {
-                fonts.installed.touches(families) || fonts.installed.names_any(families)
-            })
-            .map(|(key, _)| key.clone())
-            .collect();
+        let touched = PartChanges::of(
+            SLIDE,
+            self.fonts
+                .iter()
+                .filter(|(_, (_, fonts))| {
+                    fonts.installed.touches(families) || fonts.installed.names_any(families)
+                })
+                .map(|(key, _)| key.as_str()),
+        );
         if !touched.is_empty() {
-            self.invalidate(false, &touched);
+            self.invalidate(&touched);
         }
     }
 

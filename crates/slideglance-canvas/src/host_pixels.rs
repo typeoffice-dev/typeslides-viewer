@@ -17,12 +17,14 @@
 //! [`SlideCache::pump`]: crate::SlideCache::pump
 //! [`SlideCache::invalidate`]: crate::SlideCache::invalidate
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::ColorImage;
 
 use crate::drawn::CanvasError;
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// The longest side of a raster made for a host, in pixels.
 pub const MAX_PIXELS_SIDE: usize = 4096;
@@ -223,11 +225,13 @@ impl HostPixels {
         }
     }
 
-    /// Forgets the pixels of every slide, or of the slides `keys` names.
-    pub(crate) fn forget(&mut self, all: bool, keys: &BTreeSet<String>) {
-        match all {
+    /// Forgets the pixels of the slides `changes` names, or of every slide.
+    pub(crate) fn forget(&mut self, changes: &PartChanges) {
+        match changes.all {
             true => self.held.clear(),
-            false => self.held.retain(|(key, _, _), _| !keys.contains(key)),
+            false => self
+                .held
+                .retain(|(key, _, _), _| !changes.contains(SLIDE, key)),
         }
     }
 
@@ -257,10 +261,11 @@ impl HostPixels {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use egui::{Color32, ColorImage};
+    use slideglance_doc::SLIDE;
+    use slideglance_registry::part::PartChanges;
 
     use super::{HostPixels, Pixels, Wanted};
 
@@ -451,7 +456,7 @@ mod tests {
         host.deliver("a", 0, [10, 5], Ok(pixels()), 2);
         host.take();
         host.want(ask(2, "b", 1, [10, 5], 0), 3).unwrap();
-        host.forget(false, &BTreeSet::from(["a".to_owned()]));
+        host.forget(&PartChanges::of(SLIDE, ["a"]));
         assert_eq!(host.kept(), 0);
         host.want(ask(3, "a", 0, [10, 5], 0), 4).unwrap();
         assert_eq!(host.waiting(), 2, "asked again, drawn again");

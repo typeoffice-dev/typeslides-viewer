@@ -11,9 +11,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_doc::PartChanges;
+use slideglance_doc::SLIDE;
 use slideglance_model::deck::Deck;
 use slideglance_model::resolve::{ResolveError, Scope};
+use slideglance_registry::part::PartChanges;
 
 /// A node of a slide: the indices that lead to it from the slide's shape tree.
 pub type NodePath = Vec<usize>;
@@ -69,7 +70,7 @@ impl<V> AppliedCache<V> {
         if changes.all {
             self.entries.clear();
         } else {
-            self.entries.retain(|key, _| !changes.slides.contains(key));
+            self.entries.retain(|key, _| !changes.contains(SLIDE, key));
         }
     }
 

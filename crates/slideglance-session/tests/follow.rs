@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
 use slideglance_doc::DocError;
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::{ENTRY, Files, SLIDE};
 use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 use slideglance_session::{BuildState, LOCK_FILE, Session, SourcePatch, SourceState};
 
@@ -304,7 +304,7 @@ fn a_viewed_pptx_is_imported_again_when_saved_and_builds_the_changed_slide_alone
         let drawn = s.take_drawn_changes();
         assert!(!drawn.all, "round {round}");
         assert_eq!(
-            drawn.slides.into_iter().collect::<Vec<_>>(),
+            drawn.keys(SLIDE).collect::<Vec<_>>(),
             vec![keys[1].clone()],
             "round {round}: the changed slide alone is drawn again"
         );

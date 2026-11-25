@@ -11,7 +11,7 @@
 //! Bound: one thread for each comment of the build shown, read again when a build changes the
 //! slides holding them; the outline is one box, released when its time passes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
@@ -38,6 +38,8 @@ use crate::widgets::{
     CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard, element_mark,
 };
 use crate::{DeckView, Panel, PanelEnv, Shown};
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in
 /// seconds of egui's input time.
@@ -314,10 +316,9 @@ impl CommentsPane {
             .map(|(_, r, _)| *r)
     }
 
-    /// After a build that changed `changed` (every slide when `all`): the threads of the slides
-    /// it changed are read again from `deck`, the others kept, renumbered to where their slides
-    /// stand now.
-    pub fn rebuilt(&mut self, deck: Option<&Deck>, all: bool, changed: &BTreeSet<String>) {
+    /// After a build that changed `changes`: the threads of the slides it changed are read again
+    /// from `deck`, the others kept, renumbered to where their slides stand now.
+    pub fn rebuilt(&mut self, deck: Option<&Deck>, changes: &PartChanges) {
         let Some(deck) = deck else {
             *self = CommentsPane {
                 open: self.open,
@@ -326,15 +327,15 @@ impl CommentsPane {
             };
             return;
         };
-        if all {
+        if changes.all {
             self.threads = threads(deck);
-        } else if !changed.is_empty() {
+        } else if !changes.is_empty() {
             let mut kept: BTreeMap<String, Vec<Thread>> = BTreeMap::new();
             for t in mem::take(&mut self.threads) {
                 kept.entry(t.key.clone()).or_default().push(t);
             }
             for (index, slide) in deck.slides.iter().enumerate() {
-                match changed.contains(&slide.key) {
+                match changes.contains(SLIDE, &slide.key) {
                     true => self.threads.extend(slide_threads(deck, index)),
                     false => {
                         self.threads

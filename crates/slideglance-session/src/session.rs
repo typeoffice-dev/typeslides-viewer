@@ -9,9 +9,9 @@ use std::time::Duration;
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
     AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, Changed, DiagnosticPlace, DocError,
-    Evaluated, Files, Fresh, ImportForm, ImportOptions, Memo, PartChanges, PlacedDiagnostic,
-    SlideKeys, Sources, VariantSelection, VariantSettings, Work, deck_config, import_pptx_deferred,
-    is_font_path, place_diagnostics, variant_settings,
+    Evaluated, Files, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, Sources,
+    VariantSelection, VariantSettings, Work, changes_between_counting, deck_config,
+    drawn_changes_between, import_pptx_deferred, is_font_path, place_diagnostics, variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -20,6 +20,7 @@ use slideglance_lang::SourceIndex;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_model::linked::LinkedSource;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
+use slideglance_registry::part::PartChanges;
 
 use crate::SessionError;
 #[cfg(target_arch = "wasm32")]
@@ -919,7 +920,7 @@ impl Session {
 
     /// The slides whose drawing changed since the last call, for a canvas to draw again:
     /// what [`Session::take_changes`] reports, and the slides whose pictures, charts or
-    /// diagrams changed ([`PartChanges::drawn_between`]).
+    /// diagrams changed ([`drawn_changes_between`]).
     pub fn take_drawn_changes(&mut self) -> PartChanges {
         std::mem::take(&mut self.drawn_changes)
     }
@@ -1744,8 +1745,8 @@ impl Session {
                 (applied, drawn)
             }
             (Some(old), _) => {
-                let (applied, compared) = PartChanges::between_counting(old, &built);
-                let drawn = PartChanges::drawn_between(old, &built, &applied);
+                let (applied, compared) = changes_between_counting(old, &built);
+                let drawn = drawn_changes_between(old, &built, &applied);
                 self.change_work.whole_walks += 1;
                 self.change_work.slides_read += built.deck.slides.len() as u64;
                 self.change_work.slides_compared += compared as u64;

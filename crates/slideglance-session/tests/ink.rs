@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::deck_files;
-use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, import_pptx};
+use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, SLIDE, import_pptx};
 use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
@@ -1085,7 +1085,7 @@ fn an_ink_part_the_editor_changes_is_read_again_as_an_outside_edit_of_its_slide(
     let changes = viewer.take_changes();
     let key = &viewer.built().unwrap().deck.slides[1].key;
     assert!(
-        changes.all || changes.slides.contains(key),
+        changes.all || changes.contains(SLIDE, key),
         "the changed slide is reported: {changes:?}"
     );
     equals_full_build(&viewer);

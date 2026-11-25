@@ -12,7 +12,7 @@
 //! Bound: the hits of one search and their count on each slide holding one, released when another
 //! text is searched or the find is closed.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::mem;
 
 use egui::{Rect as ScreenRect, Theme, Ui, pos2};
@@ -29,6 +29,8 @@ use crate::keys::{
 };
 use crate::widgets::{FindResults, ResultRow, hit_mark};
 use crate::{DeckView, PanelEnv, Shown};
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// Both places a search looks.
 const BOTH: &[HitPlace] = &[HitPlace::Slide, HitPlace::Notes];
@@ -250,15 +252,14 @@ impl DeckView {
         }
     }
 
-    /// After a build of `shown` that changed `changed` (every slide when `all`): the hits of the
-    /// slides it changed are searched again and the others kept, renumbered to where their
-    /// slides stand now; the current hit stays where it was when it still stands, and the slide
-    /// shown does not move. The slides that could not be drawn to search.
+    /// After a build of `shown` that changed `changes`: the hits of the slides it changed are
+    /// searched again and the others kept, renumbered to where their slides stand now; the
+    /// current hit stays where it was when it still stands, and the slide shown does not move.
+    /// The slides that could not be drawn to search.
     pub fn search_again(
         &mut self,
         shown: Option<&Shown>,
-        all: bool,
-        changed: &BTreeSet<String>,
+        changes: &PartChanges,
     ) -> Vec<SearchFailure> {
         let mut failures = Vec::new();
         if self.find.query.is_empty() || (self.find.hits.is_empty() && !self.find.found_none) {
@@ -275,21 +276,21 @@ impl DeckView {
         let keys = shown.slide_keys();
         let kept: Vec<Hit> = mem::take(&mut self.find.hits)
             .into_iter()
-            .filter(|h| !all && !changed.contains(&h.key))
+            .filter(|h| !changes.changed(SLIDE, &h.key))
             .filter_map(|mut h| {
                 h.slide = keys.index(&h.key)?;
                 Some(h)
             })
             .collect();
         self.find.hits = kept;
-        match all {
+        match changes.all {
             true => {
                 for slide in 0..deck.slides.len() {
                     self.search_slide(shown, deck, slide, BOTH, &mut failures);
                 }
             }
             false => {
-                for key in changed {
+                for key in changes.keys(SLIDE) {
                     if let Some(slide) = keys.index(key) {
                         self.search_slide(shown, deck, slide, BOTH, &mut failures);
                     }

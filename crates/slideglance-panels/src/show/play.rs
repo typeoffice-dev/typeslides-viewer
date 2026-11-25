@@ -17,7 +17,6 @@
 //! at most one entry a sequence, let go when the show leaves the slide. All of it is released
 //! when the show ends.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use slideglance_draw::{Jump, NodeKey};
@@ -29,6 +28,8 @@ use slideglance_playback::{
 };
 
 use super::media::ShowMedia;
+use slideglance_doc::SLIDE;
+use slideglance_registry::part::PartChanges;
 
 /// What the show draws at its position.
 #[derive(Clone, Debug)]
@@ -821,13 +822,13 @@ impl Playback {
             .collect()
     }
 
-    /// After a build that redrew the slides `changed`, or every slide: their summaries are read
+    /// After a build that redrew the slides `changes` names, or every slide: their summaries are read
     /// again and their timelines dropped, and the show stays where it stands, on the slide's
     /// last step when the edit took the step away and on its end when it took the slide away.
-    pub fn edited(&mut self, deck: &Deck, all: bool, changed: &BTreeSet<String>) {
+    pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) {
         // The slides of a transition the edit redrew are drawn again before it plays on.
         self.change_drawn = None;
-        if all || self.slides != deck.slides.len() {
+        if changes.all || self.slides != deck.slides.len() {
             let hidden_shown = self.plan.hidden_shown();
             self.plan = ShowPlan::new(deck);
             self.plan.set_hidden_shown(deck, hidden_shown);
@@ -835,7 +836,7 @@ impl Playback {
             self.slides = deck.slides.len();
         } else {
             for (index, slide) in deck.slides.iter().enumerate() {
-                if changed.contains(&slide.key) {
+                if changes.contains(SLIDE, &slide.key) {
                     self.plan.update(deck, index);
                     self.timelines.invalidate(&slide.key);
                 }
@@ -867,11 +868,11 @@ impl Playback {
                 .slide(slide)
                 .is_some_and(|s| t.sequence < s.triggers.len())
         });
-        if all
+        if changes.all
             || deck
                 .slides
                 .get(slide)
-                .is_some_and(|s| changed.contains(&s.key))
+                .is_some_and(|s| changes.contains(SLIDE, &s.key))
         {
             let timeline = self.timelines.get(deck, slide).ok();
             self.media.edited(deck, slide, timeline.as_deref());
