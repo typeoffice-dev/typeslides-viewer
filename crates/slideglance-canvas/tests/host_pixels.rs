@@ -12,8 +12,8 @@ use common::app_fonts;
 use egui::{ColorImage, Context};
 use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
-use slideglance_doc::SLIDE;
 use slideglance_model::deck::Deck;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 use slideglance_session::Session;
 

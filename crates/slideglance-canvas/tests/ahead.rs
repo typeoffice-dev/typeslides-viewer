@@ -25,8 +25,8 @@ use harness::{State, state};
 use slideglance_canvas::{
     Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache, Zoom,
 };
-use slideglance_doc::SLIDE;
 use slideglance_model::deck::{Deck, Slide};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 use slideglance_render::RenderOptions;
 

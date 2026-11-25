@@ -17,8 +17,9 @@ breaking change to it. Versions follow the workspace's.
   and read with `Snapshot::slides`. Both readers refuse another product's value with
   `ForeignProduct`.
 - `PartChanges` is `slideglance_registry::part`'s and names build units by `PartId` (a kind and a
-  key) in `parts`, in place of slide keys in `slides`. A slide is the kind `slideglance_doc::SLIDE`:
-  `contains(SLIDE, key)` and `keys(SLIDE)` read what `slides` held.
+  key) in `parts`, in place of slide keys in `slides`. A slide is the kind
+  `slideglance_registry::kinds::SLIDE`: `contains(SLIDE, key)` and `keys(SLIDE)` read what `slides`
+  held.
 - A session that writes its deck (`Session::open`, `Session::open_browser`, `Session::from_files`)
   puts off computing its corrected pictures (`slideglance_registry::Bakes::set_deferred`): its
   builds show a provisional picture, the session computes the picture apart and builds again to

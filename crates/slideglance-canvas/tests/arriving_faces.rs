@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slideglance_canvas::{DeckFonts, SlideCache};
-use slideglance_doc::{ENTRY, Files, SLIDE};
+use slideglance_doc::{ENTRY, Files};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderError;
 use slideglance_session::Session;
 

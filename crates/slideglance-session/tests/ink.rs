@@ -14,10 +14,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::deck_files;
-use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, SLIDE, import_pptx};
+use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, import_pptx};
 use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent,
 };

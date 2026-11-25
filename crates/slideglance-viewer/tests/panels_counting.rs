@@ -20,7 +20,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use slideglance_canvas::{CanvasError, Skipped};
-use slideglance_doc::{ENTRY, Files, SLIDE, face_parses};
+use slideglance_doc::{ENTRY, Files, face_parses};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_look::Look;
@@ -37,6 +37,7 @@ use slideglance_panels::{
     DeckView, FontWaits, PanelEnv, STILL_AFTER, Shown, SlideListOptions, slide_list,
 };
 use slideglance_playback::{CaptionTrack, MediaSource};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_render::UiLanguage;
 use slideglance_session::{Session, Snapshot, SourcePatch};
 use slideglance_viewer::reason::doc_error;

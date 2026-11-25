@@ -13,9 +13,9 @@ use slideglance_doc::ENTRY;
 use slideglance_image::corrections::Corrections;
 
 use slideglance_doc::DocError;
-use slideglance_doc::SLIDE;
 use slideglance_model::assets::AssetId;
 use slideglance_model::deck::Deck;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Event, Opening, Session, SessionThread, SourcePatch};
 
 fn brightness(percent: i32) -> Corrections {

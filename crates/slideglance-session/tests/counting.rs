@@ -8,7 +8,8 @@ mod common;
 use std::sync::Arc;
 
 use common::{Rng, Step, next_step};
-use slideglance_doc::{Built, ENTRY, Files, SLIDE, changes_between, drawn_changes_between};
+use slideglance_doc::{Built, ENTRY, Files, changes_between, drawn_changes_between};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Session, SourcePatch};
 
 /// The patch retitling the slide `slides/s<i>.tsx` of a generated deck.

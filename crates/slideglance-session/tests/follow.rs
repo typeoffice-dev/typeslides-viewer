@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
 use slideglance_doc::DocError;
-use slideglance_doc::{ENTRY, Files, SLIDE};
+use slideglance_doc::{ENTRY, Files};
 use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{BuildState, LOCK_FILE, Session, SourcePatch, SourceState};
 
 const K: usize = 4;

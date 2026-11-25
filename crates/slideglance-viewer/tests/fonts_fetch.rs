@@ -12,9 +12,10 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_doc::{ENTRY, Files, SLIDE};
+use slideglance_doc::{ENTRY, Files};
 use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_look::widgets::BarOutcome;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::Session;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::font_store::FontStore;

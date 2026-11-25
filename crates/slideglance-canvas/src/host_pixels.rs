@@ -23,7 +23,7 @@ use std::sync::Arc;
 use egui::ColorImage;
 
 use crate::drawn::CanvasError;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 
 /// The longest side of a raster made for a host, in pixels.
@@ -264,7 +264,7 @@ mod tests {
     use std::sync::Arc;
 
     use egui::{Color32, ColorImage};
-    use slideglance_doc::SLIDE;
+    use slideglance_registry::kinds::SLIDE;
     use slideglance_registry::part::PartChanges;
 
     use super::{HostPixels, Pixels, Wanted};

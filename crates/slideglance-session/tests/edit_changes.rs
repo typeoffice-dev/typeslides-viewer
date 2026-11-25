@@ -7,7 +7,8 @@
 mod common;
 
 use common::{blue_png, compare, deck_copy, deck_files, session};
-use slideglance_doc::{Built, ENTRY, Files, SLIDE};
+use slideglance_doc::{Built, ENTRY, Files};
+use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 use slideglance_session::{Change, Session, SessionError, SourcePatch, Work};
 

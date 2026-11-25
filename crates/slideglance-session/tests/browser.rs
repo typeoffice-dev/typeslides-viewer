@@ -6,7 +6,7 @@
 
 use js_sys::{Date, Promise};
 use slideglance_doc::Files;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{BrowserFolder, Origin, Session, SessionError, SourcePatch};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;

@@ -8,7 +8,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Origin, Session, SessionError};
 
 fn two_retitled(s: &Session, title: &str) -> Vec<u8> {

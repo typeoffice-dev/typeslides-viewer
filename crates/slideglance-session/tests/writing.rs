@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_doc::DocError;
-use slideglance_doc::SLIDE;
+use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Job, OpenError, Opening, Origin, QUIET, Session, SessionError, SessionThread, Snapshot,
     SourcePatch,
