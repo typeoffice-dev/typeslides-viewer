@@ -17,6 +17,7 @@ slideglance-session.workspace = true
 slideglance-canvas.workspace = true
 slideglance-draw.workspace = true
 slideglance-playback.workspace = true
+typecore-model.workspace = true
 slideglance-model.workspace = true
 slideglance-color.workspace = true
 slideglance-render.workspace = true

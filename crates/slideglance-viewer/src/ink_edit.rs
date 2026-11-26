@@ -26,8 +26,8 @@ use std::sync::Arc;
 use egui::{Pos2, Rect};
 use slideglance_doc::InkEdit;
 use slideglance_model::deck::Deck;
-use slideglance_model::ink::{InkBrush, InkPoint, InkRasterOp, InkTrace};
 use slideglance_render::{PlacedInk, slide_inks};
+use typecore_model::ink::{InkBrush, InkPoint, InkRasterOp, InkTrace};
 
 use slideglance_panels::show::ink::aids::{erased, swept, touches};
 pub(crate) use slideglance_panels::show::ink::geometry::{EMU_PER_PX, PICK_REACH_PX, px_points};
@@ -1108,9 +1108,9 @@ impl SavedInk for InkEditor {
 #[cfg(test)]
 mod tests {
     use egui::pos2;
-    use slideglance_model::ink::InkTip;
     use slideglance_panels::show::ink::kept::{MOUSE_PRESSURE, brush_of, kept_parts};
     use slideglance_panels::show::strokes::{HIGHLIGHTER_YELLOW, InkColor, Nib, Stroke};
+    use typecore_model::ink::InkTip;
 
     use super::*;
 

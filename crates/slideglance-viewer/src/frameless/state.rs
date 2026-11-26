@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use slideglance_playback::{MediaKind, PlayerId, Position};
 
-use slideglance_model::ink::InkEffect;
 use slideglance_panels::show::strokes::{Blank, Tool};
+use typecore_model::ink::InkEffect;
 
 use super::InkState;
 use crate::commands::Command;

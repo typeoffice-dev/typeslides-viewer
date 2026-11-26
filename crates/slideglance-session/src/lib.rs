@@ -81,10 +81,10 @@ pub use session::{InkLost, UNWRITTEN_LIMIT};
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_lang::QueryError;
-use slideglance_model::assets::AssetError;
 use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::{SlidesSnapshot, Snapshot};
 pub use state::{BuildState, SourceState, State};
+use typecore_model::assets::AssetError;
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};
 

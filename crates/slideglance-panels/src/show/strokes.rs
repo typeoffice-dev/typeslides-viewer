@@ -30,7 +30,7 @@ use std::collections::HashMap;
 
 use egui::{Pos2, Rect, Vec2, ViewportId, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
-use slideglance_model::ink::InkEffect;
+use typecore_model::ink::InkEffect;
 
 use super::ink::aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
 use super::ink::ruler::{Edge, Ruler};

@@ -7,8 +7,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_model::assets::AssetId;
 use slideglance_session::{Change, Entry, Session, SessionError, SourcePatch};
+use typecore_model::assets::AssetId;
 
 /// Waits until the watch has reported a change the session took, for up to ten seconds.
 fn take_outside_change(s: &mut Session) -> bool {

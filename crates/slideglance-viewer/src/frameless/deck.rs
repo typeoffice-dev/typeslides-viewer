@@ -10,8 +10,9 @@ use std::collections::BTreeSet;
 use slideglance_canvas::slide_reading;
 use slideglance_doc::slide_title;
 use slideglance_model::deck::{Deck, RelKind, Slide};
-use slideglance_model::schema::{a, p};
+use slideglance_model::schema::p;
 use slideglance_render::{notes_text, slide_size};
+use typecore_model::schema::a;
 
 use crate::Viewer;
 

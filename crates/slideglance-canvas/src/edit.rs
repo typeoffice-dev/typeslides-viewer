@@ -42,10 +42,10 @@ use std::collections::{BTreeMap, VecDeque};
 use egui::{Event, ImeEvent, Key, Modifiers};
 use slideglance_draw::{ImageData, NodeKey, Point, Rect};
 use slideglance_layout::Axis;
-use slideglance_model::element::{ElementKind, Locks};
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::ElementFrame;
 use slideglance_text::editing::TextSpan;
+use typecore_model::element::{ElementKind, Locks};
 
 pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};

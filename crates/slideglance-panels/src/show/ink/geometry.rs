@@ -3,8 +3,8 @@
 
 use egui::{Pos2, pos2};
 use slideglance_model::deck::Deck;
-use slideglance_model::ink::InkTrace;
 use slideglance_render::slide_size;
+use typecore_model::ink::InkTrace;
 
 /// How far from a stroke a press picks it, in slide pixels (3 pt at 96 dpi).
 pub const PICK_REACH_PX: f32 = 4.0;

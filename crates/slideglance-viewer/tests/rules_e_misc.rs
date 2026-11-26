@@ -129,7 +129,7 @@ fn the_pen_width_is_a_slide_length_that_grows_with_the_zoom() {
     let deck = h.state().viewer.presentation().unwrap();
     let part = &slideglance_render::slide_inks(deck, 0)[0];
     assert_eq!(part.traces[0].brush.width, part.traces[1].brush.width);
-    let span = |t: &slideglance_model::ink::InkTrace| {
+    let span = |t: &typecore_model::ink::InkTrace| {
         let xs = t.points.iter().map(|p| p.x);
         xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min)
     };
