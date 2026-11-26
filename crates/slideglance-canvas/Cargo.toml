@@ -21,6 +21,7 @@ slideglance-color.workspace = true
 slideglance-render.workspace = true
 slideglance-raster.workspace = true
 slideglance-playback.workspace = true
+typecore-text.workspace = true
 slideglance-text.workspace = true
 slideglance-layout.workspace = true
 slideglance-registry.workspace = true

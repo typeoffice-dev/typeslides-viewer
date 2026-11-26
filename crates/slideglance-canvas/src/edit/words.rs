@@ -2,7 +2,7 @@
 //! input method is composing, and the edits a key, typed text or a composition asks for.
 //!
 //! Every place, move and range is answered by the body `slideglance-text` laid out
-//! (`slideglance_text::editing::Placed`, read through `SlideText::body`): a press picks a place
+//! (`typecore_text::editing::Placed`, read through `SlideText::body`): a press picks a place
 //! with `hit`, an arrow key moves by the unit and the heading the body's writing gives it
 //! (`Writing::arrow`), Backspace and Delete take the grapheme `move_caret` steps over. Edit
 //! mode counts places only to put the caret after the text it asked to write, so the caret
@@ -15,7 +15,7 @@
 
 use egui::{Event, ImeEvent, Key, Modifiers};
 use slideglance_draw::NodeKey;
-use slideglance_text::editing::{
+use typecore_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };
 

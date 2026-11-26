@@ -7,8 +7,8 @@ use slideglance_doc::{DeckFaces, DeckFiles, LayoutFailure, text_resolver_with};
 use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
 use slideglance_model::deck::Deck;
 use slideglance_render::{RenderOptions, TextFonts, UiLanguage};
-use slideglance_text::LayoutMemo;
 use typecore_model::linked::LinkedSource;
+use typecore_text::LayoutMemo;
 
 /// The faces a build's words are drawn in. Made again when the build changes, since the
 /// deck's embedded faces and the fonts in its folder are part of the chain. A copy shares

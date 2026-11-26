@@ -17,7 +17,7 @@ use slideglance_canvas::{
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::SourcePatch;
-use slideglance_text::editing::{TextPos, TextSpan};
+use typecore_text::editing::{TextPos, TextSpan};
 
 const FILE: &str = "slides/words.tsx";
 

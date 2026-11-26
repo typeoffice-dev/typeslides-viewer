@@ -22,7 +22,7 @@
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::{ElementGeometry, HitRule, SlideSite, hits};
-use slideglance_text::editing::Placed;
+use typecore_text::editing::Placed;
 
 use crate::drawn::DrawnSlide;
 use crate::place::SlideLayout;

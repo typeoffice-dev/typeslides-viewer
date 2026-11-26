@@ -26,7 +26,7 @@ use slideglance_doc::ENTRY;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::{Session, SourcePatch};
-use slideglance_text::editing::{TextPos, TextSpan};
+use typecore_text::editing::{TextPos, TextSpan};
 
 use crate::common::app_fonts;
 use slideglance_registry::kinds::SLIDE;

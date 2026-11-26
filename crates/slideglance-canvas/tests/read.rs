@@ -14,7 +14,7 @@ use harness::{
 };
 use slideglance_canvas::{Editing, Intent, Mode};
 use slideglance_draw::NodeKey;
-use slideglance_text::editing::TextPos;
+use typecore_text::editing::TextPos;
 
 fn note() -> NodeKey {
     NodeKey::new("words/1").unwrap()

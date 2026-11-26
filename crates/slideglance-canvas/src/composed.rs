@@ -47,7 +47,7 @@ use slideglance_draw::{Affine, DisplayList, NodeKey, Rect as SlideRect};
 use slideglance_model::deck::Deck;
 use slideglance_raster::ImageCache;
 use slideglance_render::{Composed, Composing, RenderOptions, render_composing};
-use slideglance_text::editing::{TextPos, TextSpan};
+use typecore_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
 use crate::drawn::{CanvasError, DrawnSlide};
