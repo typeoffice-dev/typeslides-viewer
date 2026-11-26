@@ -5,7 +5,7 @@
 use slideglance_l10n::Message;
 
 pub use slideglance_apphost::app_data::{
-    APP_DATA_FOLDER, AppData, AppDataError, DataNotices, Document, Fallback, Loaded,
+    AppData, AppDataError, DataNotices, Document, Fallback, Loaded,
 };
 
 use crate::Viewer;

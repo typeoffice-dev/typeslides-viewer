@@ -27,11 +27,13 @@ use std::os::unix::fs::OpenOptionsExt;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
+use slideglance_apphost::document_dir;
+
 #[cfg(not(target_arch = "wasm32"))]
 use crate::SessionError;
 
 /// The lock file, under the deck folder.
-pub const LOCK_FILE: &str = ".slideglance/lock";
+pub const LOCK_FILE: &str = concat!(document_dir!(), "/lock");
 
 /// The most bytes of the lock file a view reads: the two lines a writer writes, its process id
 /// and its program's file name, which a file system bounds at 255 bytes.
