@@ -51,7 +51,8 @@ pub use thumbnails::{MAX_THUMBNAIL_WIDTH, Thumbnail, ThumbnailError};
 
 pub(crate) use state::Skipped;
 
-use crate::commands::{Command, Group, Input, commands};
+use crate::command_row::{Chord, Input};
+use crate::commands::{Command, Group, commands};
 use crate::font_fetch::After;
 use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
@@ -656,7 +657,7 @@ impl Viewer {
             .filter(|spec| !is_frame_command(spec.command))
             .map(|spec| CommandInfo {
                 id: spec.id,
-                group: group_name(spec.group),
+                group: group_name(spec.product.group),
                 enabled: self.enabled(spec.command),
                 keys: spec
                     .inputs
@@ -819,7 +820,7 @@ fn refusal_of(refusal: &OpenRefusal) -> Refused {
 }
 
 /// The chord as a host writes it: `Mod`, `Alt`, `Shift`, then the key.
-fn chord_notation(chord: &crate::commands::Chord) -> String {
+fn chord_notation(chord: &Chord) -> String {
     let mut parts = Vec::new();
     if chord.command {
         parts.push("Mod".to_owned());

@@ -22,7 +22,8 @@ use muda::{
 };
 use slideglance_l10n::Localizer;
 use slideglance_viewer::Viewer;
-use slideglance_viewer::commands::{Chord, Command, MENU_BAR, MenuRole, MenuRow, SystemRow};
+use slideglance_viewer::command_row::{Chord, MenuRole, MenuRow, SystemRow};
+use slideglance_viewer::commands::{Command, MENU_BAR};
 
 /// One command row of the bar and what it was last set to.
 struct Row {
@@ -343,7 +344,8 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 #[cfg(test)]
 mod tests {
     use slideglance_l10n::{Language, Localizer};
-    use slideglance_viewer::commands::{MENU_BAR, MenuRow};
+    use slideglance_viewer::command_row::MenuRow;
+    use slideglance_viewer::commands::MENU_BAR;
     use slideglance_viewer::resources;
 
     use super::{

@@ -25,7 +25,7 @@ impl Viewer {
                         Some(SheetRow {
                             name: self.l10n.text(spec.label),
                             keys: shortcut_text(&self.l10n, command, notation)?,
-                            enabled: spec.when.needs != Need::Absent,
+                            enabled: spec.product.when.needs != Need::Absent,
                         })
                     })
                     .collect(),

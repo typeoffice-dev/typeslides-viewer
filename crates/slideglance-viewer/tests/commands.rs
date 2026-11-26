@@ -26,10 +26,10 @@ use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_session::Session;
+use slideglance_viewer::command_row::{Chord, Input, MenuRow};
 use slideglance_viewer::commands::{
-    COMMANDS, Chord, Command, Input, MENU_BAR, MenuRow, Need, Notation, PRESENTER_TOP, STATUS_BAR,
-    Slot, TOOLBAR, TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for,
-    shortcut_text,
+    COMMANDS, Command, MENU_BAR, Need, Notation, PRESENTER_TOP, STATUS_BAR, Slot, TOOLBAR,
+    TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
@@ -369,7 +369,7 @@ fn every_command_runs_from_each_of_its_keys() {
         for input in spec.inputs {
             let ctx = Context::default();
             let mut v = viewer();
-            match (spec.when.needs, input) {
+            match (spec.product.when.needs, input) {
                 (Need::Absent, Input::Chord(chord)) => {
                     for view in VIEWS {
                         v.set_view(view);
@@ -442,7 +442,7 @@ fn a_press_on_the_slide_runs_the_click_command_in_each_of_its_views() {
     let clicked = commands().filter(|s| s.inputs.contains(&Input::Click));
     let mut seen_views = 0;
     for spec in clicked {
-        for view in spec.when.views {
+        for view in spec.product.when.views {
             let ctx = Context::default();
             let mut v = viewer();
             enable(&ctx, &mut v, spec.command);
@@ -614,7 +614,9 @@ fn a_disabled_command_does_nothing_from_any_entry_point() {
     let mut v = Viewer::default();
     frame(&ctx, &mut v);
     for spec in commands() {
-        if spec.when.needs == Need::Nothing && spec.when.views.contains(&View::Normal) {
+        if spec.product.when.needs == Need::Nothing
+            && spec.product.when.views.contains(&View::Normal)
+        {
             assert!(v.enabled(spec.command), "{:?}", spec.command);
             continue;
         }
@@ -685,7 +687,7 @@ fn a_command_out_of_its_view_or_under_a_page_does_nothing() {
 fn the_shortcuts_page_lists_exactly_the_table() {
     let listed: Vec<Command> = sheet().into_iter().flat_map(|(_, rows)| rows).collect();
     let mut table: Vec<_> = commands().filter(|s| !s.inputs.is_empty()).collect();
-    table.sort_by_key(|s| (s.group as usize, s.command as usize));
+    table.sort_by_key(|s| (s.product.group as usize, s.command as usize));
     let table: Vec<Command> = table.into_iter().map(|s| s.command).collect();
     assert_eq!(listed, table);
 

@@ -14,11 +14,14 @@
 //! the platform the window runs on ([`Notation`]): macOS glyphs in the system's order
 //! (⌃⌥⇧⌘, then the key), as its menu bar draws them, or `Ctrl+Shift+E` elsewhere.
 
-use egui::{Key, Modifiers};
+use egui::Key;
 use slideglance_l10n::{Args, Key as TextKey, Localizer, ScreenText};
 use slideglance_look::Icon;
 
 use crate::View;
+use crate::command_row::{
+    CHORD_COPY, Chord, CommandSpec, Input, MenuRole, MenuRow, MenuSpec, Platforms, SystemRow,
+};
 use crate::keys::{
     VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_ANIMATIONS,
     VIEWER_COMMAND_ANIMATIONS__STATUS, VIEWER_COMMAND_BLACK_SCREEN, VIEWER_COMMAND_CLEAR_INK,
@@ -59,9 +62,7 @@ use crate::keys::{
     VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
     VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
     VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
-    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
-    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
-    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
+    VIEWER_MENU_SHOW, VIEWER_MENU_VIEW, VIEWER_MENU_WINDOW, VIEWER_SHORTCUT,
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
@@ -166,7 +167,7 @@ pub enum Command {
 impl Command {
     /// The command's row of [`COMMANDS`].
     #[must_use]
-    pub fn spec(self) -> &'static CommandSpec {
+    pub fn spec(self) -> &'static ViewerCommandSpec {
         &COMMANDS[self as usize]
     }
 
@@ -204,55 +205,6 @@ impl Group {
             Group::Show => VIEWER_GROUP_SHOW,
         }
     }
-}
-
-/// A key with the modifiers held. `command` is ⌘ on macOS and Ctrl elsewhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Chord {
-    pub key: Key,
-    pub command: bool,
-    pub alt: bool,
-    pub shift: bool,
-}
-
-impl Chord {
-    /// Whether `key` pressed with `modifiers` is this chord. Each modifier is matched exactly,
-    /// so ⇧⌘G is not ⌘G, except ⇧ for a key that a layout may type with it (`+`, which is
-    /// also its key typed without ⇧, `=`). A Control key held on macOS, where ⌘ is the command
-    /// modifier, is a modifier no chord has.
-    #[must_use]
-    pub fn matches(&self, key: Key, modifiers: Modifiers) -> bool {
-        let plus = matches!(self.key, Key::Plus);
-        let shift = plus || modifiers.shift == self.shift;
-        let control = modifiers.ctrl == (modifiers.command && !modifiers.mac_cmd);
-        (key == self.key || (plus && key == Key::Equals))
-            && modifiers.command == self.command
-            && modifiers.alt == self.alt
-            && shift
-            && control
-    }
-}
-
-/// One way to give a command from the keyboard or the pointer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
-    /// A key with modifiers.
-    Chord(Chord),
-    /// A press of the primary pointer button on the slide.
-    Click,
-    /// A press on a shape of the slide shown that starts one of its trigger sequences, by the
-    /// pointer or, from the keyboard, on the shape's button.
-    ShapeClick,
-    /// A slide number typed, then Return.
-    NumberThenReturn,
-    /// The platform's copy, ⌘C (Ctrl+C): its own event (`egui::Event::Copy`), which the
-    /// browser gives inside its copy event, the one place a page may write the clipboard.
-    Copy,
-    /// The platform's paste, ⌘V (Ctrl+V): its own event (`egui::Event::Paste`) with the
-    /// clipboard's text, which the browser gives inside its paste event, the one place a page
-    /// may read the clipboard. Only while no text field has the keyboard: a field pastes into
-    /// itself.
-    Paste,
 }
 
 const fn bare(key: Key) -> Input {
@@ -451,59 +403,16 @@ const fn presenting(views: &'static [View]) -> When {
     }
 }
 
-/// One row of the command table.
+/// What the viewer adds to a command's row: the group the shortcuts sheet lists it in and the
+/// views and needs it runs under.
 #[derive(Debug)]
-pub struct CommandSpec {
-    pub command: Command,
-    /// The identifier a menu item carries ([`Command::from_id`]).
-    pub id: &'static str,
+pub struct ViewerRow {
     pub group: Group,
-    /// Its name.
-    pub label: TextKey,
-    /// The Fluent icon it is drawn with.
-    pub icon: Option<Icon>,
-    /// The inputs that give it, the first the one a menu shows.
-    pub inputs: &'static [Input],
     pub when: When,
-    /// Whether the web viewer leaves it out: a browser window has no second display, its
-    /// window is the browser's to close and the web viewer keeps no recent list.
-    pub desktop_only: bool,
 }
 
-impl CommandSpec {
-    /// Whether the viewer built for this platform has the command.
-    #[must_use]
-    pub fn on_this_platform(&self) -> bool {
-        self.on(cfg!(target_arch = "wasm32"))
-    }
-
-    /// Whether the web viewer (`web`) or the desktop viewer has the command.
-    #[must_use]
-    pub fn on(&self, web: bool) -> bool {
-        !(self.desktop_only && web)
-    }
-
-    /// The chords that give it.
-    pub fn chords(&self) -> impl Iterator<Item = &'static Chord> {
-        self.inputs.iter().filter_map(|i| match i {
-            Input::Chord(c) => Some(c),
-            Input::Click
-            | Input::ShapeClick
-            | Input::NumberThenReturn
-            | Input::Copy
-            | Input::Paste => None,
-        })
-    }
-
-    /// The chord a menu row of the command carries: its first chord, or ⌘C for the
-    /// platform's copy.
-    #[must_use]
-    pub fn menu_chord(&self) -> Option<&'static Chord> {
-        self.chords()
-            .next()
-            .or_else(|| self.inputs.contains(&Input::Copy).then_some(&CHORD_COPY))
-    }
-}
+/// A row of the viewer's table.
+pub type ViewerCommandSpec = CommandSpec<Command, ViewerRow>;
 
 #[allow(clippy::too_many_arguments)]
 const fn row(
@@ -515,23 +424,25 @@ const fn row(
     inputs: &'static [Input],
     when: When,
     desktop_only: bool,
-) -> CommandSpec {
+) -> ViewerCommandSpec {
     CommandSpec {
         command,
         id,
-        group,
         label,
         icon,
         inputs,
-        when,
-        desktop_only,
+        platforms: match desktop_only {
+            true => Platforms::DESKTOP,
+            false => Platforms::ALL,
+        },
+        product: ViewerRow { group, when },
     }
 }
 
 /// The viewer's commands, in [`Command`]'s order, which is the order the shortcuts sheet
 /// lists them in within their groups.
 #[rustfmt::skip]
-pub const COMMANDS: &[CommandSpec] = &[
+pub const COMMANDS: &[ViewerCommandSpec] = &[
     row(C::Open, "open", P, VIEWER_COMMAND_OPEN, Some(Icon::FolderOpen), &[cmd(Key::O)], When { views: WINDOWED, over_pages: false, needs: Need::Opener }, false),
     row(C::OpenRecent, "open-recent", P, VIEWER_COMMAND_OPEN_RECENT, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::Recent }, true),
     row(C::OpenInNewWindow, "open-in-new-window", P, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::RecentWindow }, true),
@@ -666,7 +577,7 @@ pub fn left_out_of_menus(command: Command, enabled: bool) -> bool {
 }
 
 /// The commands the viewer built for this platform has, in table order.
-pub fn commands() -> impl Iterator<Item = &'static CommandSpec> {
+pub fn commands() -> impl Iterator<Item = &'static ViewerCommandSpec> {
     COMMANDS.iter().filter(|s| s.on_this_platform())
 }
 
@@ -841,55 +752,7 @@ pub const PRESENTER_TOP: &[Slot] = &[
     Slot::Command(C::UseSlideShow, None),
 ];
 
-/// A row the operating system supplies to the macOS menu bar, under its own name and
-/// shortcut.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SystemRow {
-    Services,
-    Hide,
-    HideOthers,
-    ShowAll,
-    Quit,
-    Minimize,
-    Zoom,
-}
-
-impl SystemRow {
-    /// The row's name, as the system writes it in the UI language.
-    #[must_use]
-    pub fn label(self) -> TextKey {
-        match self {
-            SystemRow::Services => VIEWER_MENU_SERVICES,
-            SystemRow::Hide => VIEWER_MENU_HIDE,
-            SystemRow::HideOthers => VIEWER_MENU_HIDE_OTHERS,
-            SystemRow::ShowAll => VIEWER_MENU_SHOW_ALL,
-            SystemRow::Quit => VIEWER_MENU_QUIT,
-            SystemRow::Minimize => VIEWER_MENU_MINIMIZE,
-            SystemRow::Zoom => VIEWER_MENU_ZOOM,
-        }
-    }
-}
-
-/// One row of a menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuRow {
-    /// A command, under its menu name when it has one (`label`), with its shortcut when
-    /// `shortcut`, and a check mark when it is on when `check`.
-    Command {
-        command: Command,
-        label: Option<TextKey>,
-        shortcut: bool,
-        check: bool,
-    },
-    Separator,
-    /// A row the system supplies.
-    System(SystemRow),
-    /// The app's open windows, one row each under its title, the window in front checked;
-    /// choosing a row brings that window forward (viewer.md 「여러 창」 창 목록).
-    Windows,
-}
-
-const fn item(command: Command, label: Option<TextKey>) -> MenuRow {
+const fn item(command: Command, label: Option<TextKey>) -> MenuRow<Command> {
     MenuRow::Command {
         command,
         label,
@@ -898,7 +761,7 @@ const fn item(command: Command, label: Option<TextKey>) -> MenuRow {
     }
 }
 
-const fn checked(command: Command, label: Option<TextKey>) -> MenuRow {
+const fn checked(command: Command, label: Option<TextKey>) -> MenuRow<Command> {
     MenuRow::Command {
         command,
         label,
@@ -907,29 +770,8 @@ const fn checked(command: Command, label: Option<TextKey>) -> MenuRow {
     }
 }
 
-/// What the system adds to a menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuRole {
-    /// The application menu, named after the app.
-    App,
-    /// Nothing.
-    Plain,
-    /// The menu the system takes for the window commands (minimize, zoom).
-    Window,
-    /// The search over the menus.
-    Help,
-}
-
-/// One menu of the macOS menu bar.
-#[derive(Debug)]
-pub struct MenuSpec {
-    pub title: TextKey,
-    pub role: MenuRole,
-    pub rows: &'static [MenuRow],
-}
-
 /// The macOS menu bar, left to right, in the order of the system's presentation app.
-pub const MENU_BAR: &[MenuSpec] = &[
+pub const MENU_BAR: &[MenuSpec<Command>] = &[
     MenuSpec {
         title: VIEWER_MENU_APP,
         role: MenuRole::App,
@@ -1167,14 +1009,6 @@ const CHORD_RETURN: Chord = Chord {
     shift: false,
 };
 
-/// The keys of the platform's copy ([`Input::Copy`]), as the sheet and the menus write them.
-const CHORD_COPY: Chord = Chord {
-    key: Key::C,
-    command: true,
-    alt: false,
-    shift: false,
-};
-
 /// The keys of the platform's paste ([`Input::Paste`]), as the sheet writes them.
 const CHORD_PASTE: Chord = Chord {
     key: Key::V,
@@ -1198,7 +1032,7 @@ pub fn sheet_for(web: bool) -> Vec<(Group, Vec<Command>)> {
         .map(|g| {
             let rows = COMMANDS
                 .iter()
-                .filter(|s| s.on(web) && s.group == *g && !s.inputs.is_empty())
+                .filter(|s| s.on(web) && s.product.group == *g && !s.inputs.is_empty())
                 .map(|s| s.command)
                 .collect::<Vec<_>>();
             (*g, rows)

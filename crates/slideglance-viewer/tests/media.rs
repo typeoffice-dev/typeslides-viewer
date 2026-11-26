@@ -23,7 +23,8 @@ use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_l10n::Language;
 use slideglance_session::Session;
-use slideglance_viewer::commands::{Command, Input, Need, commands};
+use slideglance_viewer::command_row::Input;
+use slideglance_viewer::commands::{Command, Need, commands};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};
 use support::media::{CLIP, Recorder, TONE};
@@ -245,7 +246,7 @@ fn the_media_commands_act_on_the_media_playing() {
 /// (desktop/show-media-features, web/show-media-features) press them on a video with bookmarks.
 #[test]
 fn every_media_command_runs_from_each_of_its_keys() {
-    let media = commands().filter(|s| s.when.needs == Need::Media);
+    let media = commands().filter(|s| s.product.when.needs == Need::Media);
     let mut ran = 0;
     for spec in media {
         if matches!(
