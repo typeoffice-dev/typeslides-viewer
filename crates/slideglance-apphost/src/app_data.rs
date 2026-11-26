@@ -1,7 +1,7 @@
 //! The app data the viewer and the editor keep: the recent list, and the settings and window
 //! places the apps keep beside it. It is the one place either app reads or writes them.
 //!
-//! On the desktop the app data is a folder ([`APP_DATA_FOLDER`] in the system's data folder)
+//! On the desktop the app data is a folder ([`SLIDEGLANCE`]`.data_folder` in the system's data folder)
 //! the two apps share; in the browser it is the page's local storage, each document under the
 //! key `SlideGlance/<name>`. Both hold the same documents ([`Document`]): JSON with the
 //! document's schema version beside its fields, `{"schema": 1, …}`.
@@ -24,9 +24,7 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-/// The name of the app data folder in the system's data folder, and the prefix of the
-/// browser's storage keys.
-pub const APP_DATA_FOLDER: &str = "SlideGlance";
+use crate::identity::SLIDEGLANCE;
 
 /// A document the app data holds.
 pub trait Document: Serialize + DeserializeOwned + Default + Clone {
@@ -197,13 +195,13 @@ impl AppData {
         AppData { dir }
     }
 
-    /// The app data of this system: [`APP_DATA_FOLDER`] in the system's data folder
+    /// The app data of this system: [`SLIDEGLANCE`]`.data_folder` in the system's data folder
     /// (`~/Library/Application Support` on macOS, `%APPDATA%` on Windows, `$XDG_DATA_HOME` or
     /// `~/.local/share` elsewhere, as `dirs::data_dir` reads them); `None` when the system
     /// names no data folder.
     #[must_use]
     pub fn system() -> Option<Self> {
-        dirs::data_dir().map(|dir| AppData::new(dir.join(APP_DATA_FOLDER)))
+        dirs::data_dir().map(|dir| AppData::new(dir.join(SLIDEGLANCE.data_folder)))
     }
 
     /// The folder.
@@ -274,7 +272,7 @@ fn storage() -> Result<web_sys::Storage, AppDataError> {
 /// The storage key of the document `name`.
 #[cfg(target_arch = "wasm32")]
 fn key(name: &str) -> String {
-    format!("{APP_DATA_FOLDER}/{name}")
+    format!("{}/{name}", SLIDEGLANCE.data_folder)
 }
 
 /// What a window tells of the app data, one bar per document at most: the documents read as
@@ -554,7 +552,7 @@ mod tests {
     #[test]
     fn the_system_folder_ends_in_the_app_folder() {
         if let Some(data) = AppData::system() {
-            assert!(data.dir().ends_with(APP_DATA_FOLDER));
+            assert!(data.dir().ends_with(SLIDEGLANCE.data_folder));
         }
     }
 }

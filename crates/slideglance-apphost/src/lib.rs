@@ -12,6 +12,7 @@
 //! setting, a window's place or the recent list changes, and a job runs on its own thread.
 
 pub mod app_data;
+pub mod identity;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
 pub mod language;

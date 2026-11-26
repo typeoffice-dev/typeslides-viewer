@@ -5,6 +5,8 @@ use std::ffi::OsStr;
 
 use unicode_normalization::UnicodeNormalization;
 
+use crate::identity::SLIDEGLANCE;
+
 /// The extension a PDF file name ends in.
 pub const PDF_EXTENSION: &str = ".pdf";
 
@@ -32,7 +34,7 @@ pub fn file_stem(name: &str) -> String {
         .collect();
     let kept = replaced.trim_matches(|c: char| c == '.' || c.is_whitespace());
     match kept.is_empty() {
-        true => "deck".to_string(),
+        true => SLIDEGLANCE.default_stem.to_string(),
         false => kept.to_string(),
     }
 }
