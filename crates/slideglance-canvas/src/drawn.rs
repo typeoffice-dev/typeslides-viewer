@@ -9,7 +9,7 @@
 //! drawing. A slide a build changed loses both at once ([`SlideCache::invalidate`]). The size
 //! of every slide drawn is kept beside them (one pair of numbers a slide of the deck), so a
 //! picture kept is found without drawing its slide again, and so is what its text was drawn
-//! in ([`SlideFonts`], the families a face of another family drew, a few rows a slide): the
+//! in ([`DrawingFonts`], the families a face of another family drew, a few rows a slide): the
 //! font report reads it for every slide drawn since the slide last changed
 //! ([`SlideCache::fonts`]), whatever drawing was released since.
 //!
@@ -37,7 +37,7 @@ use slideglance_draw::Picture as ListPicture;
 use slideglance_draw::{
     Affine, DisplayList, DrawError, ImageData, ImageId, Item, NodeKey, Point, Rect,
 };
-use slideglance_font::SlideFonts;
+use slideglance_font::DrawingFonts;
 use slideglance_model::deck::Deck;
 use slideglance_playback::PlaybackError;
 use slideglance_raster::{ImageCache, RasterError};
@@ -194,7 +194,7 @@ pub struct DrawnSlide {
     /// The drawing, with where every character of its words is drawn.
     pub rendered: Rendered,
     /// What the slide's text was drawn in: the families a face of another family drew.
-    pub fonts: SlideFonts,
+    pub fonts: DrawingFonts,
     /// Every keyed group's box, in drawing order.
     pub boxes: Vec<ElementBox>,
     /// Whether the drawing recorded edit mode's geometry ([`RenderOptions::edit_geometry`]):
@@ -415,7 +415,7 @@ pub struct SlideCache {
     sizes: BTreeMap<String, (usize, (f64, f64))>,
     /// What each slide drawn since it last changed had its text drawn in, with the index it
     /// was drawn at.
-    fonts: BTreeMap<String, (usize, SlideFonts)>,
+    fonts: BTreeMap<String, (usize, DrawingFonts)>,
     /// Counts the changes to `fonts`, so a reader folds them again only when it moved.
     fonts_changes: u64,
     pictures: BTreeMap<(String, usize, [usize; 2]), Picture>,
@@ -928,7 +928,7 @@ impl SlideCache {
 
     /// Keeps what the slide `key` at `index` had its text drawn in, counting a change only
     /// when it differs from what was kept.
-    fn note_fonts(&mut self, key: &str, index: usize, fonts: &SlideFonts) {
+    fn note_fonts(&mut self, key: &str, index: usize, fonts: &DrawingFonts) {
         let same = self
             .fonts
             .get(key)
@@ -942,7 +942,7 @@ impl SlideCache {
     /// What the text of each slide of `deck` drawn since it last changed was drawn in, by the
     /// slide's index, in key order. A slide not drawn yet, or drawn at another index, is not
     /// among them.
-    pub fn fonts<'a>(&'a self, deck: &'a Deck) -> impl Iterator<Item = (usize, &'a SlideFonts)> {
+    pub fn fonts<'a>(&'a self, deck: &'a Deck) -> impl Iterator<Item = (usize, &'a DrawingFonts)> {
         self.fonts.iter().filter_map(|(key, (index, fonts))| {
             deck.slides
                 .get(*index)
@@ -1338,7 +1338,7 @@ pub(crate) fn draw_slide(
         text_geometry: true,
         ..*options
     };
-    let (rendered, fonts) = SlideFonts::recording(|| render_slide(deck, index, &options));
+    let (rendered, fonts) = DrawingFonts::recording(|| render_slide(deck, index, &options));
     let rendered = rendered.map_err(CanvasError::Render)?;
     let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
         .map_err(|e| CanvasError::MissingFace(e.0))?;

@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use slideglance_canvas::SlideCache;
 use slideglance_doc::{UnreadFace, UnreadReason};
-use slideglance_font::{DeckFontUse, InstalledFamily, SubstitutedFamily};
+use slideglance_font::{DocumentFontUse, InstalledFamily, SubstitutedFamily};
 use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_look::widgets::{ReportRow, ReportSection};
 use slideglance_model::deck::Deck;
@@ -69,7 +69,7 @@ impl FontReport {
             return;
         }
         self.seen = Some(seen);
-        let used = DeckFontUse::of(cache.fonts(&built.deck), &[]);
+        let used = DocumentFontUse::of(cache.fonts(&built.deck), &[]);
         self.substituted = used.substituted;
         self.installed = used.installed;
         self.unread = unread_fonts(shown.unread_faces());
