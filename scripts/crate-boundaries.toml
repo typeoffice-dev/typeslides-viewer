@@ -1,0 +1,51 @@
+# Where each SlideGlance crate this repository holds or names goes when TypeCORE is cut out
+# (slideglance-builder's scripts/crate-boundaries.py checks it). A neutral crate depends on
+# neutral crates only; a pending crate is TypeCORE's once the product crates its row lists are
+# cut from it.
+public = true
+
+neutral = [
+    "slideglance-about-build",
+    "slideglance-apphost",
+    "slideglance-color",
+    "slideglance-compose",
+    "slideglance-draw",
+    "slideglance-font",
+    "slideglance-image",
+    "slideglance-l10n",
+    "slideglance-l10n-build",
+    "slideglance-look",
+    "slideglance-units",
+]
+
+product = [
+    "slideglance-author",
+    "slideglance-canvas",
+    "slideglance-doc",
+    "slideglance-embed",
+    "slideglance-lang",
+    "slideglance-model",
+    "slideglance-panels",
+    "slideglance-playback",
+    "slideglance-pptx",
+    "slideglance-registry",
+    "slideglance-render",
+    "slideglance-session",
+    "slideglance-text",
+    "slideglance-viewer",
+    "slideglance-viewer-desktop",
+    "slideglance-viewer-web",
+]
+
+private = [
+    "slideglance-desktop",
+    "slideglance-edit",
+    "slideglance-mcp",
+    "slideglance-ui",
+    "slideglance-web",
+]
+
+[pending]
+"slideglance-layout" = ["slideglance-model", "slideglance-text"]
+"slideglance-pdf" = ["slideglance-text"]
+"slideglance-raster" = ["slideglance-text"]
