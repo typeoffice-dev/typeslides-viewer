@@ -12,11 +12,12 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
-use slideglance_model::deck::{Deck, Layout, Master, RelTarget, Relationship};
+use slideglance_model::deck::{Deck, Layout, Master};
 use slideglance_model::schema::p;
 use slideglance_raster::ImageCache;
 use slideglance_render::{RenderOptions, render_layout, slide_size};
 use typecore_model::assets::AssetId;
+use typecore_model::relationship::{RelTarget, Relationship};
 use typecore_model::schema::a;
 
 use crate::drawn::{CanvasError, picture_scale, pixels};
