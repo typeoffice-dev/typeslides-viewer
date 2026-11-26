@@ -25,7 +25,8 @@ use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::QUESTION_WIDTH;
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, TextField, Tone};
-use slideglance_pptx::{CryptoError, PptxError, RepairDate, RepairLanguage, Unlocking};
+use slideglance_pptx::{PptxError, RepairDate, RepairLanguage, Unlocking};
+use typecore_package::CryptoError;
 
 use crate::keys::{
     VIEWER_PASSWORD_CANCEL, VIEWER_PASSWORD_FIELD, VIEWER_PASSWORD_FILE_NAME, VIEWER_PASSWORD_OPEN,

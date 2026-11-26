@@ -30,9 +30,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::borrow::Cow;
 
 use slideglance_pptx::{
-    InkPartEdit, PackageBytes, PptxError, ReadLimits, Unlocking, Written, encrypt, is_encrypted,
-    part_names, repair_zip, set_slide_ink, set_slides_hidden, unlock,
+    InkPartEdit, PackageBytes, PptxError, Unlocking, Written, encrypt, is_encrypted, part_names,
+    repair_zip, set_slide_ink, set_slides_hidden, unlock,
 };
+use typecore_package::ReadLimits;
 
 use super::Session;
 use crate::SessionError;

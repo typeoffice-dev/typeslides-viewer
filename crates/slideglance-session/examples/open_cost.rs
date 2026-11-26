@@ -13,8 +13,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
+use typecore_package::ReadLimits;
 
 /// The resident size of this process in MB, read from `ps`.
 fn resident_mb() -> f64 {

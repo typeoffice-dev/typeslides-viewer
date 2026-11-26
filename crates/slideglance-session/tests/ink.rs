@@ -16,12 +16,13 @@ use std::time::{Duration, Instant};
 use common::deck_files;
 use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, import_pptx};
 use slideglance_model::schema::p;
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::PackageOrigin;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent,
 };
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
+use typecore_package::ReadLimits;
 
 /// The test deck imported from the package it exports: modules carrying the import marker,
 /// which a content part is written in.

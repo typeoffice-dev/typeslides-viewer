@@ -18,6 +18,7 @@ neutral = [
     "slideglance-look",
     "slideglance-units",
     "typecore-model",
+    "typecore-package",
 ]
 
 product = [

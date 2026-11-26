@@ -18,9 +18,10 @@ use std::time::Instant;
 
 use slideglance_doc::InkEdit;
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::PackageOrigin;
 use slideglance_session::{Session, Snapshot};
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
+use typecore_package::ReadLimits;
 
 fn stroke() -> Vec<InkTrace> {
     let points = (0..40)

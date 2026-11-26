@@ -14,10 +14,11 @@ use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
 use slideglance_doc::{Built, ENTRY, HiddenError};
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::PackageOrigin;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent, Snapshot,
 };
+use typecore_package::ReadLimits;
 
 fn hidden(built: Option<&Built>) -> Vec<usize> {
     let deck = &built.unwrap().deck;

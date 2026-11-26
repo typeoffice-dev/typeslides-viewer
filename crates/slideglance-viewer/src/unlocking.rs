@@ -44,9 +44,10 @@ use slideglance_panels::unlocking::{
     Answer, Locked as Waiting, PasswordForm, Question, password_body, password_spec, repair_body,
     repair_spec, repaired, unverified_body, unverified_spec,
 };
-use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
+use slideglance_pptx::{PackageOrigin, Unlocking};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
+use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;
@@ -142,7 +143,8 @@ impl Viewer {
     /// another open or dialog is up.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ask_integrity_again(&mut self) {
-        use slideglance_pptx::{CryptoError, PptxError};
+        use slideglance_pptx::PptxError;
+        use typecore_package::CryptoError;
 
         if self.reading.is_some() || self.hosts.dialogs.current().is_some() {
             return;

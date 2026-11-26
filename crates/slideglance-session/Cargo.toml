@@ -17,6 +17,7 @@ slideglance-doc.workspace = true
 slideglance-registry.workspace = true
 slideglance-image.workspace = true
 slideglance-apphost.workspace = true
+typecore-package.workspace = true
 slideglance-pptx.workspace = true
 slideglance-font.workspace = true
 slideglance-lang.workspace = true

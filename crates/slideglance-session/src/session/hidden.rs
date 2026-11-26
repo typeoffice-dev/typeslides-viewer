@@ -33,7 +33,9 @@ use slideglance_doc::slides_hidden_patches;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{AssetError, read_deck_file, write_by_rename};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_pptx::{ReadLimits, set_slides_hidden};
+use slideglance_pptx::set_slides_hidden;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;

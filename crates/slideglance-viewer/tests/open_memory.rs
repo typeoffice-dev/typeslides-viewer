@@ -17,13 +17,14 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::Key;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::PackageOrigin;
 use slideglance_session::{Session, SessionError};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::RecentKind;
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
 };
+use typecore_package::ReadLimits;
 
 fn app() -> Arc<AppFonts> {
     common::app_fonts()

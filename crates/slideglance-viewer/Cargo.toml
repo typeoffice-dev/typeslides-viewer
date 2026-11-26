@@ -22,6 +22,7 @@ slideglance-model.workspace = true
 slideglance-color.workspace = true
 slideglance-render.workspace = true
 slideglance-pdf.workspace = true
+typecore-package.workspace = true
 slideglance-pptx.workspace = true
 slideglance-doc.workspace = true
 slideglance-author.workspace = true

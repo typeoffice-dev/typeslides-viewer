@@ -31,8 +31,10 @@ use std::path::Path;
 use slideglance_doc::write_by_rename;
 use slideglance_doc::{AssetError, InkChange, InkEdit, Sources, ink_part, slide_ink_edit};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_pptx::{InkPartEdit, ReadLimits, set_slide_ink};
+use slideglance_pptx::{InkPartEdit, set_slide_ink};
 use typecore_model::assets::{DeckFiles, FileBytes};
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;
