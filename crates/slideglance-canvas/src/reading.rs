@@ -17,7 +17,8 @@
 //! next frame's walk its new words, and no other slide is read.
 
 use slideglance_model::deck::Slide;
-use slideglance_model::schema::{a, p};
+use slideglance_model::schema::p;
+use typecore_model::schema::a;
 
 /// One element of a slide as a screen reader reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -309,7 +310,7 @@ mod tests {
             if decorative {
                 p.ext_lst = Some(Box::new(a::NonVisualDrawingPropsExtensionList {
                     ext: vec![a::NonVisualDrawingPropsExtension {
-                        decorative: Some(Box::new(slideglance_model::schema::adec::Decorative {
+                        decorative: Some(Box::new(typecore_model::schema::adec::Decorative {
                             val: Some(true),
                             ..Default::default()
                         })),
@@ -489,7 +490,7 @@ mod tests {
         {
             props.ext_lst = Some(Box::new(a::NonVisualDrawingPropsExtensionList {
                 ext: vec![a::NonVisualDrawingPropsExtension {
-                    decorative: Some(Box::new(slideglance_model::schema::adec::Decorative {
+                    decorative: Some(Box::new(typecore_model::schema::adec::Decorative {
                         val: Some(false),
                         ..Default::default()
                     })),

@@ -24,9 +24,9 @@ use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS,
 use slideglance_look::tokens::touch;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
-use slideglance_model::ink::InkEffect;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
+use typecore_model::ink::InkEffect;
 
 use super::answers::{SavedInkEdit, ShowAnswer};
 use super::cx::{Picked, ShowCx, ShowPrefs};

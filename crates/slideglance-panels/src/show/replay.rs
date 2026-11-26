@@ -12,9 +12,9 @@ use std::sync::Arc;
 use egui::{Context, Rect, Ui};
 use slideglance_look::pace::ask_next_frame;
 use slideglance_model::deck::{Deck, RelKind};
-use slideglance_model::ink::InkTrace;
 use slideglance_model::schema::p;
 use slideglance_render::slide_inks;
+use typecore_model::ink::InkTrace;
 
 use super::cx::ShowCx;
 use super::ink::geometry::slide_height_emu;
@@ -301,7 +301,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use slideglance_model::ink::{InkBrush, InkPoint};
+    use typecore_model::ink::{InkBrush, InkPoint};
 
     fn trace(at: Option<f64>, length_emu: f64) -> InkTrace {
         InkTrace {

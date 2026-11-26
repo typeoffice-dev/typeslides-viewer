@@ -30,9 +30,9 @@ use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::write_by_rename;
 use slideglance_doc::{AssetError, InkChange, InkEdit, Sources, ink_part, slide_ink_edit};
-use slideglance_model::assets::{DeckFiles, FileBytes};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::{InkPartEdit, ReadLimits, set_slide_ink};
+use typecore_model::assets::{DeckFiles, FileBytes};
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;

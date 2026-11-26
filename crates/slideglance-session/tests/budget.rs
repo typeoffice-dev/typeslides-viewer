@@ -6,9 +6,9 @@ mod common;
 use std::cell::Cell;
 
 use common::{Rng, blue_png, deck_copy, next_step, session};
-use slideglance_model::assets::AssetError;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{AppliedCache, Session, SourcePatch, Work};
+use typecore_model::assets::AssetError;
 
 const K: usize = 30;
 
@@ -309,7 +309,7 @@ fn an_edit_to_a_released_picture_is_undone_from_the_folder() {
     assert_eq!(std::fs::read(root.join("img/a.png")).unwrap(), original);
     assert_eq!(
         s.files().id("img/a.png"),
-        Some(slideglance_model::assets::AssetId::of(&original))
+        Some(typecore_model::assets::AssetId::of(&original))
     );
 }
 

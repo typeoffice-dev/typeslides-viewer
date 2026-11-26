@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 slideglance-compose.workspace = true
+typecore-model.workspace = true
 slideglance-model.workspace = true
 slideglance-doc.workspace = true
 slideglance-font.workspace = true

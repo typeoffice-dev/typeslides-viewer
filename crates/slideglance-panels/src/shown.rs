@@ -27,13 +27,13 @@ use slideglance_doc::{
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
-use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 use slideglance_registry::part::PartChanges;
 use slideglance_render::UiLanguage;
 use slideglance_session::{
     BuildState, FontFiles, ForeignProduct, Holder, PackageNames, Snapshot, SourceState,
 };
+use typecore_model::linked::LinkedSource;
 
 use crate::build_errors::{BuildError, build_errors};
 use crate::sections::{SlideRun, slide_runs};

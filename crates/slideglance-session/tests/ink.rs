@@ -15,13 +15,13 @@ use std::time::{Duration, Instant};
 
 use common::deck_files;
 use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, import_pptx};
-use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent,
 };
+use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 
 /// The test deck imported from the package it exports: modules carrying the import marker,
 /// which a content part is written in.
@@ -231,7 +231,7 @@ fn a_stroke_kept_with_its_time_has_it_in_the_file() {
         text.contains(r#"<inkml:timestamp xml:id="ts0" timeString="2026-10-31T01:17:11.413"/>"#),
         "{text}"
     );
-    let read = slideglance_model::ink::read_inkml(inkml, 100_000);
+    let read = typecore_model::ink::read_inkml(inkml, 100_000);
     assert_eq!(
         read.iter().map(|t| t.at).collect::<Vec<_>>(),
         [Some(second), Some(first)]

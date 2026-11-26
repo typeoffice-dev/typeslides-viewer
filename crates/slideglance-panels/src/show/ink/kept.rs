@@ -4,7 +4,7 @@
 //! strokes give the same ink parts.
 
 use slideglance_look::tokens::show::INK_COLORS;
-use slideglance_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
+use typecore_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 
 use crate::show::strokes::{InkColor, Nib, Stroke};
 use crate::widgets::effect_color;

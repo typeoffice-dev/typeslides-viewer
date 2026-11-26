@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use slideglance_doc::{AssetError, Sources, is_font_path};
-use slideglance_model::assets::{AssetId, DeckFiles, FileBytes};
+use typecore_model::assets::{AssetId, DeckFiles, FileBytes};
 
 /// The font files of a deck's `fonts/` folder, as one build read them: what its text is drawn
 /// through beside its embedded faces and the app font set

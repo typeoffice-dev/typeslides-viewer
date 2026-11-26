@@ -19,7 +19,7 @@ use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
 use crate::show::ink::ruler::{self, Ruler};
 use crate::show::strokes::{EFFECT_PENS, InkColor, Nib, Stroke as InkStroke};
-use slideglance_model::ink::{InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
+use typecore_model::ink::{InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 
 /// The colour `color` draws in.
 /// The colour an effect pen draws in: its swatch's; the pencil draws in the pen's colour, which

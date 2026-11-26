@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_doc::{Axis, CONFIG, DocError, VariantSelection};
-use slideglance_model::assets::DeckFiles;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, QUIET, SessionError, SessionThread, SlidesEvent, Snapshot,
 };
+use typecore_model::assets::DeckFiles;
 
 /// How long the tests wait for an event before they call it lost.
 const PATIENCE: Duration = Duration::from_secs(30);

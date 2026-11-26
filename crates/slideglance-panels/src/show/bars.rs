@@ -20,7 +20,7 @@ use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2, vec2};
 use slideglance_l10n::Key as TextKey;
 use slideglance_look::Icon;
 use slideglance_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
-use slideglance_model::ink::InkEffect;
+use typecore_model::ink::InkEffect;
 
 use super::answers::ShowAnswer;
 use super::cx::{ShowCx, ShowPrefs};

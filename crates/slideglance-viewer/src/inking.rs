@@ -17,9 +17,9 @@ use slideglance_doc::InkEditError;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use slideglance_model::deck::Deck;
-use slideglance_model::ink::{InkPoint, InkRasterOp, InkTrace};
 use slideglance_render::slide_size;
 use slideglance_session::{InkSaved, Saved, SessionError};
+use typecore_model::ink::{InkPoint, InkRasterOp, InkTrace};
 
 use crate::components::InkPick;
 use crate::frameless::{FrameEvent, InkTarget};

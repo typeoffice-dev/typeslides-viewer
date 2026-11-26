@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use egui::{Context, CursorIcon, Event, Key, Modifiers, Order, Rect, Sense, Ui};
 use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::widgets::MenuKind;
-use slideglance_model::ink::{InkEffect, InkRasterOp};
+use typecore_model::ink::{InkEffect, InkRasterOp};
 
 use crate::commands::Command;
 use crate::components::InkLayer;

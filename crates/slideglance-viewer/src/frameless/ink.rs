@@ -5,10 +5,10 @@
 use super::{ArgValue, CallArgs, CallError, FrameEvent};
 use crate::Viewer;
 use crate::settings::EraserSize;
-use slideglance_model::ink::InkEffect;
 use slideglance_panels::show::ink::kept::rgb_of;
 use slideglance_panels::show::strokes::{InkColor, MAX_POINTS, Nib, Stroke, Tool, Width};
 use slideglance_render::slide_size;
+use typecore_model::ink::InkEffect;
 
 /// Where the strokes drawn go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -21,9 +21,9 @@ use slideglance_doc::{
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
-use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 use slideglance_registry::part::PartChanges;
+use typecore_model::linked::LinkedSource;
 
 use crate::Session;
 use crate::event::ForeignProduct;
