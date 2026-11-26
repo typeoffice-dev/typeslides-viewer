@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
-use slideglance_pptx::{ReadLimits, Unlocking};
+use slideglance_pptx::Unlocking;
+use typecore_package::ReadLimits;
 
 use crate::background::{Opening, SessionThread};
 use crate::event::{Event, OpenError};

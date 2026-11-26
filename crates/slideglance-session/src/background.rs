@@ -38,7 +38,8 @@ use std::time::{Duration, Instant};
 
 use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
-use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
+use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
+use typecore_package::{CryptoError, ReadLimits};
 
 use crate::event::{Event, OpenError, QUIET, SlidesEvent};
 use crate::snapshot::Snapshot;

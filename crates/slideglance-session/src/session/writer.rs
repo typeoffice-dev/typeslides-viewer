@@ -22,7 +22,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use slideglance_doc::write_by_rename;
-use slideglance_pptx::{InkPartEdit, ReadLimits, set_slide_ink};
+use slideglance_pptx::{InkPartEdit, set_slide_ink};
+use typecore_package::ReadLimits;
 
 use super::hidden::{Own, Stamp};
 use crate::SessionError;

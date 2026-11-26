@@ -10,10 +10,9 @@
 use slideglance_canvas::CanvasError;
 use slideglance_doc::{Diagnostic, DocError, Severity};
 use slideglance_l10n::{Args, Message};
-use slideglance_pptx::{
-    CryptoError, DisassembleError, Limit, LimitExceeded, MergeError, PptxError,
-};
+use slideglance_pptx::{DisassembleError, MergeError, PptxError};
 use slideglance_render::RenderError;
+use typecore_package::{CryptoError, Limit, LimitExceeded};
 
 use crate::keys;
 

@@ -2,7 +2,7 @@
 //! presentation stays within the app's memory budget on each platform. Both apps read a
 //! presentation they open, and one a link plays in a show, within them.
 
-use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
+use typecore_package::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
