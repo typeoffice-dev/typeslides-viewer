@@ -16,9 +16,13 @@ neutral = [
     "slideglance-l10n",
     "slideglance-l10n-build",
     "slideglance-look",
+    "slideglance-pdf",
+    "slideglance-raster",
+    "slideglance-svg",
     "slideglance-units",
     "typecore-model",
     "typecore-package",
+    "typecore-text",
 ]
 
 product = [
@@ -49,6 +53,4 @@ private = [
 ]
 
 [pending]
-"slideglance-layout" = ["slideglance-model", "slideglance-text"]
-"slideglance-pdf" = ["slideglance-text"]
-"slideglance-raster" = ["slideglance-text"]
+"slideglance-layout" = ["slideglance-model"]

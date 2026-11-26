@@ -13,7 +13,7 @@ use harness::{State, click, harness_of, state};
 use slideglance_canvas::{Intent, LinkKind, LinkedText, Mode, OverlayStyle, SlideCache};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
-use slideglance_text::editing::{TextPos, TextSpan};
+use typecore_text::editing::{TextPos, TextSpan};
 
 /// The second paragraph of the note: 「Costs held.」.
 fn note() -> NodeKey {

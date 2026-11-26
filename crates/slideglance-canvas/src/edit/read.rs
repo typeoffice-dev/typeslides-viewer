@@ -135,7 +135,7 @@ impl EditState {
     }
 
     /// The words selected, as the body laid out on the drawing gives them
-    /// (`slideglance_text::editing::Placed::text`): paragraphs and line breaks as `\n`; `None`
+    /// (`typecore_text::editing::Placed::text`): paragraphs and line breaks as `\n`; `None`
     /// when no words are selected.
     #[must_use]
     pub fn selected_text(&self, drawn: &DrawnSlide) -> Option<String> {

@@ -12,7 +12,7 @@ use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_session::Session;
-use slideglance_text::editing::TextPos;
+use typecore_text::editing::TextPos;
 
 use super::tests::{deck_files, font_dir, session};
 use slideglance_draw::Rect as SlideRect;

@@ -2,7 +2,7 @@ use egui::{Event, Key, Modifiers};
 use slideglance_draw::{Affine, NodeKey, Rect};
 use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
 use slideglance_render::boxes::{ElementBox, element_at};
-use slideglance_text::editing::{Cursor, Placed, TextPos};
+use typecore_text::editing::{Cursor, Placed, TextPos};
 
 use super::*;
 use crate::hit::Target;

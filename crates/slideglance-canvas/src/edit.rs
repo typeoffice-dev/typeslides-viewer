@@ -6,7 +6,7 @@
 //! Every answer is read off the drawing ([`Answers`]): the element a press lands on by its
 //! outline under the hit rule (`crate::hit`), the handles from its edit geometry
 //! (`crate::handle`), the caret, the selection and the composition from the body of its words
-//! (`slideglance_text::editing`).
+//! (`typecore_text::editing`).
 //!
 //! Two levels of element, as PowerPoint selects them: a press on a member of a group selects
 //! the group, and a press on a member of a group already selected (or holding a selected
@@ -44,8 +44,8 @@ use slideglance_draw::{ImageData, NodeKey, Point, Rect};
 use slideglance_layout::Axis;
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::ElementFrame;
-use slideglance_text::editing::TextSpan;
 use typecore_model::element::{ElementKind, Locks};
+use typecore_text::editing::TextSpan;
 
 pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};

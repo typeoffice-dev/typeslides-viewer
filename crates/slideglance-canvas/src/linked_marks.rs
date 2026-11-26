@@ -6,7 +6,7 @@
 //! the lines.
 
 use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
-use slideglance_text::editing::TextPos;
+use typecore_text::editing::TextPos;
 
 use crate::edit::{EditState, LinkKind};
 use crate::hit::Answers;

@@ -6,7 +6,7 @@
 //! reason. The overlay marks each run ([`crate::Overlay::linked`]).
 
 use slideglance_draw::NodeKey;
-use slideglance_text::editing::{TextPos, TextSpan};
+use typecore_text::editing::{TextPos, TextSpan};
 
 /// What linked text is linked to, which picks its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
