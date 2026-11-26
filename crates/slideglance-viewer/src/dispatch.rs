@@ -10,7 +10,8 @@ use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use slideglance_l10n::Key as TextKey;
 
-use crate::commands::{Chord, Command, Input, Need, Notation, commands, shortcut_text};
+use crate::command_row::{Chord, Input};
+use crate::commands::{Command, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
 use crate::frameless;
@@ -65,7 +66,7 @@ impl Viewer {
     /// Whether `command` runs now, a press on a trigger shape under way (`trigger`) or not.
     pub(crate) fn enabled_with(&self, command: Command, trigger: bool) -> bool {
         let spec = command.spec();
-        let when = spec.when;
+        let when = spec.product.when;
         if self.completing.is_some()
             || (self.frame.on && frameless::is_frame_command(command))
             || !spec.on_this_platform()

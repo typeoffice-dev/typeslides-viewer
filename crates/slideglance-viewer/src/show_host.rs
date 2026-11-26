@@ -29,9 +29,8 @@ use slideglance_panels::show::{
 };
 use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 
-use crate::commands::{
-    Command, Input, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text,
-};
+use crate::command_row::Input;
+use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};
 use crate::font_fetch::FontDownloads;
 use crate::frameless::{DrawnAt, FrameEvent, InkTarget, ShowClick, ShowEnd};
 use crate::keys::{

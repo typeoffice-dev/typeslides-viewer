@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use slideglance_l10n::{Key as TextKey, Language, Localizer};
+use slideglance_viewer::command_row::{Input, MenuRow};
 use slideglance_viewer::commands::{
-    COMMANDS, GESTURES, Input, MENU_BAR, MenuRow, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
+    COMMANDS, GESTURES, MENU_BAR, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE,
 };
 use slideglance_viewer::{View, resources};
@@ -96,13 +97,13 @@ fn command_table() -> Value {
                 .collect();
             json!({
                 "id": spec.id,
-                "group": format!("{:?}", spec.group),
+                "group": format!("{:?}", spec.product.group),
                 "label": text_key(spec.label),
                 "inputs": inputs,
-                "views": spec.when.views.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>(),
-                "overPages": spec.when.over_pages,
-                "needs": format!("{:?}", spec.when.needs),
-                "desktopOnly": spec.desktop_only,
+                "views": spec.product.when.views.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>(),
+                "overPages": spec.product.when.over_pages,
+                "needs": format!("{:?}", spec.product.when.needs),
+                "desktopOnly": !spec.platforms.web,
             })
         })
         .collect();
@@ -238,7 +239,7 @@ fn drawn_frames() -> BTreeSet<String> {
 fn items() -> BTreeMap<String, bool> {
     let mut out = BTreeMap::new();
     for spec in COMMANDS {
-        let shipped = spec.when.needs != Need::Absent;
+        let shipped = spec.product.when.needs != Need::Absent;
         for (platform, web) in [("desktop", false), ("web", true)] {
             if spec.on(web) {
                 out.insert(format!("command:{}@{platform}", spec.id), shipped);

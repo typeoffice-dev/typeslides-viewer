@@ -58,6 +58,7 @@ pub mod app_log;
 pub mod build_state;
 pub mod changed;
 mod clip;
+pub mod command_row;
 pub mod commands;
 pub mod comments;
 pub mod components;

@@ -12,7 +12,8 @@ use slideglance_look::Icon;
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::SessionError;
-use slideglance_viewer::commands::{Command, Input, Slot, TOOLBAR_PHONE};
+use slideglance_viewer::command_row::Input;
+use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
 use slideglance_viewer::{PptxExportError, Viewer, pptx_download_notice, resources};
 
 /// The command is 「PPTX로 내보내기」 with the `arrow_export` icon and one chord, ⇧⌘S, and the

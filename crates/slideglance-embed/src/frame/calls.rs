@@ -11,7 +11,7 @@ use egui::{Context, Rect};
 use js_sys::{Function, Promise};
 use slideglance_font::HostedFace;
 use slideglance_viewer::Viewer;
-use slideglance_viewer::commands::Chord;
+use slideglance_viewer::command_row::Chord;
 use slideglance_viewer::frameless::CallArgs;
 use slideglance_viewer::web_media::WebMedia;
 use wasm_bindgen::JsCast as _;
