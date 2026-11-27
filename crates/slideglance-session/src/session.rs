@@ -14,7 +14,9 @@ use slideglance_doc::{
     drawn_changes_between, import_pptx_deferred, is_font_path, place_diagnostics, variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
+use slideglance_doc::{
+    LinkedReader, disk_path, read_deck_file, read_sources, remove_deck_file, write_deck_file,
+};
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
@@ -663,7 +665,7 @@ impl Session {
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
         let watch = FolderWatch::new(root)?;
-        let files = Sources::read_folder(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
+        let files = read_sources(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
             path: root.to_path_buf(),
             error,
         })?;
