@@ -57,6 +57,7 @@ libc.workspace = true
 
 [dev-dependencies]
 slideglance-author.workspace = true
+typecore-author.workspace = true
 sha2.workspace = true
 zip.workspace = true
 

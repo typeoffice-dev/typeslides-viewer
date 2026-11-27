@@ -6,12 +6,13 @@ mod common;
 
 use common::session;
 use slideglance_author::edit::{
-    EffectValue, Patch, add_effect, add_effect_for_shape, move_effect, remove_effect,
-    set_effect_prop,
+    EffectValue, add_effect, add_effect_for_shape, move_effect, remove_effect, set_effect_prop,
 };
 use slideglance_doc::{Built, ENTRY};
 use slideglance_model::effects::{EffectClass, EffectStart, effect_rows};
 use slideglance_session::{Session, SourcePatch};
+use typecore_author::edit::Patch;
+use typecore_author::position;
 use typecore_registry::Source;
 
 const FILE: &str = "slides/one.tsx";
@@ -22,7 +23,7 @@ fn text(s: &Session) -> String {
 
 fn slide_source(s: &Session) -> Source {
     let source = text(s);
-    let (line, column) = slideglance_author::position(&source, source.find("<Slide").unwrap());
+    let (line, column) = position(&source, source.find("<Slide").unwrap());
     Source {
         file: FILE.into(),
         line,
@@ -205,7 +206,7 @@ fn a_first_effect_that_starts_with_the_previous_one_starts_with_the_slide() {
 
 fn source_at(s: &Session, needle: &str) -> Source {
     let source = text(s);
-    let (line, column) = slideglance_author::position(&source, source.find(needle).unwrap());
+    let (line, column) = position(&source, source.find(needle).unwrap());
     Source {
         file: FILE.into(),
         line,
