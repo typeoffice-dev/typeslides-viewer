@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
 use slideglance_doc::DocError;
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::export_pptx;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{BuildState, LOCK_FILE, Session, SourcePatch, SourceState};
+use typecore_doc::Files;
 use typecore_package::{CryptoError, ReadLimits};
 
 const K: usize = 4;
@@ -245,7 +247,7 @@ fn retitled(title: &str) -> Files {
 }
 
 fn package(files: &Files) -> Vec<u8> {
-    slideglance_doc::export_pptx(files, ENTRY, None).unwrap()
+    export_pptx(files, ENTRY, None).unwrap()
 }
 
 /// Writes `bytes` over `file` as a program saving it does: into another file, then renamed.

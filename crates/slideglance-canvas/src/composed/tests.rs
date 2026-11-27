@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Rect as SlideRect};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_model::deck::Deck;
@@ -15,6 +15,7 @@ use slideglance_raster::{ImageCache, render_cached};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::element_boxes;
 use slideglance_session::{Session, SourcePatch};
+use typecore_doc::Files;
 use typecore_text::editing::TextPos;
 
 use super::{ComposedSlide, device_box, intersect, raster_box, wanted};
@@ -22,13 +23,14 @@ use crate::drawn::{DrawnSlide, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
 use crate::place::SlideLayout;
+use slideglance_doc::read_folder;
 
 const FILE: &str = "slides/bodies.tsx";
 
 /// The files of the composing test deck.
 pub(super) fn deck_files() -> Files {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/composing");
-    slideglance_doc::read_folder(&root).unwrap()
+    read_folder(&root).unwrap()
 }
 
 /// The app font set's folder.

@@ -5,8 +5,10 @@
 mod common;
 
 use common::{Rng, deck_files, next_step};
-use slideglance_doc::{Axis, Built, CONFIG, ENTRY, Files, VariantSelection};
+use slideglance_doc::build_variant;
+use slideglance_doc::{Axis, Built, CONFIG, ENTRY, VariantSelection};
 use slideglance_session::{Session, SourcePatch};
+use typecore_doc::Files;
 
 const CONFIG_TEXT: &str = r#"{
   "variants": {
@@ -31,7 +33,7 @@ fn size(id: &str) -> VariantSelection {
 }
 
 fn full(session: &Session) -> Built {
-    slideglance_doc::build_variant(session.files(), ENTRY, None, session.variant()).unwrap()
+    build_variant(session.files(), ENTRY, None, session.variant()).unwrap()
 }
 
 #[test]
@@ -121,7 +123,7 @@ fn the_fast_path_equals_the_full_path_on_every_edit_in_a_variant() {
         for i in 0..STEPS {
             let step = next_step(&s.files().to_files().unwrap(), &mut rng, true);
             step.run(&mut s);
-            let expected = slideglance_doc::build_variant(s.files(), ENTRY, None, &size(id));
+            let expected = build_variant(s.files(), ENTRY, None, &size(id));
             let same = match (&expected, s.built(), s.problem()) {
                 (Ok(full), Some(fast), None) => full == fast,
                 (Err(full), _, Some(fast)) => full.to_string() == fast.to_string(),

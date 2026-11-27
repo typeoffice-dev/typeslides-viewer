@@ -12,8 +12,9 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
-use slideglance_doc::{DocError, Sources};
+use slideglance_doc::DocError;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
+use typecore_doc::Sources;
 use typecore_package::{CryptoError, ReadLimits};
 
 use super::import_pptx;

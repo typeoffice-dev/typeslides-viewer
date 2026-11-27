@@ -14,20 +14,22 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::deck_files;
-use slideglance_doc::{Built, ENTRY, Files, InkEdit, InkEditError, import_pptx};
+use slideglance_doc::{Built, ENTRY, InkEdit, InkEditError, import_pptx};
+use slideglance_doc::{DocError, build, export_pptx};
 use slideglance_model::schema::p;
 use slideglance_pptx::PackageOrigin;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent,
 };
+use typecore_doc::Files;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 
 /// The test deck imported from the package it exports: modules carrying the import marker,
 /// which a content part is written in.
 fn imported() -> Files {
-    let package = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let package = export_pptx(&deck_files(), ENTRY, None).unwrap();
     import_pptx(&package).unwrap().files
 }
 
@@ -43,7 +45,7 @@ fn folder_of(name: &str, files: &Files) -> PathBuf {
 }
 
 fn equals_full_build(s: &Session) {
-    let full = slideglance_doc::build(s.files(), ENTRY, None).unwrap();
+    let full = build(s.files(), ENTRY, None).unwrap();
     assert!(
         s.problem().is_none(),
         "{:?}",
@@ -146,7 +148,7 @@ fn drained_for(s: &mut Session, span: Duration) -> bool {
 fn a_viewed_pptx_takes_ink_in_its_slide_parts_alone_and_is_not_imported_again_for_it() {
     let dir = scratch("ink-pptx");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -204,7 +206,7 @@ fn a_viewed_pptx_takes_ink_in_its_slide_parts_alone_and_is_not_imported_again_fo
 fn a_stroke_kept_with_its_time_has_it_in_the_file() {
     let dir = scratch("ink-time");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -273,7 +275,7 @@ fn slide_part(package: &[u8], index: usize) -> String {
 fn ink_in_a_signed_pptx_drops_its_signature_and_says_so() {
     let dir = scratch("ink-signed");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, signed::signed(&original)).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -373,7 +375,7 @@ fn a_slide_written_in_an_authored_module_is_refused() {
     assert_eq!(parts(s.built()), vec![0, 0]);
 }
 
-fn describe(error: &slideglance_doc::DocError) -> String {
+fn describe(error: &DocError) -> String {
     error.to_string()
 }
 
@@ -420,7 +422,7 @@ fn viewed_in_background(
 ) -> (Session, PathBuf, Vec<u8>) {
     let dir = scratch(name);
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -627,7 +629,7 @@ fn a_write_that_fails_takes_back_every_edit_not_written() {
 fn ink_written_in_the_background_to_a_signed_pptx_says_once_that_the_signature_went() {
     let dir = scratch("ink-background-signed");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, signed::signed(&original)).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -722,7 +724,7 @@ fn with_ballast(package: &[u8], megabytes: usize) -> Vec<u8> {
 fn an_ink_part_never_takes_the_name_of_a_part_the_file_gained_from_outside() {
     let dir = scratch("ink-names-outside");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -769,10 +771,7 @@ fn an_ink_part_never_takes_the_name_of_a_part_the_file_gained_from_outside() {
 fn a_thread_answers_ink_at_once_and_a_dropped_thread_leaves_it_written() {
     let dir = scratch("ink-thread-pptx");
     let file = dir.join("talk.pptx");
-    let original = with_ballast(
-        &slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap(),
-        48,
-    );
+    let original = with_ballast(&export_pptx(&deck_files(), ENTRY, None).unwrap(), 48);
     std::fs::write(&file, &original).unwrap();
     let thread = SessionThread::start(
         Opening::Pptx(file.clone(), ReadLimits::default()),
@@ -821,10 +820,7 @@ fn a_thread_answers_ink_at_once_and_a_dropped_thread_leaves_it_written() {
 fn a_thread_dropped_with_an_edit_asked_leaves_it_written() {
     let dir = scratch("ink-thread-asked");
     let file = dir.join("talk.pptx");
-    let original = with_ballast(
-        &slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap(),
-        48,
-    );
+    let original = with_ballast(&export_pptx(&deck_files(), ENTRY, None).unwrap(), 48);
     std::fs::write(&file, &original).unwrap();
     let thread = SessionThread::start(
         Opening::Pptx(file.clone(), ReadLimits::default()),
@@ -859,7 +855,7 @@ fn a_thread_dropped_with_an_edit_asked_leaves_it_written() {
 fn a_thread_says_which_ink_the_file_could_not_take() {
     let dir = scratch("ink-thread-unsaved");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let thread = SessionThread::start(
         Opening::Pptx(file.clone(), ReadLimits::default()),
@@ -912,7 +908,7 @@ fn edits_coming_faster_than_the_writer_writes_never_wait_for_it_past_the_bound()
 
     let dir = scratch("ink-background-bound");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let mut s2 = Session::view_pptx(
         PackageOrigin::File(file.clone()),
@@ -1014,7 +1010,7 @@ fn with_first_two_slides_swapped(package: &[u8]) -> Vec<u8> {
 fn ink_stays_on_its_slide_when_slides_are_hidden_or_reordered() {
     let dir = scratch("ink-stays-with-slide");
     let file = dir.join("talk.pptx");
-    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
     std::fs::write(&file, &original).unwrap();
     let mut s = Session::view_pptx(
         PackageOrigin::File(file.clone()),

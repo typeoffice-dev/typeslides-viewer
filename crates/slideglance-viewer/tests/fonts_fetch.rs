@@ -12,7 +12,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::read_folder;
 use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_look::widgets::BarOutcome;
 use slideglance_registry::kinds::SLIDE;
@@ -20,10 +21,11 @@ use slideglance_session::Session;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::{BarCommand, Viewer, keys};
+use typecore_doc::Files;
 
 /// The deck of [`support::japanese_deck_in`] as files, read from a folder under `dir`.
 fn deck(dir: &Path) -> Files {
-    slideglance_doc::read_folder(&support::japanese_deck_in(dir, "deck")).unwrap()
+    read_folder(&support::japanese_deck_in(dir, "deck")).unwrap()
 }
 
 /// A transport over the app font set's folder that records every address asked for.

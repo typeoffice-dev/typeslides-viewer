@@ -280,7 +280,7 @@ impl History {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_doc::{Files, Sources};
+    use typecore_doc::{Files, Sources};
 
     use super::*;
 

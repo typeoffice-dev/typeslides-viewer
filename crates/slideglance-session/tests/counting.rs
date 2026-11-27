@@ -8,9 +8,10 @@ mod common;
 use std::sync::Arc;
 
 use common::{Rng, Step, next_step};
-use slideglance_doc::{Built, ENTRY, Files, changes_between, drawn_changes_between};
+use slideglance_doc::{Built, ENTRY, changes_between, drawn_changes_between};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Session, SourcePatch};
+use typecore_doc::Files;
 
 /// The patch retitling the slide `slides/s<i>.tsx` of a generated deck.
 fn retitle(s: &Session, i: usize, title: &str) -> SourcePatch {

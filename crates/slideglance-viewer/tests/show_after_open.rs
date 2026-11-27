@@ -19,12 +19,14 @@ use std::time::{Duration, Instant};
 use cpu_time::ThreadTime;
 use egui::epaint::Shape;
 use egui::{Context, RawInput, Rect, TextureId, ViewportId, pos2, vec2};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_playback::Position;
 use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer};
 use support::{deck_in, scratch, viewer_in};
+use typecore_doc::Files;
 
 /// How long a frame nobody asked for is waited for before the window counts as stalled: past
 /// the longest a slide of these tests takes a drawing thread on a loaded machine.
@@ -149,7 +151,7 @@ fn a_show_started_as_soon_as_a_folder_opens_draws_its_slides() {
 /// its first last-resort face draws only once Carlito has arrived.
 fn calibri_deck() -> Files {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    let mut files = slideglance_doc::read_folder(&root).unwrap();
+    let mut files = read_folder(&root).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
     let theme = theme.replace("Slideglance Test Mtx Sample", "Calibri");

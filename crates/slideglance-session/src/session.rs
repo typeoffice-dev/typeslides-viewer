@@ -6,21 +6,22 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_doc::read_sources;
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
     AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, Changed, DiagnosticPlace, DocError,
-    Evaluated, Files, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, Sources,
+    Evaluated, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys,
     VariantSelection, VariantSettings, Work, changes_between_counting, deck_config,
     drawn_changes_between, import_pptx_deferred, is_font_path, place_diagnostics, variant_settings,
-};
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::{
-    LinkedReader, disk_path, read_deck_file, read_sources, remove_deck_file, write_deck_file,
 };
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 use slideglance_registry::part::PartChanges;
+use typecore_doc::{Files, Sources};
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
 use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
@@ -62,6 +63,7 @@ pub use hidden::Saved;
 pub use ink::InkSaved;
 #[cfg(not(target_arch = "wasm32"))]
 pub use ink::{InkLost, UNWRITTEN_LIMIT};
+use slideglance_doc::ENTRY;
 #[cfg(not(target_arch = "wasm32"))]
 use waiver::{FileDigest, Imported, Waiver, import_file};
 
@@ -431,7 +433,7 @@ impl Session {
         let files = folder.read_all().await?;
         let mut session = Session::with_sources_stepping(
             Sources::from_files(files),
-            slideglance_doc::ENTRY,
+            ENTRY,
             fonts,
             progress,
             Use::Write,
@@ -597,8 +599,7 @@ impl Session {
             }
             f
         });
-        let mut session =
-            Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress, Use::View);
+        let mut session = Session::with_sources(files, ENTRY, fonts, progress, Use::View);
         session.held = held;
         session.package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
@@ -641,14 +642,8 @@ impl Session {
     ) -> Result<Self, DocError> {
         let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let mut session = Session::with_sources_stepping(
-            files,
-            slideglance_doc::ENTRY,
-            fonts,
-            progress,
-            Use::View,
-        )
-        .await;
+        let mut session =
+            Session::with_sources_stepping(files, ENTRY, fonts, progress, Use::View).await;
         session.held = held;
         session.package = Some(Arc::new(PackageNames {
             file: String::new(),
@@ -673,8 +668,7 @@ impl Session {
             Some(_) => Use::Write,
             None => Use::View,
         };
-        let mut session =
-            Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress, using);
+        let mut session = Session::with_sources(files, ENTRY, fonts, progress, using);
         session.followed = Some(Followed {
             place: Place::Folder(Folder {
                 root: root.to_path_buf(),

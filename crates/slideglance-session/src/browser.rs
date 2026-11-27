@@ -20,7 +20,8 @@ use std::rc::Rc;
 use js_sys::{
     Array, AsyncIterator, Date, Error as JsError, Function, Object, Promise, Reflect, Uint8Array,
 };
-use slideglance_doc::{Files, KEPT_HIDDEN_FILES, skipped_in_deck_folder};
+use slideglance_doc::KEPT_HIDDEN_FILES;
+use typecore_doc::{Files, skipped_in_deck_folder};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};

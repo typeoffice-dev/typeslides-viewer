@@ -6,7 +6,8 @@
 use std::fmt;
 use std::ops::Range;
 
-use slideglance_doc::{AssetError, Sources};
+use slideglance_doc::AssetError;
+use typecore_doc::Sources;
 
 /// The text that replaces a byte range of one source.
 #[derive(Debug, Clone, PartialEq, Eq)]
