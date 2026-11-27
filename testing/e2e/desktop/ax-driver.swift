@@ -8,7 +8,10 @@
 // A pointer or scroll event goes to the session and reaches the window under the point, whatever
 // app owns it: before each one (and before a scroll warps the pointer) `refusal` checks that the
 // app under test is frontmost and that the window on top at the point is its own, and the request
-// fails, posting nothing more but the release of a button its own press still holds. With
+// fails, posting nothing more but the release of a button its own press still holds. A window the
+// Dock lays over the screen for a moment (owner Dock, layer 20) is waited out first: the list is
+// read again every 0.2 s for up to 10 s, nothing is posted meanwhile, and each wait is written
+// to standard error with its length ("waited ..."). With
 // SLIDEGLANCE_E2E_DRY set nothing is posted at all: each event that would go out is written to
 // standard error as "would post ...".
 //
@@ -248,20 +251,93 @@ func dryLine(_ what: String, at: CGPoint) {
     FileHandle.standardError.write("would post \(what) at \(at.x),\(at.y)\n".data(using: .utf8)!)
 }
 
+/// In dry mode, SLIDEGLANCE_E2E_DRY_OVERLAY=<n> stands a window list in for the system's: the
+/// first `n` reads find the Dock's overlay (owner Dock, layer 20) over the whole screen, the later
+/// ones the app's own window under every point. The front checks are SLIDEGLANCE_E2E_DRY_FRONT's.
+var dryOverlayReads = dryRun ? Int(ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY_OVERLAY"] ?? "") : nil
+
+/// How long a Dock overlay over a point is waited for, and how often the window list is read
+/// again meanwhile.
+let overlayLimit: TimeInterval = 10
+let overlayPoll: useconds_t = 200_000
+
+/// The seconds the request waited for Dock overlays, which its answer gives as `waited`.
+var overlayWaited: TimeInterval = 0
+
+/// The on-screen windows from the front back: the system's list, or the dry run's stand-in.
+func onScreenWindows() -> [[String: Any]] {
+    if let left = dryOverlayReads {
+        dryOverlayReads = left - 1
+        let whole: [String: Any] = ["X": -100_000.0, "Y": -100_000.0, "Width": 200_000.0, "Height": 200_000.0]
+        let own: [String: Any] = [
+            kCGWindowOwnerPID as String: pid, kCGWindowOwnerName as String: "app under test",
+            kCGWindowLayer as String: 0, kCGWindowBounds as String: whole,
+        ]
+        let dock: [String: Any] = [
+            kCGWindowOwnerPID as String: Int32(0), kCGWindowOwnerName as String: "Dock",
+            kCGWindowLayer as String: 20, kCGWindowBounds as String: whole,
+        ]
+        return left > 0 ? [dock, own] : [own]
+    }
+    return CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+}
+
+/// What the check of the points found: nothing against an event, a reason to refuse it, or the
+/// Dock's overlay over a point, which goes by itself.
+enum Check {
+    case clear
+    case refused(String)
+    case overlay(String)
+}
+
 /// Why a session event at the points `points` may not be posted now: the app under test is not
 /// frontmost (nor a front the request allows), or the window on top at a point is not the app's.
-/// None when it may.
+/// A Dock overlay over a point is waited for first (`overlayLimit`), posting nothing; one still
+/// there after it is a reason. None when the event may be posted.
 func refusal(at points: [CGPoint]) -> String? {
+    let started = Date()
+    var result: String?
+    var waitedHere = false
+    while true {
+        let found = check(points)
+        if case .overlay(let why) = found {
+            if Date().timeIntervalSince(started) < overlayLimit {
+                waitedHere = true
+                usleep(overlayPoll)
+                continue
+            }
+            result = why
+        } else if case .refused(let why) = found {
+            result = why
+        }
+        break
+    }
+    if waitedHere {
+        let seconds = Date().timeIntervalSince(started)
+        overlayWaited += seconds
+        let at = points.first ?? .zero
+        let line = String(
+            format: "waited %.1f s for the Dock's overlay at %.1f,%.1f%@\n",
+            seconds, at.x, at.y, result == nil ? "" : ", still there: refused")
+        FileHandle.standardError.write(line.data(using: .utf8)!)
+        logEvent("waited \(String(format: "%.1f", seconds)) s for the Dock's overlay", to: pid)
+    }
+    return result
+}
+
+func check(_ points: [CGPoint]) -> Check {
     if let left = dryFrontChecks {
         dryFrontChecks = left - 1
-        return left > 0 ? nil : "the app under test lost the front (dry run, after its checks)"
+        if left <= 0 { return .refused("the app under test lost the front (dry run, after its checks)") }
+        if dryOverlayReads == nil { return .clear }
+    } else {
+        let front = NSWorkspace.shared.frontmostApplication
+        let frontName = front?.localizedName ?? "no app"
+        if front?.processIdentifier != pid && !allowedFronts.contains(frontName) {
+            return .refused("\(frontName) is in front, not the app under test (pid \(pid))")
+        }
     }
-    let front = NSWorkspace.shared.frontmostApplication
-    let frontName = front?.localizedName ?? "no app"
-    if front?.processIdentifier != pid && !allowedFronts.contains(frontName) {
-        return "\(frontName) is in front, not the app under test (pid \(pid))"
-    }
-    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let list = onScreenWindows()
     for at in points {
         // The list runs from the front window back: the first that holds the point is the one a
         // pointer event there reaches.
@@ -276,10 +352,12 @@ func refusal(at points: [CGPoint]) -> String? {
         let owner = top?[kCGWindowOwnerPID as String] as? Int32
         if owner != pid {
             let name = top?[kCGWindowOwnerName as String] as? String ?? "no window"
-            return "the window at \(at.x),\(at.y) is \(name)'s, not the app under test's (pid \(pid))"
+            let why = "the window at \(at.x),\(at.y) is \(name)'s, not the app under test's (pid \(pid))"
+            let overlay = name == "Dock" && (top?[kCGWindowLayer as String] as? Int) == 20
+            return overlay ? .overlay(why) : .refused(why)
         }
     }
-    return nil
+    return .clear
 }
 
 /// Posts the session event `e` at `at` when `refusal` finds nothing against it; otherwise keeps
@@ -555,7 +633,11 @@ func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
 func answer(_ req: [String: Any]) -> [String: Any] {
     allowedFronts = req["allow"] as? [String] ?? []
     refused = nil
+    overlayWaited = 0
     var reply = act(req)
+    if overlayWaited > 0 {
+        reply["waited"] = (overlayWaited * 10).rounded() / 10
+    }
     // A request that stopped before posting says why.
     if let why = refused {
         reply["ok"] = false

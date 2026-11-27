@@ -109,7 +109,10 @@ neither draws nor answers. So the desktop part of the lane runs only with `--tak
 screen nobody is working at (the wave integration runs it so). Each scenario starts the viewer in
 the background, as `open -g` does, brings it to the front for the scenario, and gives the
 keyboard back to the app that had it when the scenario ends, however it ends; every step checks
-that the viewer is still in front and fails by name if not. After the scenarios the lane checks
+that the viewer is still in front and fails by name if not. A window the Dock lays over the
+screen for a moment (owner Dock, layer 20) is waited out before an event is posted, up to 10 s,
+posting nothing meanwhile; the run log says how long (「waited … s for the Dock's overlay」), and
+one still there after 10 s fails the step as any other window would. After the scenarios the lane checks
 that every window of the other apps and every display stands where it stood before
 (`desktop/screen-unchanged`). `desktop/launch-focus` checks the launch itself: started in the
 background the viewer never comes to the front, opened as the Finder and the Dock open it
