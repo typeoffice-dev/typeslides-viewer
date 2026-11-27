@@ -169,6 +169,7 @@ mod tests {
     use slideglance_l10n::{Language, Localizer};
 
     use slideglance_model::resolve::ResolveError;
+    use slideglance_render::resolve_failure;
 
     use super::*;
     use crate::RESOURCES;
@@ -191,7 +192,7 @@ mod tests {
     /// A slide the deck cannot resolve is told as a slide that cannot be drawn.
     #[test]
     fn a_slide_the_deck_lacks_is_told_as_not_drawn() {
-        let lacking = RenderError::from(ResolveError::NoSlide(3));
+        let lacking = resolve_failure(ResolveError::NoSlide(3));
         assert_eq!(
             render_error(&lacking),
             Message::from(keys::VIEWER_REASON_SLIDE)
