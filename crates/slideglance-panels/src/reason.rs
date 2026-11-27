@@ -46,10 +46,10 @@ pub fn canvas_error(error: &CanvasError) -> Message {
 pub fn render_error(error: &RenderError) -> Message {
     match error {
         RenderError::NotImplemented(_) => Message::from(keys::VIEWER_REASON_SLIDE_UNSUPPORTED),
-        RenderError::Resolve(_)
+        // What the deck lacks: a slide, a layout, a relationship a text body names.
+        RenderError::Product(_)
         | RenderError::Color(_)
         | RenderError::Draw(_)
-        | RenderError::Text(_)
         // An element of another product reached the presentation's drawing: a fault of the
         // drawing, not of the slide's content.
         | RenderError::ForeignElement(_) => Message::from(keys::VIEWER_REASON_SLIDE),
@@ -168,6 +168,8 @@ fn limit_exceeded(exceeded: &LimitExceeded) -> Message {
 mod tests {
     use slideglance_l10n::{Language, Localizer};
 
+    use slideglance_model::resolve::ResolveError;
+
     use super::*;
     use crate::RESOURCES;
 
@@ -184,5 +186,15 @@ mod tests {
         );
         let failed = canvas_error(&CanvasError::Render(RenderError::Waiting(Vec::new())));
         assert_eq!(failed, waiting);
+    }
+
+    /// A slide the deck cannot resolve is told as a slide that cannot be drawn.
+    #[test]
+    fn a_slide_the_deck_lacks_is_told_as_not_drawn() {
+        let lacking = RenderError::from(ResolveError::NoSlide(3));
+        assert_eq!(
+            render_error(&lacking),
+            Message::from(keys::VIEWER_REASON_SLIDE)
+        );
     }
 }
