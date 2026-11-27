@@ -21,7 +21,7 @@
 
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementGeometry, HitRule, SlideSite, hits};
+use slideglance_render::boxes::edit::{ElementGeometry, HitRule, PlacedSite, hits};
 use typecore_text::editing::Placed;
 
 use crate::drawn::DrawnSlide;
@@ -75,7 +75,7 @@ pub trait Answers {
         y: f64,
         scale: f64,
         except: &NodeKey,
-    ) -> Option<(NodeKey, Vec<SlideSite>)>;
+    ) -> Option<(NodeKey, Vec<PlacedSite>)>;
     /// The slide's laid-out tree, where drops in a layout are answered; `None` when the caller
     /// gave none, and every drag is then a free move.
     fn layout(&self) -> Option<&SlideLayout> {
@@ -112,7 +112,7 @@ impl Answers for Laid<'_> {
         y: f64,
         scale: f64,
         except: &NodeKey,
-    ) -> Option<(NodeKey, Vec<SlideSite>)> {
+    ) -> Option<(NodeKey, Vec<PlacedSite>)> {
         Answers::sites_at(self.drawn, x, y, scale, except)
     }
 
@@ -168,7 +168,7 @@ impl Answers for DrawnSlide {
         y: f64,
         scale: f64,
         except: &NodeKey,
-    ) -> Option<(NodeKey, Vec<SlideSite>)> {
+    ) -> Option<(NodeKey, Vec<PlacedSite>)> {
         let hit = hits(self.elements(), x, y, &hit_rule(scale))
             .into_iter()
             .find(|h| h.element.key != except.as_str())?;

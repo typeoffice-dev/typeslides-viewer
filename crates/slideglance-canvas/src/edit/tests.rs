@@ -1,6 +1,6 @@
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::{Affine, NodeKey, Rect};
-use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
+use slideglance_render::boxes::edit::{ElementGeometry, PlacedSite};
 use slideglance_render::boxes::{ElementBox, element_at};
 use typecore_text::editing::{Cursor, Placed, TextPos};
 
@@ -31,7 +31,7 @@ impl Answers for Boxes {
             cell: None,
         })
     }
-    fn sites_at(&self, _: f64, _: f64, _: f64, _: &NodeKey) -> Option<(NodeKey, Vec<SlideSite>)> {
+    fn sites_at(&self, _: f64, _: f64, _: f64, _: &NodeKey) -> Option<(NodeKey, Vec<PlacedSite>)> {
         None
     }
 }
