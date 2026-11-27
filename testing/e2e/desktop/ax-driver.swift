@@ -10,8 +10,10 @@
 // app under test is frontmost and that the window on top at the point is its own, and the request
 // fails, posting nothing more but the release of a button its own press still holds. A window the
 // Dock lays over the screen for a moment (owner Dock, layer 20) is waited out first: the list is
-// read again every 0.2 s for up to 10 s, nothing is posted meanwhile, and each wait is written
-// to standard error with its length ("waited ..."). With
+// read again every 0.2 s for up to 30 s, nothing is posted meanwhile, and each wait is written
+// to standard error with its length ("waited ..."). A wait past 10 s also writes, once, every
+// window on screen (owner, layer, bounds) and the system's secure input lines ("overlay ...").
+// With
 // SLIDEGLANCE_E2E_DRY set nothing is posted at all: each event that would go out is written to
 // standard error as "would post ...".
 //
@@ -256,10 +258,11 @@ func dryLine(_ what: String, at: CGPoint) {
 /// ones the app's own window under every point. The front checks are SLIDEGLANCE_E2E_DRY_FRONT's.
 var dryOverlayReads = dryRun ? Int(ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY_OVERLAY"] ?? "") : nil
 
-/// How long a Dock overlay over a point is waited for, and how often the window list is read
-/// again meanwhile.
-let overlayLimit: TimeInterval = 10
+/// How long a Dock overlay over a point is waited for, how often the window list is read again
+/// meanwhile, and how long a wait runs before the screen it waits on is written out.
+let overlayLimit: TimeInterval = 30
 let overlayPoll: useconds_t = 200_000
+let overlayReport: TimeInterval = 10
 
 /// The seconds the request waited for Dock overlays, which its answer gives as `waited`.
 var overlayWaited: TimeInterval = 0
@@ -298,10 +301,16 @@ func refusal(at points: [CGPoint]) -> String? {
     let started = Date()
     var result: String?
     var waitedHere = false
+    var reported = false
     while true {
         let found = check(points)
         if case .overlay(let why) = found {
-            if Date().timeIntervalSince(started) < overlayLimit {
+            let elapsed = Date().timeIntervalSince(started)
+            if elapsed >= overlayReport && !reported {
+                reported = true
+                FileHandle.standardError.write(overlayScreen(after: elapsed).data(using: .utf8)!)
+            }
+            if elapsed < overlayLimit {
                 waitedHere = true
                 usleep(overlayPoll)
                 continue
@@ -323,6 +332,44 @@ func refusal(at points: [CGPoint]) -> String? {
         logEvent("waited \(String(format: "%.1f", seconds)) s for the Dock's overlay", to: pid)
     }
     return result
+}
+
+/// The screen a long Dock overlay stands on, as one line: every on-screen window from the front
+/// back (owner, pid, layer, bounds) and the system's secure input lines (`ioreg -l -w 0`, the
+/// lines naming SecureInput: the pid holding secure input, when one does).
+func overlayScreen(after seconds: TimeInterval) -> String {
+    let windows = onScreenWindows().map { w -> String in
+        let name = w[kCGWindowOwnerName as String] as? String ?? "?"
+        let owner = w[kCGWindowOwnerPID as String] as? Int32 ?? -1
+        let layer = w[kCGWindowLayer as String] as? Int ?? -1
+        let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        let n = { (k: String) in Int((b[k] as? Double ?? 0).rounded()) }
+        return "\(name) pid \(owner) layer \(layer) \(n("X")),\(n("Y")) \(n("Width"))x\(n("Height"))"
+    }
+    return String(format: "overlay %.1f s: windows [", seconds) + windows.joined(separator: "; ")
+        + "]; secure input: " + secureInput() + "\n"
+}
+
+/// The lines of `ioreg -l -w 0` that name SecureInput, joined; "off" when there are none, and
+/// what went wrong when ioreg did not run.
+func secureInput() -> String {
+    let run = Process()
+    run.executableURL = URL(fileURLWithPath: "/usr/sbin/ioreg")
+    run.arguments = ["-l", "-w", "0"]
+    let out = Pipe()
+    run.standardOutput = out
+    run.standardError = FileHandle.nullDevice
+    do {
+        try run.run()
+    } catch {
+        return "ioreg did not run: \(error)"
+    }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    run.waitUntilExit()
+    let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
+        .filter { $0.range(of: "SecureInput", options: .caseInsensitive) != nil }
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+    return lines.isEmpty ? "off" : lines.joined(separator: " | ")
 }
 
 func check(_ points: [CGPoint]) -> Check {
