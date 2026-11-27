@@ -81,3 +81,42 @@ test("a drag refused after its press lets the button go at the last point and po
     absent.kill();
   }
 });
+
+test("a Dock overlay over the point is waited out, posting nothing meanwhile, then the event goes", async () => {
+  const absent = spawn("/bin/sleep", ["60"]);
+  try {
+    // The stand-in list finds the overlay on its first three reads (0.2 s apart), then the app's
+    // window under the point.
+    const { answers, stderr } = await ask(
+      absent.pid,
+      [{ op: "pointer", x: 400, y: 300, click: true }],
+      { SLIDEGLANCE_E2E_DRY_FRONT: "1000", SLIDEGLANCE_E2E_DRY_OVERLAY: "3" },
+    );
+    assert.equal(answers[0].ok, true, answers[0].error);
+    assert.ok(answers[0].waited >= 0.5 && answers[0].waited < 2, `waited ${answers[0].waited}`);
+    const lines = stderr.trim().split("\n");
+    // The wait is written before anything is posted, with its length.
+    assert.match(lines[0], /^waited 0\.\d s for the Dock's overlay at 400\.0,300\.0$/);
+    assert.ok(lines.slice(1).every((l) => l.startsWith("would post")), stderr);
+  } finally {
+    absent.kill();
+  }
+});
+
+test("a Dock overlay still over the point after 10 s refuses the event and posts nothing", async () => {
+  const absent = spawn("/bin/sleep", ["60"]);
+  try {
+    const { answers, stderr } = await ask(
+      absent.pid,
+      [{ op: "pointer", x: 400, y: 300, click: true }],
+      { SLIDEGLANCE_E2E_DRY_FRONT: "1000", SLIDEGLANCE_E2E_DRY_OVERLAY: "1000" },
+    );
+    assert.equal(answers[0].ok, false);
+    assert.match(answers[0].error ?? "", /is Dock's, not the app under test's/);
+    assert.ok(answers[0].waited >= 10 && answers[0].waited < 12, `waited ${answers[0].waited}`);
+    assert.match(stderr, /^waited 1\d\.\d s for the Dock's overlay at 400\.0,300\.0, still there: refused$/m);
+    assert.doesNotMatch(stderr, /would post/, stderr);
+  } finally {
+    absent.kill();
+  }
+});
