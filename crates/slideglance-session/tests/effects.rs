@@ -11,8 +11,8 @@ use slideglance_author::edit::{
 };
 use slideglance_doc::{Built, ENTRY};
 use slideglance_model::effects::{EffectClass, EffectStart, effect_rows};
-use slideglance_registry::Source;
 use slideglance_session::{Session, SourcePatch};
+use typecore_registry::Source;
 
 const FILE: &str = "slides/one.tsx";
 

@@ -22,6 +22,7 @@ neutral = [
     "slideglance-units",
     "typecore-model",
     "typecore-package",
+    "typecore-registry",
     "typecore-text",
 ]
 

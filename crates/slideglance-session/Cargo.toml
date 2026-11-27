@@ -15,6 +15,7 @@ typecore-model.workspace = true
 slideglance-model.workspace = true
 slideglance-doc.workspace = true
 slideglance-registry.workspace = true
+typecore-registry.workspace = true
 slideglance-image.workspace = true
 slideglance-apphost.workspace = true
 typecore-package.workspace = true

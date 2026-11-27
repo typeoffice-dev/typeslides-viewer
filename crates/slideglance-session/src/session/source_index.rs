@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use slideglance_doc::DocError;
 use slideglance_lang::{SourceIndexHeld, SourceIndexWork, ValueSource};
-use slideglance_registry::Shared;
+use typecore_registry::Shared;
 
 use super::Session;
 use crate::ValueSourceError;

@@ -22,6 +22,7 @@ typecore-package.workspace = true
 slideglance-pptx.workspace = true
 slideglance-font.workspace = true
 slideglance-registry.workspace = true
+typecore-registry.workspace = true
 slideglance-render.workspace = true
 slideglance-draw.workspace = true
 slideglance-color.workspace = true
