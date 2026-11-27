@@ -11,8 +11,8 @@ use slideglance_canvas::CanvasError;
 use slideglance_doc::{Diagnostic, DocError, Severity};
 use slideglance_l10n::{Args, Message};
 use slideglance_pptx::{DisassembleError, MergeError, PptxError};
-use slideglance_render::RenderError;
 use typecore_package::{CryptoError, Limit, LimitExceeded};
+use typecore_render::RenderError;
 
 use crate::keys;
 

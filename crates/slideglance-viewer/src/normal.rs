@@ -22,7 +22,7 @@ use slideglance_look::widgets::{
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
     WindowLayout, context_menu, report_frame, status_group,
 };
-use slideglance_render::RenderError;
+use typecore_render::RenderError;
 
 use crate::frameless::DrawnAt;
 use slideglance_session::BuildState;
