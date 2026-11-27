@@ -20,6 +20,7 @@ neutral = [
     "slideglance-raster",
     "slideglance-svg",
     "slideglance-units",
+    "typecore-author",
     "typecore-model",
     "typecore-package",
     "typecore-registry",
