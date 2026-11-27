@@ -12,7 +12,8 @@ mod drawn;
 
 use drawn::texts;
 use egui::Context;
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::{export_pptx, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Key;
 use slideglance_l10n::{Language, Localizer};
@@ -24,6 +25,7 @@ use slideglance_viewer::recent::RecentKind;
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
 };
+use typecore_doc::Files;
 use typecore_package::ReadLimits;
 
 fn app() -> Arc<AppFonts> {
@@ -34,12 +36,12 @@ fn app() -> Arc<AppFonts> {
 fn deck() -> Files {
     let folder =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    slideglance_doc::read_folder(&folder).unwrap()
+    read_folder(&folder).unwrap()
 }
 
 /// The test deck exported as a PPTX package.
 fn pptx() -> Vec<u8> {
-    slideglance_doc::export_pptx(&deck(), ENTRY, Some(&app())).unwrap()
+    export_pptx(&deck(), ENTRY, Some(&app())).unwrap()
 }
 
 /// The slide count of the presentation `v` shows.

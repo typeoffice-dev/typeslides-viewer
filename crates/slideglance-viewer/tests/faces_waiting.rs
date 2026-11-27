@@ -8,11 +8,13 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_l10n::Key;
 use slideglance_session::Session;
 use slideglance_viewer::{Viewer, keys};
+use typecore_doc::Files;
 
 fn font_dir() -> PathBuf {
     std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
@@ -24,7 +26,7 @@ fn font_dir() -> PathBuf {
 /// the first last-resort face draws only once Carlito has arrived.
 fn deck() -> Files {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    let mut files = slideglance_doc::read_folder(&root).unwrap();
+    let mut files = read_folder(&root).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
     assert!(theme.contains("Slideglance Test Mtx Sample"));

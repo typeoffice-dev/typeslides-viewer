@@ -77,7 +77,8 @@ pub fn slide_runs(deck: &Deck) -> Vec<SlideRun> {
 mod tests {
     use std::sync::Arc;
 
-    use slideglance_doc::{ENTRY, Files, build};
+    use slideglance_doc::{ENTRY, build};
+    use typecore_doc::Files;
 
     use super::*;
 

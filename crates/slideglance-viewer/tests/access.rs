@@ -18,7 +18,8 @@ use egui::os::OperatingSystem;
 use egui::{Key, Theme, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{AccessKitNode, NodeT, Queryable};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
 use slideglance_l10n::Language;
 use slideglance_look::widgets::focus_shown;
@@ -28,6 +29,7 @@ use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer};
 use support::{common, scratch};
+use typecore_doc::Files;
 
 /// The recent list the start page shows: a folder and a PPTX file that are not on disk.
 const RECENT: &str = r#"{"schema": 1, "entries": [
@@ -82,7 +84,7 @@ const CONTROLS: &[Role] = &[
 /// The canvas's test deck: its first slide has a title and two text boxes.
 fn test_deck() -> Files {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    slideglance_doc::read_folder(&folder).unwrap()
+    read_folder(&folder).unwrap()
 }
 
 /// The viewer over the test deck, or with nothing open, keeping its app data in `dir`.

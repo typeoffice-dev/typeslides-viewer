@@ -78,12 +78,13 @@ pub use read_limits::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
-pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
+pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Work};
 use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_lang::QueryError;
 use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::{SlidesSnapshot, Snapshot};
 pub use state::{BuildState, SourceState, State};
+pub use typecore_doc::Sources;
 use typecore_model::assets::AssetError;
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};

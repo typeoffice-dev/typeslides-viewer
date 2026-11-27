@@ -24,7 +24,8 @@ use egui::os::OperatingSystem;
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
@@ -39,6 +40,7 @@ use slideglance_session::Session;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
 use slideglance_viewer::{Page, View, Viewer, resources};
+use typecore_doc::Files;
 
 /// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in
 /// `language`, its look applied with the app font
@@ -62,7 +64,7 @@ fn harness_over(
 /// The canvas's test deck's files.
 fn test_deck() -> Files {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    slideglance_doc::read_folder(&folder).unwrap()
+    read_folder(&folder).unwrap()
 }
 
 /// The viewer over `files`, or with nothing open, as [`harness`] draws it.

@@ -21,8 +21,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
-use slideglance_doc::write_by_rename;
 use slideglance_pptx::{InkPartEdit, set_slide_ink};
+use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 
 use super::hidden::{Own, Stamp};

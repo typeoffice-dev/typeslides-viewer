@@ -19,13 +19,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use slideglance_doc::steps::step;
-use slideglance_doc::{BuildProgress, Built, Changed, DocError, Files, Memo, Sources};
+use slideglance_doc::{BuildProgress, Built, Changed, DocError, Memo};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 use slideglance_registry::part::PartChanges;
+use typecore_doc::{Files, Sources};
 use typecore_package::ReadLimits;
 
 use super::{PackageNames, Session, Use, held_of, import_pptx};
+use slideglance_doc::ENTRY;
 
 /// Holds the memo a build runs on and gives it back where it was put when the build ends or is
 /// dropped between two of its steps.
@@ -128,15 +130,8 @@ impl Session {
     ) -> Result<(Self, Option<Completion>), DocError> {
         let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let (mut session, completion) = Session::with_sources_preview(
-            files,
-            slideglance_doc::ENTRY,
-            fonts,
-            progress,
-            start,
-            Use::View,
-        )
-        .await;
+        let (mut session, completion) =
+            Session::with_sources_preview(files, ENTRY, fonts, progress, start, Use::View).await;
         session.held = held;
         session.package = Some(Arc::new(PackageNames {
             file: String::new(),

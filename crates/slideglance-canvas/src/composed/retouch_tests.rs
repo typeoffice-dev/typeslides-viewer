@@ -4,13 +4,14 @@
 
 use std::sync::Arc;
 
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
 use slideglance_draw::{Alpha, ImageData, Item, NodeKey, Rect as SlideRect};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_image::corrections::{Corrections, correct_file, encode_png};
 use slideglance_raster::{ImageCache, render_cached};
 use slideglance_render::RenderOptions;
 use slideglance_session::Session;
+use typecore_doc::Files;
 
 use super::tests::{deck_files, font_dir};
 use super::{ComposedSlide, device_box, raster_box};

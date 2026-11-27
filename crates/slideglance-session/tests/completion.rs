@@ -7,11 +7,13 @@ use slideglance_session::Session;
 
 use std::sync::Arc;
 
+use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, DirectorySource};
+use typecore_doc::Files;
 
 /// The canvas's test deck, which has more slides than the session's.
-fn deck_files() -> slideglance_doc::Files {
-    slideglance_doc::read_folder(
+fn deck_files() -> Files {
+    read_folder(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck"),
     )
     .unwrap()

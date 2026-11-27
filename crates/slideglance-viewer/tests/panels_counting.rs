@@ -20,7 +20,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use slideglance_canvas::{CanvasError, Skipped};
-use slideglance_doc::{ENTRY, Files, face_parses};
+use slideglance_doc::read_folder;
+use slideglance_doc::{ENTRY, face_parses};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_look::Look;
@@ -41,6 +42,7 @@ use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Session, Snapshot, SourcePatch};
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
+use typecore_doc::Files;
 use typecore_render::UiLanguage;
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
@@ -57,7 +59,7 @@ fn font_dir() -> PathBuf {
 /// named 「Part」, with a font file of its own under `fonts/` the deck's faces are parsed from.
 fn deck_of(n: usize) -> Files {
     let deck = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../slideglance-session/tests/deck");
-    let mut files = slideglance_doc::read_folder(&deck).expect("the session's test deck reads");
+    let mut files = read_folder(&deck).expect("the session's test deck reads");
     let font = std::fs::read(font_dir().join("Caladea-Regular.ttf")).expect("a font file reads");
     files.insert("fonts/Caladea-Regular.ttf".to_owned(), font);
     let mut imports = String::new();

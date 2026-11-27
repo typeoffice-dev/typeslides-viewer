@@ -23,7 +23,7 @@ use std::fmt;
 use std::ops::Range;
 use std::time::Duration;
 
-use slideglance_doc::Sources;
+use typecore_doc::Sources;
 
 use crate::patch::{PatchError, SourcePatch};
 
@@ -602,7 +602,7 @@ fn follow(file: &str, range: Range<usize>, edit: &Change) -> Option<Range<usize>
 
 #[cfg(test)]
 mod tests {
-    use slideglance_doc::Files;
+    use typecore_doc::Files;
 
     use super::*;
 

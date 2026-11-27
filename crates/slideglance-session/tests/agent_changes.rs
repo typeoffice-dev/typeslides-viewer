@@ -7,8 +7,9 @@
 mod common;
 
 use common::{compare, deck_copy, deck_of, session};
-use slideglance_doc::{ENTRY, Files, Work};
+use slideglance_doc::{ENTRY, Work};
 use slideglance_session::{Change, Origin, Part, PartError, Session, SessionError, SourcePatch};
+use typecore_doc::Files;
 
 fn text(s: &Session, file: &str) -> String {
     String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap()

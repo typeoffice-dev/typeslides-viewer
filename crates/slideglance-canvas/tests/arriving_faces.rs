@@ -9,10 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slideglance_canvas::{DeckFonts, SlideCache};
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::ENTRY;
+use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::Session;
+use typecore_doc::Files;
 use typecore_render::RenderError;
 
 fn font_dir() -> PathBuf {
@@ -25,7 +27,7 @@ fn font_dir() -> PathBuf {
 /// with a Korean run the last-resort CJK face draws.
 fn deck() -> Files {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
-    let mut files = slideglance_doc::read_folder(&root).unwrap();
+    let mut files = read_folder(&root).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     for (path, from, to) in [
         ("theme.ts", "Slideglance Test Mtx Sample", "Calibri"),

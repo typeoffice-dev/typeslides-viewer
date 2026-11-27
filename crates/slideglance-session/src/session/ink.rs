@@ -27,11 +27,12 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::write_by_rename;
-use slideglance_doc::{AssetError, InkChange, InkEdit, Sources, ink_part, slide_ink_edit};
+use slideglance_doc::{AssetError, InkChange, InkEdit, ink_part, slide_ink_edit};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::{InkPartEdit, set_slide_ink};
+use typecore_doc::Sources;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_doc::write_by_rename;
 use typecore_model::assets::{DeckFiles, FileBytes};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::ReadLimits;

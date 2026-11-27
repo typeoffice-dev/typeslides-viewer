@@ -7,10 +7,12 @@
 mod common;
 
 use common::{blue_png, compare, deck_copy, deck_files, session};
-use slideglance_doc::{Built, ENTRY, Files};
+use slideglance_doc::evaluate;
+use slideglance_doc::{Built, ENTRY};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::part::PartChanges;
 use slideglance_session::{Change, Session, SessionError, SourcePatch, Work};
+use typecore_doc::Files;
 
 const K: usize = 30;
 
@@ -353,7 +355,7 @@ fn the_history_of_the_step_is_bounded() {
 #[test]
 fn the_evaluated_tree_is_the_last_builds_read_by_borrow() {
     let mut s = session();
-    let full = slideglance_doc::evaluate(s.files(), ENTRY).unwrap();
+    let full = evaluate(s.files(), ENTRY).unwrap();
     assert!(s.evaluated().unwrap() == &full);
     let work = s.work();
     let first = s.evaluated().unwrap() as *const _;
@@ -362,7 +364,7 @@ fn the_evaluated_tree_is_the_last_builds_read_by_borrow() {
     assert_eq!(s.work(), work, "reading evaluates nothing");
 
     s.edit_changes(&add_slide(&s)).unwrap();
-    let full = slideglance_doc::evaluate(s.files(), ENTRY).unwrap();
+    let full = evaluate(s.files(), ENTRY).unwrap();
     assert!(s.evaluated().unwrap() == &full, "an edit replaces the tree");
     assert_eq!(s.work().evaluations - work.evaluations, 1);
 
@@ -378,6 +380,6 @@ fn the_evaluated_tree_is_the_last_builds_read_by_borrow() {
     assert!(s.evaluated().is_none());
     assert!(s.undo().unwrap());
     assert!(s.problem().is_none());
-    let full = slideglance_doc::evaluate(s.files(), ENTRY).unwrap();
+    let full = evaluate(s.files(), ENTRY).unwrap();
     assert!(s.evaluated().unwrap() == &full);
 }

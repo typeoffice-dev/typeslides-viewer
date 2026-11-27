@@ -5,9 +5,11 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use slideglance_doc::{Built, ENTRY, Files};
+use slideglance_doc::{Built, ENTRY};
 use std::time::{Duration, Instant};
+use typecore_doc::Files;
 
+use slideglance_doc::{build, read_folder};
 use slideglance_image::corrections::encode_png;
 use slideglance_session::{Session, SourcePatch};
 
@@ -16,7 +18,7 @@ pub fn deck_folder() -> PathBuf {
 }
 
 pub fn deck_files() -> Files {
-    slideglance_doc::read_folder(&deck_folder()).unwrap()
+    read_folder(&deck_folder()).unwrap()
 }
 
 pub fn blue_png() -> Vec<u8> {
@@ -46,7 +48,7 @@ pub fn same(a: Option<&Built>, b: Option<&Built>) -> bool {
 /// Whether the session's state is what the full path builds from its files; the step and the
 /// mismatch when it is not.
 pub fn compare(session: &Session) -> Result<(), String> {
-    match slideglance_doc::build(session.files(), ENTRY, None) {
+    match build(session.files(), ENTRY, None) {
         Ok(full) => {
             if let Some(problem) = session.problem() {
                 return Err(format!(

@@ -31,6 +31,7 @@ slideglance-apphost = { path = "crates/slideglance-apphost", version = "0.1.0-pr
 typecore-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }
 slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }
 slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }
+typecore-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }
 typecore-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }
 slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }
 slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "612eb696671aafa7e542316e6d90882ce503d4d6" }

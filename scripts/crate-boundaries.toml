@@ -21,6 +21,7 @@ neutral = [
     "slideglance-svg",
     "slideglance-units",
     "typecore-author",
+    "typecore-doc",
     "typecore-model",
     "typecore-package",
     "typecore-registry",
