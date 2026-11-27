@@ -65,6 +65,8 @@ pub enum StartAction {
     /// The one item of a row's shortcut menu ([`StartPage::row_menu`]) on the entry at this
     /// index.
     RowMenu(usize),
+    /// The new presentation row's button ([`StartPage::new_row`]).
+    New,
 }
 
 /// What the recent list's user asked for on a row.
@@ -315,7 +317,8 @@ fn bottom_line(ui: &Ui, rect: Rect) {
 
 /// The start page: the window body when no presentation is open (「뷰어 · 프레젠테이션 없음」).
 /// A white information page with the title 「열기」, 「찾아보기…」 and the drop hint, and the
-/// recent list.
+/// recent list. A page of another app built on it gives its own title and, where that app makes
+/// presentations, a new presentation button before 「찾아보기…」.
 #[derive(Debug)]
 pub struct StartPage<'a> {
     look: &'a Look,
@@ -323,6 +326,8 @@ pub struct StartPage<'a> {
     recent: &'a [RecentEntry],
     row_menu: Option<ScreenText>,
     hint: Option<ScreenText>,
+    title: Option<ScreenText>,
+    new_row: Option<ScreenText>,
 }
 
 impl<'a> StartPage<'a> {
@@ -335,7 +340,24 @@ impl<'a> StartPage<'a> {
             recent,
             row_menu: None,
             hint: None,
+            title: None,
+            new_row: None,
         }
+    }
+
+    /// Titles the page `title` in place of 「열기」.
+    #[must_use]
+    pub fn title(mut self, title: ScreenText) -> Self {
+        self.title = Some(title);
+        self
+    }
+
+    /// Puts a primary button named `text`, with the add icon, before 「찾아보기…」, which then
+    /// stands as a secondary button ([`StartAction::New`]).
+    #[must_use]
+    pub fn new_row(mut self, text: ScreenText) -> Self {
+        self.new_row = Some(text);
+        self
     }
 
     /// Says `hint` beside 「찾아보기…」 in place of the drop hint, for an app whose 「찾아보기…」
@@ -358,7 +380,10 @@ impl<'a> StartPage<'a> {
     pub fn show(self, ui: &mut Ui) -> Option<StartAction> {
         info_page(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let title = self.l10n.text(keys::LOOK_START_TITLE);
+            let title = self
+                .title
+                .clone()
+                .unwrap_or_else(|| self.l10n.text(keys::LOOK_START_TITLE));
             title_label(ui, &title);
             ui.add_space(TITLE_GAP);
             let mut action = None;
@@ -376,10 +401,20 @@ impl<'a> StartPage<'a> {
                 FontFamily::Proportional,
                 colors(ui).ink_2,
             );
-            let browse = Button::primary(self.look, self.l10n.text(keys::LOOK_START_BROWSE))
-                .icon(Icon::FolderOpen)
-                .large();
-            let beside = browse.size(ui).x + OPEN_GAP + one_line.size().x <= column;
+            let browse_text = self.l10n.text(keys::LOOK_START_BROWSE);
+            let browse = match self.new_row {
+                Some(_) => Button::secondary(self.look, browse_text),
+                None => Button::primary(self.look, browse_text),
+            }
+            .icon(Icon::FolderOpen)
+            .large();
+            let new = self
+                .new_row
+                .clone()
+                .map(|text| Button::primary(self.look, text).icon(Icon::Add).large());
+            let buttons =
+                browse.size(ui).x + new.as_ref().map_or(0.0, |new| new.size(ui).x + OPEN_GAP);
+            let beside = buttons + OPEN_GAP + one_line.size().x <= column;
             let draw_hint = |ui: &mut Ui| {
                 let galley = if beside {
                     one_line.clone()
@@ -390,17 +425,31 @@ impl<'a> StartPage<'a> {
                 ui.painter().galley(rect.min, galley, colors(ui).ink_2);
                 name(&response, Role::Label, true, &hint);
             };
+            let several = new.is_some();
+            let buttons = |ui: &mut Ui| {
+                if let Some(new) = new
+                    && new.ui(ui).clicked()
+                {
+                    action = Some(StartAction::New);
+                }
+                if browse.ui(ui).clicked() {
+                    action = Some(StartAction::Browse);
+                }
+            };
             if beside {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = OPEN_GAP;
-                    if browse.ui(ui).clicked() {
-                        action = Some(StartAction::Browse);
-                    }
+                    buttons(ui);
                     draw_hint(ui);
                 });
             } else {
-                if browse.ui(ui).clicked() {
-                    action = Some(StartAction::Browse);
+                if several {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = OPEN_GAP;
+                        buttons(ui);
+                    });
+                } else {
+                    buttons(ui);
                 }
                 ui.add_space(OPEN_GAP);
                 draw_hint(ui);

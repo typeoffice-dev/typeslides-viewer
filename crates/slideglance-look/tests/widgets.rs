@@ -1700,6 +1700,47 @@ fn start_page_snapshot() {
     finish(&mut h, "start_page");
 }
 
+/// An app's 「홈」 page: its own title, the new presentation button before 「찾아보기…」 with
+/// 「찾아보기…」 standing as a secondary button, and the button answering [`StartAction::New`].
+#[test]
+fn a_home_page_puts_its_new_presentation_button_before_browse() {
+    use Rc;
+
+    // Any two texts of the look stand for the app's: the title and the new button's name.
+    let l10n = common::localizer(language());
+    let title = l10n.text(keys::LOOK_TOOLBAR_MORE);
+    let new = copy(&l10n, "w-open-in-new-window");
+    let browse = l10n.text(keys::LOOK_START_BROWSE);
+    let chosen: Rc<Cell<Option<StartAction>>> = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&chosen);
+    let mut h = harness(1600.0, 900.0, 1.0, move |ui, s| {
+        let page = StartPage::new(&s.look, &s.l10n, &[])
+            .title(s.l10n.text(keys::LOOK_TOOLBAR_MORE))
+            .new_row(copy(&s.l10n, "w-open-in-new-window"));
+        if let Some(action) = page.show(ui) {
+            seen.set(Some(action));
+        }
+    });
+    h.run();
+    assert!(
+        h.query_by_label(title.as_str()).is_some(),
+        "the page's own title"
+    );
+    let new_rect = h.get_by_label(new.as_str()).rect();
+    let open = h.get_by_label(browse.as_str()).rect();
+    assert!(
+        new_rect.right() < open.left(),
+        "the new button stands before 「찾아보기…」"
+    );
+    assert!(
+        (new_rect.center().y - open.center().y).abs() < 0.5,
+        "on one line"
+    );
+    h.get_by_label(new.as_str()).click();
+    h.run();
+    assert_eq!(chosen.take(), Some(StartAction::New));
+}
+
 /// A secondary click on a recent row opens its shortcut menu of one item; choosing the item
 /// answers with the row's entry, and a plain press still opens the entry. Without a row menu a
 /// secondary click opens nothing.
