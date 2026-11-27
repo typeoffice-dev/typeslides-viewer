@@ -29,6 +29,7 @@ slideglance-doc.workspace = true
 typecore-doc.workspace = true
 slideglance-author.workspace = true
 slideglance-registry.workspace = true
+typecore-registry.workspace = true
 slideglance-font.workspace = true
 egui.workspace = true
 serde.workspace = true

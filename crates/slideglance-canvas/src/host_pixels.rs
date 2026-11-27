@@ -24,7 +24,7 @@ use egui::ColorImage;
 
 use crate::drawn::CanvasError;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// The longest side of a raster made for a host, in pixels.
 pub const MAX_PIXELS_SIDE: usize = 4096;
@@ -265,7 +265,7 @@ mod tests {
 
     use egui::{Color32, ColorImage};
     use slideglance_registry::kinds::SLIDE;
-    use slideglance_registry::part::PartChanges;
+    use typecore_registry::part::PartChanges;
 
     use super::{HostPixels, Pixels, Wanted};
 

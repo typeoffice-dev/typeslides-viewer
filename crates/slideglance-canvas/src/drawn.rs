@@ -55,7 +55,7 @@ use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
 use crate::host_pixels::{Answer, HostPixels, MAX_PIXELS_SIDE, Pixels, Wanted, pixel_size};
 use crate::layouts::LayoutPictures;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
 /// and a press back move to, which it draws ahead, and the presenter view's next, with room for

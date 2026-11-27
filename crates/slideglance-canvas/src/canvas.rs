@@ -39,7 +39,7 @@ use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
 use crate::surface::{SlideSurface, Surface};
 use crate::transform::{Arrangement, SlideTransform, Zoom};
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// What the canvas does with input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

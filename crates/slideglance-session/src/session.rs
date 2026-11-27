@@ -18,13 +18,13 @@ use slideglance_doc::{
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
-use slideglance_registry::part::PartChanges;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
 use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
+use typecore_registry::part::PartChanges;
 
 use crate::SessionError;
 #[cfg(target_arch = "wasm32")]

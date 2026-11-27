@@ -30,7 +30,7 @@ use typecore_model::schema::a;
 
 use super::media::ShowMedia;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// What the show draws at its position.
 #[derive(Clone, Debug)]

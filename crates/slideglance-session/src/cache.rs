@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use slideglance_model::deck::Deck;
 use slideglance_model::resolve::{ResolveError, Scope};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// A node of a slide: the indices that lead to it from the slide's shape tree.
 pub type NodePath = Vec<usize>;

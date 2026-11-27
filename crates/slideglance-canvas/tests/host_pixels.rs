@@ -14,8 +14,8 @@ use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BU
 use slideglance_doc::ENTRY;
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
 use slideglance_session::Session;
+use typecore_registry::part::PartChanges;
 
 fn session() -> Session {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");

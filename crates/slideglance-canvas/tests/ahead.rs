@@ -28,8 +28,8 @@ use slideglance_canvas::{
 };
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
 use slideglance_render::RenderOptions;
+use typecore_registry::part::PartChanges;
 
 /// The source the drawing threads draw the state's deck from.
 fn source(s: &State) -> DrawSource {

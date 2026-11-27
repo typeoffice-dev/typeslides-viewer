@@ -4,7 +4,7 @@
 
 use crate::Viewer;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 impl Viewer {
     /// The keys of the slides that carry 「방금 바뀜」 now.

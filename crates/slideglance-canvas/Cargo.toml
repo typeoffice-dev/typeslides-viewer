@@ -27,6 +27,7 @@ typecore-text.workspace = true
 slideglance-text.workspace = true
 slideglance-layout.workspace = true
 slideglance-registry.workspace = true
+typecore-registry.workspace = true
 slideglance-units.workspace = true
 egui.workspace = true
 libm.workspace = true

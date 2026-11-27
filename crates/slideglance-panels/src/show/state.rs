@@ -20,7 +20,7 @@ use super::rows::ShowSlot;
 use super::strokes::ShowInk;
 use super::tools::ToolsShown;
 use slideglance_look::tokens::presenter as presenter_tokens;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// How an app shows the presentation, as PowerPoint names its views.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
