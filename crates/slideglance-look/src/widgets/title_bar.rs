@@ -250,8 +250,10 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     }
 
     /// The document's icon, name and state, centred on `area`, starting no further left than
-    /// `left` and ending no further right than the room kept at the right end.
-    fn title(&self, ui: &Ui, area: Rect, left: f32) -> Response {
+    /// `left` and ending no further right than the room kept at the right end; nothing when that
+    /// room holds less than the icon, an ellipsis and the state, which are never drawn over
+    /// what stands beside them (the editor's command search at a phone's width).
+    fn title(&self, ui: &Ui, area: Rect, left: f32) -> Option<Response> {
         let icon_side = f32::from(IconSize::S16.points());
         let state = self.state.as_ref().map(|s| {
             line(
@@ -264,6 +266,12 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         });
         let state_width = state.as_ref().map_or(0.0, |g| TITLE_GAP + g.size().x);
         let right = (area.right() - self.right).max(left);
+        let ellipsis = line_within(ui, "…", text::LARGE, colors(ui).ink, f32::INFINITY)
+            .size()
+            .x;
+        if right - left < icon_side + TITLE_GAP + ellipsis + state_width {
+            return None;
+        }
         let room = (right - left - icon_side - TITLE_GAP - state_width).max(0.0);
         let name_galley = line_within(ui, &self.name, text::LARGE, colors(ui).ink, room);
         let width = icon_side + TITLE_GAP + name_galley.size().x + state_width;
@@ -311,6 +319,6 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         if let Some(state) = &self.state {
             describe(&response, state);
         }
-        response
+        Some(response)
     }
 }

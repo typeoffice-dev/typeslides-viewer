@@ -1947,6 +1947,30 @@ fn a_title_stands_left_of_the_room_kept_at_the_right() {
     }
 }
 
+/// A title whose room left of what the app keeps at the right holds less than its icon, an
+/// ellipsis and its state is not drawn: it never stands over what the app draws there (the
+/// editor's command search in a window 360 points wide).
+#[test]
+fn a_title_without_room_is_not_drawn() {
+    const KEPT: f32 = 260.0;
+    let mut h = harness(360.0, 60.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let mut layout = WindowLayout::new(ui, "narrow title bar");
+        layout.title_bar(
+            TitleBar::<u8>::new(look, WINDOW_BUTTONS_WIDTH, copy(l10n, "w-doc-name"))
+                .state(copy(l10n, "w-read-only"))
+                .keep_right(KEPT),
+        );
+        layout.body(Surface::Workspace, |_| {});
+    });
+    h.run_steps(2);
+    let text = copy(&h.state().l10n, "w-doc-name");
+    assert!(
+        h.query_by_label(text.as_str()).is_none(),
+        "the title is drawn with no room for it"
+    );
+}
+
 /// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
 /// left (the second folded), a pane at the right with a rule and a scrolled part, the body,
 /// and the one message bar over it.
