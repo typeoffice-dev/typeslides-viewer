@@ -226,8 +226,8 @@ impl Viewer {
             Some(StartAction::RowMenu(index)) if self.enabled(Command::OpenInNewWindow) => {
                 self.open_recent_in_new_window(index);
             }
-            Some(StartAction::RowMenu(_)) => {}
-            None => {}
+            // The viewer's page has no new presentation row.
+            Some(StartAction::RowMenu(_) | StartAction::New) | None => {}
         }
     }
 
