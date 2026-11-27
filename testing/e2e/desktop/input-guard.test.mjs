@@ -103,7 +103,7 @@ test("a Dock overlay over the point is waited out, posting nothing meanwhile, th
   }
 });
 
-test("a Dock overlay still over the point after 10 s refuses the event and posts nothing", async () => {
+test("a Dock overlay still over the point after 30 s refuses the event, posts nothing and writes the screen once past 10 s", async () => {
   const absent = spawn("/bin/sleep", ["60"]);
   try {
     const { answers, stderr } = await ask(
@@ -113,8 +113,13 @@ test("a Dock overlay still over the point after 10 s refuses the event and posts
     );
     assert.equal(answers[0].ok, false);
     assert.match(answers[0].error ?? "", /is Dock's, not the app under test's/);
-    assert.ok(answers[0].waited >= 10 && answers[0].waited < 12, `waited ${answers[0].waited}`);
-    assert.match(stderr, /^waited 1\d\.\d s for the Dock's overlay at 400\.0,300\.0, still there: refused$/m);
+    assert.ok(answers[0].waited >= 30 && answers[0].waited < 32, `waited ${answers[0].waited}`);
+    assert.match(stderr, /^waited 3\d\.\d s for the Dock's overlay at 400\.0,300\.0, still there: refused$/m);
+    // Past 10 s the windows on screen, from the front back, and the secure input state are
+    // written once.
+    const screens = stderr.split("\n").filter((l) => l.startsWith("overlay "));
+    assert.equal(screens.length, 1, stderr);
+    assert.match(screens[0], /^overlay 1\d\.\d s: windows \[Dock pid 0 layer 20 -100000,-100000 200000x200000; app under test pid \d+ layer 0 [^\]]*\]; secure input: .+$/);
     assert.doesNotMatch(stderr, /would post/, stderr);
   } finally {
     absent.kill();
