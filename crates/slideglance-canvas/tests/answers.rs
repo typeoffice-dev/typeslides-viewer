@@ -22,7 +22,7 @@ use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
+use slideglance_render::boxes::edit::{ElementGeometry, PlacedSite};
 use slideglance_session::{Session, SourcePatch};
 use typecore_model::element::ElementKind;
 use typecore_text::editing::{Placed, TextPos, TextSpan};
@@ -120,7 +120,7 @@ impl Answers for Altered<'_> {
         y: f64,
         scale: f64,
         except: &NodeKey,
-    ) -> Option<(NodeKey, Vec<SlideSite>)> {
+    ) -> Option<(NodeKey, Vec<PlacedSite>)> {
         self.drawn.sites_at(x, y, scale, except)
     }
 }
