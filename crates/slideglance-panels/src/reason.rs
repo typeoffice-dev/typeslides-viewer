@@ -50,6 +50,7 @@ pub fn render_error(error: &RenderError) -> Message {
         RenderError::Product(_)
         | RenderError::Color(_)
         | RenderError::Draw(_)
+        | RenderError::Text(_)
         // An element of another product reached the presentation's drawing: a fault of the
         // drawing, not of the slide's content.
         | RenderError::ForeignElement(_) => Message::from(keys::VIEWER_REASON_SLIDE),
@@ -170,6 +171,7 @@ mod tests {
 
     use slideglance_model::resolve::ResolveError;
     use slideglance_render::resolve_failure;
+    use typecore_text::applied::TextError;
 
     use super::*;
     use crate::RESOURCES;
@@ -195,6 +197,19 @@ mod tests {
         let lacking = resolve_failure(ResolveError::NoSlide(3));
         assert_eq!(
             render_error(&lacking),
+            Message::from(keys::VIEWER_REASON_SLIDE)
+        );
+    }
+
+    /// A text body naming a file the presentation does not hold is told as a slide that
+    /// cannot be drawn.
+    #[test]
+    fn a_text_body_the_deck_cannot_read_is_told_as_not_drawn() {
+        let unread = RenderError::from(TextError::MissingAsset {
+            path: "media/bullet.png".to_owned(),
+        });
+        assert_eq!(
+            render_error(&unread),
             Message::from(keys::VIEWER_REASON_SLIDE)
         );
     }
