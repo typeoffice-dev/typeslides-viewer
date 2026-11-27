@@ -63,7 +63,7 @@ use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
 use crate::drawn::{CanvasError, DrawnSlide};
 use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// The most places the cache draws played slides in at once: the show's slide on the audience's
 /// display, the same slide in the presenter view and the presenter's preview of the next one.

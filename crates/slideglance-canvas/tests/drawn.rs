@@ -14,9 +14,9 @@ use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
 use slideglance_render::RenderOptions;
 use slideglance_session::{Session, SourcePatch};
+use typecore_registry::part::PartChanges;
 
 const K: usize = 30;
 

@@ -16,7 +16,7 @@ use slideglance_render::{
 
 use crate::drawn::CanvasError;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// How many slides' notes drawings the cache keeps.
 pub const NOTES_LIMIT: usize = 8;

@@ -22,9 +22,9 @@ use slideglance_doc::steps::step;
 use slideglance_doc::{BuildProgress, Built, Changed, DocError, Memo};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, Unlocking};
-use slideglance_registry::part::PartChanges;
 use typecore_doc::{Files, Sources};
 use typecore_package::ReadLimits;
+use typecore_registry::part::PartChanges;
 
 use super::{PackageNames, Session, Use, held_of, import_pptx};
 use slideglance_doc::ENTRY;

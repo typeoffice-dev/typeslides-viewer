@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Modifiers;
 use slideglance_canvas::CanvasState;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 use crate::changed::ChangedMarks;
 use crate::comments::CommentsPane;

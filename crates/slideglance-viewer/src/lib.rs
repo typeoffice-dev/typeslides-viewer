@@ -175,7 +175,7 @@ use crate::font_fetch::FontDownloads;
 
 use crate::settings::{OpenView, OpenZoom, Section};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 pub use comments::{Note, Thread, has_comments, threads};
 pub use dispatch::{OpenRequest, Page};

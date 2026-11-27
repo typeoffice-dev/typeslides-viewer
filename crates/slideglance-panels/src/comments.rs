@@ -39,7 +39,7 @@ use crate::widgets::{
 };
 use crate::{DeckView, Panel, PanelEnv, Shown};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::part::PartChanges;
+use typecore_registry::part::PartChanges;
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in
 /// seconds of egui's input time.
