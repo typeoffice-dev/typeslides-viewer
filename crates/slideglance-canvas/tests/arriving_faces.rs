@@ -12,8 +12,8 @@ use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_render::RenderError;
 use slideglance_session::Session;
+use typecore_render::RenderError;
 
 fn font_dir() -> PathBuf {
     std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(

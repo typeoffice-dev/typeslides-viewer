@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+typecore-render.workspace = true
 slideglance-compose.workspace = true
 typecore-model.workspace = true
 slideglance-model.workspace = true

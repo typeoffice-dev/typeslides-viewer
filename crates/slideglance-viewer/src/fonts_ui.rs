@@ -20,7 +20,7 @@ use slideglance_look::widgets::{
 };
 use slideglance_look::{Icon, Look};
 use slideglance_panels::keys::VIEWER_REASON_SLIDE_WAITING;
-use slideglance_render::RenderError;
+use typecore_render::RenderError;
 
 use crate::Viewer;
 use crate::commands::Command;

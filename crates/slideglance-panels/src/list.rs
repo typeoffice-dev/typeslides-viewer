@@ -28,7 +28,7 @@ use slideglance_look::widgets::{
     SectionedList, context_menu_items,
 };
 use slideglance_model::deck::Deck;
-use slideglance_render::RenderError;
+use typecore_render::RenderError;
 
 use crate::keys::{
     VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,

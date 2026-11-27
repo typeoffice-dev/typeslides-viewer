@@ -45,7 +45,8 @@ use slideglance_render::boxes::edit::ElementGeometry;
 use slideglance_render::boxes::text::SlideText;
 use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
 use slideglance_render::merge::{MergeError, put_element};
-use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide, slide_size};
+use slideglance_render::{RenderOptions, Rendered, render_slide, slide_size};
+use typecore_render::RenderError;
 use typecore_text::editing::Placed;
 
 #[cfg(not(target_arch = "wasm32"))]

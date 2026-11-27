@@ -6,8 +6,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use slideglance_doc::{DeckFaces, DeckFiles, LayoutFailure, text_resolver_with};
 use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
 use slideglance_model::deck::Deck;
-use slideglance_render::{RenderOptions, TextFonts, UiLanguage};
+use slideglance_render::{RenderOptions, TextFonts};
 use typecore_model::linked::LinkedSource;
+use typecore_render::UiLanguage;
 use typecore_text::LayoutMemo;
 
 /// The faces a build's words are drawn in. Made again when the build changes, since the

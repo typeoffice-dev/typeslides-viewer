@@ -42,12 +42,12 @@ pub use ink::{InkState, InkTarget, StrokeInfo};
 pub use prompts::{Prompt, PromptKind, PromptReason};
 use slideglance_canvas::{Ahead, CanvasError, Need};
 use slideglance_look::pace::ask_next_frame;
-use slideglance_render::RenderError;
 pub use state::{
     FindState, FrameMode, FrameState, PresenterData, ShowMedia, ShowScreen, ShowState, ZoomState,
     player_name,
 };
 pub use thumbnails::{MAX_THUMBNAIL_WIDTH, Thumbnail, ThumbnailError};
+use typecore_render::RenderError;
 
 pub(crate) use state::Skipped;
 

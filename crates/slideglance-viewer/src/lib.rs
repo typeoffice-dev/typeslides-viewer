@@ -162,12 +162,12 @@ use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
 pub use slideglance_pptx::Written;
-use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
 use slideglance_session::{Holder, LinkedFolder, Session, Snapshot};
+use typecore_render::UiLanguage;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};

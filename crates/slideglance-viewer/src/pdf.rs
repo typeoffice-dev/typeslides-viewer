@@ -15,7 +15,8 @@ use slideglance_model::read_part;
 use slideglance_model::schema::p;
 use slideglance_panels::Shown;
 use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
-use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
+use slideglance_render::{RenderOptions, Rendered, render_slide};
+use typecore_render::RenderError;
 
 use crate::{Viewer, keys, reason, shown_in_show};
 

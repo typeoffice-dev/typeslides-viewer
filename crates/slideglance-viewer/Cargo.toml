@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+typecore-render.workspace = true
 libm.workspace = true
 log.workspace = true
 slideglance-session.workspace = true

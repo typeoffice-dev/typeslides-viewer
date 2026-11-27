@@ -38,10 +38,10 @@ use slideglance_panels::{
 };
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_render::UiLanguage;
 use slideglance_session::{Session, Snapshot, SourcePatch};
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
+use typecore_render::UiLanguage;
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;

@@ -30,7 +30,8 @@ use slideglance_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
 use slideglance_playback::{
     Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
 };
-use slideglance_render::{RenderError, notes_text, slide_size};
+use slideglance_render::{notes_text, slide_size};
+use typecore_render::RenderError;
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};
 use super::bars::Bar;
