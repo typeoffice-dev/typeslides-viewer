@@ -61,11 +61,11 @@ pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
-pub use slideglance_doc::Work;
 use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_lang::QueryError;
 use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::{SlidesSnapshot, Snapshot};
+pub use typecore_doc::Work;
 use typecore_session::{DocumentFolder, SessionError};
 
 /// What a session refuses of the presentation's own changes: a slide's hidden state or ink,

@@ -12,7 +12,7 @@ use slideglance_doc::steps::block_on;
 use slideglance_doc::{
     AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated,
     Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
-    VariantSettings, Work, changes_between_counting, deck_config, drawn_changes_between,
+    VariantSettings, changes_between_counting, deck_config, drawn_changes_between,
     import_pptx_deferred, place_diagnostics, variant_settings,
 };
 use slideglance_font::AppFonts;
@@ -22,6 +22,7 @@ use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
 use typecore_doc::PartMemo;
+use typecore_doc::Work;
 use typecore_doc::is_font_path;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
