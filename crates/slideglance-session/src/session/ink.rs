@@ -45,6 +45,8 @@ use super::hidden::Stamp;
 use super::writer::{Outcome, PackageWriter, Pending};
 use super::{Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
+use crate::PRESENTATION_FOLDER;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::Waker;
@@ -529,7 +531,10 @@ impl Session {
         edits: &[InkPartEdit],
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
         match self.followed.as_mut().map(|f| &mut f.place) {
-            Some(Place::Folder(folder)) => Ok((Some(WriteLock::acquire(&folder.root)?), false)),
+            Some(Place::Folder(folder)) => Ok((
+                Some(WriteLock::acquire(&folder.root, &PRESENTATION_FOLDER)?),
+                false,
+            )),
             Some(Place::Package(package)) => {
                 let (stamp, signature_dropped) =
                     write_package(&package.file, &package.limits, slide, edits)?;

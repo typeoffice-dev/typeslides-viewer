@@ -20,7 +20,6 @@ use std::rc::Rc;
 use js_sys::{
     Array, AsyncIterator, Date, Error as JsError, Function, Object, Promise, Reflect, Uint8Array,
 };
-use slideglance_doc::KEPT_HIDDEN_FILES;
 use typecore_doc::{Files, skipped_in_deck_folder};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -33,13 +32,8 @@ use web_sys::{
 };
 
 use crate::SessionError;
+use crate::folder::DocumentFolder;
 use crate::lock::Holder;
-
-/// The folder of the origin private file system the private decks live in.
-const PRIVATE_ROOT: &str = "slideglance";
-
-/// The prefix of the record a lock's holder leaves in the page's local storage.
-const HOLDER_KEY: &str = "slideglance-lock-holder:";
 
 #[wasm_bindgen]
 extern "C" {
@@ -63,6 +57,8 @@ enum Kind {
 #[derive(Clone)]
 pub struct BrowserFolder {
     handle: FileSystemDirectoryHandle,
+    /// What the product keeps in the folder and the names it keeps it under.
+    folder: DocumentFolder,
     kind: Kind,
     name: String,
     modified: Rc<RefCell<BTreeMap<String, Mark>>>,
@@ -71,10 +67,11 @@ pub struct BrowserFolder {
 impl BrowserFolder {
     /// The deck folder the person picked (`showDirectoryPicker`); other programs and other
     /// browsers may change it, and the session reads their changes.
-    pub fn local(handle: FileSystemDirectoryHandle) -> BrowserFolder {
+    pub fn local(handle: FileSystemDirectoryHandle, folder: &DocumentFolder) -> BrowserFolder {
         let name = handle.unchecked_ref::<FileSystemHandle>().name();
         BrowserFolder {
             handle,
+            folder: *folder,
             kind: Kind::Local,
             name,
             modified: Rc::default(),
@@ -86,11 +83,15 @@ impl BrowserFolder {
     /// # Errors
     ///
     /// [`SessionError::Browser`] when the browser refuses the folder.
-    pub async fn private(name: &str) -> Result<BrowserFolder, SessionError> {
-        let root = private_root().await?;
+    pub async fn private(
+        name: &str,
+        folder: &DocumentFolder,
+    ) -> Result<BrowserFolder, SessionError> {
+        let root = private_root(folder).await?;
         let handle = directory(&root, name, true, name).await?;
         Ok(BrowserFolder {
             handle,
+            folder: *folder,
             kind: Kind::Private,
             name: name.to_owned(),
             modified: Rc::default(),
@@ -103,14 +104,15 @@ impl BrowserFolder {
     /// # Errors
     ///
     /// [`SessionError::Browser`] when the browser refuses the file system or its listing.
-    pub async fn private_names() -> Result<Vec<String>, SessionError> {
-        let root = private_root().await?;
+    pub async fn private_names(folder: &DocumentFolder) -> Result<Vec<String>, SessionError> {
+        let root = private_root(folder).await?;
+        let private_root_name = folder.storage_prefix;
         let entries: AsyncIterator = root.entries();
         let mut names = Vec::new();
         loop {
-            let next = JsFuture::from(entries.next().map_err(|e| browser(PRIVATE_ROOT, &e))?)
+            let next = JsFuture::from(entries.next().map_err(|e| browser(private_root_name, &e))?)
                 .await
-                .map_err(|e| browser(PRIVATE_ROOT, &e))?;
+                .map_err(|e| browser(private_root_name, &e))?;
             if Reflect::get(&next, &"done".into())
                 .ok()
                 .and_then(|d| d.as_bool())
@@ -119,7 +121,7 @@ impl BrowserFolder {
                 break;
             }
             let pair: Array = Reflect::get(&next, &"value".into())
-                .map_err(|e| browser(PRIVATE_ROOT, &e))?
+                .map_err(|e| browser(private_root_name, &e))?
                 .unchecked_into();
             let handle: FileSystemHandle = pair.get(1).unchecked_into();
             let name = pair.get(0).as_string().unwrap_or_default();
@@ -137,8 +139,8 @@ impl BrowserFolder {
     /// # Errors
     ///
     /// [`SessionError::Browser`] when the browser refuses the removal.
-    pub async fn remove_private(name: &str) -> Result<(), SessionError> {
-        let root = private_root().await?;
+    pub async fn remove_private(name: &str, folder: &DocumentFolder) -> Result<(), SessionError> {
+        let root = private_root(folder).await?;
         let options = FileSystemRemoveOptions::new();
         options.set_recursive(true);
         match JsFuture::from(root.remove_entry_with_options(name, &options)).await {
@@ -170,10 +172,9 @@ impl BrowserFolder {
         Ok(())
     }
 
-    /// Every file of the folder by deck path, as `slideglance_doc::read_folder` reads a deck
-    /// folder from disk: hidden entries and `node_modules` left out, but for
-    /// `slideglance_doc::KEPT_HIDDEN_FILES` (the deck config, which pins its components'
-    /// versions, the plan and the glossary); records their modification times.
+    /// Every file of the folder by deck path, as the product's folder reading reads a document
+    /// folder from disk: hidden entries and `node_modules` left out, but for the hidden files
+    /// its [`DocumentFolder`] keeps; records their modification times.
     ///
     /// # Errors
     ///
@@ -198,7 +199,7 @@ impl BrowserFolder {
             Kind::Local => "local",
             Kind::Private => "private",
         };
-        format!("slideglance-deck:{kind}:{}", self.name)
+        format!("{}-deck:{kind}:{}", self.folder.storage_prefix, self.name)
     }
 
     /// Every file of the folder with its handle, by deck path.
@@ -235,9 +236,9 @@ impl BrowserFolder {
                 }
             }
         }
-        for kept in KEPT_HIDDEN_FILES {
+        for kept in self.folder.kept {
             if let Some(handle) = self.kept_file(kept).await? {
-                out.push((kept.to_owned(), handle));
+                out.push(((*kept).to_owned(), handle));
             }
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -488,7 +489,7 @@ impl BrowserLock {
             .map_err(|e| browser(&name, &e))?
             .as_bool()
             .unwrap_or(false);
-        let key = format!("{HOLDER_KEY}{name}");
+        let key = format!("{}-lock-holder:{name}", folder.folder.storage_prefix);
         if !got {
             return Err(SessionError::Locked {
                 holder: holder_record(&key),
@@ -561,16 +562,18 @@ fn write_holder_record(key: &str) {
     }
 }
 
-/// The root of the origin private file system's deck folders.
-async fn private_root() -> Result<FileSystemDirectoryHandle, SessionError> {
+/// The root of the origin private file system's document folders, named by the product's
+/// storage prefix.
+async fn private_root(folder: &DocumentFolder) -> Result<FileSystemDirectoryHandle, SessionError> {
+    let root_name = folder.storage_prefix;
     let navigator = window()
-        .ok_or_else(|| browser_message(PRIVATE_ROOT, "no window"))?
+        .ok_or_else(|| browser_message(root_name, "no window"))?
         .navigator();
     let root: FileSystemDirectoryHandle = JsFuture::from(navigator.storage().get_directory())
         .await
-        .map_err(|e| browser(PRIVATE_ROOT, &e))?
+        .map_err(|e| browser(root_name, &e))?
         .unchecked_into();
-    directory(&root, PRIVATE_ROOT, true, PRIVATE_ROOT).await
+    directory(&root, root_name, true, root_name).await
 }
 
 /// The folder `name` inside `parent`, made when `create`.

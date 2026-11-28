@@ -6,7 +6,7 @@
 
 use js_sys::{Date, Promise};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{BrowserFolder, Session, SessionError};
+use slideglance_session::{BrowserFolder, PRESENTATION_FOLDER, Session, SessionError};
 use typecore_doc::Files;
 use typecore_session::{Origin, SourcePatch};
 use wasm_bindgen::JsCast;
@@ -42,7 +42,9 @@ fn deck() -> Files {
 /// A private folder of its own holding the deck.
 async fn seeded(name: &str) -> BrowserFolder {
     let name = format!("{name}-{}", Date::now() as u64);
-    let folder = BrowserFolder::private(&name).await.unwrap();
+    let folder = BrowserFolder::private(&name, &PRESENTATION_FOLDER)
+        .await
+        .unwrap();
     folder.put(&deck()).await.unwrap();
     folder
 }
@@ -85,7 +87,7 @@ async fn an_edit_is_written_into_the_folder_it_was_read_from() {
         .expect("the edit waits to be written");
     assert_eq!(writes.paths().collect::<Vec<_>>(), ["slides/two.tsx"]);
     assert!(writes.write().await.is_ok());
-    let read = BrowserFolder::private(folder.name())
+    let read = BrowserFolder::private(folder.name(), &PRESENTATION_FOLDER)
         .await
         .unwrap()
         .read_all()
@@ -119,7 +121,7 @@ async fn a_second_tab_is_refused_with_the_holder_named_until_the_first_lets_go()
 #[wasm_bindgen_test]
 async fn a_local_folder_changed_from_outside_rebuilds_the_slide_it_changed() {
     let private = seeded("outside").await;
-    let folder = BrowserFolder::local(private.handle().clone());
+    let folder = BrowserFolder::local(private.handle().clone(), &PRESENTATION_FOLDER);
     let mut s = Session::open_browser(folder, None, None).await.unwrap();
     s.take_drawn_changes();
     // The session's own write is no change from outside.
@@ -141,7 +143,7 @@ async fn a_local_folder_changed_from_outside_rebuilds_the_slide_it_changed() {
         text.replace("<Title>Own</Title>", "<Title>Outside</Title>")
             .into_bytes(),
     )]);
-    BrowserFolder::local(private.handle().clone())
+    BrowserFolder::local(private.handle().clone(), &PRESENTATION_FOLDER)
         .put(&outside)
         .await
         .unwrap();
@@ -169,18 +171,24 @@ async fn a_private_folder_is_written_by_its_tab_alone() {
 async fn the_private_decks_are_listed_until_one_is_removed() {
     let folder = seeded("listed").await;
     let name = folder.name().to_owned();
-    let names = BrowserFolder::private_names().await.unwrap();
+    let names = BrowserFolder::private_names(&PRESENTATION_FOLDER)
+        .await
+        .unwrap();
     assert!(names.contains(&name), "{names:?}");
     assert!(names.windows(2).all(|w| w[0] <= w[1]), "in name order");
-    BrowserFolder::remove_private(&name).await.unwrap();
+    BrowserFolder::remove_private(&name, &PRESENTATION_FOLDER)
+        .await
+        .unwrap();
     assert!(
-        !BrowserFolder::private_names()
+        !BrowserFolder::private_names(&PRESENTATION_FOLDER)
             .await
             .unwrap()
             .contains(&name)
     );
     // A folder already gone is removed.
-    BrowserFolder::remove_private(&name).await.unwrap();
+    BrowserFolder::remove_private(&name, &PRESENTATION_FOLDER)
+        .await
+        .unwrap();
 }
 
 #[wasm_bindgen_test]
@@ -233,7 +241,7 @@ async fn remove_private(name: &str) -> bool {
 #[wasm_bindgen_test]
 async fn k_edits_and_k_opens_leave_nothing_held() {
     let private = seeded("k-times").await;
-    let folder = BrowserFolder::local(private.handle().clone());
+    let folder = BrowserFolder::local(private.handle().clone(), &PRESENTATION_FOLDER);
     let mut s = Session::open_browser(folder.clone(), None, None)
         .await
         .unwrap();

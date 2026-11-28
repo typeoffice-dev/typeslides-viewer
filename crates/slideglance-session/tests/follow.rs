@@ -15,7 +15,7 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::export_pptx;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{BuildState, LOCK_FILE, Session, SourceState};
+use slideglance_session::{BuildState, PRESENTATION_FOLDER, Session, SourceState};
 use typecore_doc::Files;
 use typecore_package::{CryptoError, ReadLimits};
 use typecore_session::SourcePatch;
@@ -49,7 +49,7 @@ fn a_view_follows_the_writer_without_taking_the_lock_k_times() {
     let mut view = Session::view(&root, None).unwrap();
     assert_eq!(view.state().writer, None);
     assert!(
-        !root.join(LOCK_FILE).exists(),
+        !root.join(PRESENTATION_FOLDER.lock_file()).exists(),
         "a view never makes the lock file"
     );
     let mut held = Vec::new();
@@ -78,7 +78,7 @@ fn a_view_follows_the_writer_without_taking_the_lock_k_times() {
 #[test]
 fn a_name_left_by_a_crashed_writer_names_no_one() {
     let root = deck_copy("follow-crashed-writer");
-    let lock = root.join(LOCK_FILE);
+    let lock = root.join(PRESENTATION_FOLDER.lock_file());
     std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
     std::fs::write(&lock, "pid 1\nprogram gone\n").unwrap();
     let view = Session::view(&root, None).unwrap();

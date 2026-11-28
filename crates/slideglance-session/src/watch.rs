@@ -1,8 +1,8 @@
 //! File watching: changes made to a deck's files from outside the session.
 //!
 //! The watch reports the deck-relative paths of the files that changed under the deck folder,
-//! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but
-//! `slideglance_doc::KEPT_HIDDEN_FILES`, and `node_modules`). The session reads each reported
+//! leaving out what the product's folder reading leaves out (hidden entries but the ones its
+//! [`DocumentFolder`] keeps, and `node_modules`). The session reads each reported
 //! file again and takes what differs from the sources it holds, so its own writes, reported
 //! like any other, change nothing. A change to the write lock's file is reported apart, as a
 //! mark, for a session that views the deck to read the holder again.
@@ -30,7 +30,7 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::SessionError;
-use crate::lock::LOCK_FILE;
+use crate::folder::DocumentFolder;
 
 /// How often a canvas showing a session drains its watch ([`crate::Session::poll`]): the
 /// cadence [`WATCH_CAPACITY`] is sized for.
@@ -53,8 +53,8 @@ pub(crate) struct Report {
 
 /// What a watch reports changes of.
 enum Scope {
-    /// The files of the deck folder it watches.
-    Deck,
+    /// The files of the deck folder it watches, as the product keeps them.
+    Deck(DocumentFolder),
     /// The file of this name in the folder it watches.
     File(String),
 }
@@ -83,14 +83,16 @@ impl Pending {
     fn take(&mut self, event: notify::Result<Event>, root: &Path, scope: &Scope) {
         match event {
             Ok(event) => {
-                if matches!(scope, Scope::Deck) && event.paths.iter().any(|p| is_lock(root, p)) {
+                if let Scope::Deck(folder) = scope
+                    && event.paths.iter().any(|p| is_lock(root, p, folder))
+                {
                     self.lock = true;
                 }
                 if moves_away(&event.kind) && event.paths.iter().any(|p| p == root) {
                     self.place = true;
                 }
                 let paths = event.paths.iter().filter_map(|p| match scope {
-                    Scope::Deck => deck_path(root, p),
+                    Scope::Deck(folder) => deck_path(root, p, folder),
                     Scope::File(name) => {
                         let named = p.parent() == Some(root)
                             && p.file_name().is_some_and(|n| n.to_string_lossy() == **name);
@@ -147,15 +149,18 @@ impl Shared {
 /// A watch on a deck folder.
 pub struct FolderWatch {
     root: PathBuf,
+    /// What the product keeps in the folder, for a watch on a document folder.
+    folder: Option<DocumentFolder>,
     shared: Arc<Shared>,
     // Dropping the watcher ends the watch.
     _watcher: RecommendedWatcher,
 }
 
 impl FolderWatch {
-    /// Watches the deck folder `root` and everything under it.
-    pub fn new(root: &Path) -> Result<Self, SessionError> {
-        FolderWatch::watch(root, Scope::Deck, RecursiveMode::Recursive)
+    /// Watches the deck folder `root` and everything under it, as the product's `folder` keeps
+    /// it.
+    pub fn new(root: &Path, folder: &DocumentFolder) -> Result<Self, SessionError> {
+        FolderWatch::watch(root, Scope::Deck(*folder), RecursiveMode::Recursive)
     }
 
     /// Watches the file `file` through the folder holding it, reporting the file alone.
@@ -181,6 +186,10 @@ impl FolderWatch {
             error,
         })?;
         let shared = Arc::new(Shared::default());
+        let folder = match &scope {
+            Scope::Deck(folder) => Some(*folder),
+            Scope::File(_) => None,
+        };
         let (seen, at) = (Arc::clone(&shared), root.clone());
         let mut watcher = notify::recommended_watcher(move |event| {
             let holds = {
@@ -197,6 +206,7 @@ impl FolderWatch {
         watcher.watch(&root, mode).map_err(SessionError::Watch)?;
         Ok(FolderWatch {
             root,
+            folder,
             shared,
             _watcher: watcher,
         })
@@ -262,11 +272,14 @@ impl FolderWatch {
         })
     }
 
-    /// Every file of the deck on disk, by deck path, as `slideglance_doc::read_folder` would
-    /// read them, without reading them.
+    /// Every file of the deck on disk, by deck path, as the product's folder reading would
+    /// read them, without reading them; none for a watch on one file.
     pub(crate) fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
         let mut out = BTreeSet::new();
-        for kept in slideglance_doc::KEPT_HIDDEN_FILES {
+        let Some(folder) = self.folder else {
+            return Ok(out);
+        };
+        for kept in folder.kept {
             if self.root.join(kept).is_file() {
                 out.insert(kept.to_string());
             }
@@ -280,7 +293,7 @@ impl FolderWatch {
             for entry in std::fs::read_dir(&dir).map_err(io)? {
                 let entry = entry.map_err(io)?;
                 let path = entry.path();
-                let Some(deck) = deck_path(&self.root, &path) else {
+                let Some(deck) = deck_path(&self.root, &path, &folder) else {
                     continue;
                 };
                 if entry.file_type().map_err(io)?.is_dir() {
@@ -304,14 +317,15 @@ fn moves_away(kind: &EventKind) -> bool {
 }
 
 /// Whether `path` is the write lock's file under `root`, or the folder holding it.
-fn is_lock(root: &Path, path: &Path) -> bool {
-    let lock = Path::new(LOCK_FILE);
+fn is_lock(root: &Path, path: &Path, folder: &DocumentFolder) -> bool {
+    let lock_file = folder.lock_file();
+    let lock = Path::new(&lock_file);
     path.strip_prefix(root)
         .is_ok_and(|p| p == lock || Some(p) == lock.parent())
 }
 
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
-fn deck_path(root: &Path, path: &Path) -> Option<String> {
+fn deck_path(root: &Path, path: &Path, folder: &DocumentFolder) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
     let mut parts = Vec::new();
     for c in relative.components() {
@@ -321,7 +335,7 @@ fn deck_path(root: &Path, path: &Path) -> Option<String> {
         parts.push(name.to_string_lossy().into_owned());
     }
     let joined = parts.join("/");
-    if slideglance_doc::KEPT_HIDDEN_FILES.contains(&joined.as_str()) {
+    if folder.kept.contains(&joined.as_str()) {
         return Some(joined);
     }
     let outside = parts
@@ -334,46 +348,66 @@ fn deck_path(root: &Path, path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// The folder the tests read: its document folder and the hidden files it keeps.
+    const FOLDER: DocumentFolder = DocumentFolder {
+        document_dir: ".document",
+        kept: &[".document/config.json", ".document/plan.json"],
+        storage_prefix: "document",
+    };
+
     #[test]
     fn paths_outside_the_deck_files_are_left_out() {
         let root = Path::new("/d");
         assert_eq!(
-            deck_path(root, Path::new("/d/slides/a.tsx")).as_deref(),
+            deck_path(root, Path::new("/d/slides/a.tsx"), &FOLDER).as_deref(),
             Some("slides/a.tsx")
         );
-        assert_eq!(deck_path(root, Path::new("/d/.slideglance/lock")), None);
         assert_eq!(
-            deck_path(root, Path::new("/d/.slideglance/config.json")).as_deref(),
-            Some(slideglance_doc::CONFIG)
-        );
-        assert_eq!(
-            deck_path(root, Path::new("/d/.slideglance/plan.json")).as_deref(),
-            Some(slideglance_doc::PLAN)
-        );
-        assert_eq!(
-            deck_path(root, Path::new("/d/.slideglance/glossary.json")).as_deref(),
-            Some(slideglance_doc::GLOSSARY)
-        );
-        assert_eq!(
-            deck_path(root, Path::new("/d/.slideglance/deck.d.ts")),
+            deck_path(root, Path::new("/d/.document/lock"), &FOLDER),
             None
         );
-        assert_eq!(deck_path(root, Path::new("/d/slides/.config.json")), None);
-        assert_eq!(deck_path(root, Path::new("/d/node_modules/x.js")), None);
-        assert_eq!(deck_path(root, Path::new("/e/a.tsx")), None);
-        assert_eq!(deck_path(root, Path::new("/d")), None);
+        assert_eq!(
+            deck_path(root, Path::new("/d/.document/config.json"), &FOLDER).as_deref(),
+            Some(".document/config.json")
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/.document/plan.json"), &FOLDER).as_deref(),
+            Some(".document/plan.json")
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/.document/glossary.json"), &FOLDER),
+            None
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/.document/deck.d.ts"), &FOLDER),
+            None
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/slides/.config.json"), &FOLDER),
+            None
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/node_modules/x.js"), &FOLDER),
+            None
+        );
+        assert_eq!(deck_path(root, Path::new("/e/a.tsx"), &FOLDER), None);
+        assert_eq!(deck_path(root, Path::new("/d"), &FOLDER), None);
     }
 
     #[test]
     fn the_lock_file_and_its_folder_are_marked_apart() {
         let root = Path::new("/d");
-        assert!(is_lock(root, Path::new("/d/.slideglance/lock")));
-        assert!(is_lock(root, Path::new("/d/.slideglance")));
-        assert!(!is_lock(root, Path::new("/d/.slideglance/config.json")));
-        assert!(!is_lock(root, Path::new("/e/.slideglance/lock")));
+        assert!(is_lock(root, Path::new("/d/.document/lock"), &FOLDER));
+        assert!(is_lock(root, Path::new("/d/.document"), &FOLDER));
+        assert!(!is_lock(
+            root,
+            Path::new("/d/.document/config.json"),
+            &FOLDER
+        ));
+        assert!(!is_lock(root, Path::new("/e/.document/lock"), &FOLDER));
         let mut pending = Pending::default();
-        let event = Event::new(notify::EventKind::Any).add_path("/d/.slideglance/lock".into());
-        pending.take(Ok(event), root, &Scope::Deck);
+        let event = Event::new(notify::EventKind::Any).add_path("/d/.document/lock".into());
+        pending.take(Ok(event), root, &Scope::Deck(FOLDER));
         assert!(pending.lock && pending.paths.is_empty());
     }
 
@@ -389,7 +423,7 @@ mod tests {
             pending.take(
                 Ok(Event::new(kind).add_path("/d".into())),
                 root,
-                &Scope::Deck,
+                &Scope::Deck(FOLDER),
             );
             assert!(pending.is_empty(), "{kind:?} leaves the folder where it is");
         }
@@ -401,12 +435,12 @@ mod tests {
             pending.take(
                 Ok(Event::new(kind).add_path("/d".into())),
                 root,
-                &Scope::Deck,
+                &Scope::Deck(FOLDER),
             );
             assert!(pending.place && pending.paths.is_empty(), "{kind:?}");
             let mut pending = Pending::default();
             let other = Event::new(kind).add_path("/d/slides".into());
-            pending.take(Ok(other), root, &Scope::Deck);
+            pending.take(Ok(other), root, &Scope::Deck(FOLDER));
             assert!(!pending.place, "{kind:?} of a folder under it");
         }
     }
@@ -416,7 +450,7 @@ mod tests {
         let root = Path::new("/d");
         let scope = Scope::File("talk.pptx".into());
         let mut pending = Pending::default();
-        for other in ["/d/other.pptx", "/d/sub/talk.pptx", "/d/.slideglance/lock"] {
+        for other in ["/d/other.pptx", "/d/sub/talk.pptx", "/d/.document/lock"] {
             let event = Event::new(notify::EventKind::Any).add_path(other.into());
             pending.take(Ok(event), root, &scope);
         }

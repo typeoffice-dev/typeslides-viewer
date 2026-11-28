@@ -26,6 +26,8 @@ use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
 use typecore_registry::part::PartChanges;
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::PRESENTATION_FOLDER;
 use crate::SessionError;
 #[cfg(target_arch = "wasm32")]
 use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
@@ -129,7 +131,7 @@ impl Followed {
 
     fn watch_again(&self) -> Result<FolderWatch, SessionError> {
         let watch = match &self.place {
-            Place::Folder(f) => FolderWatch::new(&f.root),
+            Place::Folder(f) => FolderWatch::new(&f.root, &PRESENTATION_FOLDER),
             Place::Package(p) => FolderWatch::file(&p.file),
         }?;
         watch.set_waker(self.waker.clone());
@@ -386,7 +388,7 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
-        let lock = WriteLock::acquire(root)?;
+        let lock = WriteLock::acquire(root, &PRESENTATION_FOLDER)?;
         Session::from_folder(root, fonts, Some(lock), progress)
     }
 
@@ -659,7 +661,7 @@ impl Session {
         lock: Option<WriteLock>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
-        let watch = FolderWatch::new(root)?;
+        let watch = FolderWatch::new(root, &PRESENTATION_FOLDER)?;
         let files = read_sources(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
             path: root.to_path_buf(),
             error,
@@ -762,7 +764,9 @@ impl Session {
             ..
         }) = &mut self.followed
         {
-            f.writer = watch.as_ref().and_then(|_| Holder::of(&f.root));
+            f.writer = watch
+                .as_ref()
+                .and_then(|_| Holder::of(&f.root, &PRESENTATION_FOLDER));
         }
     }
 
