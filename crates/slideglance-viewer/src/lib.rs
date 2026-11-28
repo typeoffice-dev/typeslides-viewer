@@ -144,7 +144,7 @@ use std::time::Instant;
 
 use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 use slideglance_canvas::{CanvasError, CanvasState, Skipped, Zoom};
-use slideglance_doc::{FolderFace, folder_faces_changed};
+use slideglance_doc::folder_faces_changed;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
@@ -165,6 +165,7 @@ pub use slideglance_pptx::Written;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
 use slideglance_session::{LinkedFolder, Session, Snapshot};
+use typecore_doc::FolderFace;
 use typecore_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::DRAIN_INTERVAL;

@@ -21,7 +21,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::read_folder;
-use slideglance_doc::{DeckModel, ENTRY, face_parses};
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_look::Look;
@@ -43,6 +43,7 @@ use slideglance_session::{Session, Snapshot};
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
 use typecore_doc::Files;
+use typecore_doc::face_parses;
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
 
