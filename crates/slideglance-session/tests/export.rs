@@ -15,7 +15,7 @@ use common::deck_files;
 use slideglance_doc::{Built, ENTRY, InkEdit};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, Unlocking, encrypt, is_encrypted, unlock};
-use slideglance_session::{Session, SessionError, Snapshot};
+use slideglance_session::{Session, SlidesError, Snapshot};
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 
@@ -398,13 +398,13 @@ fn a_session_that_read_no_package_from_memory_has_none_to_export() {
         Session::view_pptx(PackageOrigin::File(file), &ReadLimits::default(), None).unwrap();
     assert!(matches!(
         followed.export_package(&mut counter()),
-        Err(SessionError::NoPackage)
+        Err(e) if matches!(e.product(), Some(SlidesError::NoPackage))
     ));
     assert!(!followed.package_changed());
     let mut folder = Session::view_files(deck_files(), ENTRY, None);
     assert!(matches!(
         folder.export_package(&mut counter()),
-        Err(SessionError::NoPackage)
+        Err(e) if matches!(e.product(), Some(SlidesError::NoPackage))
     ));
 }
 
@@ -546,7 +546,7 @@ fn a_protected_package_opened_though_its_integrity_failed_is_never_sealed_again(
     add(&mut s, 1, 2_540_160.0);
     assert!(matches!(
         s.export_package(&mut counter()),
-        Err(SessionError::Unverified)
+        Err(e) if matches!(e.product(), Some(SlidesError::Unverified))
     ));
     assert!(s.package_changed(), "the change still waits");
 }

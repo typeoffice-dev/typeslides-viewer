@@ -5,7 +5,7 @@
 //! alone, so a session writing the deck refuses it with its holder named. In a PPTX file, the
 //! slide part's `show` attribute is written into the package, every other entry copied as
 //! stored ([`set_slides_hidden`]), and the imported sources take the same change; a package
-//! encrypted with a password is refused ([`SessionError::Package`]), since writing it would need
+//! encrypted with a password is refused ([`SlidesError::Package`]), since writing it would need
 //! it encrypted again. A deck read
 //! from memory takes it in memory only ([`Saved::Memory`]). In every case the sources change by
 //! patches and the deck is built again through the fast path, which builds again the slides
@@ -42,13 +42,13 @@ use typecore_package::ReadLimits;
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;
 use super::Session;
-use crate::SessionError;
 use crate::history::{Change, Entry, Origin};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::Report;
+use crate::{SessionError, SlidesError};
 
 /// Where a change of the slides' hidden state was kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +105,7 @@ impl Session {
     /// writing the change where the deck lives, and builds again. A slide already so is left
     /// as it is. Refused when the current sources do not build ([`SessionError::Unbuilt`]),
     /// when a slide's state is not written on the slide's own element
-    /// ([`SessionError::Hidden`]), and for a deck folder another session writes
+    /// ([`SlidesError::Hidden`]), and for a deck folder another session writes
     /// ([`SessionError::Locked`]).
     pub fn set_slides_hidden(
         &mut self,
@@ -120,7 +120,7 @@ impl Session {
             _ => return Err(SessionError::Unbuilt),
         };
         let changes: Vec<Change> = slides_hidden_patches(built, &self.files, slides, hidden)
-            .map_err(SessionError::Hidden)?
+            .map_err(SlidesError::Hidden)?
             .into_iter()
             .map(|p| {
                 Change::Patch(SourcePatch {
@@ -292,7 +292,7 @@ fn write_package(
     };
     let bytes = std::fs::read(file).map_err(io)?;
     let written =
-        set_slides_hidden(&bytes, slides, hidden, limits).map_err(SessionError::Package)?;
+        set_slides_hidden(&bytes, slides, hidden, limits).map_err(SlidesError::Package)?;
     if written.bytes != bytes {
         write_by_rename(file, &written.bytes).map_err(io)?;
     }

@@ -11,7 +11,7 @@ use slideglance_l10n::{Language, Localizer};
 use slideglance_look::Icon;
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
-use slideglance_session::SessionError;
+use slideglance_session::SlidesError;
 use slideglance_viewer::command_row::Input;
 use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
 use slideglance_viewer::{PptxExportError, Viewer, pptx_download_notice, resources};
@@ -120,7 +120,7 @@ fn an_export_ends_in_a_bar_that_names_the_file_the_lost_signature_or_the_cause()
         "프레젠테이션을 PPTX로 내보내지 못했습니다. 브라우저가 난수를 주지 않아 파일을 암호로 다시 보호하지 못했습니다."
     );
     let unverified = pptx_download_notice(
-        &Err(PptxExportError::Session(SessionError::Unverified)),
+        &Err(PptxExportError::Session(SlidesError::Unverified.into())),
         "x.pptx",
         |_| true,
     );

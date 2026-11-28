@@ -15,7 +15,7 @@ use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_l10n::{Args, Message};
 #[cfg(test)]
 use slideglance_pptx::{MergeError, PptxError};
-use slideglance_session::SessionError;
+use slideglance_session::{SessionError, SlidesError};
 
 pub use slideglance_panels::reason::{
     canvas_error, doc_error, merge_error, pptx_error, render_error,
@@ -36,6 +36,9 @@ pub fn pptx_export_error(error: &PptxExportError) -> Message {
 /// Why a presentation folder could not be opened or watched.
 #[must_use]
 pub fn session_error(error: &SessionError) -> Message {
+    if let Some(slides) = error.product::<SlidesError>() {
+        return slides_error(slides);
+    }
     match error {
         SessionError::Locked { .. } => Message::from(keys::VIEWER_REASON_LOCKED),
         // A browser folder the browser refused to read or write.
@@ -47,36 +50,43 @@ pub fn session_error(error: &SessionError) -> Message {
         SessionError::Watch(_) => Message::from(keys::VIEWER_REASON_FOLDER_WATCH),
         SessionError::Asset(_) => Message::from(keys::VIEWER_REASON_ASSET),
         SessionError::Unbuilt => Message::from(keys::VIEWER_REASON_HIDE_UNBUILT),
-        SessionError::Hidden(HiddenError::Shared(slide)) => Message::new(
-            keys::VIEWER_REASON_HIDE_SHARED,
-            Args::new().number("number", *slide as f64 + 1.0),
-        ),
-        SessionError::Hidden(HiddenError::Source { slide, .. }) => Message::new(
-            keys::VIEWER_REASON_HIDE_WRITTEN,
-            Args::new().number("number", *slide as f64 + 1.0),
-        ),
-        SessionError::Package(_) => Message::from(keys::VIEWER_REASON_HIDE_PACKAGE),
-        SessionError::Ink(InkEditError::Shared(slide)) => Message::new(
-            keys::VIEWER_REASON_HIDE_SHARED,
-            Args::new().number("number", *slide as f64 + 1.0),
-        ),
-        SessionError::Ink(InkEditError::Source { slide, .. }) => Message::new(
-            keys::VIEWER_REASON_INK_WRITTEN,
-            Args::new().number("number", *slide as f64 + 1.0),
-        ),
-        SessionError::Ink(InkEditError::Authored(slide)) => Message::new(
-            keys::VIEWER_REASON_INK_AUTHORED,
-            Args::new().number("number", *slide as f64 + 1.0),
-        ),
-        SessionError::InkPackage(_) => Message::from(keys::VIEWER_REASON_INK_PACKAGE),
-        SessionError::Unverified => Message::from(keys::VIEWER_REASON_UNVERIFIED),
         SessionError::Patch(_)
         | SessionError::BadPath(_)
         | SessionError::Viewing
-        | SessionError::Hidden(_)
-        | SessionError::Ink(_)
-        | SessionError::NoPackage
-        | SessionError::Part(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+        | SessionError::Part(_)
+        | SessionError::Product(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+    }
+}
+
+/// Why the presentation's own change (a slide's hidden state or ink) was refused.
+fn slides_error(error: &SlidesError) -> Message {
+    match error {
+        SlidesError::Hidden(HiddenError::Shared(slide)) => Message::new(
+            keys::VIEWER_REASON_HIDE_SHARED,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SlidesError::Hidden(HiddenError::Source { slide, .. }) => Message::new(
+            keys::VIEWER_REASON_HIDE_WRITTEN,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SlidesError::Package(_) => Message::from(keys::VIEWER_REASON_HIDE_PACKAGE),
+        SlidesError::Ink(InkEditError::Shared(slide)) => Message::new(
+            keys::VIEWER_REASON_HIDE_SHARED,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SlidesError::Ink(InkEditError::Source { slide, .. }) => Message::new(
+            keys::VIEWER_REASON_INK_WRITTEN,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SlidesError::Ink(InkEditError::Authored(slide)) => Message::new(
+            keys::VIEWER_REASON_INK_AUTHORED,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SlidesError::InkPackage(_) => Message::from(keys::VIEWER_REASON_INK_PACKAGE),
+        SlidesError::Unverified => Message::from(keys::VIEWER_REASON_UNVERIFIED),
+        SlidesError::Hidden(_) | SlidesError::Ink(_) | SlidesError::NoPackage => {
+            Message::from(keys::VIEWER_REASON_UNKNOWN)
+        }
     }
 }
 
@@ -145,7 +155,7 @@ mod tests {
             Message::from(keys::VIEWER_REASON_WRITE)
         );
         assert_eq!(
-            ink_error(&SessionError::Unverified),
+            ink_error(&SlidesError::Unverified.into()),
             Message::from(keys::VIEWER_REASON_UNVERIFIED)
         );
     }
@@ -162,7 +172,7 @@ mod tests {
             text.starts_with("다른 프로그램이") && text.ends_with("쓰는 중입니다."),
             "{text}"
         );
-        let authored = ink_error(&SessionError::Ink(InkEditError::Authored(1)));
+        let authored = ink_error(&SlidesError::Ink(InkEditError::Authored(1)).into());
         assert_eq!(
             authored,
             Message::new(

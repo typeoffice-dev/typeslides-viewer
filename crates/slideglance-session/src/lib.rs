@@ -120,6 +120,26 @@ pub enum SessionError {
     Part(PartError),
     /// The current sources do not build, so the elements of the slides are not known.
     Unbuilt,
+    /// What the product refuses of its own changes ([`SlidesError`] for the presentation),
+    /// read back with [`SessionError::product`].
+    Product(Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl SessionError {
+    /// The product's error this one carries, when it is an `E`.
+    #[must_use]
+    pub fn product<E: std::error::Error + 'static>(&self) -> Option<&E> {
+        match self {
+            SessionError::Product(e) => e.downcast_ref::<E>(),
+            _ => None,
+        }
+    }
+}
+
+/// What a session refuses of the presentation's own changes: a slide's hidden state or ink,
+/// and the PPTX package that takes them.
+#[derive(Debug)]
+pub enum SlidesError {
     /// A slide's hidden state is not written on the slide's own element.
     Hidden(HiddenError),
     /// The PPTX file could not take the slides' hidden state.
@@ -134,6 +154,29 @@ pub enum SessionError {
     /// The package is protected with a password and was opened though its integrity check
     /// failed: writing the changes would seal it under a keyed hash that verifies.
     Unverified,
+}
+
+impl fmt::Display for SlidesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SlidesError::Hidden(e) => write!(f, "{e}"),
+            SlidesError::Package(e) => write!(f, "{e}"),
+            SlidesError::Ink(e) => write!(f, "{e}"),
+            SlidesError::InkPackage(e) => write!(f, "{e}"),
+            SlidesError::NoPackage => f.write_str("the session holds no PPTX package from memory"),
+            SlidesError::Unverified => f.write_str(
+                "the package was opened though its integrity check failed, so it is not sealed again",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for SlidesError {}
+
+impl From<SlidesError> for SessionError {
+    fn from(e: SlidesError) -> Self {
+        SessionError::Product(Box::new(e))
+    }
 }
 
 impl fmt::Display for SessionError {
@@ -159,14 +202,7 @@ impl fmt::Display for SessionError {
             SessionError::Viewing => f.write_str("the deck is open for viewing only"),
             SessionError::Part(e) => write!(f, "{e}"),
             SessionError::Unbuilt => f.write_str("the deck's current sources do not build"),
-            SessionError::Hidden(e) => write!(f, "{e}"),
-            SessionError::Package(e) => write!(f, "{e}"),
-            SessionError::Ink(e) => write!(f, "{e}"),
-            SessionError::InkPackage(e) => write!(f, "{e}"),
-            SessionError::NoPackage => f.write_str("the session holds no PPTX package from memory"),
-            SessionError::Unverified => f.write_str(
-                "the package was opened though its integrity check failed, so it is not sealed again",
-            ),
+            SessionError::Product(e) => write!(f, "{e}"),
         }
     }
 }

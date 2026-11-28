@@ -18,7 +18,7 @@ use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_render::slide_size;
-use slideglance_session::{InkSaved, Saved, SessionError};
+use slideglance_session::{InkSaved, Saved, SessionError, SlidesError};
 use typecore_model::ink::{InkPoint, InkRasterOp, InkTrace};
 
 use crate::components::InkPick;
@@ -57,14 +57,14 @@ fn ink_event(slide: Option<usize>, result: &Result<InkSaved, SessionError>) -> F
         },
         Err(e) => FrameEvent::InkUnsaved {
             slide,
-            code: match e {
-                SessionError::Ink(InkEditError::Authored(_)) => "authored",
-                SessionError::Ink(InkEditError::Shared(_)) => "shared",
-                SessionError::Ink(InkEditError::NoSource(_)) => "no-source",
-                SessionError::Ink(InkEditError::Source { .. }) => "source",
-                SessionError::Ink(_) => "ink",
-                SessionError::InkPackage(_) => "package",
-                SessionError::Unbuilt => "unbuilt",
+            code: match (e.product::<SlidesError>(), &e) {
+                (Some(SlidesError::Ink(InkEditError::Authored(_))), _) => "authored",
+                (Some(SlidesError::Ink(InkEditError::Shared(_))), _) => "shared",
+                (Some(SlidesError::Ink(InkEditError::NoSource(_))), _) => "no-source",
+                (Some(SlidesError::Ink(InkEditError::Source { .. })), _) => "source",
+                (Some(SlidesError::Ink(_)), _) => "ink",
+                (Some(SlidesError::InkPackage(_)), _) => "package",
+                (_, SessionError::Unbuilt) => "unbuilt",
                 _ => "failed",
             },
             message: e.to_string(),

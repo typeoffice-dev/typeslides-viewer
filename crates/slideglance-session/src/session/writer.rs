@@ -26,8 +26,8 @@ use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 
 use super::hidden::{Own, Stamp};
-use crate::SessionError;
 use crate::watch::Waker;
+use crate::{SessionError, SlidesError};
 
 /// The change of the package one ink edit makes.
 #[derive(Debug)]
@@ -229,7 +229,7 @@ fn write(shared: &Shared, batch: &[Pending]) -> Result<bool, SessionError> {
     let mut signature_dropped = false;
     for (slide, edits) in &by_slide {
         let next = set_slide_ink(&written, *slide, edits, &shared.limits)
-            .map_err(SessionError::InkPackage)?;
+            .map_err(SlidesError::InkPackage)?;
         signature_dropped |= !next.warnings.is_empty();
         written = next.bytes;
     }

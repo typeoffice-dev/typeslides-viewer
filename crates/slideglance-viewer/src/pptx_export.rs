@@ -13,7 +13,7 @@ use std::fmt;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
-use slideglance_session::{Session, SessionError};
+use slideglance_session::{Session, SessionError, SlidesError};
 
 use crate::Viewer;
 use crate::keys::{
@@ -42,9 +42,11 @@ impl PptxExportError {
     #[must_use]
     pub fn code(&self) -> &'static str {
         match self {
-            PptxExportError::Session(SessionError::NoPackage) => "no-package",
-            PptxExportError::Session(SessionError::Unverified) => "unverified",
-            PptxExportError::Session(_) => "export-failed",
+            PptxExportError::Session(e) => match e.product::<SlidesError>() {
+                Some(SlidesError::NoPackage) => "no-package",
+                Some(SlidesError::Unverified) => "unverified",
+                _ => "export-failed",
+            },
             PptxExportError::Random => "random",
         }
     }
@@ -137,7 +139,7 @@ impl Viewer {
         let session = self
             .session
             .as_mut()
-            .ok_or(PptxExportError::Session(SessionError::NoPackage))?;
+            .ok_or(PptxExportError::Session(SlidesError::NoPackage.into()))?;
         let mut random_failed = false;
         let written = session
             .export_package(&mut |bytes| random_failed |= !fill_random(bytes))

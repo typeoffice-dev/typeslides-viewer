@@ -36,7 +36,7 @@ use slideglance_pptx::{
 use typecore_package::ReadLimits;
 
 use super::Session;
-use crate::SessionError;
+use crate::{SessionError, SlidesError};
 
 /// The package a session views from memory and the changes it holds for it.
 pub(super) struct Held {
@@ -214,10 +214,10 @@ impl Held {
                     bytes: self.bytes.as_ref().to_vec(),
                     warnings: Vec::new(),
                 }),
-                false => Err(SessionError::Unverified),
+                false => Err(SlidesError::Unverified.into()),
             };
         }
-        let package = |e| SessionError::InkPackage(slideglance_pptx::InkError::Package(e));
+        let package = |e| SlidesError::InkPackage(slideglance_pptx::InkError::Package(e));
         let limits = self.limits;
         self.zip().map_err(package)?;
         if unchanged && (protected || self.plain.is_none()) {
@@ -230,7 +230,7 @@ impl Held {
         let mut warnings: Vec<String> = Vec::new();
         for (slide, edits) in &self.ink {
             let written =
-                set_slide_ink(&bytes, *slide, edits, &limits).map_err(SessionError::InkPackage)?;
+                set_slide_ink(&bytes, *slide, edits, &limits).map_err(SlidesError::InkPackage)?;
             bytes = written.bytes;
             warnings.extend(written.warnings);
         }
@@ -244,7 +244,7 @@ impl Held {
                 continue;
             }
             let written = set_slides_hidden(&bytes, &slides, hidden, &limits)
-                .map_err(SessionError::Package)?;
+                .map_err(SlidesError::Package)?;
             bytes = written.bytes;
             warnings.extend(written.warnings);
         }
@@ -333,16 +333,16 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// [`SessionError::NoPackage`] for a session that did not open a PPTX package from memory
-    /// (a package read from a file is written as it changes); [`SessionError::Unverified`] for a
+    /// [`SlidesError::NoPackage`] for a session that did not open a PPTX package from memory
+    /// (a package read from a file is written as it changes); [`SlidesError::Unverified`] for a
     /// protected package opened though its integrity check failed, which holds changes; the
     /// package refusing a change as
-    /// [`SessionError::InkPackage`] or [`SessionError::Package`].
+    /// [`SlidesError::InkPackage`] or [`SlidesError::Package`].
     pub fn export_package(
         &mut self,
         random: &mut dyn FnMut(&mut [u8]),
     ) -> Result<Written, SessionError> {
-        let held = self.held.as_mut().ok_or(SessionError::NoPackage)?;
+        let held = self.held.as_mut().ok_or(SlidesError::NoPackage)?;
         let written = held.write(random)?;
         held.saved = Saved {
             ink: held.ink.clone(),
