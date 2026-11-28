@@ -27,8 +27,8 @@ use typecore_registry::part::PartChanges;
 
 use crate::Session;
 use crate::event::ForeignProduct;
-use crate::font_files::FontFiles;
 use crate::session::PackageNames;
+use typecore_session::FontFiles;
 use typecore_session::Holder;
 use typecore_session::{BuildState, SourceState};
 

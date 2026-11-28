@@ -13,11 +13,12 @@ use slideglance_doc::{
     AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, Changed, DiagnosticPlace, DocError,
     Evaluated, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys,
     VariantSelection, VariantSettings, Work, changes_between_counting, deck_config,
-    drawn_changes_between, import_pptx_deferred, is_font_path, place_diagnostics, variant_settings,
+    drawn_changes_between, import_pptx_deferred, place_diagnostics, variant_settings,
 };
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
+use typecore_doc::is_font_path;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -28,7 +29,7 @@ use typecore_registry::part::PartChanges;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
-use crate::font_files::FontFiles;
+use typecore_session::FontFiles;
 use typecore_session::Holder;
 use typecore_session::SessionError;
 #[cfg(not(target_arch = "wasm32"))]

@@ -9,6 +9,7 @@
 mod browser;
 mod error;
 mod folder;
+mod font_files;
 mod history;
 mod lock;
 mod patch;
@@ -23,6 +24,7 @@ pub use browser::{
 };
 pub use error::SessionError;
 pub use folder::DocumentFolder;
+pub use font_files::FontFiles;
 
 pub use history::{
     Change, ComposedStep, ComposedText, ComposedWords, ElementPatches, Entry, HISTORY_LIMIT,
