@@ -229,7 +229,7 @@ pub use pdf::PdfExportError;
 pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::RecentRow;
-pub use refusal::{OpenAgain, OpenRefusal, PPTX_EXTENSIONS, Reading, is_pptx_extension};
+pub use refusal::{OpenAgain, OpenRefusal, Reading, is_pptx_extension};
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use slideglance_canvas::AheadLimits;
 pub use slideglance_canvas::{IMAGE_BUDGET, ImageCache};

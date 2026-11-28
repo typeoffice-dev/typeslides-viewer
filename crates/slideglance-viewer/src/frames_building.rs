@@ -19,6 +19,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use slideglance_session::{FOLDER, PPTX};
 use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
 
@@ -27,7 +28,6 @@ mod board;
 
 use crate::Viewer;
 use crate::components::test_app_fonts;
-use crate::recent::RecentKind;
 use crate::refusal::Reading;
 
 struct State {
@@ -44,7 +44,7 @@ fn building() {
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     viewer.reading = Some(Reading {
         name: "분기 보고".to_owned(),
-        kind: RecentKind::Folder,
+        kind: FOLDER,
         read: 0,
         total: 0,
         making: true,
@@ -96,7 +96,7 @@ fn touch_frame(making: bool, size: (f32, f32)) -> Harness<'static, State> {
     viewer.reading = Some(Reading {
         // The web page reads a file the browser names, with its extension.
         name: "2026 사업계획.pptx".to_owned(),
-        kind: RecentKind::Pptx,
+        kind: PPTX,
         read: if making { 0 } else { 12_400_000 },
         total: if making { 0 } else { 31_000_000 },
         making,

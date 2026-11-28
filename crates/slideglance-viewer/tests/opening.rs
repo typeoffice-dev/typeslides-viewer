@@ -2,6 +2,7 @@
 //! dropped or picked from the recent list; the recent list kept in its file within its bound;
 //! a refusal that leaves the presentation shown as it was.
 
+use slideglance_session::{FOLDER, PPTX};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentKind, RecentList};
+use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentList};
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, View, Viewer, keys, reason, resources,
 };
@@ -56,7 +57,7 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     assert_eq!(v.open_refusal(), None);
     assert!(v.presentation().is_some());
     assert_eq!(slides(&v), 3);
-    assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
     assert_eq!(v.presentation_name().as_deref(), Some("quarterly"));
     // Nothing is written into the presentation folder: no lock is taken.
     assert!(!deck.join(".slideglance").join("lock").exists());
@@ -64,7 +65,7 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     let listed = v.recent().entries();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].path, deck);
-    assert_eq!(listed[0].kind, RecentKind::Folder);
+    assert_eq!(listed[0].kind, FOLDER);
     // The list is in its file, in its schema, for the editor to read.
     let file = std::fs::read(dir.join("app-data").join("recent.json")).unwrap();
     let json: serde_json::Value = serde_json::from_slice(&file).unwrap();
@@ -104,7 +105,7 @@ fn a_folder_without_the_deck_module_is_refused_and_the_shown_one_stays() {
         "「자료」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다."
     );
     // The presentation shown stays shown, on the slide it stood on, and the list is as it was.
-    assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
     assert_eq!(v.slide(), 2);
     assert_eq!(slides(&v), 3);
     assert_eq!(v.recent().entries().len(), 1);
@@ -131,13 +132,13 @@ fn a_pptx_file_opens_read_only_through_the_import_and_nothing_is_written() {
     assert_eq!(v.open_refusal(), None);
     assert!(v.presentation().is_some());
     assert_eq!(slides(&v), 3);
-    assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
+    assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
     assert_eq!(v.presentation_name().as_deref(), Some("Plan 2026"));
     v.set_language(Language::English);
     assert_eq!(v.window_title().as_str(), "Plan 2026 · Read-only");
     v.set_language(Language::Korean);
     assert_eq!(v.window_title().as_str(), "Plan 2026 · 읽기 전용");
-    assert_eq!(v.recent().entries()[0].kind, RecentKind::Pptx);
+    assert_eq!(v.recent().entries()[0].kind, PPTX);
     // Nothing beside the file, nothing in it.
     let after: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -175,7 +176,7 @@ fn a_pptx_that_does_not_import_is_refused_with_its_reason() {
         english(refusal),
         "This PPTX file cannot be opened. The file is not a PPTX file or it is damaged."
     );
-    assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
     assert_eq!(v.recent().entries().len(), 1);
 }
 
@@ -240,7 +241,7 @@ fn the_deck_module_chosen_on_its_own_opens_its_folder() {
     v.open_path(&deck.join(ENTRY));
     support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
-    assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
 }
 
 #[test]
@@ -262,7 +263,7 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
         v.open_refusal(),
         Some(&OpenRefusal::NotFound {
             name: "제품 소개".into(),
-            kind: RecentKind::Folder,
+            kind: FOLDER,
             listed: false,
         })
     );
@@ -277,7 +278,7 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
         refusal,
         &OpenRefusal::NotFound {
             name: "제품 소개".into(),
-            kind: RecentKind::Folder,
+            kind: FOLDER,
             listed: true,
         }
     );
@@ -296,7 +297,7 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
     assert_eq!(paths, std::slice::from_ref(&kept));
     // The file holds what the window holds.
     assert_eq!(stored(&dir), *v.recent());
-    assert_eq!(v.opened(), Some((kept.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((kept.as_path(), FOLDER)));
 }
 
 #[test]
@@ -312,12 +313,12 @@ fn a_recent_row_opens_its_presentation() {
     assert_eq!(v.recent().entries()[1].path, a);
     v.open_recent(1);
     support::opened(&mut v);
-    assert_eq!(v.opened(), Some((a.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((a.as_path(), FOLDER)));
     assert_eq!(v.recent().entries()[0].path, a);
     // A row past the list opens nothing.
     v.open_recent(99);
     support::opened(&mut v);
-    assert_eq!(v.opened(), Some((a.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((a.as_path(), FOLDER)));
     assert_eq!(v.open_refusal(), None);
 }
 
@@ -361,11 +362,11 @@ fn a_folder_or_file_dropped_on_the_window_opens() {
     let mut v = viewer_in(&dir);
 
     drop_frame(&ctx, &mut v, vec![deck.clone(), file.clone()]);
-    assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
     drop_frame(&ctx, &mut v, Vec::new());
-    assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
+    assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
     drop_frame(&ctx, &mut v, vec![file.clone()]);
-    assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
+    assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
     let sheet = dir.join("x.xlsx");
     std::fs::write(&sheet, b"x").unwrap();
     drop_frame(&ctx, &mut v, vec![sheet]);
@@ -373,7 +374,7 @@ fn a_folder_or_file_dropped_on_the_window_opens() {
         v.open_refusal(),
         Some(OpenRefusal::NotAPresentation { .. })
     ));
-    assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
+    assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
 }
 
 #[test]
@@ -444,7 +445,7 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
     let mut list = stored(&dir);
     list.record(slideglance_viewer::recent::RecentEntry {
         path: b.clone(),
-        kind: RecentKind::Folder,
+        kind: FOLDER,
         opened: 1,
     });
     app_data(&dir).save(&list).unwrap();
@@ -515,7 +516,7 @@ fn the_rows_name_the_folder_it_is_in_and_when_it_changed() {
     let rows = v.recent_rows().to_vec();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].name, "Plan 2026");
-    assert_eq!(rows[0].kind, RecentKind::Pptx);
+    assert_eq!(rows[0].kind, PPTX);
     assert_eq!(rows[1].name, "quarterly");
     let parent = dir.canonicalize().unwrap();
     let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -796,7 +797,7 @@ fn a_decomposed_file_name_is_shown_composed() {
     v.open_path(&file);
     support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
-    assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
+    assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
     assert_eq!(v.presentation_name().as_deref(), Some("가나 보고서"));
     v.set_language(Language::Korean);
     assert_eq!(v.window_title().as_str(), "가나 보고서 · 읽기 전용");

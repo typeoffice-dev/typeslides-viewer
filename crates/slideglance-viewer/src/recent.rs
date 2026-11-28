@@ -1,12 +1,11 @@
-//! The recent presentations and the names the viewer shows and gives files: the list, its
-//! rows and the names are `slideglance-apphost`'s, which the editor uses too; the sentences
-//! that tell a list read as empty or not saved are the viewer's.
+//! The recent presentations and the names the viewer shows: the list, its rows and the names
+//! are `slideglance-apphost`'s, which the editor uses too, and the names an export takes are
+//! the product's (`slideglance-session`); the sentences that tell a list read as empty or not
+//! saved are the viewer's.
 
 use slideglance_l10n::Message;
 
-pub use slideglance_apphost::names::{
-    PDF_EXTENSION, PPTX_EXTENSION, file_stem, pdf_file_name, pptx_file_name, shown, shown_name,
-};
+pub use slideglance_apphost::names::{file_stem, shown, shown_name};
 pub use slideglance_apphost::recent::*;
 
 use crate::app_data::{Fallback, Notified};

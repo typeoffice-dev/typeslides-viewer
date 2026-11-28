@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use slideglance_font::{AppFonts, InstalledFonts};
 use slideglance_l10n::Message;
-use slideglance_viewer::app_data::AppData;
+use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::font_store::{FETCHED_FOLDER, FontStore};
 use slideglance_viewer::keys;
 
@@ -50,7 +50,7 @@ pub fn packaged_fonts(exe: &Path) -> Option<PathBuf> {
 /// and the groups fetched on confirmation kept in the app data's font folder; `None` when the
 /// lock does not read.
 pub fn font_store(dir: Option<PathBuf>) -> Option<FontStore> {
-    let fetched = AppData::system().map(|data| data.dir().join(FETCHED_FOLDER));
+    let fetched = AppData::system(VIEWER).map(|data| data.dir().join(FETCHED_FOLDER));
     FontStore::desktop(dir, fetched)
         .map_err(|why| log::warn!("the app font set's lock does not read: {why}"))
         .ok()

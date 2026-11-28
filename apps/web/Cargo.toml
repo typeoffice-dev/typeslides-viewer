@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 slideglance-viewer.workspace = true
+slideglance-session.workspace = true
 slideglance-doc.workspace = true
 typecore-doc.workspace = true
 slideglance-font.workspace = true

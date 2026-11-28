@@ -38,6 +38,7 @@
 mod background;
 mod cache;
 mod event;
+mod identity;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
 mod linked_folder;
@@ -50,13 +51,16 @@ use std::fmt;
 pub use background::{Opening, SessionThread};
 pub use cache::{AppliedCache, NodePath};
 pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
+pub use identity::{
+    FOLDER, PDF_EXTENSION, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, pdf_file_name,
+    pptx_file_name,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
-use slideglance_apphost::document_dir;
 pub use slideglance_doc::Work;
 use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_lang::QueryError;
@@ -102,11 +106,12 @@ impl fmt::Display for SlidesError {
 impl std::error::Error for SlidesError {}
 
 /// What the presentation keeps in its folder: the lock, the socket and the history under
-/// `.slideglance`, the hidden files it reads, and its browser storage names.
+/// [`SLIDEGLANCE`]'s document folder, the hidden files it reads, and its browser storage names,
+/// which start with the app data folder's name in lower case.
 pub const PRESENTATION_FOLDER: DocumentFolder = DocumentFolder {
-    document_dir: document_dir!(),
+    document_dir: SLIDEGLANCE.document_dir,
     kept: &KEPT_HIDDEN_FILES,
-    storage_prefix: "slideglance",
+    data_folder: SLIDEGLANCE.data_folder,
 };
 
 impl From<SlidesError> for SessionError {

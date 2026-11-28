@@ -334,7 +334,7 @@ impl WindowTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_data::Fallback;
+    use crate::app_data::{Fallback, VIEWER};
     use egui::Rect;
 
     const LAPTOP: Display = Display {
@@ -527,7 +527,7 @@ mod tests {
             std::fs::remove_dir_all(&dir).unwrap();
         }
         std::fs::create_dir_all(&dir).unwrap();
-        let data = AppData::new(dir.clone());
+        let data = AppData::new(VIEWER, dir.clone());
         std::fs::write(dir.join(WINDOW_FILE), "{ broken").unwrap();
         let loaded = read_places(&data);
         assert_eq!(loaded.value, WindowPlaces::default());
@@ -559,7 +559,7 @@ mod tests {
             std::fs::remove_dir_all(&dir).unwrap();
         }
         std::fs::create_dir_all(&dir).unwrap();
-        let data = AppData::new(dir.clone());
+        let data = AppData::new(VIEWER, dir.clone());
         let mut first = WindowTracker::new(WindowPlaces::default());
         let mut second = WindowTracker::new(WindowPlaces::default());
         first.track(&info(Some(MONITOR), (100.0, 80.0), (1200.0, 760.0)));

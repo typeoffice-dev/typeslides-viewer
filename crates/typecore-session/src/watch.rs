@@ -352,7 +352,7 @@ mod tests {
     const FOLDER: DocumentFolder = DocumentFolder {
         document_dir: ".document",
         kept: &[".document/config.json", ".document/plan.json"],
-        storage_prefix: "document",
+        data_folder: "Document",
     };
 
     #[test]

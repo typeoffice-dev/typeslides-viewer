@@ -13,6 +13,7 @@ use std::fmt;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
+use slideglance_session::pptx_file_name;
 use slideglance_session::{Session, SlidesError};
 use typecore_session::SessionError;
 
@@ -22,7 +23,6 @@ use crate::keys::{
     VIEWER_SIGNATURE_DROPPED,
 };
 use crate::reason::pptx_export_error;
-use crate::recent::pptx_file_name;
 
 /// The name the package is saved under when the presentation came from no named file.
 pub const PPTX_NAME: &str = "deck.pptx";

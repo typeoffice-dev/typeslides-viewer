@@ -1,0 +1,86 @@
+//! The product's identity, which the viewer and the editor share: the app data folder they keep
+//! one recent list and their settings in, the folder a presentation keeps its lock and history
+//! in, the stem of an exported file when the presentation has no name, the files they open, the
+//! kinds of entry their recent list records, and the names an export takes. Each app builds its
+//! own identity from [`SLIDEGLANCE`] with its name and bundle identifier.
+
+use slideglance_apphost::identity::AppIdentity;
+use slideglance_apphost::names::file_stem;
+use slideglance_apphost::recent::RecentKind;
+
+/// The folder inside a presentation folder that holds the write lock, the watch socket and the
+/// history, as a literal, for the paths written under it (`concat!(document_dir!(), "/lock")`).
+#[macro_export]
+macro_rules! document_dir {
+    () => {
+        ".slideglance"
+    };
+}
+
+/// A recent entry that is a presentation folder.
+pub const FOLDER: RecentKind = RecentKind {
+    name: "folder",
+    folder: true,
+};
+
+/// A recent entry that is a PPTX file.
+pub const PPTX: RecentKind = RecentKind {
+    name: "pptx",
+    folder: false,
+};
+
+/// The extensions of the presentation files the apps open: a presentation, a slide show and a
+/// template, each as a ZIP package with or without macros (the macros are never run), and each
+/// as a binary file (`ppt`, `pps`, `pot`), which is read into the package PowerPoint would save
+/// it as.
+pub const PPTX_EXTENSIONS: [&str; 9] = [
+    "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot",
+];
+
+/// The extension a PDF file name ends in.
+pub const PDF_EXTENSION: &str = ".pdf";
+
+/// The extension a PPTX file name ends in.
+pub const PPTX_EXTENSION: &str = ".pptx";
+
+/// The identity the viewer and the editor share; each app takes it with its own name and
+/// bundle identifier (`AppIdentity { name, bundle_id, ..SLIDEGLANCE }`).
+pub const SLIDEGLANCE: AppIdentity = AppIdentity {
+    name: "SlideGlance",
+    bundle_id: "dev.slideglance",
+    data_folder: "SlideGlance",
+    document_dir: document_dir!(),
+    default_stem: "deck",
+    open_extensions: &PPTX_EXTENSIONS,
+    recent_kinds: &[FOLDER, PPTX],
+    earlier: &[],
+};
+
+/// The name a PDF exported from the presentation named `presentation` takes: the
+/// presentation's name ([`file_stem`]) and [`PDF_EXTENSION`], on the desktop and in the browser
+/// alike.
+#[must_use]
+pub fn pdf_file_name(presentation: &str) -> String {
+    format!("{}{PDF_EXTENSION}", file_stem(&SLIDEGLANCE, presentation))
+}
+
+/// The name the PPTX package of the presentation named `presentation` takes: the presentation's
+/// name ([`file_stem`]) and [`PPTX_EXTENSION`].
+#[must_use]
+pub fn pptx_file_name(presentation: &str) -> String {
+    format!("{}{PPTX_EXTENSION}", file_stem(&SLIDEGLANCE, presentation))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_name_keeps_a_name_and_drops_what_a_path_would_need() {
+        assert_eq!(pdf_file_name("분기 보고"), "분기 보고.pdf");
+        assert_eq!(pptx_file_name("Q3 report"), "Q3 report.pptx");
+        assert_eq!(pdf_file_name("a/b"), "a_b.pdf");
+        assert_eq!(pdf_file_name(""), "deck.pdf");
+        assert_eq!(pptx_file_name("..."), "deck.pptx");
+    }
+}

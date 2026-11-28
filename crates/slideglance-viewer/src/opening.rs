@@ -19,6 +19,7 @@
 //! and the rows the start page shows of it (at most the shown count), read again when the
 //! list changes.
 
+use slideglance_session::{FOLDER, PPTX};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -72,11 +73,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let kind = if pptx {
-                RecentKind::Pptx
-            } else {
-                RecentKind::Folder
-            };
+            let kind = if pptx { PPTX } else { FOLDER };
             return Err(OpenRefusal::NotFound {
                 name: presentation_name(path, kind),
                 kind,
@@ -90,12 +87,12 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         }
         Err(_) => {
             return Err(OpenRefusal::UnreadableFolder {
-                name: presentation_name(path, RecentKind::Folder),
+                name: presentation_name(path, FOLDER),
             });
         }
     };
     if meta.is_dir() {
-        let name = || presentation_name(path, RecentKind::Folder);
+        let name = || presentation_name(path, FOLDER);
         // A folder that cannot be read is told as such, not as a folder without the module.
         return match std::fs::metadata(path.join(ENTRY)) {
             Ok(entry) if entry.is_file() => Ok(Target::Folder(path.to_path_buf())),
@@ -252,9 +249,9 @@ impl Viewer {
         let entries = rows
             .into_iter()
             .map(|row| StartEntry {
-                kind: match row.kind {
-                    RecentKind::Folder => StartKind::Folder,
-                    RecentKind::Pptx => StartKind::Pptx,
+                kind: match row.kind.folder {
+                    true => StartKind::Folder,
+                    false => StartKind::Pptx,
                 },
                 name: row.name,
                 location: row.location,
@@ -325,12 +322,8 @@ impl Viewer {
             }
         };
         let (opening, path, kind) = match target {
-            Target::Folder(root) => (OpenTarget::Folder(root.clone()), root, RecentKind::Folder),
-            Target::Pptx(file) => (
-                OpenTarget::Pptx(file.clone(), READ_LIMITS),
-                file,
-                RecentKind::Pptx,
-            ),
+            Target::Folder(root) => (OpenTarget::Folder(root.clone()), root, FOLDER),
+            Target::Pptx(file) => (OpenTarget::Pptx(file.clone(), READ_LIMITS), file, PPTX),
         };
         if !self.start_open(opening, path.clone(), kind) {
             self.refuse(OpenRefusal::UnreadableFolder {
@@ -433,7 +426,7 @@ mod tests {
     use slideglance_l10n::Language;
 
     use super::*;
-    use crate::app_data::AppData;
+    use crate::app_data::{AppData, VIEWER};
 
     /// Every presentation package kind opens as a PPTX file, by its extension in any case: a
     /// presentation, a slide show and a template, with or without macros; another file is
@@ -450,13 +443,7 @@ mod tests {
             assert_eq!(target(&file), Ok(Target::Pptx(file.clone())), "{extension}");
             let gone = dir.join(format!("gone.{extension}"));
             assert!(
-                matches!(
-                    target(&gone),
-                    Err(OpenRefusal::NotFound {
-                        kind: RecentKind::Pptx,
-                        ..
-                    })
-                ),
+                matches!(target(&gone), Err(OpenRefusal::NotFound { kind: PPTX, .. })),
                 "{extension}"
             );
         }
@@ -483,7 +470,7 @@ mod tests {
         }
         let mut v = Viewer::default();
         v.set_language(Language::Korean);
-        v.set_app_data(AppData::new(dir.join("app-data")));
+        v.set_app_data(AppData::new(VIEWER, dir.join("app-data")));
         v.open_path(&deck);
         let ctx = Context::default();
         while v.opening_pending() {
@@ -510,11 +497,11 @@ mod tests {
         }
         let mut v = Viewer::default();
         v.set_language(Language::Korean);
-        v.set_app_data(AppData::new(dir.join("app-data")));
+        v.set_app_data(AppData::new(VIEWER, dir.join("app-data")));
         for (i, deck) in decks.iter().enumerate() {
             v.remember(RecentEntry {
                 path: deck.clone(),
-                kind: RecentKind::Folder,
+                kind: FOLDER,
                 opened: 100 + i as u64,
             });
         }

@@ -11,7 +11,6 @@ use std::sync::Arc;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
 
-use crate::recent::RecentKind;
 use crate::{Viewer, keys};
 
 /// What the system does to hand a presentation folder to the editor app. The app implements it;
@@ -40,9 +39,10 @@ impl Viewer {
     /// editor works on presentation folders.
     pub(crate) fn editor_target(&self) -> Option<PathBuf> {
         let host = self.editor.as_ref()?;
-        let (path, RecentKind::Folder) = self.opened()? else {
+        let (path, kind) = self.opened()?;
+        if !kind.folder {
             return None;
-        };
+        }
         host.installed().then(|| path.to_path_buf())
     }
 

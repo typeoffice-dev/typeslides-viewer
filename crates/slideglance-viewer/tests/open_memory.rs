@@ -4,6 +4,7 @@
 //! presentation shown and gets the desktop's error bar, whose button asks the page for the
 //! picker it names; 「열기」 from anywhere else asks for either.
 
+use slideglance_session::{FOLDER, PPTX};
 use std::sync::Arc;
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
@@ -21,7 +22,6 @@ use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{Session, SlidesError};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::recent::RecentKind;
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
 };
@@ -181,12 +181,7 @@ fn status_line(v: &mut Viewer) -> Vec<String> {
 #[test]
 fn a_presentation_being_read_is_told_until_it_opens() {
     let mut v = Viewer::default();
-    v.read_progress(
-        "2026 사업계획.pptx",
-        RecentKind::Pptx,
-        12_400_000,
-        31_000_000,
-    );
+    v.read_progress("2026 사업계획.pptx", PPTX, 12_400_000, 31_000_000);
     let shown = status_line(&mut v);
     let korean = Localizer::new(Language::Korean, &resources());
     let has = |texts: &[String], text: &str| texts.iter().any(|t| t.contains(text));
@@ -209,7 +204,7 @@ fn a_presentation_being_read_is_told_until_it_opens() {
     let shown = status_line(&mut v);
     assert!(!has(&shown, "PPTX를 가져오는 중"), "{shown:?}");
 
-    v.read_progress("사진", RecentKind::Folder, 0, 10);
+    v.read_progress("사진", FOLDER, 0, 10);
     assert!(!v.open_files("사진", Files::new(), Some(app())));
     assert_eq!(v.being_read(), None, "a refusal ends the reading");
 }

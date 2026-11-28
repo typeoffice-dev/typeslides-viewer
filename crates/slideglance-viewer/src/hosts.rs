@@ -40,8 +40,6 @@ use crate::fonts_ui::FontBar;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::recent::RecentKind;
 use crate::refusal::OpenRefusal;
 
 /// The dialog the PDF export shows.
@@ -461,7 +459,7 @@ impl Viewer {
             return None;
         }
         Some(Message::from(match self.opened() {
-            Some((_, RecentKind::Pptx)) => keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
+            Some((_, kind)) if !kind.folder => keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
             _ => keys::VIEWER_EXTERNAL_FOLDER_MISSING_MESSAGE,
         }))
     }
