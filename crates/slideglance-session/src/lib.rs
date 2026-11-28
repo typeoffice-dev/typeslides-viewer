@@ -38,7 +38,6 @@
 mod background;
 mod cache;
 mod event;
-mod font_files;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
 mod linked_folder;
@@ -51,7 +50,6 @@ use std::fmt;
 pub use background::{Opening, SessionThread};
 pub use cache::{AppliedCache, NodePath};
 pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
-pub use font_files::FontFiles;
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};

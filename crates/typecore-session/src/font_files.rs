@@ -1,20 +1,19 @@
-//! The deck's own font files, held apart from its other files so a window draws the deck's
-//! text through them without holding the deck's files.
+//! A document's own font files, held apart from its other files so a window draws the
+//! document's text through them without holding the document's files.
 //!
-//! Bound: one copy of each font file under the deck's `fonts/` folder
-//! ([`slideglance_doc::is_font_path`]), made again only by a build told that one of them
+//! Bound: one copy of each font file under the document's `fonts/` folder
+//! ([`typecore_doc::is_font_path`]), made again only by a build told that one of them
 //! changed, and shared by every snapshot until then.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use slideglance_doc::{AssetError, is_font_path};
-use typecore_doc::Sources;
-use typecore_model::assets::{AssetId, DeckFiles, FileBytes};
+use typecore_doc::{Sources, is_font_path};
+use typecore_model::assets::{AssetError, AssetId, DeckFiles, FileBytes};
 
-/// The font files of a deck's `fonts/` folder, as one build read them: what its text is drawn
-/// through beside its embedded faces and the app font set
-/// (`slideglance_doc::text_resolver`).
+/// The font files of a document's `fonts/` folder, as one build read them: what its text is
+/// drawn through beside its embedded faces and the app font set (the product's text
+/// resolver).
 pub struct FontFiles {
     files: Sources,
     /// The identity of each file's content, by path.
@@ -23,7 +22,7 @@ pub struct FontFiles {
 
 impl FontFiles {
     /// No font file.
-    pub(crate) fn none() -> Arc<FontFiles> {
+    pub fn none() -> Arc<FontFiles> {
         Arc::new(FontFiles {
             files: Sources::from_files(BTreeMap::new()),
             ids: Vec::new(),
@@ -32,7 +31,7 @@ impl FontFiles {
 
     /// The font files of `files`, or `before` itself where they are the files it holds.
     /// Lists the paths of `files` and reads the bytes of the font files only when one differs.
-    pub(crate) fn read(files: &Sources, before: &Arc<FontFiles>) -> Arc<FontFiles> {
+    pub fn read(files: &Sources, before: &Arc<FontFiles>) -> Arc<FontFiles> {
         let ids: Vec<(String, AssetId)> = files
             .paths()
             .into_iter()
