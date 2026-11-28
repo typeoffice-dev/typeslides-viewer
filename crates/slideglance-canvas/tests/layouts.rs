@@ -12,7 +12,7 @@ mod common;
 use common::app_fonts;
 use image::{ImageFormat, Rgb, RgbImage};
 use slideglance_canvas::{CanvasError, DeckFonts, LAYOUT_SIZES_KEPT, SlideCache};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
 use slideglance_session::Session;
 use typecore_session::SourcePatch;
@@ -57,7 +57,7 @@ fn session() -> Session {
 }
 
 fn deck(s: &Session) -> Arc<Deck> {
-    Arc::clone(&s.built().unwrap().deck)
+    Arc::clone(&DeckModel::of(s.built().unwrap()).deck)
 }
 
 /// Where the layout `key` is: its master's index and its own.
@@ -84,7 +84,12 @@ fn at(deck: &Deck, key: &str) -> (usize, usize) {
 
 /// Draws every layout of `s` at `width` into `cache`.
 fn draw_all(ctx: &egui::Context, s: &Session, cache: &mut SlideCache, width: usize) {
-    let fonts = DeckFonts::new(&s.built().unwrap().deck, s.files(), s.fonts()).unwrap();
+    let fonts = DeckFonts::new(
+        &DeckModel::of(s.built().unwrap()).deck,
+        s.files(),
+        s.fonts(),
+    )
+    .unwrap();
     let deck = deck(s);
     for (m, master) in deck.masters.iter().enumerate() {
         for l in 0..master.layouts.len() {
@@ -157,7 +162,12 @@ fn every_layout_is_drawn_once_per_size_and_released_with_the_galleries() {
     assert_eq!(cache.layouts().work().drawn, 6, "looking draws nothing");
     cache.release_layouts();
     assert_eq!(cache.layouts().kept(), 0);
-    let fonts = DeckFonts::new(&s.built().unwrap().deck, s.files(), s.fonts()).unwrap();
+    let fonts = DeckFonts::new(
+        &DeckModel::of(s.built().unwrap()).deck,
+        s.files(),
+        s.fonts(),
+    )
+    .unwrap();
     let missing = cache.layout_picture(&ctx, &deck(&s), 0, 9, WIDTH, &fonts.options());
     assert!(
         matches!(missing, Err(CanvasError::NoLayout(0, 9))),

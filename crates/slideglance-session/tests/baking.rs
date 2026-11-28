@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use common::{BOUND, compare, corrected_deck as deck, landed};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_image::corrections::Corrections;
 
 use slideglance_model::deck::Deck;
@@ -211,13 +211,18 @@ fn a_session_thread_sends_the_build_that_takes_a_landed_picture() {
         _ => panic!("the deck did not open"),
     };
     let shown = opened.deck.as_deref().map(corrected_id).unwrap();
-    assert_ne!(shown, corrected_id(&full.deck), "provisional first");
+    let full_model = DeckModel::of(&full);
+    assert_ne!(shown, corrected_id(&full_model.deck), "provisional first");
     let landed = match thread.wait_event(BOUND) {
         Some(Event::Built(snapshot)) => snapshot,
         _ => panic!("no build came"),
     };
     let taken = landed.deck.as_deref().map(corrected_id).unwrap();
-    assert_eq!(taken, corrected_id(&full.deck), "the computed picture");
+    assert_eq!(
+        taken,
+        corrected_id(&full_model.deck),
+        "the computed picture"
+    );
     drop(thread);
     std::fs::remove_dir_all(&root).unwrap();
 }

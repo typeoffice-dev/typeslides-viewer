@@ -31,7 +31,7 @@ use std::time::SystemTime;
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::AssetError;
-use slideglance_doc::slides_hidden_patches;
+use slideglance_doc::{DeckModel, slides_hidden_patches};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::set_slides_hidden;
 #[cfg(not(target_arch = "wasm32"))]
@@ -135,10 +135,11 @@ impl Session {
             .collect();
         // What each slide's state is now, for the package's record of what differs from the one
         // opened.
+        let deck_model = DeckModel::of(built);
         let before: Vec<(usize, bool)> = slides
             .iter()
             .map(|slide| {
-                let hidden_now = built
+                let hidden_now = deck_model
                     .deck
                     .slides
                     .get(*slide)

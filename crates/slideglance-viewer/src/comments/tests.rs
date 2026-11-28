@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use slideglance_canvas::{DeckFonts, SlideCache};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::Session;
 
@@ -29,7 +29,8 @@ fn an_element_s_key_is_the_one_its_drawing_carries() {
     let fonts = app_fonts();
     let session = Session::view_files(files, ENTRY, Some(Arc::clone(&fonts)));
     let built = session.built().unwrap();
-    let deck = Arc::clone(&built.deck);
+    let deck_model = DeckModel::of(built);
+    let deck = Arc::clone(&deck_model.deck);
     let deck_fonts = DeckFonts::new(&deck, session.files(), Some(&fonts)).unwrap();
     let slide = &deck.slides[1];
     let tree = slide

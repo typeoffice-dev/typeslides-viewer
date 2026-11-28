@@ -8,11 +8,12 @@ use common::session;
 use slideglance_author::edit::{
     EffectValue, add_effect, add_effect_for_shape, move_effect, remove_effect, set_effect_prop,
 };
-use slideglance_doc::{Built, ENTRY};
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::effects::{EffectClass, EffectStart, effect_rows};
 use slideglance_session::Session;
 use typecore_author::edit::Patch;
 use typecore_author::position;
+use typecore_doc::Built;
 use typecore_registry::Source;
 use typecore_session::SourcePatch;
 
@@ -53,7 +54,8 @@ fn apply(s: &mut Session, patches: Vec<Patch>) {
 
 fn rows(s: &Session) -> Vec<(String, EffectStart, EffectClass)> {
     let built: &Built = s.built().unwrap();
-    built.deck.slides[0]
+    let deck_model = DeckModel::of(built);
+    deck_model.deck.slides[0]
         .slide
         .timing
         .as_deref()
@@ -188,7 +190,7 @@ fn a_first_effect_that_starts_with_the_previous_one_starts_with_the_slide() {
     let set = set_effect_prop(FILE, &text(&s), &slide_source(&s), 0, "start", Some(&v)).unwrap();
     apply(&mut s, set);
     same_as_full(&s);
-    let timing = s.built().unwrap().deck.slides[0]
+    let timing = DeckModel::of(s.built().unwrap()).deck.slides[0]
         .slide
         .timing
         .clone()

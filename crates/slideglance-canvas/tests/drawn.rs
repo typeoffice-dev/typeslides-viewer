@@ -11,7 +11,7 @@ mod common;
 
 use common::app_fonts;
 use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
@@ -31,13 +31,18 @@ fn session() -> Session {
 }
 
 fn fonts(s: &Session) -> DeckFonts {
-    DeckFonts::new(&s.built().unwrap().deck, s.files(), s.fonts()).unwrap()
+    DeckFonts::new(
+        &DeckModel::of(s.built().unwrap()).deck,
+        s.files(),
+        s.fonts(),
+    )
+    .unwrap()
 }
 
 #[test]
 fn a_sweep_finds_the_smallest_element_around_every_point_and_none_outside() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let mut cache = SlideCache::default();
     for index in 0..deck.slides.len() {
@@ -100,7 +105,7 @@ fn many_slides(deck: &Deck, n: usize) -> Deck {
 #[test]
 fn drawing_every_slide_k_times_at_many_scales_keeps_the_cache_within_its_bounds() {
     let s = session();
-    let deck = many_slides(&s.built().unwrap().deck, DRAWN_LIMIT + 3);
+    let deck = many_slides(&DeckModel::of(s.built().unwrap()).deck, DRAWN_LIMIT + 3);
     let fonts = fonts(&s);
     let ctx = egui::Context::default();
     let mut cache = SlideCache::default();
@@ -135,7 +140,7 @@ fn drawing_every_slide_k_times_at_many_scales_keeps_the_cache_within_its_bounds(
 #[test]
 fn a_kept_picture_is_shown_without_drawing_its_slide_again() {
     let s = session();
-    let deck = many_slides(&s.built().unwrap().deck, DRAWN_LIMIT + 1);
+    let deck = many_slides(&DeckModel::of(s.built().unwrap()).deck, DRAWN_LIMIT + 1);
     let fonts = fonts(&s);
     let ctx = egui::Context::default();
     let mut cache = SlideCache::default();
@@ -181,9 +186,7 @@ fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
     s.take_drawn_changes();
     let ctx = egui::Context::default();
     let mut cache = SlideCache::default();
-    let keys: Vec<String> = s
-        .built()
-        .unwrap()
+    let keys: Vec<String> = DeckModel::of(s.built().unwrap())
         .deck
         .slides
         .iter()
@@ -191,7 +194,7 @@ fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
         .collect();
     {
         let fonts = fonts(&s);
-        let deck = &s.built().unwrap().deck;
+        let deck = &DeckModel::of(s.built().unwrap()).deck;
         for index in 0..deck.slides.len() {
             cache
                 .picture(&ctx, deck, index, &fonts.options(), 1.0)
@@ -223,7 +226,7 @@ fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
         assert!(!cache.holds_drawing(&keys[0]));
         assert!(cache.holds_drawing(&keys[1]), "the other slide is reused");
         let fonts = fonts(&s);
-        let deck = &s.built().unwrap().deck;
+        let deck = &DeckModel::of(s.built().unwrap()).deck;
         let before = cache.work();
         let drawn_at = Instant::now();
         cache.picture(&ctx, deck, 0, &fonts.options(), 1.0).unwrap();
@@ -261,7 +264,7 @@ fn the_fonts_of_the_slides_drawn_stay_one_a_slide() {
     );
     let s = Session::view_files(files, ENTRY, Some(app_fonts()));
     assert!(s.problem().is_none(), "{:?}", s.problem());
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let mut cache = SlideCache::default();
     let first = PartChanges::of(SLIDE, [deck.slides[0].key.as_str()]);
@@ -292,7 +295,7 @@ fn a_drawing_without_the_groups_a_show_asks_for_is_drawn_again_once() {
     // A chart build or a morph by word asks a slide drawn with its parts or its words apart;
     // a drawing kept without them is drawn again, and one kept with them serves after.
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let plain = fonts.options();
     let mut cache = SlideCache::default();
@@ -327,7 +330,7 @@ fn a_drawing_without_the_groups_a_show_asks_for_is_drawn_again_once() {
 #[test]
 fn slides_dropped_under_k_keys_that_come_and_go_leave_no_marks_behind() {
     let s = session();
-    let deck = many_slides(&s.built().unwrap().deck, DRAWN_LIMIT + 1);
+    let deck = many_slides(&DeckModel::of(s.built().unwrap()).deck, DRAWN_LIMIT + 1);
     let fonts = fonts(&s);
     let ctx = egui::Context::default();
     let mut cache = SlideCache::default();
@@ -357,7 +360,7 @@ fn slides_dropped_under_k_keys_that_come_and_go_leave_no_marks_behind() {
 #[test]
 fn pictures_of_a_show_are_let_go_but_the_slide_kept_k_times() {
     let s = session();
-    let deck = many_slides(&s.built().unwrap().deck, 4);
+    let deck = many_slides(&DeckModel::of(s.built().unwrap()).deck, 4);
     let fonts = fonts(&s);
     let ctx = egui::Context::default();
     let mut cache = SlideCache::default();

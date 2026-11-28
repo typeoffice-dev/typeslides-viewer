@@ -22,7 +22,7 @@ use harness::{State, click, frame, harness_of};
 use slideglance_canvas::{
     CanvasState, DeckFonts, Intent, Mode, OverlayStyle, Settled, SlideCache, Steps, UNSETTLED_LIMIT,
 };
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::Session;
@@ -82,8 +82,9 @@ fn state_with(extra: usize) -> State {
     }
     let session = Session::from_files(files, ENTRY, Some(app_fonts()));
     let built = session.built().unwrap();
-    assert_eq!(built.deck.slides.len(), 2 + extra);
-    let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    assert_eq!(deck_model.deck.slides.len(), 2 + extra);
+    let fonts = DeckFonts::new(&deck_model.deck, session.files(), session.fonts()).unwrap();
     State {
         session,
         fonts,
@@ -101,7 +102,7 @@ fn state_with(extra: usize) -> State {
 /// The screen point at `fraction` across the drawn character `offset` of paragraph
 /// `paragraph` of `key`'s words, on the slide now built.
 fn on_char(s: &State, key: &NodeKey, paragraph: usize, offset: usize, fraction: f64) -> Pos2 {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()
@@ -189,7 +190,8 @@ fn build_edit(h: &mut Harness<'static, State>, literal: &str, range: TextSpan, t
     let changes = s.session.take_drawn_changes();
     s.canvas.invalidate(&changes);
     let built = s.session.built().unwrap();
-    s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    s.fonts = DeckFonts::new(&deck_model.deck, s.session.files(), s.session.fonts()).unwrap();
     let next = s.canvas.edit.settle(Settled::Built);
     s.intents.extend(next);
 }
@@ -885,7 +887,7 @@ fn a_composition_key_in_a_long_paragraph_draws_one_element_and_one_box() {
     h.run();
     let length = {
         let s = h.state();
-        let deck = &s.session.built().unwrap().deck;
+        let deck = &DeckModel::of(s.session.built().unwrap()).deck;
         let options = RenderOptions {
             edit_geometry: true,
             ..s.fonts.options()
@@ -1020,11 +1022,14 @@ fn a_key_after_the_slide_is_drawn_again_rasters_the_box_whole() {
     // The installed faces change under the slide's families: the canvas drops its drawing
     // (`SlideCache::invalidate_installed` drops it so) and the build's chain is made again.
     let s = h.state_mut();
-    let slide = s.session.built().unwrap().deck.slides[0].key.clone();
+    let slide = DeckModel::of(s.session.built().unwrap()).deck.slides[0]
+        .key
+        .clone();
     s.canvas
         .invalidate(&PartChanges::of(SLIDE, [slide.as_str()]));
     let built = s.session.built().unwrap();
-    s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    s.fonts = DeckFonts::new(&deck_model.deck, s.session.files(), s.session.fonts()).unwrap();
     pixels.push(key(&mut h, "한"));
     assert!(
         pixels[1] < pixels[0],
@@ -1052,7 +1057,7 @@ fn a_composition_key_on_a_crowded_slide_draws_one_element_and_one_box() {
     files.insert("slides/long.tsx".into(), crowded.into_bytes());
     let session = Session::from_files(files, ENTRY, Some(app_fonts()));
     let fonts = DeckFonts::new(
-        &session.built().unwrap().deck,
+        &DeckModel::of(session.built().unwrap()).deck,
         session.files(),
         session.fonts(),
     )

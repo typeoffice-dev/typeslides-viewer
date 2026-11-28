@@ -15,7 +15,7 @@ use slideglance_canvas::{
     Answers, Attach, DeckFonts, Dragged, EditState, End, Handle, Intent, Overlay, Side, SlideCache,
     SlideTransform,
 };
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_session::Session;
@@ -78,7 +78,7 @@ fn press_from(
 #[test]
 fn one_press_among_overlapping_shapes_selects_what_powerpoint_selects() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -170,7 +170,7 @@ fn one_press_among_overlapping_shapes_selects_what_powerpoint_selects() {
 #[test]
 fn a_press_on_a_drawn_character_enters_the_words_with_the_caret_there() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -222,7 +222,7 @@ fn a_press_on_a_drawn_character_enters_the_words_with_the_caret_there() {
 #[test]
 fn the_first_press_on_a_group_member_selects_the_group_and_the_second_the_member() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -251,7 +251,7 @@ fn the_first_press_on_a_group_member_selects_the_group_and_the_second_the_member
 /// The slide with handles drawn for edit mode, with its element keys: the group, the turned
 /// rounded rectangle, the connector and the shape it attaches to.
 fn handles_slide(s: &Session) -> (std::sync::Arc<slideglance_canvas::DrawnSlide>, [NodeKey; 4]) {
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -434,7 +434,7 @@ fn every_element_edit_mode_records_has_a_box_and_its_drawing_is_view_modes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(deck_folder);
         let files = slideglance_doc::read_folder(&root).unwrap();
         let s = Session::view_files(files, ENTRY, Some(app_fonts()));
-        let deck = &s.built().unwrap().deck;
+        let deck = &DeckModel::of(s.built().unwrap()).deck;
         let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
         for index in 0..deck.slides.len() {
             let view = SlideCache::default()
@@ -469,7 +469,7 @@ fn every_element_edit_mode_records_has_a_box_and_its_drawing_is_view_modes() {
 #[test]
 fn a_drawing_for_edit_mode_serves_view_mode_and_not_the_other_way() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
     let edit = RenderOptions {
         edit_geometry: true,

@@ -22,7 +22,7 @@ use egui::{
     ViewportCommand, ViewportId, pos2, vec2,
 };
 use slideglance_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_pptx::PackageOrigin;
@@ -230,7 +230,9 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     std::fs::write(&file, source.replace("Costs held.", "Costs fell.")).unwrap();
     until_reported(&v);
     let half = DRAIN_INTERVAL / 2;
-    let key = v.session().unwrap().built().unwrap().deck.slides[0]
+    let key = DeckModel::of(v.session().unwrap().built().unwrap())
+        .deck
+        .slides[0]
         .key
         .clone();
     assert!(
@@ -1176,7 +1178,9 @@ fn a_slide_waiting_for_its_faces_is_drawn_once_they_arrive() {
     let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&lazy))));
     let ctx = Context::default();
     drawn(&ctx, &mut v);
-    let key = v.session().unwrap().built().unwrap().deck.slides[0]
+    let key = DeckModel::of(v.session().unwrap().built().unwrap())
+        .deck
+        .slides[0]
         .key
         .clone();
     assert!(

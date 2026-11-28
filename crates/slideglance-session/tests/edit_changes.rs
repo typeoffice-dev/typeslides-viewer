@@ -8,9 +8,10 @@ mod common;
 
 use common::{blue_png, compare, deck_copy, deck_files, session};
 use slideglance_doc::evaluate;
-use slideglance_doc::{Built, ENTRY};
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Session, Work};
+use typecore_doc::Built;
 use typecore_doc::Files;
 use typecore_registry::part::PartChanges;
 use typecore_session::SessionError;
@@ -87,7 +88,7 @@ fn remove_slide(s: &Session) -> Vec<Change> {
 }
 
 fn slides(s: &Session) -> usize {
-    s.built().unwrap().deck.slides.len()
+    DeckModel::of(s.built().unwrap()).deck.slides.len()
 }
 
 fn files_of(s: &Session) -> Files {

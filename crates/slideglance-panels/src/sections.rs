@@ -77,7 +77,7 @@ pub fn slide_runs(deck: &Deck) -> Vec<SlideRun> {
 mod tests {
     use std::sync::Arc;
 
-    use slideglance_doc::{ENTRY, build};
+    use slideglance_doc::{DeckModel, ENTRY, build};
     use typecore_doc::Files;
 
     use super::*;
@@ -139,7 +139,9 @@ export default (
         files.insert(ENTRY.to_string(), entry.into_bytes());
         files.insert("master.tsx".to_string(), MASTER.as_bytes().to_vec());
         let built = build(&files, ENTRY, None).expect("the test deck builds");
-        Arc::unwrap_or_clone(built.deck)
+        let deck = Arc::clone(&DeckModel::of(&built).deck);
+        drop(built);
+        Arc::unwrap_or_clone(deck)
     }
 
     fn slide(key: &str) -> String {

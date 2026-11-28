@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
+use slideglance_doc::DeckModel;
 use slideglance_session::Session;
 use typecore_registry::{BuildPhase, BuildProgress};
 use typecore_session::BuildState;
@@ -78,7 +79,7 @@ fn a_followed_first_build_counts_its_slides_in_order_k_times() {
         let sampler = Sampler::start(&progress);
         let s = Session::view_following(&root, None, Some(Arc::clone(&progress))).unwrap();
         let seen = sampler.stop();
-        let slides = s.built().unwrap().deck.slides.len();
+        let slides = DeckModel::of(s.built().unwrap()).deck.slides.len();
         assert_eq!(BuildState::of(&progress), None, "round {round}: finished");
         assert_eq!(progress.parts(), (slides, slides), "round {round}");
         assert!(

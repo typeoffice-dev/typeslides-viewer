@@ -17,7 +17,7 @@ use slideglance_canvas::{
     Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, Place, PlanKey,
     SlideCache, SlideLayout, SlideSurface, SlideTransform,
 };
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_render::RenderOptions;
@@ -57,7 +57,8 @@ fn harness() -> Harness<'static, State> {
 fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
     let session = session();
     let built = session.built().unwrap();
-    let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    let fonts = DeckFonts::new(&deck_model.deck, session.files(), session.fonts()).unwrap();
     let layout = SlideLayout::of(built, laid).unwrap();
     let state = State {
         index,
@@ -73,7 +74,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         .with_size(vec2(1280.0, 720.0))
         .build_ui_state(
             |ui, s: &mut State| {
-                let deck = &s.session.built().unwrap().deck;
+                let deck = &DeckModel::of(s.session.built().unwrap()).deck;
                 let options = s.fonts.options();
                 let out = Canvas::new(SlideSurface::new(deck), s.index, &options)
                     .mode(Mode::Edit)
@@ -93,7 +94,8 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
 /// The layout node written with the JSX key `key`.
 fn plan(s: &State, key: &str) -> PlanKey {
     let built = s.session.built().unwrap();
-    built
+    let deck_model = DeckModel::of(built);
+    deck_model
         .layout
         .parts
         .iter()
@@ -426,7 +428,7 @@ fn an_arrow_along_the_flow_trades_a_row_item_with_its_neighbour_and_across_it_do
 fn flip_mirrors_the_selection_unless_every_element_is_locked_against_rotation() {
     let h = harness_on(1, 1);
     let s = h.state();
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()

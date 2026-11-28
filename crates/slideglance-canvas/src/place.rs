@@ -11,12 +11,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_doc::{Built, autofit_placed};
+use slideglance_doc::{DeckModel, autofit_placed};
 use slideglance_draw::{NodeKey, Point, Rect};
 use slideglance_layout::{Arrangement, Axis, Frame, Laid, NodeKind};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::layout::PartRef;
 use slideglance_units::{DEFAULT_DPI, EMU_PER_INCH};
+use typecore_doc::Built;
 use typecore_registry::layout::{Element, PlanKey};
 
 /// EMU in a slide px.
@@ -86,8 +87,9 @@ impl SlideLayout {
     #[must_use]
     pub fn of(built: &Built, index: usize) -> Option<Self> {
         let part = PartRef::Slide(index);
-        let slide = built.deck.slides.get(index)?.key.clone();
-        let info = built.layout.parts.iter().find(|p| p.part == part)?;
+        let deck_model = DeckModel::of(built);
+        let slide = deck_model.deck.slides.get(index)?.key.clone();
+        let info = deck_model.layout.parts.iter().find(|p| p.part == part)?;
         let plan = built.plan.part(SLIDE, &slide)?;
         let key_at = |location: &[usize]| {
             let place: Vec<String> = location.iter().map(usize::to_string).collect();

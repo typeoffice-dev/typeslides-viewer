@@ -7,7 +7,7 @@
 mod common;
 
 use common::{compare, deck_copy, deck_of, session};
-use slideglance_doc::{ENTRY, Work};
+use slideglance_doc::{DeckModel, ENTRY, Work};
 use slideglance_session::Session;
 use typecore_doc::Files;
 use typecore_session::SessionError;
@@ -165,7 +165,7 @@ fn a_change_creating_and_removing_files_is_one_step() {
             .is_none()
     );
     compare(&s).unwrap();
-    assert_eq!(s.built().unwrap().deck.slides.len(), 3);
+    assert_eq!(DeckModel::of(s.built().unwrap()).deck.slides.len(), 3);
     s.undo().unwrap();
     assert_eq!(files_of(&s), before);
     compare(&s).unwrap();

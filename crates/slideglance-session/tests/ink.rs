@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::deck_files;
-use slideglance_doc::{Built, ENTRY, InkEdit, InkEditError, import_pptx};
+use slideglance_doc::{DeckModel, ENTRY, InkEdit, InkEditError, import_pptx};
 use slideglance_doc::{build, export_pptx};
 use slideglance_model::schema::p;
 use slideglance_pptx::PackageOrigin;
@@ -22,6 +22,7 @@ use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent,
 };
+use typecore_doc::Built;
 use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
@@ -83,8 +84,7 @@ fn stroke(y: f64) -> InkTrace {
 
 /// The number of content parts each slide of the build holds.
 fn parts(built: Option<&Built>) -> Vec<usize> {
-    built
-        .unwrap()
+    DeckModel::of(built.unwrap())
         .deck
         .slides
         .iter()
@@ -1094,7 +1094,7 @@ fn an_ink_part_the_editor_changes_is_read_again_as_an_outside_edit_of_its_slide(
         "the slide holds the editor's ink"
     );
     let changes = viewer.take_changes();
-    let key = &viewer.built().unwrap().deck.slides[1].key;
+    let key = &DeckModel::of(viewer.built().unwrap()).deck.slides[1].key;
     assert!(
         changes.all || changes.contains(SLIDE, key),
         "the changed slide is reported: {changes:?}"

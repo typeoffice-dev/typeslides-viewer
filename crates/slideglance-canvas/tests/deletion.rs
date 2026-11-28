@@ -11,6 +11,7 @@ use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
 use slideglance_canvas::{Intent, LinkKind, LinkedText, Mode, OverlayStyle, SlideCache};
+use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use typecore_text::editing::{TextPos, TextSpan};
@@ -22,7 +23,7 @@ fn note() -> NodeKey {
 
 /// The screen point at `fraction` across character `offset` of the note's second paragraph.
 fn on_char(s: &State, offset: usize, fraction: f64) -> Pos2 {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()

@@ -13,16 +13,17 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
-use slideglance_doc::{Built, ENTRY, HiddenError};
+use slideglance_doc::{DeckModel, ENTRY, HiddenError};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent, Snapshot,
 };
+use typecore_doc::Built;
 use typecore_package::ReadLimits;
 use typecore_session::SessionError;
 
 fn hidden(built: Option<&Built>) -> Vec<usize> {
-    let deck = &built.unwrap().deck;
+    let deck = &DeckModel::of(built.unwrap()).deck;
     (0..deck.slides.len())
         .filter(|i| deck.slides[*i].slide.show == Some(false))
         .collect()

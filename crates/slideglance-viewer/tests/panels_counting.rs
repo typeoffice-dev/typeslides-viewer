@@ -21,7 +21,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::read_folder;
-use slideglance_doc::{ENTRY, face_parses};
+use slideglance_doc::{DeckModel, ENTRY, face_parses};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_look::Look;
@@ -128,7 +128,13 @@ fn one_edit_redraws_one_slide_through_the_panels_in_a_deck_of_20_and_of_200() {
     );
     for n in [20, 200] {
         let mut s = Session::from_files(deck_of(n), ENTRY, Some(Arc::clone(&fonts)));
-        assert_eq!(s.built().expect("the deck builds").deck.slides.len(), n);
+        assert_eq!(
+            DeckModel::of(s.built().expect("the deck builds"))
+                .deck
+                .slides
+                .len(),
+            n
+        );
         let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
         let mut view = DeckView::default();
         let changes = shown.take_drawn_changes();

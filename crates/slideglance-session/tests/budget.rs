@@ -6,6 +6,7 @@ mod common;
 use std::cell::Cell;
 
 use common::{Rng, blue_png, deck_copy, next_step, session};
+use slideglance_doc::DeckModel;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{AppliedCache, Session, Work};
 use typecore_model::assets::AssetError;
@@ -96,7 +97,7 @@ fn repeating_an_edit_k_times_keeps_what_the_session_holds_flat() {
             if i % 2 == 0 { "A" } else { "BB" },
         );
         cache.invalidate(&s.take_changes());
-        let deck = &s.built().unwrap().deck;
+        let deck = &DeckModel::of(s.built().unwrap()).deck;
         for slide in 0..deck.slides.len() {
             for node in 0..3 {
                 cache
@@ -127,7 +128,7 @@ fn the_cache_drops_only_the_slides_a_build_changed() {
     cache.invalidate(&s.take_changes());
     let computed = Cell::new(0);
     let fill = |s: &Session, cache: &mut AppliedCache<bool>| {
-        let deck = &s.built().unwrap().deck;
+        let deck = &DeckModel::of(s.built().unwrap()).deck;
         for slide in 0..deck.slides.len() {
             cache
                 .get(deck, slide, &[0], |scope| {
@@ -227,7 +228,7 @@ fn a_deck_opened_from_a_folder_holds_its_files_and_builds_within_one_budget() {
     let mut s = Session::open(&root, None).unwrap();
     add_second_picture(&mut s);
     // The files, the build the memo keeps and the build the session shows share one store.
-    let built = &s.built().unwrap().deck.assets;
+    let built = &DeckModel::of(s.built().unwrap()).deck.assets;
     assert!(built.shares_store(s.files().files()));
     assert_eq!(built.distinct(), 2, "two pictures");
     let (contents, total) = s.files().files().store_held();
@@ -246,7 +247,7 @@ fn a_deck_opened_from_a_folder_holds_its_files_and_builds_within_one_budget() {
             "slides/one.tsx",
             if i % 2 == 0 { "A" } else { "BB" },
         );
-        let built = &s.built().unwrap().deck.assets;
+        let built = &DeckModel::of(s.built().unwrap()).deck.assets;
         assert!(built.shares_store(s.files().files()));
         held.push((
             s.files().files().store_held(),
@@ -267,26 +268,30 @@ fn a_deck_opened_from_a_folder_holds_its_files_and_builds_within_one_budget() {
     // A released picture is read again from the folder, once for every copy, and refused
     // once the file changed.
     let built = s.built().unwrap().clone();
-    let released: Vec<String> = built
+    let deck_model = DeckModel::of(&built);
+    let released: Vec<String> = deck_model
         .deck
         .assets
         .paths()
-        .filter(|p| built.deck.assets.get(p).is_none())
+        .filter(|p| deck_model.deck.assets.get(p).is_none())
         .map(str::to_string)
         .collect();
     assert_eq!(released.len(), 1, "{released:?}");
     let path = &released[0];
     let on_disk = std::fs::read(root.join(path)).unwrap();
-    assert_eq!(&*built.deck.assets.load(path).unwrap(), on_disk.as_slice());
+    assert_eq!(
+        &*deck_model.deck.assets.load(path).unwrap(),
+        on_disk.as_slice()
+    );
     assert!(
         s.files().files().get(path).is_some(),
         "the load holds the bytes for the files too"
     );
-    built.deck.assets.release_to(0);
+    deck_model.deck.assets.release_to(0);
     assert_eq!(s.files().files().store_held().1, 0);
     std::fs::write(root.join(path), b"not the picture").unwrap();
     assert_eq!(
-        built.deck.assets.load(path).err(),
+        deck_model.deck.assets.load(path).err(),
         Some(AssetError::Changed { path: path.clone() })
     );
 }
@@ -344,11 +349,20 @@ fn repeating_a_picture_edit_k_times_keeps_the_store_flat() {
 #[test]
 fn a_deck_in_memory_releases_nothing() {
     let mut s = session();
-    let held = s.built().unwrap().deck.assets.retained_bytes();
+    let held = DeckModel::of(s.built().unwrap())
+        .deck
+        .assets
+        .retained_bytes();
     assert!(held > 0);
     s.set_asset_budget(0);
     title(&mut s, "slides/one.tsx", "A");
-    assert_eq!(s.built().unwrap().deck.assets.retained_bytes(), held);
+    assert_eq!(
+        DeckModel::of(s.built().unwrap())
+            .deck
+            .assets
+            .retained_bytes(),
+        held
+    );
 }
 
 #[test]

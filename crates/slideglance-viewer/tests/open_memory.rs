@@ -14,7 +14,7 @@ mod drawn;
 use drawn::texts;
 use egui::Context;
 use slideglance_doc::ENTRY;
-use slideglance_doc::{export_pptx, read_folder};
+use slideglance_doc::{DeckModel, export_pptx, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Key;
 use slideglance_l10n::{Language, Localizer};
@@ -46,7 +46,7 @@ fn pptx() -> Vec<u8> {
 
 /// The slide count of the presentation `v` shows.
 fn slides(v: &Viewer) -> Option<usize> {
-    Some(v.session()?.built()?.deck.slides.len())
+    Some(DeckModel::of(v.session()?.built()?).deck.slides.len())
 }
 
 /// The button text of the bar `v` shows.
@@ -236,7 +236,7 @@ fn hidden_in(package: &[u8]) -> Vec<usize> {
         None,
     )
     .unwrap();
-    let deck = &session.built().unwrap().deck;
+    let deck = &DeckModel::of(session.built().unwrap()).deck;
     (0..deck.slides.len())
         .filter(|i| deck.slides[*i].slide.show == Some(false))
         .collect()

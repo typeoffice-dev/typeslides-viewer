@@ -12,10 +12,11 @@ use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
 use common::deck_files;
-use slideglance_doc::{Built, ENTRY, InkEdit};
+use slideglance_doc::{DeckModel, ENTRY, InkEdit};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, Unlocking, encrypt, is_encrypted, unlock};
 use slideglance_session::{Session, SlidesError, Snapshot};
+use typecore_doc::Built;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 
@@ -129,8 +130,7 @@ fn content_parts(slide: &p::Slide) -> usize {
 }
 
 fn parts(built: Option<&Built>) -> Vec<usize> {
-    built
-        .unwrap()
+    DeckModel::of(built.unwrap())
         .deck
         .slides
         .iter()
@@ -139,7 +139,7 @@ fn parts(built: Option<&Built>) -> Vec<usize> {
 }
 
 fn hidden(built: Option<&Built>) -> Vec<usize> {
-    let deck = &built.unwrap().deck;
+    let deck = &DeckModel::of(built.unwrap()).deck;
     (0..deck.slides.len())
         .filter(|i| deck.slides[*i].slide.show == Some(false))
         .collect()

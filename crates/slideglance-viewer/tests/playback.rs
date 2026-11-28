@@ -21,7 +21,7 @@ use egui::{
 };
 use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::Item;
 use slideglance_l10n::Language;
 use slideglance_look::pace::FALLBACK_INTERVAL;
@@ -76,7 +76,7 @@ fn viewer_showing(show: &str, name: &str) -> Viewer {
 fn built(v: Viewer) -> Viewer {
     let session = v.session().unwrap();
     assert!(session.problem().is_none(), "{:?}", session.problem());
-    assert_eq!(session.built().unwrap().deck.slides.len(), 4);
+    assert_eq!(DeckModel::of(session.built().unwrap()).deck.slides.len(), 4);
     v
 }
 
@@ -185,7 +185,7 @@ fn in_transition(v: &Viewer) -> Option<(usize, u32)> {
 
 /// The keys of the groups drawing the shapes slide `slide`'s effects target.
 fn animated(v: &Viewer, slide: usize) -> BTreeSet<String> {
-    let deck = &v.session().unwrap().built().unwrap().deck;
+    let deck = &DeckModel::of(v.session().unwrap().built().unwrap()).deck;
     let timeline = SlideTimeline::read(deck, slide).unwrap();
     let targets = timeline.targets();
     timeline
@@ -199,7 +199,7 @@ fn animated(v: &Viewer, slide: usize) -> BTreeSet<String> {
 
 /// The keys of the top-level groups of slide `slide` drawn at rest.
 fn elements(v: &Viewer, slide: usize) -> Vec<String> {
-    let deck = &v.session().unwrap().built().unwrap().deck;
+    let deck = &DeckModel::of(v.session().unwrap().built().unwrap()).deck;
     let rendered = render_slide(deck, slide, &RenderOptions::default()).unwrap();
     rendered
         .list
@@ -213,7 +213,9 @@ fn elements(v: &Viewer, slide: usize) -> Vec<String> {
 }
 
 fn slide_key(v: &Viewer, slide: usize) -> String {
-    v.session().unwrap().built().unwrap().deck.slides[slide]
+    DeckModel::of(v.session().unwrap().built().unwrap())
+        .deck
+        .slides[slide]
         .key
         .clone()
 }
@@ -1494,7 +1496,7 @@ fn a_sequence_a_media_event_starts_is_read_and_left_to_the_media_playback() {
         let mut v = viewer(&deck, name);
         {
             let built = v.session().unwrap().built().unwrap();
-            let timeline = SlideTimeline::read(&built.deck, 3).unwrap();
+            let timeline = SlideTimeline::read(&DeckModel::of(built).deck, 3).unwrap();
             if deck.bookmark {
                 assert!(
                     timeline.trigger_shapes().is_empty(),
