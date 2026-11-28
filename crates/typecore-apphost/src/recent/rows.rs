@@ -1,4 +1,4 @@
-//! The rows a start page lists the recent presentations by: each entry's name, the folder it is
+//! The rows a start page lists the recent documents by: each entry's name, the folder it is
 //! in and when it last changed, read from the file system. The app writes the time relative to
 //! today with its localizer (viewer.md 「시작 쪽과 최근 목록」) and hands the rows to the start
 //! page widget.
@@ -30,7 +30,7 @@ pub struct RecentRow {
 }
 
 /// The rows of the first `shown` entries of `list`, read from the file system now. `module` is
-/// the file name of a presentation folder's deck module, whose change dates the folder too.
+/// the file name of a document folder's entry module, whose change dates the folder too.
 #[must_use]
 pub fn rows(list: &RecentList, shown: usize, module: &str) -> Vec<RecentRow> {
     let home = dirs::home_dir();
@@ -56,8 +56,8 @@ pub fn location(path: &Path, home: Option<&Path>) -> String {
     }
 }
 
-/// When the presentation at `path` last changed: a file's modification time, and for a
-/// folder the later of the folder's and its deck module's (`module`).
+/// When the document at `path` last changed: a file's modification time, and for a folder the
+/// later of the folder's and its entry module's (`module`).
 fn modified(path: &Path, kind: RecentKind, module: &str) -> Option<SystemTime> {
     let at = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     match kind.folder {
@@ -125,7 +125,7 @@ mod tests {
         assert!(year == 1970 || year == 1969, "{year}");
     }
 
-    /// A row is named by its entry and dated by the later of the folder and its deck module;
+    /// A row is named by its entry and dated by the later of the folder and its entry module;
     /// only the entries shown are read, and an entry that is gone has no date.
     #[test]
     fn the_rows_are_the_entries_shown_dated_by_the_folder_or_its_module() {

@@ -1,5 +1,5 @@
-//! The app data the viewer and the editor keep: the recent list, and the settings and window
-//! places the apps keep beside it. It is the one place either app reads or writes them.
+//! The app data the apps of a product keep: the recent list, and the settings and window places
+//! the apps keep beside it. It is the one place any of them reads or writes them.
 //!
 //! On the desktop the app data is a folder (the identity's [`AppIdentity::data_folder`] in the
 //! system's data folder) the apps of one product share; in the browser it is the page's local

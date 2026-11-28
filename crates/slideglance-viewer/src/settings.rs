@@ -3,7 +3,7 @@
 //!
 //! - [`DisplayLanguage`] (`language.json`): the UI language, `null` for the system language.
 //!   The editor reads and writes the same document, so the language is one value for both apps;
-//!   the document is `slideglance-apphost`'s.
+//!   the document is `typecore-apphost`'s.
 //! - [`Settings`] (`settings.json`): the viewer's own values. A value only appears here when a
 //!   part of the viewer reads it; the settings page shows no setting before something does.
 //!
@@ -13,7 +13,6 @@
 
 use egui::ThemePreference;
 use serde::{Deserialize, Serialize};
-pub use slideglance_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE_SCHEMA};
 use slideglance_canvas::ZOOM_STEPS;
 use slideglance_l10n::{Language, Message, choose};
 use slideglance_look::form::StatusBarSize;
@@ -22,6 +21,7 @@ pub use slideglance_panels::show::prefs::{
     BarPlace, BarSize, DrawBars, Edge, EraserSize, InkColour, LaserColour, PenWidth, ShowBars,
     ShowDisplay, ToolsBar,
 };
+pub use typecore_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE_SCHEMA};
 
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};

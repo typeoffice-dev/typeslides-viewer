@@ -6,9 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use slideglance_apphost::app_data::AppData;
-use slideglance_apphost::recent::{RECENT_FILE, RecentList};
 use slideglance_session::{FOLDER, PPTX, PRESENTATION_FOLDER, SLIDEGLANCE};
+use typecore_apphost::app_data::AppData;
+use typecore_apphost::recent::{RECENT_FILE, RecentList};
 
 /// The file as the viewer writes it.
 fn written() -> Vec<u8> {

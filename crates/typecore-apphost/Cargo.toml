@@ -1,6 +1,6 @@
 [package]
-name = "slideglance-apphost"
-description = "What the viewer and the editor host the same way: the app data, the recent list in it and the runner of long jobs"
+name = "typecore-apphost"
+description = "What the apps of a product host the same way: their identity, the app data, the recent list in it and the runner of long jobs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
