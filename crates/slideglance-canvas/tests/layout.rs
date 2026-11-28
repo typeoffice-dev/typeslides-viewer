@@ -20,7 +20,6 @@ use slideglance_canvas::{
 use slideglance_doc::ENTRY;
 use slideglance_draw::NodeKey;
 use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
-use slideglance_registry::layout::PartRef;
 use slideglance_render::RenderOptions;
 use slideglance_session::Session;
 use typecore_session::SourcePatch;
@@ -113,9 +112,9 @@ fn element(s: &State, key: &str) -> NodeKey {
     let built = s.session.built().unwrap();
     let mut free = built
         .sites
-        .shapes
+        .unit_run(0)
         .iter()
-        .filter(|site| site.part == PartRef::Slide(0) && site.location.len() == 1)
+        .filter(|site| site.location.len() == 1)
         .map(|site| NodeKey::new(format!("boxes/{}", site.location[0]).as_str()).unwrap())
         .filter(|k| s.layout.plan(k).is_none());
     let found = free.next().unwrap();

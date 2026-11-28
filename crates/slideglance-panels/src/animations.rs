@@ -16,7 +16,6 @@ use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_model::deck::Slide;
 use slideglance_model::effects::{EffectClass, EffectRow, EffectStart, effect_rows};
 use slideglance_registry::effect_presets;
-use slideglance_registry::layout::PartRef;
 use typecore_registry::Source;
 
 use crate::comments::element_found;
@@ -306,14 +305,13 @@ pub fn effect_target(shown: &Shown, slide: usize, selected: &NodeKey) -> Option<
         .collect::<Result<_, _>>()
         .ok()?;
     let sites = shown.sites()?;
-    let part = PartRef::Slide(slide);
-    let site = &sites.shape_at(part, &location)?.site;
+    let site = &sites.unit_shape_at(slide, &location)?.site;
     if let Some(key) = site.element.as_ref().and_then(|e| e.key.clone()) {
         return Some(EffectTarget::Key(key));
     }
     let source = site.source.as_ref()?;
-    let slide_calls = &sites.slides.get(slide)?.call_stack;
+    let slide_calls = &sites.units.get(slide)?.call_stack;
     let once = site.call_stack == *slide_calls
-        && sites.written_through(part, source, &site.call_stack) == 1;
+        && sites.unit_written_through(slide, source, &site.call_stack) == 1;
     once.then(|| EffectTarget::Written(source.clone()))
 }
