@@ -21,9 +21,10 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
 use slideglance_panels::unlocking::wrong_password;
 use slideglance_pptx::{PackageOrigin, Unlocking};
-use slideglance_session::{BuildPhase, Session};
+use slideglance_session::Session;
 use typecore_doc::Files;
 use typecore_package::ReadLimits;
+use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
 
 use crate::recent::{RecentKind, pdf_file_name, presentation_name, shown_name};
