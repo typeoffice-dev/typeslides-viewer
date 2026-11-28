@@ -7,7 +7,6 @@ git_owners = ["SlideGlance"]
 
 neutral = [
     "slideglance-about-build",
-    "slideglance-apphost",
     "slideglance-color",
     "slideglance-compose",
     "slideglance-draw",
@@ -21,6 +20,7 @@ neutral = [
     "slideglance-raster",
     "slideglance-svg",
     "slideglance-units",
+    "typecore-apphost",
     "typecore-author",
     "typecore-doc",
     "typecore-model",

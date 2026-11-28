@@ -1,6 +1,6 @@
 //! The display language: the UI language the user chose, kept in the app data as one document
-//! (`language.json`) the viewer and the editor both read and write, so the language is one
-//! value for both apps. `{"schema": 1, "language": "ko"}`; `null` is the system language.
+//! (`language.json`) the apps of a product all read and write, so the language is one value
+//! for all of them. `{"schema": 1, "language": "ko"}`; `null` is the system language.
 
 use serde::{Deserialize, Serialize};
 use slideglance_l10n::Language;

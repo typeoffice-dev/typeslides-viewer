@@ -4,9 +4,9 @@
 //! kinds of entry their recent list records, and the names an export takes. Each app builds its
 //! own identity from [`SLIDEGLANCE`] with its name and bundle identifier.
 
-use slideglance_apphost::identity::AppIdentity;
-use slideglance_apphost::names::file_stem;
-use slideglance_apphost::recent::RecentKind;
+use typecore_apphost::identity::AppIdentity;
+use typecore_apphost::names::file_stem;
+use typecore_apphost::recent::RecentKind;
 
 /// The folder inside a presentation folder that holds the write lock, the watch socket and the
 /// history, as a literal, for the paths written under it (`concat!(document_dir!(), "/lock")`).

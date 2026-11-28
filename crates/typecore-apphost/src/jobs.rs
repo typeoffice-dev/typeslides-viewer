@@ -4,8 +4,8 @@
 //! UI thread, which says it in the message bar.
 //!
 //! A job holds nothing of the app: the work is a closure over what it needs, an owned copy of
-//! the deck for an export, so an edit that arrives meanwhile is taken by the deck's owner as
-//! always and costs the job nothing.
+//! the document for an export, so an edit that arrives meanwhile is taken by the document's
+//! owner as always and costs the job nothing.
 //!
 //! The runner names no window: the app hands each job the closure that asks its window for a
 //! frame ([`JobRunner::start`]), which the job calls when it reports and when it ends, and

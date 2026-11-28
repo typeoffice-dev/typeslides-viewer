@@ -40,7 +40,7 @@ serde_json.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
 slideglance-look.workspace = true
 slideglance-panels.workspace = true
-slideglance-apphost.workspace = true
+typecore-apphost.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dirs.workspace = true

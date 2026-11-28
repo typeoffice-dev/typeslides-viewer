@@ -47,8 +47,8 @@ fn platform_branches_stand_only_in_the_files_of_the_declared_categories() {
             include_str!("../../slideglance-panels/tests/platform_cfg_files.txt"),
         ),
         (
-            "slideglance-apphost",
-            include_str!("../../slideglance-apphost/tests/platform_cfg_files.txt"),
+            "typecore-apphost",
+            include_str!("../../typecore-apphost/tests/platform_cfg_files.txt"),
         ),
     ];
     for (krate, declared) in lists {

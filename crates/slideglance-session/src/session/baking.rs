@@ -7,7 +7,7 @@
 //! (`Bakes::take_pending`). A deferred build puts off again every picture it still lacks, so a
 //! build that succeeded replaces the queue of computations not yet started by its own list: a
 //! correction that is no longer written is never computed. A failed build adds to the queue.
-//! The queue runs on the apps' runner of long jobs (`slideglance_apphost::jobs::JobRunner`), one
+//! The queue runs on the apps' runner of long jobs (`typecore_apphost::jobs::JobRunner`), one
 //! computation at a time ([`BAKE_THREADS`]); a computation is one `PendingBake::run`, which
 //! reads the original through the deck's asset store and touches nothing of the session.
 //!
@@ -36,9 +36,9 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, PoisonError};
 
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_apphost::jobs::{JobId, JobRunner, Waker};
 use slideglance_image::corrections::Corrections;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_apphost::jobs::{JobId, JobRunner, Waker};
 use typecore_registry::Bakes;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_registry::{BakeError, PendingBake};

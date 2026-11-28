@@ -1,11 +1,11 @@
-//! The viewer's long jobs (a PDF export, a font fetch) on the runner of `slideglance-apphost`,
+//! The viewer's long jobs (a PDF export, a font fetch) on the runner of `typecore-apphost`,
 //! which the editor uses too: here the runner is given the window it wakes.
 
 use std::sync::Arc;
 
 use egui::Context;
 
-pub use slideglance_apphost::jobs::{
+pub use typecore_apphost::jobs::{
     JobControl, JobEnd, JobId, JobProgress, JobRunner, JobStartError, POLL_INTERVAL, Waker,
 };
 

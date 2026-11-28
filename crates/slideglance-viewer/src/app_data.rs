@@ -1,14 +1,14 @@
-//! The viewer's use of the app data (`slideglance-apphost`, which the editor uses too): the
+//! The viewer's use of the app data (`typecore-apphost`, which the editor uses too): the
 //! documents a window reads when the app hands it the app data, and the bars that tell a
 //! document read as its defaults or not saved, in the viewer's words ([`Notified`]).
 
 use slideglance_l10n::Message;
 
-pub use slideglance_apphost::app_data::{
+use slideglance_session::SLIDEGLANCE;
+pub use typecore_apphost::app_data::{
     AppData, AppDataError, DataNotices, Document, Fallback, Loaded,
 };
-use slideglance_apphost::identity::AppIdentity;
-use slideglance_session::SLIDEGLANCE;
+use typecore_apphost::identity::AppIdentity;
 
 use crate::Viewer;
 #[cfg(not(target_arch = "wasm32"))]
