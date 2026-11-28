@@ -14,7 +14,7 @@ use slideglance_canvas::{
     Answers, Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache,
     SlideSurface, SlideTransform,
 };
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Rect};
 use slideglance_render::RenderOptions;
 use slideglance_session::Session;
@@ -51,7 +51,8 @@ pub fn state_of(folder: &str, mode: Mode, index: usize, writable: bool) -> State
         false => Session::view_files(files, ENTRY, Some(app)),
     };
     let built = session.built().unwrap();
-    let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    let fonts = DeckFonts::new(&deck_model.deck, session.files(), session.fonts()).unwrap();
     State {
         session,
         fonts,
@@ -102,7 +103,7 @@ fn harness_built(
         .with_pixels_per_point(pixels_per_point)
         .build_ui_state(
             move |ui, s: &mut State| {
-                let deck = &s.session.built().unwrap().deck;
+                let deck = &DeckModel::of(s.session.built().unwrap()).deck;
                 // Edit mode draws through the chain's memo, as an editing host does.
                 let options = match s.mode {
                     Mode::Edit => s.fonts.edit_options(),
@@ -145,7 +146,7 @@ pub fn harness(mode: Mode) -> Harness<'static, State> {
 /// The elements of the slide shown drawn on the slide itself, with their boxes, smallest
 /// first, from a drawing of their own.
 pub fn elements(s: &State) -> Vec<(NodeKey, Rect)> {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let drawn = SlideCache::default()
         .drawn(deck, s.index, &s.fonts.options())
         .unwrap();
@@ -166,7 +167,7 @@ pub fn smallest(s: &State) -> (NodeKey, Rect) {
 
 /// The slide drawn for edit mode.
 pub fn edit_drawing(s: &State) -> Arc<DrawnSlide> {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()
@@ -205,7 +206,7 @@ pub fn off_words(s: &State, key: &NodeKey) -> Pos2 {
 }
 
 pub fn slide_size(s: &State) -> (f64, f64) {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     SlideCache::default()
         .drawn(deck, s.index, &s.fonts.options())
         .unwrap()

@@ -12,6 +12,7 @@ use std::time::Instant;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_doc::DeckModel;
 use slideglance_l10n::Language;
 use support::Framed;
 
@@ -26,7 +27,7 @@ fn the_window_shows_the_session_s_build_and_keeps_no_copy() {
     let mut live = Live::open("rules-c-state-no-copy", View::Normal);
     let same = |v: &Viewer| {
         let built = v.session().unwrap().built().unwrap();
-        ptr::eq(v.presentation().unwrap(), &*built.deck)
+        ptr::eq(v.presentation().unwrap(), &*DeckModel::of(built).deck)
     };
     assert!(same(&live.viewer), "the build as opened");
     let before = live.viewer.presentation().unwrap() as *const _;

@@ -18,7 +18,7 @@ use slideglance_canvas::{
     Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, End, Handle, Intent, Mode,
     Overlay, Settled, Side, SlideCache, SlideTransform, Target,
 };
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
@@ -51,7 +51,7 @@ fn drawn(index: usize) -> Arc<DrawnSlide> {
     let files = slideglance_doc::read_folder(&root).unwrap();
     let s = Session::view_files(files, ENTRY, Some(app_fonts()));
     assert!(s.problem().is_none(), "{:?}", s.problem());
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, s.files(), s.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -474,7 +474,7 @@ fn cell_char(
     offset: usize,
     fraction: f64,
 ) -> Pos2 {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()
@@ -540,7 +540,8 @@ fn a_letter_typed_in_a_cell_through_the_widget_redraws_one_slide_with_the_caret_
     s.canvas.invalidate(&changes);
     assert_eq!(s.canvas.edit.settle(Settled::Built), None);
     let built = s.session.built().unwrap();
-    s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    s.fonts = DeckFonts::new(&deck_model.deck, s.session.files(), s.session.fonts()).unwrap();
     h.run();
     let work = h.state().canvas.cache().work();
     assert_eq!(
@@ -552,7 +553,7 @@ fn a_letter_typed_in_a_cell_through_the_widget_redraws_one_slide_with_the_caret_
     assert_eq!((w.cell, w.cursor.pos), (Some((1, 0)), TextPos::new(0, 5)));
     // The caret drawn is the edited cell's body's, after the letter, on the slide built.
     let s = h.state();
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()

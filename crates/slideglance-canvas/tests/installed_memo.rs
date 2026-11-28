@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slideglance_canvas::DeckFonts;
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::Session;
@@ -33,7 +33,7 @@ fn installed_faces_read_again_clear_the_memo() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/composing");
     let files = slideglance_doc::read_folder(&root).unwrap();
     let session = Session::view_files(files, ENTRY, Some(app));
-    let deck = &session.built().unwrap().deck;
+    let deck = &DeckModel::of(session.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, session.files(), session.fonts()).unwrap();
     let draw = |fonts: &DeckFonts| {
         let options = RenderOptions {

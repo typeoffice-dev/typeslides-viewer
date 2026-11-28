@@ -10,14 +10,15 @@ use std::time::Duration;
 use slideglance_doc::read_sources;
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
-    AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, DiagnosticPlace, Evaluated, Fresh,
-    ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
+    AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated,
+    Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
     VariantSettings, Work, changes_between_counting, deck_config, drawn_changes_between,
     import_pptx_deferred, place_diagnostics, variant_settings,
 };
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
+use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
 use typecore_doc::is_font_path;
@@ -716,7 +717,7 @@ impl Session {
     pub fn state(&self) -> State<'_> {
         let build = match (&self.built, &self.problem) {
             (Some(built), None) => BuildState::Built {
-                parts: built.deck.slides.len(),
+                parts: DeckModel::of(built).deck.slides.len(),
             },
             (Some(_), Some(_)) => BuildState::Stale,
             (None, _) => BuildState::Failed,
@@ -1729,9 +1730,10 @@ impl Session {
     /// key names two slides, from every slide otherwise; its slide key index; and the font
     /// files it was made with where one changed since they were read.
     pub(crate) fn take_built(&mut self, built: Built, fresh: Option<&[usize]>) {
+        let deck_model = DeckModel::of(&built);
         let keys = match (fresh, &self.built) {
-            (Some(fresh), Some(_)) => SlideKeys::after(&self.slide_keys, &built.deck, fresh),
-            _ => Arc::new(SlideKeys::of(&built.deck)),
+            (Some(fresh), Some(_)) => SlideKeys::after(&self.slide_keys, &deck_model.deck, fresh),
+            _ => Arc::new(SlideKeys::of(&deck_model.deck)),
         };
         let (changes, drawn) = match (&self.built, fresh) {
             (Some(old), Some(fresh))
@@ -1752,7 +1754,7 @@ impl Session {
                 let (applied, compared) = changes_between_counting(old, &built);
                 let drawn = drawn_changes_between(old, &built, &applied);
                 self.change_work.whole_walks += 1;
-                self.change_work.slides_read += built.deck.slides.len() as u64;
+                self.change_work.slides_read += deck_model.deck.slides.len() as u64;
                 self.change_work.slides_compared += compared as u64;
                 (applied, drawn)
             }
@@ -1810,7 +1812,9 @@ impl Session {
             .built
             .as_ref()
             .zip(self.memo.kept())
-            .is_some_and(|(shown, kept)| Arc::ptr_eq(&shown.deck, &kept.deck));
+            .is_some_and(|(shown, kept)| {
+                Arc::ptr_eq(&DeckModel::of(shown).deck, &DeckModel::of(kept).deck)
+            });
         match self
             .memo
             .build_variant_stepping(

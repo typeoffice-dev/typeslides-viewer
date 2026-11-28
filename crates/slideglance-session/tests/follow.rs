@@ -4,7 +4,7 @@
 
 mod common;
 
-use slideglance_doc::DeckError;
+use slideglance_doc::{DeckError, DeckModel};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -284,9 +284,7 @@ fn a_viewed_pptx_is_imported_again_when_saved_and_builds_the_changed_slide_alone
     assert_eq!(s.state().source, SourceState::Followed);
     assert_eq!(s.state().build, BuildState::Built { parts: 2 });
     s.take_drawn_changes();
-    let keys: Vec<String> = s
-        .built()
-        .unwrap()
+    let keys: Vec<String> = DeckModel::of(s.built().unwrap())
         .deck
         .slides
         .iter()

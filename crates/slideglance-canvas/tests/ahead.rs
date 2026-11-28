@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use slideglance_doc::DeckModel;
 mod common;
 mod harness;
 
@@ -34,7 +35,8 @@ use typecore_registry::part::PartChanges;
 /// The source the drawing threads draw the state's deck from.
 fn source(s: &State) -> DrawSource {
     let built = s.session.built().unwrap();
-    DrawSource::new(Arc::clone(&built.deck), s.fonts.clone())
+    let deck_model = DeckModel::of(built);
+    DrawSource::new(Arc::clone(&deck_model.deck), s.fonts.clone())
 }
 
 /// What a frame of [`ahead_harness`] saw.
@@ -55,7 +57,7 @@ fn ahead_harness(mut s: State) -> Harness<'static, (State, Seen)> {
         .with_size(vec2(1280.0, 720.0))
         .build_ui_state(
             |ui, (s, seen): &mut (State, Seen)| {
-                let deck = &s.session.built().unwrap().deck;
+                let deck = &DeckModel::of(s.session.built().unwrap()).deck;
                 let options = s.fonts.options();
                 let before = s.canvas.cache().work().drawn;
                 let out = Canvas::new(SlideSurface::new(deck), s.index, &options)
@@ -99,7 +101,7 @@ fn a_slide_drawn_ahead_is_drawn_off_its_frame_and_shown_once_it_lands() {
     until(&mut h, |(s, _)| s.canvas.cache().ahead_count() == (0, 0));
     let (s, _) = h.state();
     assert!(s.canvas.cache().pictures().0 >= 2);
-    let key = &s.session.built().unwrap().deck.slides[0].key;
+    let key = &DeckModel::of(s.session.built().unwrap()).deck.slides[0].key;
     assert!(
         s.canvas.cache().holds_drawing(key),
         "the slide shown keeps its drawing"
@@ -130,7 +132,7 @@ fn a_fitted_slide_keeps_its_margin_on_the_side_that_holds_it() {
 /// Asks the state's cache for every slide of the state's deck at `scale`, pumping until each
 /// is drawn.
 fn draw_all(ctx: &Context, s: &mut State, scale: f64) {
-    let deck = Arc::clone(&s.session.built().unwrap().deck);
+    let deck = Arc::clone(&DeckModel::of(s.session.built().unwrap()).deck);
     let options = s.fonts.options();
     draw_every(ctx, s.canvas.cache_mut(), &deck, &options, scale, false);
 }
@@ -173,7 +175,7 @@ fn a_changed_slide_is_drawn_again_alone_with_its_old_picture_standing_in() {
     let mut s = with_source(state(Mode::View, 0, false));
     draw_all(&ctx, &mut s, 0.5);
     let before = s.canvas.cache().work();
-    let deck = s.session.built().unwrap().deck.clone();
+    let deck = DeckModel::of(s.session.built().unwrap()).deck.clone();
     let changed = deck.slides[1].key.clone();
     s.canvas
         .invalidate(&PartChanges::of(SLIDE, [changed.as_str()]));
@@ -207,7 +209,7 @@ fn a_changed_slide_is_drawn_again_alone_with_its_old_picture_standing_in() {
 fn without_drawing_threads_a_still_frame_draws_one_slide_and_a_moving_one_none() {
     let ctx = Context::default();
     let mut s = state(Mode::View, 0, false);
-    let deck = s.session.built().unwrap().deck.clone();
+    let deck = DeckModel::of(s.session.built().unwrap()).deck.clone();
     let options = s.fonts.options();
     let count = deck.slides.len();
     assert!(count >= 3, "the deck holds slides to draw one by one");
@@ -246,7 +248,7 @@ fn without_drawing_threads_a_still_frame_draws_one_slide_and_a_moving_one_none()
 fn a_picture_asked_for_before_its_slide_changed_is_not_taken() {
     let ctx = Context::default();
     let mut s = with_source(state(Mode::View, 0, false));
-    let deck = s.session.built().unwrap().deck.clone();
+    let deck = DeckModel::of(s.session.built().unwrap()).deck.clone();
     let options = s.fonts.options();
     let got = s
         .canvas
@@ -285,7 +287,7 @@ fn held(cache: &SlideCache) -> (usize, usize, usize, (usize, usize)) {
 
 /// The state's deck with copies of its slides under keys of their own, `n` slides in all.
 fn many_slides(s: &State, n: usize) -> Deck {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let mut out = Deck::clone(deck);
     while out.slides.len() < n {
         let mut copy = Slide::clone(&deck.slides[out.slides.len() % deck.slides.len()]);
@@ -399,7 +401,7 @@ fn the_slides_next_to_the_one_shown_are_drawn_ahead_at_its_size() {
     until(&mut h, |(_, seen)| !seen.waiting);
     // The neighbours are asked for once the slide shown is drawn, and land later.
     until(&mut h, |(s, _)| {
-        let deck = &s.session.built().unwrap().deck;
+        let deck = &DeckModel::of(s.session.built().unwrap()).deck;
         deck.slides
             .iter()
             .all(|slide| s.canvas.cache().holds_drawing(&slide.key))

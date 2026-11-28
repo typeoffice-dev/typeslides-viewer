@@ -6,8 +6,9 @@ mod common;
 
 use common::{Rng, deck_files, next_step};
 use slideglance_doc::build_variant;
-use slideglance_doc::{Axis, Built, CONFIG, ENTRY, VariantSelection};
+use slideglance_doc::{Axis, CONFIG, DeckModel, ENTRY, VariantSelection};
 use slideglance_session::Session;
+use typecore_doc::Built;
 use typecore_doc::Files;
 use typecore_session::SourcePatch;
 
@@ -54,20 +55,32 @@ fn the_session_lists_the_variants_and_builds_in_the_one_chosen() {
         ]
     );
     assert!(s.variant().is_default());
-    let default = s.built().unwrap().deck.presentation.sld_sz.clone();
+    let default = DeckModel::of(s.built().unwrap())
+        .deck
+        .presentation
+        .sld_sz
+        .clone();
 
     s.set_variant(size("a4"));
     assert_eq!(s.variant(), &size("a4"));
     let built = s.built().unwrap();
+    let deck_model = DeckModel::of(built);
     assert_ne!(
-        built.deck.presentation.sld_sz.clone(),
+        deck_model.deck.presentation.sld_sz.clone(),
         default,
         "the A4 size is built"
     );
     assert_eq!(built, &full(&s));
 
     s.set_variant(VariantSelection::default());
-    assert_eq!(s.built().unwrap().deck.presentation.sld_sz.clone(), default);
+    assert_eq!(
+        DeckModel::of(s.built().unwrap())
+            .deck
+            .presentation
+            .sld_sz
+            .clone(),
+        default
+    );
 }
 
 #[test]

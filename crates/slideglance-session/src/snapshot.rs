@@ -16,7 +16,8 @@ use std::any::{Any, type_name};
 use std::sync::Arc;
 
 use slideglance_doc::{
-    FolderFace, PlacedDiagnostic, SlideKeys, UnreadFace, VariantSelection, VariantSettings,
+    DeckModel, FolderFace, PlacedDiagnostic, SlideKeys, UnreadFace, VariantSelection,
+    VariantSettings,
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
@@ -120,19 +121,18 @@ impl<P> Snapshot<P> {
         let changes = session.take_changes();
         let state = session.state();
         let (build, writer, source) = (state.build, state.writer.cloned(), state.source);
+        let model = session.built().map(DeckModel::of);
         Snapshot {
-            deck: session.built().map(|b| Arc::clone(&b.deck)),
+            deck: model.map(|m| Arc::clone(&m.deck)),
             sites: session.built().map(|b| Arc::clone(&b.sites)),
             font_files: Arc::clone(session.font_files()),
             fonts: session.fonts().cloned(),
             linked: session.linked().cloned(),
-            unread_faces: session
-                .built()
-                .map(|b| b.layout.unread_faces.clone())
+            unread_faces: model
+                .map(|m| m.layout.unread_faces.clone())
                 .unwrap_or_default(),
-            folder_faces: session
-                .built()
-                .map(|b| b.layout.folder_faces.clone())
+            folder_faces: model
+                .map(|m| m.layout.folder_faces.clone())
                 .unwrap_or_default(),
             problem: session.problem().map(describe),
             placed: session.placed_problems(),

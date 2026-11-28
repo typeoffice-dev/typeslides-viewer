@@ -10,7 +10,7 @@ mod support;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
 use slideglance_session::Session;
@@ -307,7 +307,7 @@ fn a_play_changes_nothing_of_the_deck() {
         .session()
         .unwrap()
         .built()
-        .map(|b| std::sync::Arc::as_ptr(&b.deck));
+        .map(|b| std::sync::Arc::as_ptr(&DeckModel::of(b).deck));
     assert!(run(&mut h, Command::Animations));
     h.get_by_label("모두 재생").click();
     h.step();
@@ -319,7 +319,7 @@ fn a_play_changes_nothing_of_the_deck() {
         .session()
         .unwrap()
         .built()
-        .map(|b| std::sync::Arc::as_ptr(&b.deck));
+        .map(|b| std::sync::Arc::as_ptr(&DeckModel::of(b).deck));
     assert_eq!(before, after, "the play asked the session for no build");
 }
 

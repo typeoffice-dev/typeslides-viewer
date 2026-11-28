@@ -14,6 +14,7 @@ use harness::{State, click, harness_of, state};
 use slideglance_canvas::{
     Asked, DeckFonts, Editing, Ending, Intent, Mode, Settled, SlideCache, Trigger,
 };
+use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use typecore_session::SourcePatch;
@@ -31,7 +32,7 @@ fn note() -> NodeKey {
 /// The screen point at `fraction` across the drawn character `offset` of the note's second
 /// paragraph, and half way down it.
 fn on_char(s: &State, offset: usize, fraction: f64) -> Pos2 {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()
@@ -85,7 +86,8 @@ fn apply_last(h: &mut Harness<'static, State>) {
     let next = s.canvas.edit.settle(Settled::Built);
     s.intents.extend(next);
     let built = s.session.built().unwrap();
-    s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
+    let deck_model = DeckModel::of(built);
+    s.fonts = DeckFonts::new(&deck_model.deck, s.session.files(), s.session.fonts()).unwrap();
 }
 
 fn editing(h: &Harness<'static, State>) -> TextPos {
@@ -94,7 +96,7 @@ fn editing(h: &Harness<'static, State>) -> TextPos {
 
 /// The caret the body of the slide now drawn answers at `pos`, on the screen.
 fn caret_at(s: &State, pos: TextPos) -> [Pos2; 2] {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_doc::{Axis, CONFIG, VariantSelection};
+use slideglance_doc::{Axis, CONFIG, DeckModel, VariantSelection};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Event, Opening, QUIET, SessionThread, SlidesEvent, Snapshot};
 use typecore_doc::DocError;
@@ -325,7 +325,9 @@ fn jobs_run_in_the_order_given_each_answered_then_built() {
         thread.run(
             id,
             Box::new(move |session| {
-                let slides = session.built().map_or(0, |b| b.deck.slides.len());
+                let slides = session
+                    .built()
+                    .map_or(0, |b| DeckModel::of(b).deck.slides.len());
                 sent.send((id, slides)).map_err(|_| SessionError::Unbuilt)
             }),
         );

@@ -7,6 +7,7 @@
 
 use std::slice;
 
+use slideglance_doc::DeckModel;
 mod common;
 mod harness;
 
@@ -205,7 +206,7 @@ fn keys_select_by_tab_and_command_a_and_enter_and_leave_words() {
     let note = found
         .iter()
         .find(|(k, _)| {
-            let deck = &h.state().session.built().unwrap().deck;
+            let deck = &DeckModel::of(h.state().session.built().unwrap()).deck;
             let drawn = SlideCache::default()
                 .drawn(deck, 0, &h.state().fonts.options())
                 .unwrap();

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{Alpha, ImageData, Item, NodeKey, Rect as SlideRect};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_image::corrections::{Corrections, correct_file, encode_png};
@@ -66,7 +66,7 @@ fn files(corrected: Option<&str>) -> Files {
 }
 
 fn drawn(session: &Session) -> Arc<DrawnSlide> {
-    let deck = &session.built().unwrap().deck;
+    let deck = &DeckModel::of(session.built().unwrap()).deck;
     let fonts = DeckFonts::new(deck, session.files(), session.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -116,7 +116,7 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
     let after = Session::view_files(files(Some(r#"brightness: "30%""#)), ENTRY, Some(app));
     let base = drawn(&before);
     let committed = drawn(&after);
-    let deck = Arc::clone(&before.built().unwrap().deck);
+    let deck = Arc::clone(&DeckModel::of(before.built().unwrap()).deck);
     let fonts = DeckFonts::new(&deck, before.files(), before.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -215,7 +215,7 @@ fn a_retouchs_crop_is_scaled_to_its_pixels() {
 fn each_step_of_a_retouch_rasters_its_box_again() {
     let session = Session::from_files(files(None), ENTRY, Some(fonts()));
     let base = drawn(&session);
-    let deck = Arc::clone(&session.built().unwrap().deck);
+    let deck = Arc::clone(&DeckModel::of(session.built().unwrap()).deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,

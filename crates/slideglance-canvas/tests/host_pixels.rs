@@ -11,7 +11,7 @@ mod common;
 use common::app_fonts;
 use egui::{ColorImage, Context};
 use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BUDGET, SlideCache};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::Session;
@@ -26,7 +26,12 @@ fn session() -> Session {
 }
 
 fn fonts(s: &Session) -> DeckFonts {
-    DeckFonts::new(&s.built().unwrap().deck, s.files(), s.fonts()).unwrap()
+    DeckFonts::new(
+        &DeckModel::of(s.built().unwrap()).deck,
+        s.files(),
+        s.fonts(),
+    )
+    .unwrap()
 }
 
 /// Pumps `cache` in still frames until `n` answers are in, taking them in order.
@@ -51,7 +56,7 @@ fn answers(
 #[test]
 fn pixels_are_what_the_screen_would_show_of_the_slide_at_that_width() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let ctx = Context::default();
     let mut cache = SlideCache::default();
@@ -96,7 +101,7 @@ fn pixels_are_what_the_screen_would_show_of_the_slide_at_that_width() {
 #[test]
 fn requests_are_drawn_lowest_priority_first_one_a_still_frame_and_a_cancelled_one_not_at_all() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let ctx = Context::default();
     let mut cache = SlideCache::default();
@@ -123,7 +128,7 @@ fn requests_are_drawn_lowest_priority_first_one_a_still_frame_and_a_cancelled_on
 #[test]
 fn a_slide_asked_for_again_is_not_drawn_again_until_a_build_changes_it() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let ctx = Context::default();
     let mut cache = SlideCache::default();
@@ -173,7 +178,7 @@ fn a_slide_asked_for_again_is_not_drawn_again_until_a_build_changes_it() {
 #[test]
 fn pixels_kept_for_a_host_stay_within_the_picture_budget() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let fonts = fonts(&s);
     let ctx = Context::default();
     let mut cache = SlideCache::default();
@@ -192,7 +197,7 @@ fn pixels_kept_for_a_host_stay_within_the_picture_budget() {
 #[test]
 fn a_host_cannot_ask_for_a_raster_of_any_size_or_a_slide_that_has_none() {
     let s = session();
-    let deck = &s.built().unwrap().deck;
+    let deck = &DeckModel::of(s.built().unwrap()).deck;
     let mut cache = SlideCache::default();
     for width in [0, MAX_PIXELS_SIDE + 1, u32::MAX as usize, usize::MAX] {
         assert!(

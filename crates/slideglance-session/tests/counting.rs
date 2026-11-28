@@ -8,9 +8,10 @@ mod common;
 use std::sync::Arc;
 
 use common::{Rng, Step, next_step};
-use slideglance_doc::{Built, ENTRY, changes_between, drawn_changes_between};
+use slideglance_doc::{DeckModel, ENTRY, changes_between, drawn_changes_between};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::Session;
+use typecore_doc::Built;
 use typecore_doc::Files;
 use typecore_session::SourcePatch;
 
@@ -31,7 +32,7 @@ fn retitle(s: &Session, i: usize, title: &str) -> SourcePatch {
 fn one_edit_reads_one_slide_in_a_deck_of_20_and_of_200() {
     for n in [20, 200] {
         let mut s = Session::from_files(common::deck_of(n), ENTRY, None);
-        assert_eq!(s.built().unwrap().deck.slides.len(), n);
+        assert_eq!(DeckModel::of(s.built().unwrap()).deck.slides.len(), n);
         s.edit(&[retitle(&s, n / 2, "warm")]).unwrap();
         s.take_changes();
         s.take_drawn_changes();

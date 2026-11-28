@@ -2,7 +2,7 @@
 //! step ran, a slide wanted drops it and starts the rest again, and what it ends with is the deck
 //! built at once.
 
-use slideglance_doc::{ENTRY, build};
+use slideglance_doc::{DeckModel, ENTRY, build};
 use slideglance_session::Session;
 
 use std::sync::Arc;
@@ -46,7 +46,11 @@ fn the_rest_has_not_started_until_a_step_ran_and_starts_again_after_a_slide_is_w
     // Steps run until the rest ends or a slide is wanted: it has started once one ran.
     assert!(completion.step().is_none() || completion.has_started());
     assert!(completion.has_started());
-    let last = session.built().expect("a preview").deck.slides.len() - 1;
+    let last = DeckModel::of(session.built().expect("a preview"))
+        .deck
+        .slides
+        .len()
+        - 1;
     let again = session
         .jump(completion, &[0, last])
         .expect("the rest starts again after a jump");
@@ -58,8 +62,10 @@ fn the_rest_has_not_started_until_a_step_ran_and_starts_again_after_a_slide_is_w
     let whole = build(&deck_files(), ENTRY, Some(&fonts())).unwrap();
     let shown = session.built().expect("the preview of the slides wanted");
     assert!(last >= 2, "the deck has {} slides", last + 1);
-    assert!(shown.deck.slides[last].slide == whole.deck.slides[last].slide);
-    assert!(shown.deck.slides[1].slide != whole.deck.slides[1].slide);
+    let shown_model = DeckModel::of(shown);
+    let whole_model = DeckModel::of(&whole);
+    assert!(shown_model.deck.slides[last].slide == whole_model.deck.slides[last].slide);
+    assert!(shown_model.deck.slides[1].slide != whole_model.deck.slides[1].slide);
     // The rest then ends in the deck built at once.
     let mut rest = again;
     let done = loop {

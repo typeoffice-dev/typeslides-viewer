@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slideglance_canvas::{DeckFonts, SlideCache};
-use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::Session;
@@ -43,7 +43,7 @@ fn deck() -> Files {
 /// Each slide of the session's build drawn at one device pixel a slide px, premultiplied, or
 /// `None` while its text waits for a face that has not arrived.
 fn pixels(session: &Session) -> Vec<Option<Vec<u8>>> {
-    let deck = &session.built().expect("the deck builds").deck;
+    let deck = &DeckModel::of(session.built().expect("the deck builds")).deck;
     let fonts = DeckFonts::new(deck, session.files(), session.fonts()).unwrap();
     (0..deck.slides.len())
         .map(
@@ -66,7 +66,7 @@ fn pixels(session: &Session) -> Vec<Option<Vec<u8>>> {
 
 /// The keys of the slides of the session's build that `waiting` marks.
 fn keys(session: &Session, waiting: &[bool]) -> BTreeSet<String> {
-    let deck = &session.built().expect("the deck builds").deck;
+    let deck = &DeckModel::of(session.built().expect("the deck builds")).deck;
     deck.slides
         .iter()
         .zip(waiting)
@@ -78,7 +78,7 @@ fn keys(session: &Session, waiting: &[bool]) -> BTreeSet<String> {
 /// Draws every slide of the session's build through `cache`, as a view does after an edit;
 /// how many slides the cache drew anew.
 fn draw_through(session: &Session, cache: &mut SlideCache) -> u64 {
-    let deck = &session.built().expect("the deck builds").deck;
+    let deck = &DeckModel::of(session.built().expect("the deck builds")).deck;
     let fonts = DeckFonts::new(deck, session.files(), session.fonts()).unwrap();
     let before = cache.work().drawn;
     for index in 0..deck.slides.len() {

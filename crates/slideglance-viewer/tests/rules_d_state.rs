@@ -14,7 +14,7 @@ use egui::{
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_canvas::Zoom;
-use slideglance_doc::{DeckOrigin, locate, locator_work};
+use slideglance_doc::{DeckModel, DeckOrigin, locate, locator_work};
 use slideglance_l10n::Language;
 use slideglance_viewer::View;
 use support::Framed;
@@ -92,7 +92,8 @@ fn the_slide_list_scroll_is_let_go_when_another_presentation_opens() {
 fn a_pasted_locator_is_read_once_hashes_each_slide_once_and_calls_no_session() {
     let mut live = Live::open("rules-d-state-paste", View::Normal);
     let built = live.viewer.session().unwrap().built().unwrap();
-    let slides = built.deck.slides.len() as u64;
+    let deck_model = DeckModel::of(built);
+    let slides = deck_model.deck.slides.len() as u64;
     let second = locate(built, 1, &[], &DeckOrigin::Folder).expect("the slide has a locator");
     assert!(second.hash.is_some(), "{second}");
     assert_eq!(live.viewer.slide(), 0);

@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Rect as SlideRect};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_model::deck::Deck;
@@ -96,7 +96,7 @@ struct Pictures {
 
 fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
     let mut session = session();
-    let deck = Arc::clone(&session.built().unwrap().deck);
+    let deck = Arc::clone(&DeckModel::of(session.built().unwrap()).deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let options = RenderOptions {
         edit_geometry: true,
@@ -176,7 +176,7 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
             text: case.text.to_owned(),
         }])
         .unwrap();
-    let built = Arc::clone(&session.built().unwrap().deck);
+    let built = Arc::clone(&DeckModel::of(session.built().unwrap()).deck);
     let fonts = DeckFonts::new(&built, session.files(), session.fonts()).unwrap();
     let after = drawn_of(&built, &fonts);
     let (committed, after_size) = picture(&after, scale);

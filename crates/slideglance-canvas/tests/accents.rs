@@ -25,6 +25,7 @@ use egui::{Event, ImeEvent, Modifiers};
 use egui_kittest::Harness;
 use harness::{State, click, frame, harness_of, state};
 use slideglance_canvas::{Intent, Mode, SlideCache, Steps};
+use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 
@@ -40,7 +41,7 @@ fn enter_words(h: &mut Harness<'static, State>) {
     h.state_mut().session.take_drawn_changes();
     h.run();
     let s = h.state();
-    let deck = &s.session.built().unwrap().deck;
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
     let options = RenderOptions {
         edit_geometry: true,
         ..s.fonts.options()

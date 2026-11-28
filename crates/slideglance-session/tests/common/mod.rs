@@ -5,8 +5,9 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use slideglance_doc::{Built, ENTRY};
+use slideglance_doc::ENTRY;
 use std::time::{Duration, Instant};
+use typecore_doc::Built;
 use typecore_doc::Files;
 
 use slideglance_doc::{build, read_folder};

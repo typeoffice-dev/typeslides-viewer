@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_canvas::Zoom;
+use slideglance_doc::DeckModel;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{OpenView, OpenZoom};
@@ -191,7 +192,9 @@ fn a_slide_this_window_hid_is_no_change_from_outside() {
     v.go_to(1);
     assert!(v.run(&ctx, Command::HideSlide));
     let hidden = |v: &Viewer| {
-        v.session().unwrap().built().unwrap().deck.slides[1]
+        DeckModel::of(v.session().unwrap().built().unwrap())
+            .deck
+            .slides[1]
             .slide
             .show
             == Some(false)
@@ -223,7 +226,9 @@ fn a_changed_slide_is_marked_for_a_few_seconds_and_followed_when_asked() {
         sleep(Duration::from_millis(25));
         frame_at(&ctx, &mut v, start + DRAIN_INTERVAL * k, 0.0);
     }
-    let words_key = v.session().unwrap().built().unwrap().deck.slides[0]
+    let words_key = DeckModel::of(v.session().unwrap().built().unwrap())
+        .deck
+        .slides[0]
         .key
         .clone();
     let mut at = start + DRAIN_INTERVAL * 11;

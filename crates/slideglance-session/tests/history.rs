@@ -3,6 +3,7 @@
 mod common;
 
 use common::{Rng, next_step, session};
+use slideglance_doc::DeckModel;
 use typecore_session::{Change, Entry};
 
 #[test]
@@ -30,7 +31,8 @@ fn undoing_every_edit_gives_back_the_original_bytes_and_redoing_them_the_edited(
     );
     let first = s.built().cloned().unwrap();
     let fresh = session();
-    assert_eq!(first.deck, fresh.built().unwrap().deck);
+    let first_model = DeckModel::of(&first);
+    assert_eq!(first_model.deck, DeckModel::of(fresh.built().unwrap()).deck);
 
     while s.redo().unwrap() {}
     assert_eq!(

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
+use slideglance_doc::DeckModel;
 use slideglance_session::Session;
 use typecore_model::assets::AssetId;
 use typecore_session::SessionError;
@@ -83,7 +84,7 @@ fn an_edit_is_written_to_the_file_and_undo_writes_it_back() {
 fn a_change_made_from_outside_enters_the_history_and_builds() {
     let root = deck_copy("outside-change");
     let mut s = Session::open(&root, None).unwrap();
-    let before = s.built().unwrap().deck.clone();
+    let before = DeckModel::of(s.built().unwrap()).deck.clone();
     let file = root.join("slides/two.tsx");
     let original = std::fs::read(&file).unwrap();
     let changed = String::from_utf8(original.clone())
@@ -96,7 +97,11 @@ fn a_change_made_from_outside_enters_the_history_and_builds() {
         &*s.files().read("slides/two.tsx").unwrap(),
         changed.as_bytes()
     );
-    assert_ne!(s.built().unwrap().deck, before, "the change was built");
+    assert_ne!(
+        DeckModel::of(s.built().unwrap()).deck,
+        before,
+        "the change was built"
+    );
     assert_eq!(s.history().depth(), (1, 0));
     let entry = size_of::<Entry>() + size_of::<Change>();
     assert!(
@@ -107,7 +112,7 @@ fn a_change_made_from_outside_enters_the_history_and_builds() {
     // Undo takes the outside change back like any other step, on disk as well.
     s.undo().unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), original);
-    assert_eq!(s.built().unwrap().deck, before);
+    assert_eq!(DeckModel::of(s.built().unwrap()).deck, before);
 }
 
 #[test]

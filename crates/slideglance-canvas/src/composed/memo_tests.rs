@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_model::deck::Deck;
@@ -109,7 +109,8 @@ fn compose_both(
 fn composing_through_the_memo_draws_what_composing_without_it_draws() {
     let session = session();
     let built = session.built().unwrap();
-    let deck = Arc::clone(&built.deck);
+    let deck_model = DeckModel::of(built);
+    let deck = Arc::clone(&deck_model.deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let plain = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let mut elements = 0;
@@ -163,7 +164,8 @@ fn arriving() -> (Session, ArrivingSource) {
 fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
     let (session, source) = arriving();
     let built = session.built().unwrap();
-    let deck = Arc::clone(&built.deck);
+    let deck_model = DeckModel::of(built);
+    let deck = Arc::clone(&deck_model.deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let layout = SlideLayout::of(built, 0);
     let key = NodeKey::new("bodies/0").unwrap();
@@ -228,7 +230,8 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
 fn the_memo_holds_the_same_over_many_keys() {
     let session = session();
     let built = session.built().unwrap();
-    let deck = Arc::clone(&built.deck);
+    let deck_model = DeckModel::of(built);
+    let deck = Arc::clone(&deck_model.deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let index = 1;
     let layout = SlideLayout::of(built, index);
@@ -269,7 +272,8 @@ fn the_memo_holds_the_same_over_many_keys() {
 fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
     let session = session();
     let built = session.built().unwrap();
-    let deck = Arc::clone(&built.deck);
+    let deck_model = DeckModel::of(built);
+    let deck = Arc::clone(&deck_model.deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let images = ImageCache::new(1 << 24);
     let (mut redrawn, mut whole) = (0, 0);

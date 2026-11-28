@@ -24,7 +24,7 @@ use egui::{
     pos2, vec2,
 };
 use serde_json::Value;
-use slideglance_doc::ENTRY;
+use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_session::Session;
 use slideglance_viewer::Viewer;
 
@@ -84,9 +84,7 @@ fn scrolling_the_cold_slide_list_keeps_every_frame_short() {
     let deck = builder().join("testing/feature-deck/deck");
     let files = slideglance_doc::read_folder(&deck).unwrap();
     let session = Session::view_files(files, ENTRY, Some(common::app_fonts()));
-    let count = session
-        .built()
-        .expect("the feature deck builds")
+    let count = DeckModel::of(session.built().expect("the feature deck builds"))
         .deck
         .slides
         .len();
