@@ -6,11 +6,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use slideglance_doc::PRESENTATION_VARIANTS;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::read_sources;
 use slideglance_doc::steps::block_on;
-use slideglance_doc::{AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection, changes_between_counting, deck_config, drawn_changes_between, import_pptx_deferred, place_diagnostics, variant_settings};
-use typecore_registry::variants::VariantSettings;
+use slideglance_doc::{
+    AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated,
+    Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
+    changes_between_counting, deck_config, drawn_changes_between, import_pptx_deferred,
+    place_diagnostics,
+};
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
@@ -20,6 +25,7 @@ use typecore_doc::DocError;
 use typecore_doc::PartMemo;
 use typecore_doc::Work;
 use typecore_doc::is_font_path;
+use typecore_doc::variants::variant_settings;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -27,6 +33,7 @@ use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
 use typecore_registry::part::PartChanges;
+use typecore_registry::variants::VariantSettings;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
@@ -1858,7 +1865,14 @@ impl Session {
     fn read_variants(&mut self) {
         let settings = deck_config(&self.files)
             .ok()
-            .and_then(|config| variant_settings(&self.files, &config).ok())
+            .and_then(|config| {
+                variant_settings(
+                    &self.files,
+                    &PRESENTATION_VARIANTS,
+                    config.variants.as_ref(),
+                )
+                .ok()
+            })
             .unwrap_or_default();
         if *self.variants != settings {
             self.variants = Arc::new(settings);
