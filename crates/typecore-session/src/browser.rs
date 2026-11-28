@@ -1,17 +1,17 @@
-//! The deck folder of a writing session in the browser (viewer.md 「웹의 쓰기 세션」): a folder
-//! the person picked through the File System Access API ([`BrowserFolder::local`]) or a folder
-//! of the origin private file system ([`BrowserFolder::private`]), read and written through one
-//! handle type, and the Web Locks lock that keeps one writer per deck in the browser.
+//! The document folder of a writing session in the browser (viewer.md 「웹의 쓰기 세션」): a folder the
+//! person picked through the File System Access API ([`BrowserFolder::local`]) or a folder of the
+//! origin private file system ([`BrowserFolder::private`]), read and written through one handle
+//! type, and the Web Locks lock that keeps one writer per document in the browser.
 //!
 //! The session stays synchronous: it builds and keeps its history as everywhere, and notes the
 //! files each change touched. What reaches the folder is asynchronous, so the host that runs the
-//! session takes those writes ([`crate::Session::take_writes`]) and awaits them
+//! session takes those writes (the product session's `take_writes`) and awaits them
 //! ([`BrowserWrites::write`]) before it answers the job, and on a local folder reads what other
-//! programs changed ([`crate::Session::outside_poll`], [`BrowserPoll::read`]) every
+//! programs changed (the product session's `outside_poll`, [`BrowserPoll::read`]) every
 //! [`crate::QUIET`] while it is idle.
 //!
-//! Bound: one modification time and size per file of the folder; the paths a change touched until the
-//! host takes them; the lock and its holder record while the session lives.
+//! Bound: one modification time and size per file of the folder; the paths a change touched until
+//! the host takes them; the lock and its holder record while the session lives.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +43,7 @@ extern "C" {
     fn request_lock(name: &str, options: &JsValue, callback: &Function) -> Promise;
 }
 
-/// Where a deck folder lives.
+/// Where a document folder lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     /// A folder the person picked: other programs may change it.
@@ -52,7 +52,7 @@ enum Kind {
     Private,
 }
 
-/// A deck folder in the browser, with the modification time and size of each file as the
+/// A document folder in the browser, with the modification time and size of each file as the
 /// session last read or wrote it.
 #[derive(Clone)]
 pub struct BrowserFolder {
@@ -65,7 +65,7 @@ pub struct BrowserFolder {
 }
 
 impl BrowserFolder {
-    /// The deck folder the person picked (`showDirectoryPicker`); other programs and other
+    /// The document folder the person picked (`showDirectoryPicker`); other programs and other
     /// browsers may change it, and the session reads their changes.
     pub fn local(handle: FileSystemDirectoryHandle, folder: &DocumentFolder) -> BrowserFolder {
         let name = handle.unchecked_ref::<FileSystemHandle>().name();
@@ -78,7 +78,7 @@ impl BrowserFolder {
         }
     }
 
-    /// The deck folder `name` of the origin private file system, made when it is missing.
+    /// The document folder `name` of the origin private file system, made when it is missing.
     ///
     /// # Errors
     ///
@@ -98,8 +98,8 @@ impl BrowserFolder {
         })
     }
 
-    /// The names of the deck folders of the origin private file system, in name order: the
-    /// decks the browser holds for a person whose browser has no folder access.
+    /// The names of the document folders of the origin private file system, in name order: the
+    /// documents the browser holds for a person whose browser has no folder access.
     ///
     /// # Errors
     ///
@@ -133,7 +133,7 @@ impl BrowserFolder {
         Ok(names)
     }
 
-    /// Removes the deck folder `name` of the origin private file system with every file in
+    /// Removes the document folder `name` of the origin private file system with every file in
     /// it, as an import that did not finish leaves it; a folder already gone is removed.
     ///
     /// # Errors
@@ -172,7 +172,7 @@ impl BrowserFolder {
         Ok(())
     }
 
-    /// Every file of the folder by deck path, as the product's folder reading reads a document
+    /// Every file of the folder by document path, as the product's folder reading reads a document
     /// folder from disk: hidden entries and `node_modules` left out, but for the hidden files
     /// its [`DocumentFolder`] keeps; records their modification times.
     ///
@@ -191,7 +191,7 @@ impl BrowserFolder {
         Ok(files)
     }
 
-    /// The name of the Web Locks lock of the deck: the same folder always takes the same name,
+    /// The name of the Web Locks lock of the document: the same folder always takes the same name,
     /// so two tabs writing one folder never miss each other; two folders of one name are taken
     /// for one, and the second is refused with the first named.
     fn lock_name(&self) -> String {
@@ -202,7 +202,7 @@ impl BrowserFolder {
         format!("{}-deck:{kind}:{}", self.folder.storage_prefix, self.name)
     }
 
-    /// Every file of the folder with its handle, by deck path.
+    /// Every file of the folder with its handle, by document path.
     async fn list(&self) -> Result<Vec<(String, FileSystemFileHandle)>, SessionError> {
         let mut out = Vec::new();
         let mut folders = vec![(String::new(), self.handle.clone())];
@@ -245,7 +245,7 @@ impl BrowserFolder {
         Ok(out)
     }
 
-    /// The handle of the kept hidden file at the deck path `path`, `None` when the folder holds
+    /// The handle of the kept hidden file at the document path `path`, `None` when the folder holds
     /// no such file.
     async fn kept_file(&self, path: &str) -> Result<Option<FileSystemFileHandle>, SessionError> {
         let (Some(folder), name) = self.parent_of(path, false).await? else {
@@ -348,7 +348,7 @@ pub struct BrowserWrites {
 
 /// Why writes did not reach the folder: the reason, and what the folder holds now at the paths
 /// the session changed (a path that could not be read either is left out), which the session
-/// takes back ([`crate::Session::refuse_writes`]).
+/// takes back (the product session's `refuse_writes`).
 pub struct WriteFailure {
     pub reason: SessionError,
     pub folder: BTreeMap<String, Option<Vec<u8>>>,
@@ -443,7 +443,7 @@ impl BrowserPoll {
     }
 }
 
-/// The deck's Web Locks lock, held while it lives.
+/// The document's Web Locks lock, held while it lives.
 pub struct BrowserLock {
     /// Ends the lock's callback, which lets the lock go.
     release: Function,

@@ -1,19 +1,19 @@
-//! The write lock: one writer per deck.
+//! The write lock: one writer per document.
 //!
-//! The session that opens a deck folder takes an exclusive advisory lock on
-//! `.slideglance/lock` under it and writes its process id and program name into the file. A
-//! second session asking for the same deck, in this process or another, is refused with that
-//! holder named. The operating system releases the lock when the holder closes the file or
-//! dies, so a lock left by a crashed process never blocks the deck.
+//! The session that opens a document folder takes an exclusive advisory lock on the lock file its
+//! product's [`DocumentFolder`] names under it and writes its process id and program name into the
+//! file. A second session asking for the same document, in this process or another, is refused with
+//! that holder named. The operating system releases the lock when the holder closes the file or
+//! dies, so a lock left by a crashed process never blocks the document.
 //!
-//! A session that views the deck reads the holder without taking the lock ([`Holder::of`]):
-//! it asks for a shared lock on the file and lets it go at once. A writer's lock refuses it,
-//! and then the name the file holds is the writer's; granted, no writer holds the deck and a
-//! name left in the file is a crashed writer's. A view asks when it opens and when the lock
-//! file is reported changed, which a writer's own write of its name causes after it holds the
-//! lock; only a writer asking at the instant a view opens is refused as by another writer.
+//! A session that views the document reads the holder without taking the lock ([`Holder::of`]): it
+//! asks for a shared lock on the file and lets it go at once. A writer's lock refuses it, and then
+//! the name the file holds is the writer's; granted, no writer holds the document and a name left
+//! in the file is a crashed writer's. A view asks when it opens and when the lock file is reported
+//! changed, which a writer's own write of its name causes after it holds the lock; only a writer
+//! asking at the instant a view opens is refused as by another writer.
 //!
-//! The deck folder is not trusted: a view reads the lock file only when it is a regular file,
+//! The document folder is not trusted: a view reads the lock file only when it is a regular file,
 //! opened without following a link and without waiting on a pipe, and reads at most
 //! [`HOLDER_BYTES`] of it.
 
@@ -36,7 +36,7 @@ use crate::folder::DocumentFolder;
 /// and its program's file name, which a file system bounds at 255 bytes.
 pub const HOLDER_BYTES: u64 = 4096;
 
-/// The process that holds a deck's write lock, or in the browser the tab that does.
+/// The process that holds a document's write lock, or in the browser the tab that does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holder {
     /// The process id; 0 for a browser tab, which has none to give.
@@ -57,7 +57,7 @@ impl fmt::Display for Holder {
 }
 
 impl Holder {
-    /// The program that holds the write lock of the deck folder `root` now, read without
+    /// The program that holds the write lock of the document folder `root` now, read without
     /// taking the lock; `None` when no session holds it, or the lock file cannot be read and
     /// so names no one.
     #[cfg(not(target_arch = "wasm32"))]
@@ -133,7 +133,7 @@ fn open_regular(path: &Path) -> Option<File> {
     file.metadata().ok()?.is_file().then_some(file)
 }
 
-/// A deck's write lock, held until dropped.
+/// A document's write lock, held until dropped.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub struct WriteLock {
@@ -142,7 +142,7 @@ pub struct WriteLock {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl WriteLock {
-    /// Takes the write lock of the deck folder `root`, in the product's `folder`.
+    /// Takes the write lock of the document folder `root`, in the product's `folder`.
     pub fn acquire(root: &Path, folder: &DocumentFolder) -> Result<Self, SessionError> {
         let path = root.join(folder.lock_file());
         let io = |error| SessionError::Io {

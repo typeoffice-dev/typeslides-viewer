@@ -34,7 +34,7 @@ pub use composed::{ComposedStep, ComposedText, ComposedWords, Mark, Taken};
 /// The bytes a history holds by default.
 pub const HISTORY_LIMIT: usize = 32 << 20;
 
-/// One change to the deck's files.
+/// One change to the document's files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     /// A range of a text source replaced.
@@ -576,9 +576,9 @@ impl History {
     }
 }
 
-/// Where `range`, text of `file` before `edit`, lies after it; `None` when the edit touches
-/// it or writes the file whole. An edit to another file leaves it where it is. `edit` is the change that undoes an edit, so its range is the edit's new text
-/// and its text the replaced one.
+/// Where `range`, text of `file` before `edit`, lies after it; `None` when the edit touches it or
+/// writes the file whole. An edit to another file leaves it where it is. `edit` is the change that
+/// undoes an edit, so its range is the edit's new text and its text the replaced one.
 fn follow(file: &str, range: Range<usize>, edit: &Change) -> Option<Range<usize>> {
     if edit.file() != file {
         return Some(range);

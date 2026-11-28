@@ -1,25 +1,24 @@
-//! File watching: changes made to a deck's files from outside the session.
+//! File watching: changes made to a document's files from outside the session.
 //!
-//! The watch reports the deck-relative paths of the files that changed under the deck folder,
-//! leaving out what the product's folder reading leaves out (hidden entries but the ones its
-//! [`DocumentFolder`] keeps, and `node_modules`). The session reads each reported
-//! file again and takes what differs from the sources it holds, so its own writes, reported
-//! like any other, change nothing. A change to the write lock's file is reported apart, as a
-//! mark, for a session that views the deck to read the holder again.
+//! The watch reports the document-relative paths of the files that changed under the document
+//! folder, leaving out what the product's folder reading leaves out (hidden entries but the ones
+//! its [`DocumentFolder`] keeps, and `node_modules`). The session reads each reported file again
+//! and takes what differs from the sources it holds, so its own writes, reported like any other,
+//! change nothing. A change to the write lock's file is reported apart, as a mark, for a session
+//! that views the document to read the holder again.
 //!
-//! A watch on a PPTX file ([`FolderWatch::file`]) watches the folder holding it and reports
-//! the file alone, by its name: a program that saves it writes another file and renames it
-//! over the first, which a watch on the file itself would not follow.
+//! A watch on a package file ([`FolderWatch::file`]) watches the folder holding it and reports the
+//! file alone, by its name: a program that saves it writes another file and renames it over the
+//! first, which a watch on the file itself would not follow.
 //!
 //! The watched folder renamed or removed is held as a mark too: no file under it changes, so
-//! without it a window that drains only when woken would not learn that the deck went. The
+//! without it a window that drains only when woken would not learn that the document went. The
 //! drain reads where the folder stands; the watch reports nothing once it is gone.
 //!
-//! Bound: between two drains the watch holds each changed path once, at most
-//! [`WATCH_CAPACITY`] of them, the most a drain every [`DRAIN_INTERVAL`] is sized for. A burst
-//! past it (a checkout, a copy of a whole folder) is held as one mark instead: the next drain
-//! reports every file of the deck, on disk and held, so nothing that changed is missed. A drain
-//! empties it.
+//! Bound: between two drains the watch holds each changed path once, at most [`WATCH_CAPACITY`] of
+//! them, the most a drain every [`DRAIN_INTERVAL`] is sized for. A burst past it (a checkout, a
+//! copy of a whole folder) is held as one mark instead: the next drain reports every file of the
+//! document, on disk and held, so nothing that changed is missed. A drain empties it.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -32,20 +31,20 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use crate::error::SessionError;
 use crate::folder::DocumentFolder;
 
-/// How often a canvas showing a session drains its watch ([`crate::Session::poll`]): the
+/// How often a canvas showing a session drains its watch (the product session's `poll`): the
 /// cadence [`WATCH_CAPACITY`] is sized for.
 pub const DRAIN_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The most changed paths a watch holds between two drains. Past it the watch holds one mark
-/// that the next drain answers with every file of the deck.
+/// that the next drain answers with every file of the document.
 pub const WATCH_CAPACITY: usize = 1024;
 
 /// What a drain reports.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
-    /// The deck paths that changed, when they fitted the watch's bound.
+    /// The document paths that changed, when they fitted the watch's bound.
     pub paths: BTreeSet<String>,
-    /// More changed than the bound holds: every file of the deck is to be read again.
+    /// More changed than the bound holds: every file of the document is to be read again.
     pub everything: bool,
     /// The write lock's file, or the folder holding it, changed.
     pub lock: bool,
@@ -53,7 +52,7 @@ pub struct Report {
 
 /// What a watch reports changes of.
 enum Scope {
-    /// The files of the deck folder it watches, as the product keeps them.
+    /// The files of the document folder it watches, as the product keeps them.
     Deck(DocumentFolder),
     /// The file of this name in the folder it watches.
     File(String),
@@ -146,7 +145,7 @@ impl Shared {
     }
 }
 
-/// A watch on a deck folder.
+/// A watch on a document folder.
 pub struct FolderWatch {
     root: PathBuf,
     /// What the product keeps in the folder, for a watch on a document folder.
@@ -157,7 +156,7 @@ pub struct FolderWatch {
 }
 
 impl FolderWatch {
-    /// Watches the deck folder `root` and everything under it, as the product's `folder` keeps
+    /// Watches the document folder `root` and everything under it, as the product's `folder` keeps
     /// it.
     pub fn new(root: &Path, folder: &DocumentFolder) -> Result<Self, SessionError> {
         FolderWatch::watch(root, Scope::Deck(*folder), RecursiveMode::Recursive)
@@ -272,7 +271,7 @@ impl FolderWatch {
         })
     }
 
-    /// Every file of the deck on disk, by deck path, as the product's folder reading would
+    /// Every file of the document on disk, by document path, as the product's folder reading would
     /// read them, without reading them; none for a watch on one file.
     pub fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
         let mut out = BTreeSet::new();
@@ -324,7 +323,8 @@ fn is_lock(root: &Path, path: &Path, folder: &DocumentFolder) -> bool {
         .is_ok_and(|p| p == lock || Some(p) == lock.parent())
 }
 
-/// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
+/// The document path of `path` under `root`, with `/` separators; `None` outside the document's
+/// files.
 fn deck_path(root: &Path, path: &Path, folder: &DocumentFolder) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
     let mut parts = Vec::new();
