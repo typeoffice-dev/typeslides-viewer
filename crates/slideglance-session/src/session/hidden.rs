@@ -43,6 +43,8 @@ use typecore_package::ReadLimits;
 use super::Place;
 use super::Session;
 #[cfg(not(target_arch = "wasm32"))]
+use crate::PRESENTATION_FOLDER;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::Report;
@@ -196,7 +198,10 @@ impl Session {
         hidden: bool,
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
         match self.followed.as_mut().map(|f| &mut f.place) {
-            Some(Place::Folder(folder)) => Ok((Some(WriteLock::acquire(&folder.root)?), false)),
+            Some(Place::Folder(folder)) => Ok((
+                Some(WriteLock::acquire(&folder.root, &PRESENTATION_FOLDER)?),
+                false,
+            )),
             Some(Place::Package(package)) => {
                 let (stamp, signature_dropped) =
                     write_package(&package.file, &package.limits, slides, hidden)?;

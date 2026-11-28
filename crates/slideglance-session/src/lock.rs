@@ -27,13 +27,10 @@ use std::os::unix::fs::OpenOptionsExt;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
-use slideglance_apphost::document_dir;
-
 #[cfg(not(target_arch = "wasm32"))]
 use crate::SessionError;
-
-/// The lock file, under the deck folder.
-pub const LOCK_FILE: &str = concat!(document_dir!(), "/lock");
+#[cfg(not(target_arch = "wasm32"))]
+use crate::folder::DocumentFolder;
 
 /// The most bytes of the lock file a view reads: the two lines a writer writes, its process id
 /// and its program's file name, which a file system bounds at 255 bytes.
@@ -64,8 +61,8 @@ impl Holder {
     /// taking the lock; `None` when no session holds it, or the lock file cannot be read and
     /// so names no one.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn of(root: &Path) -> Option<Self> {
-        let file = open_regular(&root.join(LOCK_FILE))?;
+    pub(crate) fn of(root: &Path, folder: &DocumentFolder) -> Option<Self> {
+        let file = open_regular(&root.join(folder.lock_file()))?;
         match file.try_lock_shared() {
             // No writer holds the lock: a name the file still holds is a crashed writer's.
             Ok(()) => None,
@@ -145,9 +142,9 @@ pub struct WriteLock {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl WriteLock {
-    /// Takes the write lock of the deck folder `root`.
-    pub fn acquire(root: &Path) -> Result<Self, SessionError> {
-        let path = root.join(LOCK_FILE);
+    /// Takes the write lock of the deck folder `root`, in the product's `folder`.
+    pub fn acquire(root: &Path, folder: &DocumentFolder) -> Result<Self, SessionError> {
+        let path = root.join(folder.lock_file());
         let io = |error| SessionError::Io {
             path: path.clone(),
             error,
@@ -198,27 +195,34 @@ mod tests {
 
     use super::*;
 
+    /// The folder the tests keep the lock in.
+    const FOLDER: DocumentFolder = DocumentFolder {
+        document_dir: ".document",
+        kept: &[],
+        storage_prefix: "document",
+    };
+
     #[test]
     fn a_holder_reads_back_as_written() {
         let h = Holder {
             pid: 42,
-            program: "slideglance editor".into(),
+            program: "an editor".into(),
             tab_opened: None,
         };
         assert_eq!(Holder::read(&h.write()), Some(h));
         assert_eq!(Holder::read(""), None);
     }
 
-    /// A deck folder of its own under the test's temporary directory, with its
-    /// `.slideglance` folder.
+    /// A document folder of its own under the test's temporary directory, with its
+    /// [`FOLDER`] folder.
     fn deck(name: &str) -> PathBuf {
         let root = std::env::temp_dir()
-            .join(format!("slideglance-lock-{}", std::process::id()))
+            .join(format!("session-lock-{}", std::process::id()))
             .join(name);
         if root.exists() {
             std::fs::remove_dir_all(&root).unwrap();
         }
-        std::fs::create_dir_all(root.join(".slideglance")).unwrap();
+        std::fs::create_dir_all(root.join(FOLDER.document_dir)).unwrap();
         root
     }
 
@@ -237,9 +241,9 @@ mod tests {
     #[test]
     fn a_writer_holding_the_lock_is_named() {
         let root = deck("named");
-        let _lock = held(&root.join(LOCK_FILE), "pid 7\nprogram editor\n");
+        let _lock = held(&root.join(FOLDER.lock_file()), "pid 7\nprogram editor\n");
         assert_eq!(
-            Holder::of(&root),
+            Holder::of(&root, &FOLDER),
             Some(Holder {
                 pid: 7,
                 program: "editor".into(),
@@ -254,8 +258,8 @@ mod tests {
         let root = deck("link");
         let elsewhere = root.join("elsewhere");
         let _lock = held(&elsewhere, "pid 7\nprogram editor\n");
-        std::os::unix::fs::symlink(&elsewhere, root.join(LOCK_FILE)).unwrap();
-        assert_eq!(Holder::of(&root), None);
+        std::os::unix::fs::symlink(&elsewhere, root.join(FOLDER.lock_file())).unwrap();
+        assert_eq!(Holder::of(&root, &FOLDER), None);
     }
 
     #[cfg(unix)]
@@ -263,12 +267,12 @@ mod tests {
     fn a_lock_file_that_is_a_pipe_names_no_one_without_waiting() {
         let root = deck("pipe");
         let made = std::process::Command::new("mkfifo")
-            .arg(root.join(LOCK_FILE))
+            .arg(root.join(FOLDER.lock_file()))
             .status()
             .unwrap();
         assert!(made.success());
         let (sent, got) = std::sync::mpsc::channel();
-        std::thread::spawn(move || sent.send(Holder::of(&root)));
+        std::thread::spawn(move || sent.send(Holder::of(&root, &FOLDER)));
         let read = got.recv_timeout(Duration::from_secs(5));
         assert_eq!(read, Ok(None), "read without waiting on the pipe");
     }
@@ -277,8 +281,11 @@ mod tests {
     fn an_oversized_lock_file_is_read_to_the_bound() {
         let root = deck("oversized");
         let long = "a".repeat(5 * HOLDER_BYTES as usize);
-        let _lock = held(&root.join(LOCK_FILE), &format!("pid 7\nprogram {long}\n"));
-        let holder = Holder::of(&root).unwrap();
+        let _lock = held(
+            &root.join(FOLDER.lock_file()),
+            &format!("pid 7\nprogram {long}\n"),
+        );
+        let holder = Holder::of(&root, &FOLDER).unwrap();
         assert!(
             holder.program.len() < HOLDER_BYTES as usize,
             "read to the bound"

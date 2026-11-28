@@ -40,6 +40,7 @@ mod background;
 mod browser;
 mod cache;
 mod event;
+mod folder;
 mod font_files;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
@@ -61,16 +62,18 @@ pub use background::{Opening, SessionThread};
 pub use browser::{BrowserFolder, BrowserPoll, BrowserWrites, WriteFailure};
 pub use cache::{AppliedCache, NodePath};
 pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
+pub use folder::DocumentFolder;
 pub use font_files::FontFiles;
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
-pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
+pub use lock::{HOLDER_BYTES, Holder};
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
+use slideglance_apphost::document_dir;
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Work};
-use slideglance_doc::{HiddenError, InkEditError};
+use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_lang::QueryError;
 use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::{SlidesSnapshot, Snapshot};
@@ -164,6 +167,14 @@ impl fmt::Display for SlidesError {
 }
 
 impl std::error::Error for SlidesError {}
+
+/// What the presentation keeps in its folder: the lock, the socket and the history under
+/// `.slideglance`, the hidden files it reads, and its browser storage names.
+pub const PRESENTATION_FOLDER: DocumentFolder = DocumentFolder {
+    document_dir: document_dir!(),
+    kept: &KEPT_HIDDEN_FILES,
+    storage_prefix: "slideglance",
+};
 
 impl From<SlidesError> for SessionError {
     fn from(e: SlidesError) -> Self {
