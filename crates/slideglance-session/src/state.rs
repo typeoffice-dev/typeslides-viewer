@@ -56,7 +56,7 @@ impl BuildState {
     /// once it finished.
     pub fn of(progress: &BuildProgress) -> Option<Self> {
         let phase = progress.phase();
-        let (done, total) = progress.slides();
+        let (done, total) = progress.parts();
         (phase != BuildPhase::Idle).then_some(BuildState::Building { phase, done, total })
     }
 }

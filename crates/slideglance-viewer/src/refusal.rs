@@ -258,7 +258,7 @@ impl Viewer {
         }
         Some(match reading.progress {
             Some(BuildState::Building {
-                phase: BuildPhase::BuildingSlides,
+                phase: BuildPhase::BuildingParts,
                 done,
                 total,
             }) if total > 0 => Message::new(
@@ -318,7 +318,7 @@ impl Viewer {
             (
                 true,
                 Some(BuildState::Building {
-                    phase: BuildPhase::BuildingSlides,
+                    phase: BuildPhase::BuildingParts,
                     done,
                     total,
                 }),
@@ -574,7 +574,7 @@ mod tests {
                 keys::VIEWER_MAKING_RUNNING,
             ),
             (
-                building(BuildPhase::BuildingSlides, 3, 12),
+                building(BuildPhase::BuildingParts, 3, 12),
                 keys::VIEWER_MAKING_SLIDES,
             ),
             (
@@ -590,10 +590,10 @@ mod tests {
         }
 
         v.reading.as_mut().expect("being read").progress =
-            building(BuildPhase::BuildingSlides, 3, 12);
+            building(BuildPhase::BuildingParts, 3, 12);
         assert_eq!(notice(&v).bar, ReadingBar::Done(0.25));
         v.reading.as_mut().expect("being read").progress =
-            building(BuildPhase::BuildingSlides, 9, 12);
+            building(BuildPhase::BuildingParts, 9, 12);
         assert_eq!(notice(&v).bar, ReadingBar::Done(0.75));
         assert_eq!(
             v.reading_status(),

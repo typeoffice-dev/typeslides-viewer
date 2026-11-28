@@ -48,7 +48,7 @@ fn building() {
         total: 0,
         making: true,
         progress: Some(BuildState::Building {
-            phase: BuildPhase::BuildingSlides,
+            phase: BuildPhase::BuildingParts,
             done: 3,
             total: 5,
         }),
@@ -100,7 +100,7 @@ fn touch_frame(making: bool, size: (f32, f32)) -> Harness<'static, State> {
         total: if making { 0 } else { 31_000_000 },
         making,
         progress: making.then_some(BuildState::Building {
-            phase: BuildPhase::BuildingSlides,
+            phase: BuildPhase::BuildingParts,
             done: 3,
             total: 5,
         }),
