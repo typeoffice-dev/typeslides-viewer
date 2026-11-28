@@ -21,6 +21,7 @@ use slideglance_pptx::{PackageOrigin, Unlocking};
 use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
+use typecore_doc::PartMemo;
 use typecore_doc::is_font_path;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
@@ -891,6 +892,12 @@ impl Session {
     /// The work the builds have done, counted per step.
     pub fn work(&self) -> Work {
         self.memo.work()
+    }
+
+    /// What the product's step of the builds keeps, read as its own type `T`
+    /// (`Memo::part_memo`).
+    pub fn part_memo<T: PartMemo>(&self) -> Option<&T> {
+        self.memo.part_memo()
     }
 
     /// The transformed modules the fast path holds.
