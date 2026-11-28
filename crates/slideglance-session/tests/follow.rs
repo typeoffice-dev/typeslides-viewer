@@ -304,7 +304,7 @@ fn a_viewed_pptx_is_imported_again_when_saved_and_builds_the_changed_slide_alone
         settle(&mut s);
         let work = s.work();
         assert_eq!(
-            work.slides_built - before.slides_built,
+            work.parts.parts_built - before.parts.parts_built,
             1,
             "round {round}: the changed slide alone is built: {work:?}"
         );
@@ -449,7 +449,7 @@ fn an_encrypted_pptx_opens_with_its_password_and_is_imported_again_with_it_k_tim
         );
         settle(&mut s);
         assert_eq!(
-            s.work().slides_built - before.slides_built,
+            s.work().parts.parts_built - before.parts.parts_built,
             1,
             "round {round}: the changed slide alone is built"
         );

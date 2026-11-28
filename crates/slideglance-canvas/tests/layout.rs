@@ -576,7 +576,7 @@ fn a_drop_in_a_layout_is_one_edit_that_rebuilds_and_redraws_one_slide() {
     state.session.edit(&[patch]).unwrap();
     let work = state.session.work();
     assert_eq!(
-        work.slides_built - before.slides_built,
+        work.parts.parts_built - before.parts.parts_built,
         1,
         "one slide built: {work:?}"
     );

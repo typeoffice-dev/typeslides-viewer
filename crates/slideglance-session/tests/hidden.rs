@@ -75,8 +75,15 @@ fn a_viewed_folder_hides_a_slide_in_its_source_and_builds_that_slide_alone() {
     );
     equals_full_build(&s);
     let after = s.work();
-    assert_eq!(after.slides_built - work.slides_built, 1, "{after:?}");
-    assert!(after.slides_reused > work.slides_reused, "{after:?}");
+    assert_eq!(
+        after.parts.parts_built - work.parts.parts_built,
+        1,
+        "{after:?}"
+    );
+    assert!(
+        after.parts.parts_reused > work.parts.parts_reused,
+        "{after:?}"
+    );
     assert!(s.history().entries().is_empty(), "a view keeps no history");
     assert!(
         !drained_for(&mut s, Duration::from_millis(800)),

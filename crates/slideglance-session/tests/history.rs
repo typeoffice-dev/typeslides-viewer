@@ -480,7 +480,7 @@ mod composed {
         assert_eq!(note(&s), "매출 증가한글 ");
         let committed = s.work();
         assert_eq!(committed.evaluations - work.evaluations, 2, "one a commit");
-        assert_eq!(committed.slides_built - work.slides_built, 2);
+        assert_eq!(committed.parts.parts_built - work.parts.parts_built, 2);
         assert_eq!(s.history().depth(), (7, 0));
         compare(&s).unwrap();
         let mut seen = Vec::new();
@@ -489,7 +489,11 @@ mod composed {
             assert!(s.undo().unwrap());
             let now = s.work();
             assert_eq!(now.evaluations - at.evaluations, 1, "an undo is one patch");
-            assert_eq!(now.slides_built - at.slides_built, 1, "and one slide built");
+            assert_eq!(
+                now.parts.parts_built - at.parts.parts_built,
+                1,
+                "and one slide built"
+            );
             compare(&s).unwrap();
             seen.push(note(&s));
         }

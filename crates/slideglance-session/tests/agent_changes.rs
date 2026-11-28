@@ -210,7 +210,7 @@ fn a_session_that_only_views_refuses_an_agent_change() {
 }
 
 fn slides_built(before: Work, s: &Session) -> u64 {
-    s.work().slides_built - before.slides_built
+    s.work().parts.parts_built - before.parts.parts_built
 }
 
 /// The patch retitling slide `i` of a generated deck.
