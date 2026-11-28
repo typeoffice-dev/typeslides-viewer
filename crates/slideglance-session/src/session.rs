@@ -711,7 +711,7 @@ impl Session {
     pub fn state(&self) -> State<'_> {
         let build = match (&self.built, &self.problem) {
             (Some(built), None) => BuildState::Built {
-                slides: built.deck.slides.len(),
+                parts: built.deck.slides.len(),
             },
             (Some(_), Some(_)) => BuildState::Stale,
             (None, _) => BuildState::Failed,
