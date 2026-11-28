@@ -6,6 +6,7 @@
 
 mod support;
 
+use slideglance_viewer::app_data::VIEWER;
 use std::fs;
 use std::path::Path;
 
@@ -43,7 +44,7 @@ fn a_refused_save_reaches_the_log_and_the_log_stays_bounded() {
     let blocked = dir.join("blocked");
     fs::write(&blocked, b"not a folder").unwrap();
     let mut tracker = WindowTracker::new(WindowPlaces::default());
-    assert!(tracker.save(&AppData::new(blocked)).is_err());
+    assert!(tracker.save(&AppData::new(VIEWER, blocked)).is_err());
     log.flush();
     let text = fs::read_to_string(log.dir().join(LOG_FILE)).unwrap();
     assert!(

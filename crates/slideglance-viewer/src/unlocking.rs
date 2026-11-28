@@ -31,6 +31,7 @@
 //! presentation is chosen. The password typed is held by the dialog alone and is never printed
 //! ([`PasswordForm`]'s `Debug`).
 
+use slideglance_session::PPTX;
 use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -55,8 +56,10 @@ use crate::hosts::ViewerDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 #[cfg(not(target_arch = "wasm32"))]
+use crate::recent::RecentKind;
+use crate::recent::presentation_name;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
-use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::OpenRefusal;
 use crate::{Viewer, reason};
 
@@ -153,10 +156,7 @@ impl Viewer {
             return;
         };
         let error = DocError::Read(PptxError::Encryption(CryptoError::Integrity));
-        let from = LockedFrom::Path {
-            path,
-            kind: RecentKind::Pptx,
-        };
+        let from = LockedFrom::Path { path, kind: PPTX };
         self.refuse_package(&error, from, unlocking);
     }
 
@@ -221,7 +221,7 @@ impl Viewer {
                     unlocking,
                 );
                 if opened && let Some(file) = &package {
-                    self.named = Some(presentation_name(Path::new(file), RecentKind::Pptx));
+                    self.named = Some(presentation_name(Path::new(file), PPTX));
                 }
             }
         }
@@ -351,6 +351,6 @@ fn locked_name(from: &LockedFrom) -> String {
 pub(crate) fn path_name(path: &Path) -> String {
     match path.file_name() {
         Some(name) => shown(name),
-        None => presentation_name(path, RecentKind::Pptx),
+        None => presentation_name(path, PPTX),
     }
 }

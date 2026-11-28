@@ -106,7 +106,7 @@ impl BrowserFolder {
     /// [`SessionError::Browser`] when the browser refuses the file system or its listing.
     pub async fn private_names(folder: &DocumentFolder) -> Result<Vec<String>, SessionError> {
         let root = private_root(folder).await?;
-        let private_root_name = folder.storage_prefix;
+        let private_root_name = &folder.storage_prefix();
         let entries: AsyncIterator = root.entries();
         let mut names = Vec::new();
         loop {
@@ -199,7 +199,7 @@ impl BrowserFolder {
             Kind::Local => "local",
             Kind::Private => "private",
         };
-        format!("{}-deck:{kind}:{}", self.folder.storage_prefix, self.name)
+        self.folder.lock_name(kind, &self.name)
     }
 
     /// Every file of the folder with its handle, by document path.
@@ -489,7 +489,7 @@ impl BrowserLock {
             .map_err(|e| browser(&name, &e))?
             .as_bool()
             .unwrap_or(false);
-        let key = format!("{}-lock-holder:{name}", folder.folder.storage_prefix);
+        let key = folder.folder.holder_key(&name);
         if !got {
             return Err(SessionError::Locked {
                 holder: holder_record(&key),
@@ -565,7 +565,7 @@ fn write_holder_record(key: &str) {
 /// The root of the origin private file system's document folders, named by the product's
 /// storage prefix.
 async fn private_root(folder: &DocumentFolder) -> Result<FileSystemDirectoryHandle, SessionError> {
-    let root_name = folder.storage_prefix;
+    let root_name = &folder.storage_prefix();
     let navigator = window()
         .ok_or_else(|| browser_message(root_name, "no window"))?
         .navigator();

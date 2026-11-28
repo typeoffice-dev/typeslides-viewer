@@ -20,6 +20,7 @@
 //! Bound: one thread for the presentation shown and one for a presentation being opened, which
 //! a later open replaces; one snapshot shown.
 
+use slideglance_session::PPTX;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -84,7 +85,7 @@ impl Viewer {
     #[must_use]
     pub fn refresh_reason(&self) -> Option<RefreshReason> {
         let kind = self.opened().map(|(_, kind)| kind);
-        if kind == Some(RecentKind::Pptx) {
+        if kind == Some(PPTX) {
             Some(RefreshReason::Pptx)
         } else if matches!(self.view, View::Show | View::Presenter) {
             Some(RefreshReason::Show)

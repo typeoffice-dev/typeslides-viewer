@@ -1,9 +1,9 @@
 //! The app data the viewer and the editor keep: the recent list, and the settings and window
 //! places the apps keep beside it. It is the one place either app reads or writes them.
 //!
-//! On the desktop the app data is a folder ([`SLIDEGLANCE`]`.data_folder` in the system's data folder)
-//! the two apps share; in the browser it is the page's local storage, each document under the
-//! key `SlideGlance/<name>`. Both hold the same documents ([`Document`]): JSON with the
+//! On the desktop the app data is a folder (the identity's [`AppIdentity::data_folder`] in the
+//! system's data folder) the apps of one product share; in the browser it is the page's local
+//! storage, each document under the key `<data_folder>/<name>`. Both hold the same documents ([`Document`]): JSON with the
 //! document's schema version beside its fields, `{"schema": 1, …}`.
 //!
 //! A document is read whole ([`AppData::load`]) and kept within its bounds
@@ -24,10 +24,10 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::identity::SLIDEGLANCE;
+use crate::identity::AppIdentity;
 
 /// A document the app data holds.
-pub trait Document: Serialize + DeserializeOwned + Default + Clone {
+pub trait Document: Serialize + Readable + Default + Clone {
     /// Its file name in the app data folder, and its key in the browser's storage.
     const NAME: &'static str;
     /// The schema version this build reads and writes.
@@ -35,6 +35,25 @@ pub trait Document: Serialize + DeserializeOwned + Default + Clone {
 
     /// Keeps the document within its bounds. Applied to what is read and to what is saved.
     fn bound(&mut self);
+}
+
+/// How a document is read from its stored text. A document that is its JSON as it stands is
+/// read so by every `Deserialize` type; one whose stored values are names the app's identity
+/// lists (the kinds of a recent entry) reads them with the identity.
+pub trait Readable: Sized {
+    /// The document `text` holds, its names read as `identity` lists them.
+    ///
+    /// # Errors
+    ///
+    /// The JSON error when `text` is not the document's JSON or names a value `identity` does
+    /// not list.
+    fn read(text: &str, identity: &AppIdentity) -> Result<Self, serde_json::Error>;
+}
+
+impl<D: DeserializeOwned> Readable for D {
+    fn read(text: &str, _identity: &AppIdentity) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(text)
+    }
 }
 
 /// Why a document was answered with its defaults.
@@ -111,6 +130,8 @@ impl std::error::Error for AppDataError {}
 /// The app data: a folder on the desktop, the page's local storage in the browser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppData {
+    /// The app the data is kept for: where it is and what its stored values name.
+    identity: AppIdentity,
     #[cfg(not(target_arch = "wasm32"))]
     dir: PathBuf,
 }
@@ -134,7 +155,7 @@ impl AppData {
     pub fn load<D: Document>(&self) -> Loaded<D> {
         let (value, fallback) = match self.read(D::NAME) {
             Ok(None) => (D::default(), None),
-            Ok(Some(text)) => match parse::<D>(&text) {
+            Ok(Some(text)) => match parse::<D>(&text, &self.identity) {
                 Ok(value) => (value, None),
                 Err(fallback) => (D::default(), Some(fallback)),
             },
@@ -174,7 +195,7 @@ impl AppData {
 }
 
 /// The document `text` holds, or why it holds none of this build's.
-fn parse<D: Document>(text: &str) -> Result<D, Fallback> {
+fn parse<D: Document>(text: &str, identity: &AppIdentity) -> Result<D, Fallback> {
     let found = serde_json::from_str::<SchemaOnly>(text)
         .map_err(Fallback::Damaged)?
         .schema;
@@ -184,24 +205,24 @@ fn parse<D: Document>(text: &str) -> Result<D, Fallback> {
     if found > D::SCHEMA {
         return Err(Fallback::Newer { found });
     }
-    serde_json::from_str(text).map_err(Fallback::Damaged)
+    D::read(text, identity).map_err(Fallback::Damaged)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl AppData {
-    /// The app data folder at `dir`.
+    /// The app data folder at `dir`, kept for the app `identity` names.
     #[must_use]
-    pub fn new(dir: PathBuf) -> Self {
-        AppData { dir }
+    pub fn new(identity: AppIdentity, dir: PathBuf) -> Self {
+        AppData { identity, dir }
     }
 
-    /// The app data of this system: [`SLIDEGLANCE`]`.data_folder` in the system's data folder
+    /// The app data of this system: `identity`'s data folder in the system's data folder
     /// (`~/Library/Application Support` on macOS, `%APPDATA%` on Windows, `$XDG_DATA_HOME` or
     /// `~/.local/share` elsewhere, as `dirs::data_dir` reads them); `None` when the system
     /// names no data folder.
     #[must_use]
-    pub fn system() -> Option<Self> {
-        dirs::data_dir().map(|dir| AppData::new(dir.join(SLIDEGLANCE.data_folder)))
+    pub fn system(identity: AppIdentity) -> Option<Self> {
+        dirs::data_dir().map(|dir| AppData::new(identity, dir.join(identity.data_folder)))
     }
 
     /// The folder.
@@ -242,19 +263,19 @@ impl AppData {
     /// The app data of this page: its local storage, or `None` when the browser gives the page
     /// none (storage turned off for the site).
     #[must_use]
-    pub fn system() -> Option<Self> {
-        storage().ok().map(|_| AppData {})
+    pub fn system(identity: AppIdentity) -> Option<Self> {
+        storage().ok().map(|_| AppData { identity })
     }
 
     fn read(&self, name: &str) -> Result<Option<String>, AppDataError> {
         storage()?
-            .get_item(&key(name))
+            .get_item(&key(&self.identity, name))
             .map_err(|e| AppDataError::Storage(format!("{e:?}")))
     }
 
     fn write(&self, name: &str, text: &str) -> Result<(), AppDataError> {
         storage()?
-            .set_item(&key(name), text)
+            .set_item(&key(&self.identity, name), text)
             .map_err(|e| AppDataError::Storage(format!("{e:?}")))
     }
 }
@@ -269,10 +290,10 @@ fn storage() -> Result<web_sys::Storage, AppDataError> {
         .ok_or_else(|| AppDataError::Storage("no local storage".into()))
 }
 
-/// The storage key of the document `name`.
-#[cfg(target_arch = "wasm32")]
-fn key(name: &str) -> String {
-    format!("{}/{name}", SLIDEGLANCE.data_folder)
+/// The storage key of the document `name` in the app data of `identity`'s app.
+#[cfg(any(target_arch = "wasm32", test))]
+fn key(identity: &AppIdentity, name: &str) -> String {
+    format!("{}/{name}", identity.data_folder)
 }
 
 /// What a window tells of the app data, one bar per document at most: the documents read as
@@ -360,6 +381,7 @@ impl<M> DataNotices<M> {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::test_app::TEST_APP;
 
     #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
     struct Probe {
@@ -389,7 +411,7 @@ mod tests {
         if dir.exists() {
             std::fs::remove_dir_all(&dir).unwrap();
         }
-        AppData::new(dir)
+        AppData::new(TEST_APP, dir)
     }
 
     fn files(data: &AppData) -> Vec<String> {
@@ -550,9 +572,14 @@ mod tests {
     }
 
     #[test]
+    fn a_browser_keeps_each_document_under_the_app_data_folders_name() {
+        assert_eq!(key(&TEST_APP, "recent.json"), "TestApp/recent.json");
+    }
+
+    #[test]
     fn the_system_folder_ends_in_the_app_folder() {
-        if let Some(data) = AppData::system() {
-            assert!(data.dir().ends_with(SLIDEGLANCE.data_folder));
+        if let Some(data) = AppData::system(TEST_APP) {
+            assert!(data.dir().ends_with(TEST_APP.data_folder));
         }
     }
 }

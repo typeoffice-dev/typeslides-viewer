@@ -1,19 +1,18 @@
-//! What an app is called on disk: the app data folder (and the browser's storage prefix),
-//! the folder a document keeps the lock and its history in, and the stem of an exported file
-//! when the document has no name. The apps read these through one identity.
+//! What an app is called and where it keeps its data ([`AppIdentity`]): its name and bundle
+//! identifier, the app data folder (and the browser's storage prefix), the folder a document
+//! keeps the lock and its history in, the stem of an exported file when the document has no
+//! name, the extensions it opens, the kinds of its recent entries and the identities it had
+//! before. A product holds the values; the shared crates read them through one identity.
 
-/// The folder inside a document folder that holds the write lock, the watch socket and the
-/// history, as a literal, for the paths written under it (`concat!(document_dir!(), "/lock")`).
-#[macro_export]
-macro_rules! document_dir {
-    () => {
-        ".slideglance"
-    };
-}
+use crate::recent::RecentKind;
 
 /// What an app is called and where it keeps its data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppIdentity {
+    /// The app's name, as its window and its bundle show it.
+    pub name: &'static str,
+    /// The app's bundle identifier.
+    pub bundle_id: &'static str,
     /// The app data folder's name in the system's data folder (desktop) and the prefix of the
     /// storage keys (web).
     pub data_folder: &'static str,
@@ -21,11 +20,21 @@ pub struct AppIdentity {
     pub document_dir: &'static str,
     /// The stem of an exported file when the document has no name.
     pub default_stem: &'static str,
+    /// The extensions of the files the app opens, without their dot.
+    pub open_extensions: &'static [&'static str],
+    /// The kinds of entry its recent list records.
+    pub recent_kinds: &'static [RecentKind],
+    /// Earlier identities whose data a first start reads once.
+    pub earlier: &'static [EarlierIdentity],
 }
 
-/// The identity the viewer and the editor share.
-pub const SLIDEGLANCE: AppIdentity = AppIdentity {
-    data_folder: "SlideGlance",
-    document_dir: document_dir!(),
-    default_stem: "deck",
-};
+/// An identity an app had before: where its data was kept, read once on a first start under
+/// the new identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EarlierIdentity {
+    /// The app data folder's name the earlier identity kept its data in.
+    pub data_folder: &'static str,
+    /// The folder inside a document folder the earlier identity kept the lock and the history
+    /// in.
+    pub document_dir: &'static str,
+}

@@ -60,9 +60,9 @@ pub fn location(path: &Path, home: Option<&Path>) -> String {
 /// folder the later of the folder's and its deck module's (`module`).
 fn modified(path: &Path, kind: RecentKind, module: &str) -> Option<SystemTime> {
     let at = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    match kind {
-        RecentKind::Pptx => at(path),
-        RecentKind::Folder => at(path).max(at(&path.join(module))),
+    match kind.folder {
+        false => at(path),
+        true => at(path).max(at(&path.join(module))),
     }
 }
 
@@ -100,6 +100,7 @@ mod tests {
 
     use super::*;
     use crate::recent::RecentEntry;
+    use crate::test_app::{FILE, FOLDER};
 
     #[test]
     fn a_path_below_home_is_written_from_the_tilde() {
@@ -145,9 +146,9 @@ mod tests {
             .unwrap();
         let mut list = RecentList::default();
         for (path, kind, opened) in [
-            (dir.join("never-read"), RecentKind::Folder, 1),
-            (deck.clone(), RecentKind::Folder, 2),
-            (dir.join("gone.pptx"), RecentKind::Pptx, 3),
+            (dir.join("never-read"), FOLDER, 1),
+            (deck.clone(), FOLDER, 2),
+            (dir.join("gone.pptx"), FILE, 3),
         ] {
             list.record(RecentEntry { path, kind, opened });
         }
@@ -155,7 +156,7 @@ mod tests {
         let names: Vec<&str> = read.iter().map(|row| row.name.as_str()).collect();
         assert_eq!(names, ["gone", "quarterly"]);
         assert_eq!(read[0].modified, None);
-        assert_eq!(read[0].kind, RecentKind::Pptx);
+        assert_eq!(read[0].kind, FILE);
         assert_eq!(read[1].modified, local_date_time(later));
         let folder = std::fs::metadata(&deck).unwrap().modified().unwrap();
         assert_eq!(

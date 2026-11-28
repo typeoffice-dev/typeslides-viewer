@@ -24,6 +24,7 @@
 //! Bound: [`slideglance_panels::show::LINKED_DEPTH`] linked shows, each one session thread and
 //! one snapshot; one presentation being read.
 
+use slideglance_session::PPTX;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -68,7 +69,7 @@ impl Viewer {
         // presentation's link to the one that linked it left the linked show as it stood).
         let root = self
             .opened()
-            .filter(|(_, kind)| *kind == RecentKind::Pptx)
+            .filter(|(_, kind)| *kind == PPTX)
             .map(|(p, _)| p.to_path_buf());
         match self.linked_sessions.playing(&path, root.as_deref()) {
             Some(true) => {
@@ -186,7 +187,7 @@ impl Viewer {
     /// presentation on top, or the presentation shown. Its media and captions are read beside it.
     pub(crate) fn presentation_on_screen(&self) -> Option<(PathBuf, RecentKind)> {
         match self.linked_sessions.top_path() {
-            Some(path) => Some((path.to_path_buf(), RecentKind::Pptx)),
+            Some(path) => Some((path.to_path_buf(), PPTX)),
             None => self.opened().map(|(p, k)| (p.to_path_buf(), k)),
         }
     }

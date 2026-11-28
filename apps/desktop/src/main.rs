@@ -179,7 +179,7 @@ mod desktop {
     #[cfg(target_os = "macos")]
     use crate::dialog_language;
     use slideglance_viewer::about::APP_ICON_PNG;
-    use slideglance_viewer::app_data::AppData;
+    use slideglance_viewer::app_data::{AppData, VIEWER};
     use slideglance_viewer::app_log::AppLog;
     use slideglance_viewer::font_fetch::HttpTransport;
     use slideglance_viewer::font_store::FontStore;
@@ -275,7 +275,7 @@ mod desktop {
         viewer.set_display_host(Arc::new(Displays));
         viewer.set_media_host(Arc::new(Media::new()));
         viewer.answer_open();
-        if let Some(data) = AppData::system() {
+        if let Some(data) = AppData::system(VIEWER) {
             viewer.set_app_data(data);
         }
         viewer
@@ -285,7 +285,7 @@ mod desktop {
     /// when the system names no data folder or the log cannot be started, which goes to the
     /// standard error since no log takes it.
     pub fn app_log() -> Option<AppLog> {
-        let data = AppData::system()?;
+        let data = AppData::system(VIEWER)?;
         AppLog::install(data.dir())
             .map_err(|why| eprintln!("slideglance-viewer: the app's log is not written: {why}"))
             .ok()

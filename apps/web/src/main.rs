@@ -58,7 +58,8 @@ mod web {
         Button, Edge, Label, MenuItem, MenuKind, MessageKind, Surface, Tone, ToolbarButton,
         WindowLayout, menu_frame,
     };
-    use slideglance_viewer::app_data::AppData;
+    use slideglance_session::{FOLDER, PPTX};
+    use slideglance_viewer::app_data::{AppData, VIEWER};
     use slideglance_viewer::command_row::Chord;
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
@@ -566,7 +567,7 @@ mod web {
                 if runs_slowly_here() {
                     viewer.slow_origin();
                 }
-                if let Some(data) = AppData::system() {
+                if let Some(data) = AppData::system(VIEWER) {
                     viewer.set_app_data(data);
                 }
                 viewer.look().apply(&creation.egui_ctx);
@@ -974,7 +975,7 @@ mod web {
             }
             below.push((rest.to_string(), file));
         }
-        match read_all(&name, RecentKind::Folder, below, &inbox).await {
+        match read_all(&name, FOLDER, below, &inbox).await {
             Ok(files) => chose(&inbox, Chosen::Folder { name, files }),
             Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
         }
@@ -995,12 +996,14 @@ mod web {
         let name = entry.name();
         let chosen = match entry.is_directory() {
             true => match list_tree(entry.unchecked_into()).await {
-                Ok(files) => read_all(&name, RecentKind::Folder, files, &inbox)
-                    .await
-                    .map(|files| Chosen::Folder {
-                        name: name.clone(),
-                        files,
-                    }),
+                Ok(files) => {
+                    read_all(&name, FOLDER, files, &inbox)
+                        .await
+                        .map(|files| Chosen::Folder {
+                            name: name.clone(),
+                            files,
+                        })
+                }
                 Err(e) => Err(e),
             },
             false => match entry_file(entry.unchecked_ref()).await {
@@ -1025,8 +1028,7 @@ mod web {
         file: web_sys::File,
         inbox: &Rc<RefCell<Inbox>>,
     ) -> Result<Vec<u8>, JsValue> {
-        let mut files =
-            read_all(name, RecentKind::Pptx, vec![(String::new(), file)], inbox).await?;
+        let mut files = read_all(name, PPTX, vec![(String::new(), file)], inbox).await?;
         Ok(files
             .pop_first()
             .map(|(_, bytes)| bytes)

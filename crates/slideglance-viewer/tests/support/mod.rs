@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 use slideglance_panels::keys::VIEWER_ZOOM_SLIDER;
+use slideglance_viewer::app_data::VIEWER;
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -572,7 +573,7 @@ pub struct Framed {
 
 /// The app data folder of the viewers [`viewer_in`] makes in `dir`.
 pub fn app_data(dir: &Path) -> AppData {
-    AppData::new(dir.join("app-data"))
+    AppData::new(VIEWER, dir.join("app-data"))
 }
 
 /// How many slides the presentation `v` shows has.

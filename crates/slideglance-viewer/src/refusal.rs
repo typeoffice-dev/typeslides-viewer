@@ -11,6 +11,7 @@
 //!
 //! Bound: one refusal, the last, until its bar is closed or a presentation opens.
 
+use slideglance_session::{FOLDER, PPTX, PPTX_EXTENSIONS, pdf_file_name};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
@@ -27,7 +28,7 @@ use typecore_package::ReadLimits;
 use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
 
-use crate::recent::{RecentKind, pdf_file_name, presentation_name, shown_name};
+use crate::recent::{RecentKind, presentation_name, shown_name};
 use crate::stepped::Opened;
 use crate::unlocking::LockedFrom;
 use crate::{READ_LIMITS, Viewer, keys};
@@ -105,17 +106,11 @@ impl OpenRefusal {
             OpenRefusal::NotAPresentationFolder { .. } | OpenRefusal::UnreadableFolder { .. } => {
                 OpenAgain::Folder
             }
-            OpenRefusal::NotFound {
-                kind: RecentKind::Folder,
-                ..
-            } => OpenAgain::Folder,
+            OpenRefusal::NotFound { kind, .. } if kind.folder => OpenAgain::Folder,
             OpenRefusal::UnreadablePptx { .. }
             | OpenRefusal::WrongPassword { .. }
             | OpenRefusal::NotAPresentation { .. }
-            | OpenRefusal::NotFound {
-                kind: RecentKind::Pptx,
-                ..
-            } => OpenAgain::File,
+            | OpenRefusal::NotFound { .. } => OpenAgain::File,
         }
     }
 }
@@ -167,14 +162,6 @@ pub(crate) enum ReadingBar {
 fn megabytes(bytes: u64) -> f64 {
     (bytes as f64 / 100_000.0).round() / 10.0
 }
-
-/// The extensions of the presentation files the viewer opens: a presentation, a slide show
-/// and a template, each as a ZIP package with or without macros (the macros are never run), and
-/// each as a binary file (`ppt`, `pps`, `pot`), which is read into the package PowerPoint would
-/// save it as.
-pub const PPTX_EXTENSIONS: [&str; 9] = [
-    "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot",
-];
 
 /// Whether `extension` is one of a presentation package ([`PPTX_EXTENSIONS`]).
 #[must_use]
@@ -273,9 +260,9 @@ impl Viewer {
                 phase: BuildPhase::LayingOut,
                 ..
             }) => Message::from(keys::VIEWER_STATUS_LAYING_OUT),
-            _ => match reading.kind {
-                RecentKind::Pptx => Message::from(keys::VIEWER_STATUS_IMPORTING),
-                RecentKind::Folder => Message::from(keys::VIEWER_STATUS_RUNNING),
+            _ => match reading.kind.folder {
+                false => Message::from(keys::VIEWER_STATUS_IMPORTING),
+                true => Message::from(keys::VIEWER_STATUS_RUNNING),
             },
         })
     }
@@ -295,9 +282,9 @@ impl Viewer {
     pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
         let reading = self.reading.as_ref()?;
         let opening = |bar| {
-            let sentence = match reading.kind {
-                RecentKind::Pptx => keys::VIEWER_OPENING_FILE,
-                RecentKind::Folder => keys::VIEWER_OPENING_FOLDER,
+            let sentence = match reading.kind.folder {
+                false => keys::VIEWER_OPENING_FILE,
+                true => keys::VIEWER_OPENING_FOLDER,
             };
             ReadingNotice {
                 title: Message::from(keys::VIEWER_OPENING_TITLE),
@@ -419,7 +406,7 @@ impl Viewer {
                     Box::pin(async move { build.await.map(|session| (session, None)) })
                 }
             };
-            let chosen = (name.unwrap_or_default().to_string(), RecentKind::Pptx);
+            let chosen = (name.unwrap_or_default().to_string(), PPTX);
             self.start_stepped(
                 build,
                 start.unwrap_or(0),
@@ -482,7 +469,7 @@ impl Viewer {
             start,
         );
         if opened {
-            self.named = Some(presentation_name(Path::new(name), RecentKind::Pptx));
+            self.named = Some(presentation_name(Path::new(name), PPTX));
         }
         opened
     }
@@ -524,12 +511,12 @@ impl Viewer {
                     Ok((session, None))
                 }),
             };
-            let chosen = (name.to_string(), RecentKind::Folder);
+            let chosen = (name.to_string(), FOLDER);
             self.start_stepped(build, start.unwrap_or(0), progress, chosen, None, None);
             return true;
         }
         self.open(Session::view_files(files, ENTRY, fonts));
-        self.named = Some(presentation_name(Path::new(name), RecentKind::Folder));
+        self.named = Some(presentation_name(Path::new(name), FOLDER));
         true
     }
 
@@ -563,7 +550,7 @@ mod tests {
     fn the_opening_notice_follows_the_build_steps() {
         let mut v = Viewer::default();
         // A folder opened on the desktop: no bytes counted, made on its thread.
-        v.read_progress("deck", RecentKind::Folder, 0, 0);
+        v.read_progress("deck", FOLDER, 0, 0);
         v.read_all();
         let notice = |v: &Viewer| v.reading_notice().expect("being read");
         let first = notice(&v);
@@ -624,7 +611,7 @@ mod tests {
     #[test]
     fn bytes_read_fill_the_bar() {
         let mut v = Viewer::default();
-        v.read_progress("a.pptx", RecentKind::Pptx, 25, 100);
+        v.read_progress("a.pptx", PPTX, 25, 100);
         assert_eq!(
             v.reading_notice().map(|n| n.bar),
             Some(ReadingBar::Done(0.25))

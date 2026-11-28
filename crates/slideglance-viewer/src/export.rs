@@ -28,6 +28,7 @@ use slideglance_l10n::{Args, Localizer, Message, ScreenText};
 use slideglance_model::deck::Deck;
 use slideglance_panels::Shown;
 use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
+use slideglance_session::{PDF_EXTENSION, pdf_file_name};
 
 use crate::Viewer;
 use crate::hosts::{ExportDialog, ViewerDialog};
@@ -36,7 +37,7 @@ use crate::keys;
 use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
 
-use crate::recent::{PDF_EXTENSION as EXTENSION, pdf_file_name, shown_name};
+use crate::recent::shown_name;
 
 /// What the system does for the export dialog. The app implements it; every method may be
 /// called from the UI thread, and the viewer never calls one from the export thread.
@@ -212,9 +213,10 @@ impl Form {
     /// The file name with its extension, or `None` when what was typed cannot name a file.
     pub(crate) fn file_name(&self) -> Option<String> {
         let typed = self.name.trim();
-        let stem = match typed.len().checked_sub(EXTENSION.len()) {
+        let stem = match typed.len().checked_sub(PDF_EXTENSION.len()) {
             Some(at)
-                if typed.is_char_boundary(at) && typed[at..].eq_ignore_ascii_case(EXTENSION) =>
+                if typed.is_char_boundary(at)
+                    && typed[at..].eq_ignore_ascii_case(PDF_EXTENSION) =>
             {
                 &typed[..at]
             }
@@ -223,7 +225,7 @@ impl Form {
         let stem = stem.trim();
         let named =
             !stem.is_empty() && stem != "." && stem != ".." && !stem.contains(['/', '\\', '\0']);
-        named.then(|| format!("{stem}{EXTENSION}"))
+        named.then(|| format!("{stem}{PDF_EXTENSION}"))
     }
 
     /// The path the PDF is written to.

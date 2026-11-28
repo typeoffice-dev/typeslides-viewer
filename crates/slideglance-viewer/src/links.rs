@@ -262,8 +262,8 @@ impl Viewer {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn link_folder(opened: Option<(&Path, RecentKind)>) -> Option<PathBuf> {
     match opened {
-        Some((deck, RecentKind::Pptx)) => deck.parent().map(Path::to_path_buf),
-        Some((folder, RecentKind::Folder)) => Some(folder.to_path_buf()),
+        Some((folder, kind)) if kind.folder => Some(folder.to_path_buf()),
+        Some((deck, _)) => deck.parent().map(Path::to_path_buf),
         None => None,
     }
 }

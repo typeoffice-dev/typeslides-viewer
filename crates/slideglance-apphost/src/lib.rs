@@ -18,3 +18,5 @@ pub mod jobs;
 pub mod language;
 pub mod names;
 pub mod recent;
+#[cfg(test)]
+mod test_app;

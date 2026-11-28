@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{Context, ViewportId};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_viewer::Viewer;
-use slideglance_viewer::app_data::AppData;
+use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::commands::{Command, commands};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::settings::Startup;
@@ -225,7 +225,7 @@ fn the_open_windows_after_a_close_and_a_reopen_are_the_ones_left_and_the_new_one
 /// settings the windows share).
 fn host_with_data(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path) -> Host {
     let mut first = bare_viewer(Some(Arc::clone(fonts)), None);
-    first.set_app_data(AppData::new(data.to_path_buf()));
+    first.set_app_data(AppData::new(VIEWER, data.to_path_buf()));
     Host::with_seams(
         ctx,
         first,
@@ -281,7 +281,9 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
     );
 
     host.close(&ctx, 0);
-    host.windows[0].viewer.set_app_data(AppData::new(data));
+    host.windows[0]
+        .viewer
+        .set_app_data(AppData::new(VIEWER, data));
     host.windows[0].asked.push(Asked::Recent(0));
     host.hidden_root(&ctx);
     until_open(&mut host, &ctx);
@@ -403,7 +405,7 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
         (Startup::LastPresentation, Some(last.clone())),
     ] {
         let mut first = bare_viewer(Some(Arc::clone(&fonts)), None);
-        first.set_app_data(AppData::new(data.clone()));
+        first.set_app_data(AppData::new(VIEWER, data.clone()));
         first.change_settings(|s| s.startup = startup);
         first.open_startup();
         let mut again = Host::with_seams(

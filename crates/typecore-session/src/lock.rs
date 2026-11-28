@@ -199,7 +199,7 @@ mod tests {
     const FOLDER: DocumentFolder = DocumentFolder {
         document_dir: ".document",
         kept: &[],
-        storage_prefix: "document",
+        data_folder: "Document",
     };
 
     #[test]

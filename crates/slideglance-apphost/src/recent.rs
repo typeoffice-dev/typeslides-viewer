@@ -1,25 +1,29 @@
-//! The recent presentations: the folders and PPTX files opened last, most recent first, as the
-//! start page lists them. The viewer and the editor keep one list in the app data folder (a
-//! [`Document`] of [`AppData`]), so a presentation opened in either is listed in both. Each
-//! app changes the list through [`change`], which reads the stored list again first.
+//! The recent documents: the folders and files opened last, most recent first, as the start
+//! page lists them. The apps of one product keep one list in the app data folder (a
+//! [`Document`] of [`AppData`]), so a document opened in either is listed in both. Each app
+//! changes the list through [`change`], which reads the stored list again first.
 //!
 //! The file is JSON with a schema version ([`RECENT_SCHEMA`]): `{"schema": 1, "entries":
-//! [{"path": "/…/quarterly", "kind": "folder", "opened": 1760940000}]}`, `opened` in seconds
-//! since the Unix epoch. A file that does not read, or holds an older schema, is read as an
-//! empty list with the reason; the next presentation opened writes the list again in this
-//! schema. A file of a newer schema, which a newer app wrote, is read as an empty list too but
-//! is never written: the presentations this window opens are not added to it.
+//! [{"path": "/…/quarterly", "kind": "folder", "opened": 1760940000}]}`, `kind` the name of one
+//! of the kinds the app's identity lists ([`AppIdentity::recent_kinds`]) and `opened` in
+//! seconds since the Unix epoch. A file that does not read, names a kind the identity does not
+//! list, or holds an older schema, is read as an empty list with the reason; the next document
+//! opened writes the list again in this schema. A file of a newer schema, which a newer app
+//! wrote, is read as an empty list too but is never written: the documents this window opens
+//! are not added to it.
 //!
 //! Bound: [`RECENT_MAX`] entries kept, of which the start page shows the count the settings
-//! give ([`RECENT_SHOWN`] at first). Recording a presentation already listed moves it to the
+//! give ([`RECENT_SHOWN`] at first). Recording a document already listed moves it to the
 //! front, so opening the same ones again and again never grows the list.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Serialize, Serializer};
 
-use crate::app_data::{AppData, AppDataError, Document, Fallback, Loaded};
+use crate::app_data::{AppData, AppDataError, Document, Fallback, Loaded, Readable};
+use crate::identity::AppIdentity;
 use crate::names::shown;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,18 +43,24 @@ pub const RECENT_SCHEMA: u32 = 1;
 /// The name of the recent list's file in the app data folder.
 pub const RECENT_FILE: &str = "recent.json";
 
-/// What a recent entry opens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RecentKind {
-    /// A presentation folder.
-    Folder,
-    /// A PPTX file.
-    Pptx,
+/// What a recent entry opens: a kind the app's identity lists
+/// ([`AppIdentity::recent_kinds`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecentKind {
+    /// The name the recent list's file records the kind by.
+    pub name: &'static str,
+    /// Whether the entry is a document folder; otherwise it is a file.
+    pub folder: bool,
 }
 
-/// One presentation opened before.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+impl Serialize for RecentKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name)
+    }
+}
+
+/// One document opened before.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RecentEntry {
     /// Where it is: the folder or the file, as it was opened.
     pub path: PathBuf,
@@ -68,21 +78,76 @@ impl RecentEntry {
     }
 }
 
-/// The name a presentation at `path` is shown by: a folder's name, or a PPTX file's name
+/// The name a document at `path` of `kind` is shown by: a folder's name, or a file's name
 /// without its extension.
 #[must_use]
 pub fn presentation_name(path: &Path, kind: RecentKind) -> String {
-    let name = match kind {
-        RecentKind::Folder => path.file_name(),
-        RecentKind::Pptx => path.file_stem(),
+    let name = match kind.folder {
+        true => path.file_name(),
+        false => path.file_stem(),
     };
     name.map_or_else(|| shown(path.as_os_str()), shown)
 }
 
-/// The recent presentations, most recent first, at most [`RECENT_MAX`], each path once.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The recent documents, most recent first, at most [`RECENT_MAX`], each path once.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct RecentList {
     entries: Vec<RecentEntry>,
+}
+
+/// The recent list as its file holds it: each kind by its name.
+#[derive(Deserialize)]
+struct StoredList {
+    entries: Vec<StoredEntry>,
+}
+
+/// A recent entry as the file holds it.
+#[derive(Deserialize)]
+struct StoredEntry {
+    path: PathBuf,
+    kind: String,
+    opened: u64,
+}
+
+impl Readable for RecentList {
+    /// The list `text` holds, each kind one `identity` lists; a kind it does not list makes the
+    /// whole list unreadable, worded as serde words an unknown variant.
+    fn read(text: &str, identity: &AppIdentity) -> Result<Self, serde_json::Error> {
+        let stored: StoredList = serde_json::from_str(text)?;
+        let kinds = identity.recent_kinds;
+        let entries = stored
+            .entries
+            .into_iter()
+            .map(|entry| {
+                let kind = kinds
+                    .iter()
+                    .find(|kind| kind.name == entry.kind)
+                    .ok_or_else(|| unknown_kind(&entry.kind, kinds))?;
+                Ok(RecentEntry {
+                    path: entry.path,
+                    kind: *kind,
+                    opened: entry.opened,
+                })
+            })
+            .collect::<Result<_, serde_json::Error>>()?;
+        Ok(RecentList { entries })
+    }
+}
+
+/// The error a kind named `name` that `kinds` does not hold is read with: serde's sentence for
+/// an unknown variant, listing the names expected.
+fn unknown_kind(name: &str, kinds: &[RecentKind]) -> serde_json::Error {
+    let quoted: Vec<String> = kinds
+        .iter()
+        .map(|kind| format!("`{}`", kind.name))
+        .collect();
+    let expected = match quoted.as_slice() {
+        [] => "there are no variants".to_owned(),
+        [one] => one.clone(),
+        [first, second] => format!("{first} or {second}"),
+        many => format!("one of {}", many.join(", ")),
+    };
+    serde_json::Error::custom(format!("unknown variant `{name}`, expected {expected}"))
 }
 
 impl RecentList {
@@ -173,11 +238,12 @@ mod tests {
     use std::ffi::OsStr;
 
     use super::*;
+    use crate::test_app::{FILE, FOLDER, TEST_APP};
 
     fn entry(path: &str, opened: u64) -> RecentEntry {
         RecentEntry {
             path: PathBuf::from(path),
-            kind: RecentKind::Folder,
+            kind: FOLDER,
             opened,
         }
     }
@@ -187,7 +253,7 @@ mod tests {
         // 「매출」 as macOS file systems hand it out: its jamo, one after another.
         let decomposed = "\u{1106}\u{1162}\u{110e}\u{116e}\u{11af}";
         let path = PathBuf::from(format!("/tmp/{decomposed}.pptx"));
-        assert_eq!(presentation_name(&path, RecentKind::Pptx), "매출");
+        assert_eq!(presentation_name(&path, FILE), "매출");
         assert_eq!(
             shown(OsStr::new(&format!("{decomposed}.xlsx"))),
             "매출.xlsx"
@@ -235,7 +301,7 @@ mod tests {
             .map(|k| format!(r#"{{"path":"/d{}","kind":"folder","opened":{k}}}"#, k % 25))
             .collect();
         let json = format!(r#"{{"entries":[{}]}}"#, entries.join(","));
-        let mut list: RecentList = serde_json::from_str(&json).unwrap();
+        let mut list = RecentList::read(&json, &TEST_APP).unwrap();
         list.bound();
         assert_eq!(list.entries().len(), RECENT_MAX);
         // The first of a repeated path is the most recent one and stands where it stood.
@@ -249,7 +315,7 @@ mod tests {
         assert_eq!(entry("/x/quarterly", 0).name(), "quarterly");
         let pptx = RecentEntry {
             path: PathBuf::from("/x/Plan 2026.pptx"),
-            kind: RecentKind::Pptx,
+            kind: FILE,
             opened: 0,
         };
         assert_eq!(pptx.name(), "Plan 2026");
@@ -262,7 +328,7 @@ mod tests {
         if dir.exists() {
             std::fs::remove_dir_all(&dir).unwrap();
         }
-        AppData::new(dir)
+        AppData::new(TEST_APP, dir)
     }
 
     /// A change is applied to the list stored now, not to the one the window read earlier: an
@@ -344,6 +410,50 @@ mod tests {
         };
         assert!(matches!(saved, Some(Err(AppDataError::Io(_)))));
         assert_eq!(list.entries().len(), 2);
+        std::fs::remove_dir_all(data.dir()).unwrap();
+    }
+
+    /// A kind the identity does not list makes the whole list unreadable, as an unknown variant
+    /// of the kind did, and the app data answers the empty list with the reason.
+    #[test]
+    fn a_kind_the_identity_does_not_list_leaves_the_list_unread() {
+        let json = r#"{"schema": 1, "entries": [
+            {"path": "/a", "kind": "folder", "opened": 1},
+            {"path": "/b", "kind": "slides", "opened": 2}
+        ]}"#;
+        let error = RecentList::read(json, &TEST_APP).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "unknown variant `slides`, expected `folder` or `file`"
+        );
+        for (kinds, expected) in [
+            (&[][..], "there are no variants"),
+            (&[FOLDER][..], "`folder`"),
+            (
+                &[FOLDER, FILE, FOLDER][..],
+                "one of `folder`, `file`, `folder`",
+            ),
+        ] {
+            assert_eq!(
+                unknown_kind("slides", kinds).to_string(),
+                format!("unknown variant `slides`, expected {expected}")
+            );
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_stored_list_naming_an_unlisted_kind_is_answered_empty_as_damaged() {
+        let data = scratch("unlisted");
+        std::fs::create_dir_all(data.dir()).unwrap();
+        let file = data.dir().join(RECENT_FILE);
+        let stored =
+            br#"{"schema": 1, "entries": [{"path": "/b", "kind": "slides", "opened": 2}]}"#;
+        std::fs::write(&file, stored).unwrap();
+        let loaded = data.load::<RecentList>();
+        assert!(matches!(loaded.fallback, Some(Fallback::Damaged(_))));
+        assert!(loaded.value.entries().is_empty());
+        assert_eq!(std::fs::read(&file).unwrap(), stored);
         std::fs::remove_dir_all(data.dir()).unwrap();
     }
 
