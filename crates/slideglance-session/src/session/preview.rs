@@ -19,10 +19,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use slideglance_doc::steps::step;
-use slideglance_doc::{BuildProgress, Built, DocError, Memo};
+use slideglance_doc::{BuildProgress, Built, Memo};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 use typecore_doc::Changed;
+use typecore_doc::DocError;
 use typecore_doc::{Files, Sources};
 use typecore_package::ReadLimits;
 use typecore_registry::part::PartChanges;

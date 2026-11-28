@@ -21,9 +21,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, Unlocking};
+use typecore_doc::DocError;
 
 use crate::session::Session;
 use crate::snapshot::Snapshot;

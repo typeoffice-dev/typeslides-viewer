@@ -9,8 +9,8 @@
 
 use std::collections::BTreeSet;
 
-use slideglance_doc::DocError;
 use slideglance_lang::{SourceIndexHeld, SourceIndexWork, ValueSource};
+use typecore_doc::DocError;
 use typecore_registry::Shared;
 
 use super::Session;

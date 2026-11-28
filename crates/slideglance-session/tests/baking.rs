@@ -12,10 +12,10 @@ use common::{BOUND, compare, corrected_deck as deck, landed};
 use slideglance_doc::ENTRY;
 use slideglance_image::corrections::Corrections;
 
-use slideglance_doc::DocError;
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Event, Opening, Session, SessionThread};
+use typecore_doc::DocError;
 use typecore_model::assets::AssetId;
 use typecore_session::SourcePatch;
 

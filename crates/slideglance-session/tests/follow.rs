@@ -4,18 +4,19 @@
 
 mod common;
 
+use slideglance_doc::DeckError;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
-use slideglance_doc::DocError;
 use slideglance_doc::ENTRY;
 use slideglance_doc::export_pptx;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{PRESENTATION_FOLDER, Session};
+use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_package::{CryptoError, ReadLimits};
 use typecore_session::SourcePatch;
@@ -400,11 +401,13 @@ fn encrypted(zip: &[u8], password: &str, seed: u8) -> Vec<u8> {
     slideglance_pptx::encrypt(zip, password, &mut random).unwrap()
 }
 
-/// What the import refused a package with, as the reading error.
-fn refused(result: Result<Session, DocError>) -> PptxError {
+/// Whether the import refused a package with a reading error `is` takes.
+fn refused(result: Result<Session, DocError>, is: impl Fn(&PptxError) -> bool) -> bool {
     match result {
-        Err(DocError::Read(e)) => e,
-        Err(e) => panic!("refused by something else: {e}"),
+        Err(e) => match e.product::<DeckError>() {
+            Some(DeckError::Read(read)) => is(read),
+            _ => panic!("refused by something else: {e}"),
+        },
         Ok(_) => panic!("opened"),
     }
 }
@@ -421,19 +424,13 @@ fn an_encrypted_pptx_opens_with_its_password_and_is_imported_again_with_it_k_tim
     let origin = || PackageOrigin::File(file.clone());
     let limits = ReadLimits::default();
 
-    assert!(matches!(
-        refused(Session::view_pptx(origin(), &limits, None)),
-        PptxError::Encrypted
+    assert!(refused(
+        Session::view_pptx(origin(), &limits, None),
+        |e| matches!(e, PptxError::Encrypted)
     ));
-    assert!(matches!(
-        refused(Session::view_pptx_unlocked(
-            origin(),
-            &limits,
-            &Unlocking::password("wrong"),
-            None,
-            None
-        )),
-        PptxError::Encryption(CryptoError::WrongPassword)
+    assert!(refused(
+        Session::view_pptx_unlocked(origin(), &limits, &Unlocking::password("wrong"), None, None),
+        |e| matches!(e, PptxError::Encryption(CryptoError::WrongPassword))
     ));
 
     let mut s =
@@ -488,15 +485,9 @@ fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
     let bytes = failing_its_check(&encrypted(&package(&deck_files()), "tika", 9));
     let origin = || PackageOrigin::Memory(bytes.clone().into());
     let limits = ReadLimits::default();
-    assert!(matches!(
-        refused(Session::view_pptx_unlocked(
-            origin(),
-            &limits,
-            &Unlocking::password("tika"),
-            None,
-            None
-        )),
-        PptxError::Encryption(CryptoError::Integrity)
+    assert!(refused(
+        Session::view_pptx_unlocked(origin(), &limits, &Unlocking::password("tika"), None, None),
+        |e| matches!(e, PptxError::Encryption(CryptoError::Integrity))
     ));
     let unverified = Unlocking {
         password: Some("tika".into()),
@@ -555,8 +546,9 @@ fn a_waived_integrity_check_holds_for_the_bytes_it_was_given_for_k_times() {
         );
         assert!(
             matches!(
-                s.take_reimport_problem(),
-                Some(DocError::Read(PptxError::Encryption(
+                s.take_reimport_problem()
+                    .and_then(DocError::product::<DeckError>),
+                Some(DeckError::Read(PptxError::Encryption(
                     CryptoError::Integrity
                 )))
             ),

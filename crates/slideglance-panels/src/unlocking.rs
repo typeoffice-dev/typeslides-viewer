@@ -17,15 +17,16 @@
 //! the last try. The password typed is held by the dialog until it is answered and is never
 //! printed ([`PasswordForm`]'s `Debug`).
 
+use slideglance_doc::DeckError;
 use std::fmt;
 
 use egui::{Grid, Key as EguiKey, Ui, Widget, vec2};
-use slideglance_doc::DocError;
 use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::QUESTION_WIDTH;
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, TextField, Tone};
 use slideglance_pptx::{PptxError, RepairDate, RepairLanguage, Unlocking};
+use typecore_doc::DocError;
 use typecore_package::CryptoError;
 
 use crate::keys::{
@@ -67,15 +68,15 @@ impl Question {
     /// unreadable with the sentence of its failure.
     #[must_use]
     pub fn of(error: &DocError) -> Option<Self> {
-        match error {
-            DocError::Read(PptxError::Encrypted) => Some(Question::Password),
-            DocError::Read(PptxError::Encryption(CryptoError::WrongPassword)) => {
+        match error.product::<DeckError>()? {
+            DeckError::Read(PptxError::Encrypted) => Some(Question::Password),
+            DeckError::Read(PptxError::Encryption(CryptoError::WrongPassword)) => {
                 Some(Question::WrongPassword)
             }
-            DocError::Read(PptxError::Encryption(CryptoError::Integrity)) => {
+            DeckError::Read(PptxError::Encryption(CryptoError::Integrity)) => {
                 Some(Question::Unverified)
             }
-            DocError::Read(PptxError::NeedsRepair(_)) => Some(Question::Repair),
+            DeckError::Read(PptxError::NeedsRepair(_)) => Some(Question::Repair),
             _ => None,
         }
     }
@@ -354,7 +355,7 @@ mod tests {
 
     #[test]
     fn each_failure_asks_its_question() {
-        let read = |e| Question::of(&DocError::Read(e));
+        let read = |e| Question::of(&DocError::from(DeckError::Read(e)));
         assert_eq!(read(PptxError::Encrypted), Some(Question::Password));
         assert_eq!(
             read(PptxError::Encryption(CryptoError::WrongPassword)),

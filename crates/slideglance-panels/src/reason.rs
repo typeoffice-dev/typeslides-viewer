@@ -8,9 +8,11 @@
 //! package's error types, so a kind added there fails to compile here until it has a sentence.
 
 use slideglance_canvas::CanvasError;
-use slideglance_doc::{Diagnostic, DocError, Severity};
+use slideglance_doc::DeckError;
+use slideglance_doc::{Diagnostic, Severity};
 use slideglance_l10n::{Args, Message};
 use slideglance_pptx::{DisassembleError, MergeError, PptxError};
+use typecore_doc::DocError;
 use typecore_package::{CryptoError, Limit, LimitExceeded};
 use typecore_render::RenderError;
 
@@ -75,13 +77,17 @@ pub fn doc_error(error: &DocError) -> Message {
             source_problems(diagnostics)
         }
         DocError::Script(_) => source_problems(&error.diagnostics()),
-        DocError::Assemble(_) => Message::from(keys::VIEWER_REASON_STRUCTURE),
-        DocError::Write(e) | DocError::Read(e) => pptx_error(e),
-        DocError::Disassemble(e) => disassemble_error(e),
-        DocError::Layout(_) => Message::from(keys::VIEWER_REASON_LAYOUT),
-        // A clipboard package is not read by a show or an open.
-        DocError::Clip(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
-        DocError::Merge(e) => merge_error(e),
+        DocError::Product(_) => match error.product::<DeckError>() {
+            Some(DeckError::Assemble(_)) => Message::from(keys::VIEWER_REASON_STRUCTURE),
+            Some(DeckError::Write(e) | DeckError::Read(e)) => pptx_error(e),
+            Some(DeckError::Disassemble(e)) => disassemble_error(e),
+            Some(DeckError::Layout(_)) => Message::from(keys::VIEWER_REASON_LAYOUT),
+            // A clipboard package is not read by a show or an open.
+            Some(DeckError::Clip(_)) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+            Some(DeckError::Merge(e)) => merge_error(e),
+            // Every error of a presentation's build is the deck's.
+            None => Message::from(keys::VIEWER_REASON_UNKNOWN),
+        },
     }
 }
 

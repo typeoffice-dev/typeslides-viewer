@@ -9,13 +9,13 @@
 
 use std::io::{Error, ErrorKind};
 
-#[cfg(test)]
-use slideglance_doc::DocError;
 use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_l10n::{Args, Message};
 #[cfg(test)]
 use slideglance_pptx::{MergeError, PptxError};
 use slideglance_session::SlidesError;
+#[cfg(test)]
+use typecore_doc::DocError;
 use typecore_session::SessionError;
 
 pub use slideglance_panels::reason::{
@@ -115,6 +115,8 @@ pub fn write_error(error: &Error) -> Message {
 mod tests {
     use slideglance_l10n::{Language, Localizer};
 
+    use slideglance_doc::DeckError;
+
     use super::*;
     use crate::resources;
 
@@ -123,17 +125,19 @@ mod tests {
     #[test]
     fn an_edit_a_package_cannot_take_is_told_by_why() {
         let l10n = Localizer::new(Language::Korean, &resources());
-        let strict = doc_error(&DocError::Merge(MergeError::Strict));
+        let strict = doc_error(&DocError::from(DeckError::Merge(MergeError::Strict)));
         assert_eq!(strict, Message::from(keys::VIEWER_REASON_MERGE_STRICT));
         assert!(l10n.message(&strict).as_str().contains("Strict Open XML"));
         assert_eq!(
-            doc_error(&DocError::Merge(MergeError::Relationships(
-                "ppt/slides/slide1.xml".into()
+            doc_error(&DocError::from(DeckError::Merge(
+                MergeError::Relationships("ppt/slides/slide1.xml".into())
             ))),
             Message::from(keys::VIEWER_REASON_MERGE_PARTS)
         );
         assert_eq!(
-            doc_error(&DocError::Merge(MergeError::Package(PptxError::Encrypted))),
+            doc_error(&DocError::from(DeckError::Merge(MergeError::Package(
+                PptxError::Encrypted
+            )))),
             Message::from(keys::VIEWER_REASON_ENCRYPTED)
         );
     }

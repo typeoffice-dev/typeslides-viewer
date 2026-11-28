@@ -10,8 +10,9 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use slideglance_doc::{DocError, InkEdit, VariantSelection};
+use slideglance_doc::{InkEdit, VariantSelection};
 use slideglance_pptx::Unlocking;
+use typecore_doc::DocError;
 
 use crate::snapshot::Snapshot;
 use crate::{InkSaved, Saved, Session};

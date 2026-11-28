@@ -10,11 +10,11 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_doc::DocError;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Job, OpenError, Opening, QUIET, Session, SessionThread, Snapshot,
 };
+use typecore_doc::DocError;
 use typecore_session::SessionError;
 use typecore_session::{Origin, SourcePatch};
 
