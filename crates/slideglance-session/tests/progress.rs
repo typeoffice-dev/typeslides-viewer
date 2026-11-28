@@ -51,7 +51,7 @@ fn rank(phase: BuildPhase) -> u8 {
     match phase {
         BuildPhase::Idle => 0,
         BuildPhase::Evaluating => 1,
-        BuildPhase::BuildingSlides => 2,
+        BuildPhase::BuildingParts => 2,
         BuildPhase::LayingOut => 3,
     }
 }
@@ -78,7 +78,7 @@ fn a_followed_first_build_counts_its_slides_in_order_k_times() {
         let seen = sampler.stop();
         let slides = s.built().unwrap().deck.slides.len();
         assert_eq!(BuildState::of(&progress), None, "round {round}: finished");
-        assert_eq!(progress.slides(), (slides, slides), "round {round}");
+        assert_eq!(progress.parts(), (slides, slides), "round {round}");
         assert!(
             seen.iter().flatten().next().is_some(),
             "round {round}: another thread read the build running: {seen:?}"
@@ -94,7 +94,7 @@ fn a_followed_first_build_counts_its_slides_in_order_k_times() {
             assert!(now >= last, "round {round}: {seen:?}");
             last = now;
         }
-        finals.push((progress.slides(), s.held_modules(), s.files().len()));
+        finals.push((progress.parts(), s.held_modules(), s.files().len()));
     }
     assert!(finals.windows(2).all(|w| w[0] == w[1]), "{finals:?}");
 }
@@ -108,7 +108,7 @@ fn the_builds_after_a_followed_first_build_report_nothing_and_cost_what_they_did
         Session::view_following(&followed_root, None, Some(Arc::clone(&progress))).unwrap();
     let mut plain = Session::view(&plain_root, None).unwrap();
     assert_eq!(followed.work(), plain.work(), "following adds no work");
-    let opened = progress.slides();
+    let opened = progress.parts();
     let sampler = Sampler::start(&progress);
     for round in 0..K {
         for (s, root) in [(&mut followed, &followed_root), (&mut plain, &plain_root)] {
@@ -131,5 +131,5 @@ fn the_builds_after_a_followed_first_build_report_nothing_and_cost_what_they_did
     }
     let seen = sampler.stop();
     assert_eq!(seen, vec![None], "the edits reported nothing");
-    assert_eq!(progress.slides(), opened);
+    assert_eq!(progress.parts(), opened);
 }
