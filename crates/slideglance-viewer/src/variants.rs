@@ -9,7 +9,8 @@
 //! again; the bar itself reads the snapshot's settings and selection, a few options per axis.
 
 use egui::Context;
-use slideglance_doc::{Axis, VariantSelection, VariantSettings};
+use slideglance_doc::{Axis, VariantSelection};
+use typecore_registry::variants::VariantSettings;
 use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_look::widgets::{VariantAxis, VariantBar, WindowLayout};
 

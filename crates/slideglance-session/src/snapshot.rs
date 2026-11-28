@@ -15,7 +15,8 @@
 use std::any::{Any, type_name};
 use std::sync::Arc;
 
-use slideglance_doc::{DeckModel, PlacedDiagnostic, SlideKeys, VariantSelection, VariantSettings};
+use slideglance_doc::{DeckModel, PlacedDiagnostic, SlideKeys, VariantSelection};
+use typecore_registry::variants::VariantSettings;
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use typecore_doc::DocError;
