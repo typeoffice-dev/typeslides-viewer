@@ -23,8 +23,9 @@ use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::{ElementGeometry, PlacedSite};
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
 use typecore_model::element::ElementKind;
+use typecore_session::SourcePatch;
 use typecore_text::editing::{Placed, TextPos, TextSpan};
 
 /// Screen points a slide px: the hit deck's reading zoom, 83 screen points an inch.

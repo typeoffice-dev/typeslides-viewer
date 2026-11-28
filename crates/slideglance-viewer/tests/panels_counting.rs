@@ -39,11 +39,12 @@ use slideglance_panels::{
 };
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Session, Snapshot, SourcePatch};
+use slideglance_session::{Session, Snapshot};
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
 use typecore_doc::Files;
 use typecore_render::UiLanguage;
+use typecore_session::SourcePatch;
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;

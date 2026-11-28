@@ -44,13 +44,13 @@ use super::hidden::Stamp;
 #[cfg(not(target_arch = "wasm32"))]
 use super::writer::{Outcome, PackageWriter, Pending};
 use super::{Saved, Session};
-use crate::history::{Change, Entry, Origin};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
-use crate::patch::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::Waker;
 use crate::{SessionError, SlidesError};
+use typecore_session::SourcePatch;
+use typecore_session::{Change, Entry, Origin};
 
 /// What came of a slide's ink edit: where it was kept and the deck path of each content
 /// part's file it added, in the order of the edits that added them.

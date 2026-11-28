@@ -10,10 +10,11 @@ use slideglance_author::edit::{
 };
 use slideglance_doc::{Built, ENTRY};
 use slideglance_model::effects::{EffectClass, EffectStart, effect_rows};
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
 use typecore_author::edit::Patch;
 use typecore_author::position;
 use typecore_registry::Source;
+use typecore_session::SourcePatch;
 
 const FILE: &str = "slides/one.tsx";
 

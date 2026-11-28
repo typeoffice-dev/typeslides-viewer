@@ -17,6 +17,7 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 slideglance-session = { path = "crates/slideglance-session", version = "0.1.0-preview.23" }
+typecore-session = { path = "crates/typecore-session", version = "0.1.0-preview.23" }
 slideglance-viewer = { path = "crates/slideglance-viewer", version = "0.1.0-preview.23" }
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "0.1.0-preview.23" }
 slideglance-compose = { path = "crates/slideglance-compose", version = "0.1.0-preview.23" }

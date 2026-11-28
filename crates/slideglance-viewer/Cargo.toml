@@ -15,6 +15,7 @@ typecore-render.workspace = true
 libm.workspace = true
 log.workspace = true
 slideglance-session.workspace = true
+typecore-session.workspace = true
 slideglance-canvas.workspace = true
 slideglance-draw.workspace = true
 slideglance-playback.workspace = true

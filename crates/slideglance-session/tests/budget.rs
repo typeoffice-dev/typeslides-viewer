@@ -7,8 +7,9 @@ use std::cell::Cell;
 
 use common::{Rng, blue_png, deck_copy, next_step, session};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{AppliedCache, Session, SourcePatch, Work};
+use slideglance_session::{AppliedCache, Session, Work};
 use typecore_model::assets::AssetError;
+use typecore_session::SourcePatch;
 
 const K: usize = 30;
 

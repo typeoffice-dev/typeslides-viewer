@@ -14,8 +14,9 @@ use slideglance_model::deck::Deck;
 use slideglance_raster::{ImageCache, render_cached};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::element_boxes;
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
 use typecore_doc::Files;
+use typecore_session::SourcePatch;
 use typecore_text::editing::TextPos;
 
 use super::{ComposedSlide, device_box, intersect, raster_box, wanted};

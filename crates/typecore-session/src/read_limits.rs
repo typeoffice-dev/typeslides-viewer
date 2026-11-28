@@ -64,11 +64,11 @@ pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
 
 /// The read limits of the platform the viewer runs on: [`BROWSER_READ_LIMITS`] in wasm32,
 /// [`DESKTOP_READ_LIMITS`] elsewhere: what an app opens a PPTX with, and what it reads a
-/// presentation a link plays with ([`crate::LinkedReader::start`]).
+/// presentation a link plays with (the product's linked reader).
 #[cfg(target_arch = "wasm32")]
 pub const READ_LIMITS: ReadLimits = BROWSER_READ_LIMITS;
 /// The read limits of the platform the viewer runs on: [`BROWSER_READ_LIMITS`] in wasm32,
 /// [`DESKTOP_READ_LIMITS`] elsewhere: what an app opens a PPTX with, and what it reads a
-/// presentation a link plays with ([`crate::LinkedReader::start`]).
+/// presentation a link plays with (the product's linked reader).
 #[cfg(not(target_arch = "wasm32"))]
 pub const READ_LIMITS: ReadLimits = DESKTOP_READ_LIMITS;

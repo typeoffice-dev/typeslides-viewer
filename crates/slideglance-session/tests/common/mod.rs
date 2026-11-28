@@ -11,7 +11,8 @@ use typecore_doc::Files;
 
 use slideglance_doc::{build, read_folder};
 use slideglance_image::corrections::encode_png;
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
+use typecore_session::SourcePatch;
 
 pub fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck")

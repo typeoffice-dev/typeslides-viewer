@@ -234,7 +234,7 @@ pub use slideglance_canvas::AheadLimits;
 pub use slideglance_canvas::{IMAGE_BUDGET, ImageCache};
 pub use slideglance_panels::THUMBNAIL_WIDTH;
 pub use slideglance_panels::show::clock;
-pub use slideglance_session::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
+pub use typecore_session::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 
 /// The app font set a deck is laid out and drawn in, or why there is none. A layout refuses a
 /// set that reads none of the faces every resolver chain ends in

@@ -28,6 +28,7 @@ neutral = [
     "typecore-registry",
     "typecore-render",
     "typecore-script",
+    "typecore-session",
     "typecore-text",
 ]
 

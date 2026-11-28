@@ -41,13 +41,10 @@ mod browser;
 mod cache;
 mod event;
 mod font_files;
-mod history;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
 mod linked_folder;
 mod lock;
-mod patch;
-mod read_limits;
 mod session;
 mod snapshot;
 mod state;
@@ -65,16 +62,10 @@ pub use browser::{BrowserFolder, BrowserPoll, BrowserWrites, WriteFailure};
 pub use cache::{AppliedCache, NodePath};
 pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
 pub use font_files::FontFiles;
-pub use history::{
-    Change, ComposedStep, ComposedText, ComposedWords, ElementPatches, Entry, HISTORY_LIMIT,
-    History, Mark, Origin, Part, PartError, TYPING_PAUSE, Taken, Typing,
-};
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
-pub use patch::{PatchError, SourcePatch};
-pub use read_limits::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
@@ -86,6 +77,7 @@ pub use snapshot::{SlidesSnapshot, Snapshot};
 pub use state::{BuildState, SourceState, State};
 pub use typecore_doc::Sources;
 use typecore_model::assets::AssetError;
+use typecore_session::{PartError, PatchError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};
 

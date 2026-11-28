@@ -6,8 +6,9 @@ mod common;
 
 use common::{Rng, Step, compare, corrected_deck, landed, next_step, same, session};
 use slideglance_doc::ENTRY;
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
 use typecore_registry::complete_bakes;
+use typecore_session::SourcePatch;
 
 const STEPS: usize = 50;
 
@@ -56,7 +57,7 @@ fn a_failing_edit_reports_what_the_full_path_reports_and_keeps_the_last_build() 
     let before = s.built().cloned().unwrap();
     let one = String::from_utf8(s.files().read("slides/one.tsx").unwrap().to_vec()).unwrap();
     let at = one.find("<Title>").unwrap();
-    Step::Patch(slideglance_session::SourcePatch {
+    Step::Patch(typecore_session::SourcePatch {
         file: "slides/one.tsx".into(),
         range: at..at + 1,
         text: String::new(),
@@ -77,7 +78,7 @@ fn a_failing_edit_reports_what_the_full_path_reports_and_keeps_the_last_build() 
 fn typed_runs_agent_edits_and_part_reverts_equal_the_full_path() {
     use std::time::Duration;
 
-    use slideglance_session::{ElementPatches, SourcePatch};
+    use typecore_session::{ElementPatches, SourcePatch};
 
     let file = "slides/one.tsx";
     let text = |s: &Session| String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap();

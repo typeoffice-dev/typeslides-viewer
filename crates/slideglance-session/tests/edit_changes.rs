@@ -10,9 +10,10 @@ use common::{blue_png, compare, deck_copy, deck_files, session};
 use slideglance_doc::evaluate;
 use slideglance_doc::{Built, ENTRY};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Change, Session, SessionError, SourcePatch, Work};
+use slideglance_session::{Session, SessionError, Work};
 use typecore_doc::Files;
 use typecore_registry::part::PartChanges;
+use typecore_session::{Change, SourcePatch};
 
 const K: usize = 30;
 
