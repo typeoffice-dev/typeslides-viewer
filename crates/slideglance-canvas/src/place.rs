@@ -90,7 +90,7 @@ impl SlideLayout {
         let deck_model = DeckModel::of(built);
         let slide = deck_model.deck.slides.get(index)?.key.clone();
         let info = deck_model.layout.parts.iter().find(|p| p.part == part)?;
-        let plan = built.plan.part(SLIDE, &slide)?;
+        let plan = built.plan.part(built.parts.order(), SLIDE, &slide)?;
         let key_at = |location: &[usize]| {
             let place: Vec<String> = location.iter().map(usize::to_string).collect();
             NodeKey::new(format!("{slide}/{}", place.join(".")).as_str()).ok()
