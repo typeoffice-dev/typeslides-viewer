@@ -20,7 +20,7 @@ use slideglance_model::schema::p;
 use slideglance_pptx::PackageOrigin;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
-    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent,
+    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesError, SlidesEvent,
 };
 use typecore_doc::Files;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
@@ -369,7 +369,10 @@ fn a_slide_written_in_an_authored_module_is_refused() {
         )
         .unwrap_err();
     assert!(
-        matches!(err, SessionError::Ink(InkEditError::Authored(0))),
+        matches!(
+            err.product(),
+            Some(SlidesError::Ink(InkEditError::Authored(0)))
+        ),
         "{err}"
     );
     assert_eq!(parts(s.built()), vec![0, 0]);
@@ -1161,7 +1164,7 @@ fn ink_kept_on_several_slides_is_refused_whole() {
     let steps = s.history().entries().len();
     let refused = s.set_ink_of_slides(&[(0, &edits[..]), (9, &edits[..])]);
     assert!(
-        matches!(refused, Err(SessionError::Ink(InkEditError::NoSlide(9)))),
+        matches!(&refused, Err(e) if matches!(e.product(), Some(SlidesError::Ink(InkEditError::NoSlide(9))))),
         "{refused:?}"
     );
     assert_eq!(parts(s.built()), vec![0, 0], "nothing kept");

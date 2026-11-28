@@ -16,7 +16,7 @@ use common::{deck_copy, deck_files};
 use slideglance_doc::{Built, ENTRY, HiddenError};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{
-    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesEvent, Snapshot,
+    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesError, SlidesEvent, Snapshot,
 };
 use typecore_package::ReadLimits;
 
@@ -123,7 +123,10 @@ fn a_slide_out_of_the_deck_is_refused_and_one_in_memory_is_kept_in_memory() {
     let mut s = Session::view_files(deck_files(), ENTRY, None);
     let err = s.set_slides_hidden(&BTreeSet::from([5]), true).unwrap_err();
     assert!(
-        matches!(err, SessionError::Hidden(HiddenError::NoSlide(5))),
+        matches!(
+            err.product(),
+            Some(SlidesError::Hidden(HiddenError::NoSlide(5)))
+        ),
         "{err}"
     );
     assert_eq!(

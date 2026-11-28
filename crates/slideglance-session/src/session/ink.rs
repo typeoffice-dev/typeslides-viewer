@@ -44,13 +44,13 @@ use super::hidden::Stamp;
 #[cfg(not(target_arch = "wasm32"))]
 use super::writer::{Outcome, PackageWriter, Pending};
 use super::{Saved, Session};
-use crate::SessionError;
 use crate::history::{Change, Entry, Origin};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::Waker;
+use crate::{SessionError, SlidesError};
 
 /// What came of a slide's ink edit: where it was kept and the deck path of each content
 /// part's file it added, in the order of the edits that added them.
@@ -109,8 +109,8 @@ impl Session {
     /// Applies `edits` in order to the ink of the slide at `slide`, writing the change where
     /// the deck lives, and builds again. Refused when the current sources do not build
     /// ([`SessionError::Unbuilt`]), when the slide's source does not hold the ink where the
-    /// edit reaches it ([`SessionError::Ink`]), when the package cannot take it
-    /// ([`SessionError::InkPackage`]), and for a deck folder another session writes
+    /// edit reaches it ([`SlidesError::Ink`]), when the package cannot take it
+    /// ([`SlidesError::InkPackage`]), and for a deck folder another session writes
     /// ([`SessionError::Locked`]).
     pub fn set_slide_ink(
         &mut self,
@@ -273,7 +273,7 @@ impl Session {
             let change = slide_ink_edit(built, &overlay, slide, edits, &|asset| {
                 taken.contains(&ink_part(asset))
             })
-            .map_err(SessionError::Ink)?;
+            .map_err(SlidesError::Ink)?;
             for p in &change.patches {
                 let text = overlay
                     .text(&p.file)
@@ -556,7 +556,7 @@ fn write_package(
         error,
     };
     let bytes = std::fs::read(file).map_err(io)?;
-    let written = set_slide_ink(&bytes, slide, edits, limits).map_err(SessionError::InkPackage)?;
+    let written = set_slide_ink(&bytes, slide, edits, limits).map_err(SlidesError::InkPackage)?;
     if written.bytes != bytes {
         write_by_rename(file, &written.bytes).map_err(io)?;
     }

@@ -19,7 +19,7 @@ use slideglance_l10n::Key;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PackageOrigin;
-use slideglance_session::{Session, SessionError};
+use slideglance_session::{Session, SlidesError};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::RecentKind;
 use slideglance_viewer::{
@@ -285,7 +285,7 @@ fn a_presentation_that_is_not_a_package_from_memory_has_nothing_to_export() {
     assert!(!v.enabled(Command::ExportPptx));
     assert!(matches!(
         v.export_pptx(),
-        Err(PptxExportError::Session(SessionError::NoPackage))
+        Err(PptxExportError::Session(e)) if matches!(e.product(), Some(SlidesError::NoPackage))
     ));
 }
 
