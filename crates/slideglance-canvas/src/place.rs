@@ -14,8 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use slideglance_doc::{Built, autofit_placed};
 use slideglance_draw::{NodeKey, Point, Rect};
 use slideglance_layout::{Arrangement, Axis, Frame, Laid, NodeKind};
-use slideglance_registry::layout::{Element, PartRef, PlanKey};
+use slideglance_registry::layout::PartRef;
 use slideglance_units::{DEFAULT_DPI, EMU_PER_INCH};
+use typecore_registry::layout::{Element, PlanKey};
 
 /// EMU in a slide px.
 const EMU_PER_PX: f64 = EMU_PER_INCH as f64 / DEFAULT_DPI as f64;
