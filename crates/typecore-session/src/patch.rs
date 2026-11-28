@@ -12,7 +12,7 @@ use typecore_model::assets::AssetError;
 /// The text that replaces a byte range of one source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourcePatch {
-    /// The source, by deck-relative path.
+    /// The source, by document-relative path.
     pub file: String,
     /// The byte range replaced, on character boundaries.
     pub range: Range<usize>,
@@ -22,7 +22,7 @@ pub struct SourcePatch {
 /// Why a patch could not be applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PatchError {
-    /// The deck has no file at this path.
+    /// The document has no file at this path.
     NoFile(String),
     /// The file is not UTF-8 text.
     NotText(String),
@@ -35,7 +35,7 @@ pub enum PatchError {
 impl fmt::Display for PatchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PatchError::NoFile(file) => write!(f, "the deck has no file {file}"),
+            PatchError::NoFile(file) => write!(f, "the document has no file {file}"),
             PatchError::NotText(file) => write!(f, "{file} is not UTF-8 text"),
             PatchError::BadRange { file, range } => write!(
                 f,

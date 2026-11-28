@@ -12,28 +12,28 @@ use crate::history::PartError;
 use crate::lock::Holder;
 use crate::patch::PatchError;
 
-/// Why a session could not open a deck or take a change.
+/// Why a session could not open a document or take a change.
 #[derive(Debug)]
 pub enum SessionError {
-    /// Another session holds the deck's write lock: the holder its lock file names (in the
+    /// Another session holds the document's write lock: the holder its lock file names (in the
     /// browser, the tab the lock's record names), or `None` when it has not written its name
     /// yet.
     Locked { holder: Option<Holder> },
-    /// The browser refused to read or write a file or folder of the deck at `path`.
+    /// The browser refused to read or write a file or folder of the document at `path`.
     #[cfg(target_arch = "wasm32")]
     Browser { path: String, message: String },
-    /// A file of the deck could not be read or written.
+    /// A file of the document could not be read or written.
     #[cfg(not(target_arch = "wasm32"))]
     Io {
         path: PathBuf,
         error: std::io::Error,
     },
-    /// The deck folder could not be watched.
+    /// The document folder could not be watched.
     #[cfg(not(target_arch = "wasm32"))]
     Watch(notify::Error),
     /// A change did not apply to the files.
     Patch(PatchError),
-    /// A deck path that leaves the deck folder or names no file.
+    /// A document path that leaves the document folder or names no file.
     BadPath(String),
     /// A file whose bytes were released could not be read again.
     Asset(AssetError),
@@ -41,10 +41,10 @@ pub enum SessionError {
     Viewing,
     /// The part of an agent edit could not be reverted on its own.
     Part(PartError),
-    /// The current sources do not build, so the elements of the slides are not known.
+    /// The current sources do not build, so the elements of the parts are not known.
     Unbuilt,
-    /// What the product refuses of its own changes ([`SlidesError`] for the presentation),
-    /// read back with [`SessionError::product`].
+    /// What the product refuses of its own changes, read back with
+    /// [`SessionError::product`].
     Product(Box<dyn std::error::Error + Send + Sync>),
 }
 
@@ -63,10 +63,10 @@ impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SessionError::Locked { holder: Some(h) } => {
-                write!(f, "the deck is open for writing in {h}")
+                write!(f, "the document is open for writing in {h}")
             }
             SessionError::Locked { holder: None } => {
-                f.write_str("the deck is open for writing in another session")
+                f.write_str("the document is open for writing in another session")
             }
             #[cfg(target_arch = "wasm32")]
             SessionError::Browser { path, message } => {
@@ -75,13 +75,13 @@ impl fmt::Display for SessionError {
             #[cfg(not(target_arch = "wasm32"))]
             SessionError::Io { path, error } => write!(f, "{}: {error}", path.display()),
             #[cfg(not(target_arch = "wasm32"))]
-            SessionError::Watch(e) => write!(f, "the deck folder cannot be watched: {e}"),
+            SessionError::Watch(e) => write!(f, "the document folder cannot be watched: {e}"),
             SessionError::Patch(e) => write!(f, "{e}"),
-            SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the deck"),
+            SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the document"),
             SessionError::Asset(e) => write!(f, "{e}"),
-            SessionError::Viewing => f.write_str("the deck is open for viewing only"),
+            SessionError::Viewing => f.write_str("the document is open for viewing only"),
             SessionError::Part(e) => write!(f, "{e}"),
-            SessionError::Unbuilt => f.write_str("the deck's current sources do not build"),
+            SessionError::Unbuilt => f.write_str("the document's current sources do not build"),
             SessionError::Product(e) => write!(f, "{e}"),
         }
     }
