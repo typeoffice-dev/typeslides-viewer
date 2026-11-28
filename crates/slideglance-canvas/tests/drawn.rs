@@ -15,8 +15,9 @@ use slideglance_doc::ENTRY;
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
 use typecore_registry::part::PartChanges;
+use typecore_session::SourcePatch;
 
 const K: usize = 30;
 

@@ -42,13 +42,13 @@ use typecore_package::ReadLimits;
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;
 use super::Session;
-use crate::history::{Change, Entry, Origin};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
-use crate::patch::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::Report;
 use crate::{SessionError, SlidesError};
+use typecore_session::SourcePatch;
+use typecore_session::{Change, Entry, Origin};
 
 /// Where a change of the slides' hidden state was kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

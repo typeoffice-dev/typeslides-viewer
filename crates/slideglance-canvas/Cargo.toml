@@ -37,6 +37,7 @@ sysinfo.workspace = true
 
 [dev-dependencies]
 slideglance-session.workspace = true
+typecore-session.workspace = true
 slideglance-image.workspace = true
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 image.workspace = true

@@ -6,8 +6,9 @@
 
 use js_sys::{Date, Promise};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{BrowserFolder, Origin, Session, SessionError, SourcePatch};
+use slideglance_session::{BrowserFolder, Session, SessionError};
 use typecore_doc::Files;
+use typecore_session::{Origin, SourcePatch};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};

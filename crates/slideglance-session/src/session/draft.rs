@@ -21,8 +21,8 @@ use slideglance_doc::AssetError;
 
 use super::Session;
 use crate::SessionError;
-use crate::history::{Change, Entry, Origin};
-use crate::patch::PatchError;
+use typecore_session::PatchError;
+use typecore_session::{Change, Entry, Origin};
 
 /// The files a draft touched, each with the bytes it held before the draft's first change;
 /// none for a file the draft created.

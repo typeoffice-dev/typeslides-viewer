@@ -22,7 +22,8 @@ use slideglance_draw::NodeKey;
 use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_registry::layout::PartRef;
 use slideglance_render::RenderOptions;
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
+use typecore_session::SourcePatch;
 
 /// A slide px a centimetre.
 const CM: f64 = 96.0 / 2.54;

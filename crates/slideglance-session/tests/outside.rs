@@ -9,7 +9,8 @@ mod common;
 use std::collections::BTreeMap;
 
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Origin, Session, SessionError};
+use slideglance_session::{Session, SessionError};
+use typecore_session::Origin;
 
 fn two_retitled(s: &Session, title: &str) -> Vec<u8> {
     let text = String::from_utf8(s.files().read("slides/two.tsx").unwrap().to_vec()).unwrap();

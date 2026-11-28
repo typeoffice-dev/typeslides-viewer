@@ -6,7 +6,7 @@
 //!
 //! The app reads the linked package's bytes from the presentation's own files and hands them
 //! here; the reader builds it in steps, which the app runs between its frames, within
-//! [`crate::READ_LIMITS`], and keeps the session it made for the show the app plays of it. No
+//! [`typecore_session::READ_LIMITS`], and keeps the session it made for the show the app plays of it. No
 //! password is asked for a linked presentation here: one that cannot be read, one encrypted with
 //! a password among them, comes back refused.
 //!
@@ -25,9 +25,9 @@ use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 
-use crate::read_limits::READ_LIMITS;
 use crate::session::Session;
 use crate::snapshot::Snapshot;
+use typecore_session::READ_LIMITS;
 
 /// The build of a linked presentation, run in steps.
 pub type FolderBuild = Pin<Box<dyn Future<Output = Result<Session, DocError>>>>;

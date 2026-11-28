@@ -14,7 +14,8 @@ use image::{ImageFormat, Rgb, RgbImage};
 use slideglance_canvas::{CanvasError, DeckFonts, LAYOUT_SIZES_KEPT, SlideCache};
 use slideglance_doc::ENTRY;
 use slideglance_model::deck::Deck;
-use slideglance_session::{Session, SourcePatch};
+use slideglance_session::Session;
+use typecore_session::SourcePatch;
 
 const MASTER: &str = "masters/corporate.tsx";
 const OPENING: &str = r#"<Layout id="title-content" name="제목 및 내용" type="obj">"#;

@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Rng, next_step, session};
-use slideglance_session::{Change, Entry};
+use typecore_session::{Change, Entry};
 
 #[test]
 fn undoing_every_edit_gives_back_the_original_bytes_and_redoing_them_the_edited() {
@@ -63,7 +63,8 @@ fn an_edit_is_recorded_as_the_smallest_patch() {
 mod typing {
     use std::time::Duration;
 
-    use slideglance_session::{Origin, Session, SourcePatch, TYPING_PAUSE};
+    use slideglance_session::Session;
+    use typecore_session::{Origin, SourcePatch, TYPING_PAUSE};
 
     use super::common::session;
 
@@ -133,7 +134,7 @@ mod typing {
     /// the break left.
     #[test]
     fn a_paragraph_break_typed_inside_a_run_is_one_step_with_its_letters() {
-        use slideglance_session::Typing;
+        use typecore_session::Typing;
         let mut s = session();
         let before = text(&s);
         let builds = s.work().builds;
@@ -394,7 +395,8 @@ mod typing {
 mod composed {
     use std::time::Duration;
 
-    use slideglance_session::{ComposedText, ComposedWords, Session, SourcePatch};
+    use slideglance_session::Session;
+    use typecore_session::{ComposedText, ComposedWords, SourcePatch};
 
     use super::common::{compare, session};
 
@@ -730,9 +732,8 @@ mod composed {
 }
 
 mod agent {
-    use slideglance_session::{
-        ElementPatches, Origin, PartError, Session, SessionError, SourcePatch,
-    };
+    use slideglance_session::{Session, SessionError};
+    use typecore_session::{ElementPatches, Origin, PartError, SourcePatch};
 
     use super::common::session;
 

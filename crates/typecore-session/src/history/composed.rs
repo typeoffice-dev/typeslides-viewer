@@ -111,7 +111,7 @@ impl ComposedWords<'_> {
     /// for each text that differs from the one before it, oldest first. A text whose patch
     /// names another file than the committed one's, or a range that is none of `base`, is no
     /// step. Empty when the committed text itself has no such patch.
-    pub(crate) fn steps(&self, base: &str) -> Vec<ComposedStep> {
+    pub fn steps(&self, base: &str) -> Vec<ComposedStep> {
         let Some(last) = self.texts.last() else {
             return Vec::new();
         };

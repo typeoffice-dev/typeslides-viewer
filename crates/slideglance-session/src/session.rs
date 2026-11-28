@@ -30,16 +30,16 @@ use crate::SessionError;
 #[cfg(target_arch = "wasm32")]
 use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
 use crate::font_files::FontFiles;
-use crate::history::{
-    Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
-};
 use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
-use crate::patch::{PatchError, SourcePatch};
 use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
+use typecore_session::{
+    Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
+};
+use typecore_session::{PatchError, SourcePatch};
 
 mod baking;
 mod draft;
@@ -904,7 +904,7 @@ impl Session {
 
     /// Sets the bytes of change text the history may hold ([`HISTORY_LIMIT`] by default).
     ///
-    /// [`HISTORY_LIMIT`]: crate::HISTORY_LIMIT
+    /// [`HISTORY_LIMIT`]: typecore_session::HISTORY_LIMIT
     pub fn set_history_limit(&mut self, limit: usize) {
         self.history.set_limit(limit);
     }
