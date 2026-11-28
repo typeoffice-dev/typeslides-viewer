@@ -21,7 +21,8 @@ use std::sync::Arc;
 
 use slideglance_canvas::DeckFonts;
 use slideglance_doc::SlideKeys;
-use slideglance_doc::{LayoutFailure, VariantSelection, VariantSettings};
+use slideglance_doc::{LayoutFailure, VariantSelection};
+use typecore_registry::variants::VariantSettings;
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;

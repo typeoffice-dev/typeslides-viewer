@@ -9,12 +9,8 @@ use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::read_sources;
 use slideglance_doc::steps::block_on;
-use slideglance_doc::{
-    AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated,
-    Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
-    VariantSettings, changes_between_counting, deck_config, drawn_changes_between,
-    import_pptx_deferred, place_diagnostics, variant_settings,
-};
+use slideglance_doc::{AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection, changes_between_counting, deck_config, drawn_changes_between, import_pptx_deferred, place_diagnostics, variant_settings};
+use typecore_registry::variants::VariantSettings;
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
