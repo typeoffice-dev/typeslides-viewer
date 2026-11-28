@@ -20,7 +20,7 @@ pub struct State<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildState {
     /// The first build is running, at `phase` (never [`BuildPhase::Idle`]), with `done` of the
-    /// deck's `total` slides built (both 0 until the slides are known). Its slides appear
+    /// document's `total` parts built (both 0 until the parts are known). Its parts appear
     /// together when it finishes. Read from the build's progress by another thread
     /// ([`BuildState::of`]): a build runs inside the call that asks for it, so
     /// [`Session::state`](crate::Session::state) never answers it.
@@ -29,8 +29,8 @@ pub enum BuildState {
         done: usize,
         total: usize,
     },
-    /// The last build is the one of the files held, with this many slides.
-    Built { slides: usize },
+    /// The last build is the one of the files held, with this many parts.
+    Built { parts: usize },
     /// The files do not build and no build of them ever did
     /// ([`Session::problem`](crate::Session::problem) says why).
     Failed,

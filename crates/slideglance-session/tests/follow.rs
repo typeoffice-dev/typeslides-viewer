@@ -129,7 +129,7 @@ fn a_folder_moved_away_keeps_the_last_build_and_is_followed_again_when_back_k_ti
             files,
             "round {round}: no file was taken away"
         );
-        assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+        assert_eq!(s.state().build, BuildState::Built { parts: 2 });
         assert_eq!(s.watch_pending(), Some(0));
         assert!(!s.poll().unwrap(), "a gone folder changes nothing");
 
@@ -279,7 +279,7 @@ fn a_viewed_pptx_is_imported_again_when_saved_and_builds_the_changed_slide_alone
     )
     .unwrap();
     assert_eq!(s.state().source, SourceState::Followed);
-    assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+    assert_eq!(s.state().build, BuildState::Built { parts: 2 });
     s.take_drawn_changes();
     let keys: Vec<String> = s
         .built()
@@ -379,7 +379,7 @@ fn a_viewed_pptx_saved_unreadable_keeps_the_deck_as_imported_before() {
     assert!(until(&mut s, |s| s.reimport_problem().is_some()));
     assert_eq!(s.built(), Some(&built));
     assert_eq!(s.problem().map(ToString::to_string), None);
-    assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+    assert_eq!(s.state().build, BuildState::Built { parts: 2 });
     save(&file, &package(&retitled("Readable")));
     assert!(until(&mut s, |s| s.reimport_problem().is_none()));
     assert_ne!(s.built(), Some(&built), "imported again once readable");
@@ -438,7 +438,7 @@ fn an_encrypted_pptx_opens_with_its_password_and_is_imported_again_with_it_k_tim
         Session::view_pptx_unlocked(origin(), &limits, &Unlocking::password("tika"), None, None)
             .unwrap();
     assert_eq!(s.state().source, SourceState::Followed);
-    assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+    assert_eq!(s.state().build, BuildState::Built { parts: 2 });
     for round in 1..=2 * K {
         let zip = &zips[round % 2];
         let before = s.work();
@@ -502,7 +502,7 @@ fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
         ..Unlocking::default()
     };
     let s = Session::view_pptx_unlocked(origin(), &limits, &unverified, None, None).unwrap();
-    assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+    assert_eq!(s.state().build, BuildState::Built { parts: 2 });
 }
 
 /// The answer to the integrity question is for the bytes the file had. A save with the same
@@ -607,7 +607,7 @@ fn a_package_in_memory_is_fixed() {
 fn the_build_states_are_read_from_the_session() {
     let mut s = Session::from_files(deck_files(), ENTRY, None);
     let state = s.state();
-    assert_eq!(state.build, BuildState::Built { slides: 2 });
+    assert_eq!(state.build, BuildState::Built { parts: 2 });
     assert_eq!(state.source, SourceState::Fixed);
     assert_eq!(state.writer, None);
 
@@ -634,5 +634,5 @@ fn the_build_states_are_read_from_the_session() {
         .replace("<Two />", "");
     empty.insert(ENTRY.into(), text.into_bytes());
     let none = Session::view_files(empty, ENTRY, None);
-    assert_eq!(none.state().build, BuildState::Built { slides: 0 });
+    assert_eq!(none.state().build, BuildState::Built { parts: 0 });
 }
