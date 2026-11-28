@@ -15,6 +15,7 @@ neutral = [
     "slideglance-image",
     "slideglance-l10n",
     "slideglance-l10n-build",
+    "slideglance-layout",
     "slideglance-look",
     "slideglance-pdf",
     "slideglance-raster",
@@ -58,4 +59,3 @@ private = [
 ]
 
 [pending]
-"slideglance-layout" = ["slideglance-model"]
