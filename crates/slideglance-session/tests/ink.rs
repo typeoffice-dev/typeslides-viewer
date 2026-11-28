@@ -20,11 +20,12 @@ use slideglance_model::schema::p;
 use slideglance_pptx::PackageOrigin;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
-    Event, Opening, Saved, Session, SessionError, SessionThread, SlidesError, SlidesEvent,
+    Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent,
 };
 use typecore_doc::Files;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
+use typecore_session::SessionError;
 
 /// The test deck imported from the package it exports: modules carrying the import marker,
 /// which a content part is written in.
@@ -419,10 +420,7 @@ fn a_thread_answers_where_the_ink_was_kept_and_builds_it() {
 
 /// A PPTX file in a scratch folder holding the test deck, viewed with its ink written in the
 /// background; `done` is called after each write.
-fn viewed_in_background(
-    name: &str,
-    done: slideglance_session::Waker,
-) -> (Session, PathBuf, Vec<u8>) {
+fn viewed_in_background(name: &str, done: typecore_session::Waker) -> (Session, PathBuf, Vec<u8>) {
     let dir = scratch(name);
     let file = dir.join("talk.pptx");
     let original = export_pptx(&deck_files(), ENTRY, None).unwrap();
@@ -526,7 +524,7 @@ fn the_edits_that_come_while_a_write_runs_are_written_as_one() {
     let (started, started_rx) = mpsc::channel::<()>();
     let (release, gate) = mpsc::channel::<()>();
     let gate = Arc::new(Mutex::new(gate));
-    let done: slideglance_session::Waker = {
+    let done: typecore_session::Waker = {
         let writes = Arc::clone(&writes);
         Arc::new(move || {
             // The first write holds the thread here until the test has queued its edits.

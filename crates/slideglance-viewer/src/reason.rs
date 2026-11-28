@@ -15,7 +15,8 @@ use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_l10n::{Args, Message};
 #[cfg(test)]
 use slideglance_pptx::{MergeError, PptxError};
-use slideglance_session::{SessionError, SlidesError};
+use slideglance_session::SlidesError;
+use typecore_session::SessionError;
 
 pub use slideglance_panels::reason::{
     canvas_error, doc_error, merge_error, pptx_error, render_error,

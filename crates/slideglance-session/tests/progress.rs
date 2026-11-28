@@ -9,7 +9,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_session::{BuildPhase, BuildProgress, BuildState, Session};
+use slideglance_session::{BuildPhase, BuildProgress, Session};
+use typecore_session::BuildState;
 
 const K: usize = 4;
 

@@ -36,7 +36,8 @@ use slideglance_pptx::{
 use typecore_package::ReadLimits;
 
 use super::Session;
-use crate::{SessionError, SlidesError};
+use crate::SlidesError;
+use typecore_session::SessionError;
 
 /// The package a session views from memory and the changes it holds for it.
 pub(super) struct Held {

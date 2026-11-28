@@ -12,11 +12,12 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_canvas::Zoom;
-use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{OpenView, OpenZoom};
 use slideglance_viewer::{HitPlace, View, Viewer};
 use support::{commented_deck, common, deck_in, scratch, viewer_in};
+use typecore_session::DRAIN_INTERVAL;
 
 /// One frame at the clock `now` with egui's input time `time`.
 fn frame_at(ctx: &Context, v: &mut Viewer, now: Instant, time: f64) {

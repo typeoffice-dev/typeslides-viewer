@@ -29,7 +29,7 @@ use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
-use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_session::Session;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
@@ -38,6 +38,7 @@ use support::motion::{
 };
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
+use typecore_session::DRAIN_INTERVAL;
 
 /// Whether a frame asked for the next one within a display interval, as a moving show does
 /// (`slideglance_look::pace`; the 60 Hz interval with no app telling the rate). A frame that

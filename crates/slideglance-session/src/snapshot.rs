@@ -28,9 +28,9 @@ use typecore_registry::part::PartChanges;
 use crate::Session;
 use crate::event::ForeignProduct;
 use crate::font_files::FontFiles;
-use crate::lock::Holder;
 use crate::session::PackageNames;
-use crate::state::{BuildState, SourceState};
+use typecore_session::Holder;
+use typecore_session::{BuildState, SourceState};
 
 /// What a window draws of one build: the deck of the last build that succeeded and what the
 /// screens read of the session beside it, its problems as the window says them (`P`).
@@ -159,7 +159,7 @@ mod tests {
     use std::any::type_name;
     use std::sync::Arc;
 
-    use crate::state::{BuildState, SourceState};
+    use typecore_session::{BuildState, SourceState};
 
     use super::*;
 

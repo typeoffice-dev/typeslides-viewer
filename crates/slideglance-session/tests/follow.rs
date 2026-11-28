@@ -15,10 +15,11 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::export_pptx;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{BuildState, PRESENTATION_FOLDER, Session, SourceState};
+use slideglance_session::{PRESENTATION_FOLDER, Session};
 use typecore_doc::Files;
 use typecore_package::{CryptoError, ReadLimits};
 use typecore_session::SourcePatch;
+use typecore_session::{BuildState, SourceState};
 
 const K: usize = 4;
 

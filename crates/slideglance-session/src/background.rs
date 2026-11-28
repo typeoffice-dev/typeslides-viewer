@@ -43,9 +43,9 @@ use typecore_package::{CryptoError, ReadLimits};
 
 use crate::event::{Event, OpenError, QUIET, SlidesEvent};
 use crate::snapshot::Snapshot;
-use crate::state::BuildState;
-use crate::watch::Waker;
 use crate::{Job, RequestId, Session};
+use typecore_session::BuildState;
+use typecore_session::Waker;
 
 /// What the thread opens.
 #[derive(Clone, Debug)]

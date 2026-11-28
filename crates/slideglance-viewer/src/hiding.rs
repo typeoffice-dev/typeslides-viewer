@@ -18,7 +18,8 @@ use slideglance_l10n::{Args, Localizer, Message};
 use slideglance_look::widgets::{ContextItem, ContextRow, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_panels::{MenuRow, targets_of};
-use slideglance_session::{Saved, SessionError};
+use slideglance_session::Saved;
+use typecore_session::SessionError;
 
 use crate::commands::{Command, Notation, SLIDE_LIST_MENU, left_out_of_menus, shortcut_text};
 use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};

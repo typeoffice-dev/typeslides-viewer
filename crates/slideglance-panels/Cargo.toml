@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 typecore-render.workspace = true
 slideglance-session.workspace = true
+typecore-session.workspace = true
 slideglance-canvas.workspace = true
 slideglance-look.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }

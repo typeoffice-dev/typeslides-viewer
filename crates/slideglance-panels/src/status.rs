@@ -16,7 +16,7 @@ use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use slideglance_l10n::{Args, Localizer, ScreenText};
 use slideglance_look::form::WidthClass;
 use slideglance_look::widgets::{StatusSegment, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider};
-use slideglance_session::BuildState;
+use typecore_session::BuildState;
 
 use crate::keys::{
     VIEWER_SLIDE_POSITION, VIEWER_STATUS_ERRORS, VIEWER_STATUS_LANGUAGE, VIEWER_ZOOM_PERCENT,

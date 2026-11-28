@@ -732,7 +732,8 @@ mod composed {
 }
 
 mod agent {
-    use slideglance_session::{Session, SessionError};
+    use slideglance_session::Session;
+    use typecore_session::SessionError;
     use typecore_session::{ElementPatches, Origin, PartError, SourcePatch};
 
     use super::common::session;

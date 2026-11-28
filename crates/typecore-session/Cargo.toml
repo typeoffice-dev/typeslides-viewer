@@ -1,6 +1,6 @@
 [package]
 name = "typecore-session"
-description = "The shared session: source patches, the history undo and redo walk, and the read limits of a package"
+description = "The shared session: source patches and their history, the write lock, the folder watch, the browser folder and the states a screen draws"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,4 +14,35 @@ workspace = true
 typecore-model.workspace = true
 typecore-doc.workspace = true
 typecore-package.workspace = true
+typecore-registry.workspace = true
 slideglance-font.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+notify.workspace = true
+
+# The browser folder (File System Access or the origin private file system) and its Web Locks
+# lock.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = [
+  "Blob",
+  "Document",
+  "File",
+  "FileSystemDirectoryHandle",
+  "FileSystemFileHandle",
+  "FileSystemGetDirectoryOptions",
+  "FileSystemGetFileOptions",
+  "FileSystemHandle",
+  "FileSystemHandleKind",
+  "FileSystemRemoveOptions",
+  "FileSystemWritableFileStream",
+  "Navigator",
+  "Storage",
+  "StorageManager",
+  "Window",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

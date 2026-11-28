@@ -20,8 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use slideglance_doc::AssetError;
 
 use super::Session;
-use crate::SessionError;
 use typecore_session::PatchError;
+use typecore_session::SessionError;
 use typecore_session::{Change, Entry, Origin};
 
 /// The files a draft touched, each with the bytes it held before the draft's first change;

@@ -46,12 +46,13 @@ use super::writer::{Outcome, PackageWriter, Pending};
 use super::{Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::lock::WriteLock;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::watch::Waker;
-use crate::{SessionError, SlidesError};
+use crate::SlidesError;
+use typecore_session::SessionError;
 use typecore_session::SourcePatch;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::Waker;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::WriteLock;
 use typecore_session::{Change, Entry, Origin};
 
 /// What came of a slide's ink edit: where it was kept and the deck path of each content

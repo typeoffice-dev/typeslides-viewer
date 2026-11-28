@@ -31,7 +31,7 @@ use web_sys::{
     FileSystemWritableFileStream, window,
 };
 
-use crate::SessionError;
+use crate::error::SessionError;
 use crate::folder::DocumentFolder;
 use crate::lock::Holder;
 
@@ -461,7 +461,7 @@ impl BrowserLock {
     /// [`SessionError::Locked`] naming the holding tab as far as it left its record
     /// (its title and when it took the lock); [`SessionError::Browser`] when the browser has
     /// no Web Locks.
-    pub(crate) async fn take(folder: &BrowserFolder) -> Result<BrowserLock, SessionError> {
+    pub async fn take(folder: &BrowserFolder) -> Result<BrowserLock, SessionError> {
         let name = folder.lock_name();
         // Answers whether the lock was granted; its own resolve ends the hold.
         let answer: Rc<RefCell<Option<Function>>> = Rc::default();
@@ -522,14 +522,14 @@ impl Drop for BrowserLock {
 impl BrowserFolder {
     /// A look at the changes other programs made, for a local folder; `None` for a private
     /// folder, which only this tab writes.
-    pub(crate) fn poll(&self) -> Option<BrowserPoll> {
+    pub fn poll(&self) -> Option<BrowserPoll> {
         (self.kind == Kind::Local).then(|| BrowserPoll {
             folder: self.clone(),
         })
     }
 
     /// The writes of `files`, to be taken from the folder.
-    pub(crate) fn writes(&self, files: Vec<(String, Option<Vec<u8>>)>) -> BrowserWrites {
+    pub fn writes(&self, files: Vec<(String, Option<Vec<u8>>)>) -> BrowserWrites {
         BrowserWrites {
             folder: self.clone(),
             files,
@@ -633,8 +633,8 @@ fn browser_message(path: &str, message: &str) -> SessionError {
 
 /// What a session writing a browser folder holds of it: the folder, its lock, and the paths
 /// its changes touched that the host has not taken to write yet.
-pub(crate) struct BrowserPlace {
-    pub(crate) folder: BrowserFolder,
-    pub(crate) _lock: BrowserLock,
-    pub(crate) unwritten: RefCell<BTreeSet<String>>,
+pub struct BrowserPlace {
+    pub folder: BrowserFolder,
+    pub _lock: BrowserLock,
+    pub unwritten: RefCell<BTreeSet<String>>,
 }

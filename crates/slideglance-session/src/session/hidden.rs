@@ -44,12 +44,13 @@ use super::Place;
 use super::Session;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
+use crate::SlidesError;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::lock::WriteLock;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::watch::Report;
-use crate::{SessionError, SlidesError};
+use typecore_session::Report;
+use typecore_session::SessionError;
 use typecore_session::SourcePatch;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::WriteLock;
 use typecore_session::{Change, Entry, Origin};
 
 /// Where a change of the slides' hidden state was kept.

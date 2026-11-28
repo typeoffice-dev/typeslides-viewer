@@ -7,8 +7,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_session::{Session, SessionError};
+use slideglance_session::Session;
 use typecore_model::assets::AssetId;
+use typecore_session::SessionError;
 use typecore_session::{Change, Entry, SourcePatch};
 
 /// Waits until the watch has reported a change the session took, for up to ten seconds.

@@ -21,7 +21,7 @@ use typecore_package::ReadLimits;
 use crate::background::{Opening, SessionThread};
 use crate::event::{Event, OpenError};
 use crate::snapshot::Snapshot;
-use crate::watch::Waker;
+use typecore_session::Waker;
 
 /// A presentation being read.
 struct Reading<P> {

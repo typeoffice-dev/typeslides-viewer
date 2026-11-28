@@ -14,7 +14,8 @@ use slideglance_doc::{DocError, InkEdit, VariantSelection};
 use slideglance_pptx::Unlocking;
 
 use crate::snapshot::Snapshot;
-use crate::{InkSaved, Saved, Session, SessionError};
+use crate::{InkSaved, Saved, Session};
+use typecore_session::SessionError;
 
 /// How long the deck must go without a change before the session builds what changed, and
 /// how often a browser host reads a local folder for changes made from outside.

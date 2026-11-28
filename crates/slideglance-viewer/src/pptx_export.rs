@@ -13,7 +13,8 @@ use std::fmt;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
-use slideglance_session::{Session, SessionError, SlidesError};
+use slideglance_session::{Session, SlidesError};
+use typecore_session::SessionError;
 
 use crate::Viewer;
 use crate::keys::{

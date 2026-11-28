@@ -19,7 +19,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_session::{BuildPhase, BuildState};
+use slideglance_session::BuildPhase;
+use typecore_session::BuildState;
 
 #[path = "../tests/support/board.rs"]
 mod board;
