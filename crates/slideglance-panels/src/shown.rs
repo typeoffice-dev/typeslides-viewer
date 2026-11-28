@@ -27,10 +27,10 @@ use slideglance_doc::{
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
-use slideglance_registry::Sites;
 use slideglance_session::{ForeignProduct, PackageNames, Snapshot};
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
+use typecore_registry::sites::Sites;
 use typecore_render::UiLanguage;
 use typecore_session::FontFiles;
 use typecore_session::{BuildState, Holder, SourceState};

@@ -236,7 +236,7 @@ impl Session {
         let place = |slide: usize| {
             built
                 .sites
-                .slides
+                .units
                 .get(slide)
                 .and_then(|site| site.source.as_ref())
                 .map(|s| (s.file.clone(), s.line, s.column))
