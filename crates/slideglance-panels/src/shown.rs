@@ -21,13 +21,12 @@ use std::sync::Arc;
 
 use slideglance_canvas::DeckFonts;
 use slideglance_doc::SlideKeys;
-use slideglance_doc::{
-    DeckFaces, FolderFace, LayoutFailure, UnreadFace, VariantSelection, VariantSettings,
-};
+use slideglance_doc::{LayoutFailure, VariantSelection, VariantSettings};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_session::{ForeignProduct, PackageNames, Snapshot};
+use typecore_doc::{DeckFaces, FolderFace, UnreadFace};
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
 use typecore_registry::sites::Sites;

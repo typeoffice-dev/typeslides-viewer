@@ -16,11 +16,11 @@
 use std::sync::Arc;
 
 use slideglance_canvas::SlideCache;
-use slideglance_doc::{UnreadFace, UnreadReason};
 use slideglance_font::{DocumentFontUse, InstalledFamily, SubstitutedFamily};
 use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_look::widgets::{ReportRow, ReportSection};
 use slideglance_model::deck::Deck;
+use typecore_doc::{UnreadFace, UnreadReason};
 
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_HINT, VIEWER_FONTS_INSTALLED_ROW, VIEWER_FONTS_INSTALLED_TITLE,

@@ -24,7 +24,6 @@ use egui::Shape;
 use egui::{FullOutput, Key, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_doc::UnreadReason;
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::palette::LIGHT;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -34,6 +33,7 @@ use slideglance_viewer::keys::{
 };
 use slideglance_viewer::{StatusPopover, UnreadFont, Viewer, resources};
 use support::{common, pptx_with_unused_face, scratch, viewer_in};
+use typecore_doc::UnreadReason;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
