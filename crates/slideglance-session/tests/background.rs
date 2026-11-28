@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_doc::{Axis, CONFIG, DocError, VariantSelection};
+use slideglance_doc::{Axis, CONFIG, VariantSelection};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{Event, Opening, QUIET, SessionThread, SlidesEvent, Snapshot};
+use typecore_doc::DocError;
 use typecore_model::assets::DeckFiles;
 use typecore_session::SessionError;
 

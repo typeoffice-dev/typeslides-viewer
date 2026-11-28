@@ -38,7 +38,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::Context;
-use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
 use slideglance_look::widgets::{DialogOutcome, MessageKind};
 use slideglance_panels::unlocking::{
@@ -48,6 +47,7 @@ use slideglance_panels::unlocking::{
 use slideglance_pptx::{PackageOrigin, Unlocking};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
+use typecore_doc::DocError;
 use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -146,6 +146,7 @@ impl Viewer {
     /// another open or dialog is up.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ask_integrity_again(&mut self) {
+        use slideglance_doc::DeckError;
         use slideglance_pptx::PptxError;
         use typecore_package::CryptoError;
 
@@ -155,7 +156,9 @@ impl Viewer {
         let Some((path, unlocking)) = self.integrity_again.take() else {
             return;
         };
-        let error = DocError::Read(PptxError::Encryption(CryptoError::Integrity));
+        let error = DocError::from(DeckError::Read(PptxError::Encryption(
+            CryptoError::Integrity,
+        )));
         let from = LockedFrom::Path { path, kind: PPTX };
         self.refuse_package(&error, from, unlocking);
     }

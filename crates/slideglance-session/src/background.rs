@@ -28,6 +28,7 @@
 //! the window until the window takes it, a clone of the module sources and the other files'
 //! shared store; one command queue.
 
+use slideglance_doc::DeckError;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,9 +37,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
+use slideglance_doc::{BuildProgress, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
+use typecore_doc::DocError;
 use typecore_package::{CryptoError, ReadLimits};
 
 use crate::event::{Event, OpenError, QUIET, SlidesEvent};
@@ -510,8 +512,10 @@ impl<P> Worker<P> {
             // folder) still changes what the screens show of the session.
             Ok(_) => {
                 let refused = matches!(
-                    session.take_reimport_problem(),
-                    Some(DocError::Read(PptxError::Encryption(
+                    session
+                        .take_reimport_problem()
+                        .and_then(DocError::product::<DeckError>),
+                    Some(DeckError::Read(PptxError::Encryption(
                         CryptoError::Integrity
                     )))
                 );

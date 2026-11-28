@@ -15,13 +15,14 @@ use std::time::{Duration, Instant};
 
 use common::deck_files;
 use slideglance_doc::{Built, ENTRY, InkEdit, InkEditError, import_pptx};
-use slideglance_doc::{DocError, build, export_pptx};
+use slideglance_doc::{build, export_pptx};
 use slideglance_model::schema::p;
 use slideglance_pptx::PackageOrigin;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent,
 };
+use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;

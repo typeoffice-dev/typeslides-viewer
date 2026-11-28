@@ -17,12 +17,13 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use slideglance_doc::{BuildProgress, DocError, ENTRY};
+use slideglance_doc::{BuildProgress, ENTRY};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
 use slideglance_panels::unlocking::wrong_password;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 use slideglance_session::Session;
+use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_package::ReadLimits;
 use typecore_registry::BuildPhase;

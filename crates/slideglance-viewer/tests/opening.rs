@@ -2,6 +2,7 @@
 //! dropped or picked from the recent list; the recent list kept in its file within its bound;
 //! a refusal that leaves the presentation shown as it was.
 
+use slideglance_doc::DeckError;
 use slideglance_session::{FOLDER, PPTX};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use std::sync::Arc;
 mod support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
-use slideglance_doc::{DocError, ENTRY};
+use slideglance_doc::ENTRY;
 use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
@@ -20,6 +21,7 @@ use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, View, Viewer, keys, reason, resources,
 };
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
+use typecore_doc::DocError;
 
 /// The recent list the app data in `dir` holds.
 fn stored(dir: &Path) -> RecentList {
@@ -187,15 +189,17 @@ fn each_import_failure_names_its_kind() {
     let l10n = Localizer::new(Language::English, &resources());
     for (error, said) in [
         (
-            DocError::Read(PptxError::Encrypted),
+            DocError::from(DeckError::Read(PptxError::Encrypted)),
             "The file is protected with a password",
         ),
         (
-            DocError::Read(PptxError::Io(std::io::Error::other("/secret/path"))),
+            DocError::from(DeckError::Read(PptxError::Io(std::io::Error::other(
+                "/secret/path",
+            )))),
             "The file could not be read.",
         ),
         (
-            DocError::Read(PptxError::Zip("central directory".into())),
+            DocError::from(DeckError::Read(PptxError::Zip("central directory".into()))),
             "The file is not a PPTX file or it is damaged.",
         ),
     ] {

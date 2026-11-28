@@ -6,14 +6,15 @@
 //! still has those bytes, and otherwise runs it, so a package that fails it again is refused
 //! as the first open was and the person is asked again.
 
+use slideglance_doc::DeckError;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
-use slideglance_doc::DocError;
 use slideglance_pptx::{PackageOrigin, PptxError, Unlocking};
+use typecore_doc::DocError;
 use typecore_doc::Sources;
 use typecore_package::{CryptoError, ReadLimits};
 
@@ -83,9 +84,9 @@ pub(super) fn import_file(
     if let Some(digest) = waived
         && digest_of(file).ok() != Some(digest)
     {
-        return Err(DocError::Read(PptxError::Encryption(
+        return Err(DocError::from(DeckError::Read(PptxError::Encryption(
             CryptoError::Integrity,
-        )));
+        ))));
     }
     Ok(Imported {
         files,

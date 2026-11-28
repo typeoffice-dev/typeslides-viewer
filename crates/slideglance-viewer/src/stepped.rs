@@ -26,13 +26,14 @@ use std::time::Duration;
 use std::time::Instant;
 
 use egui::Context;
+use slideglance_doc::BuildProgress;
 use slideglance_doc::steps::step;
-use slideglance_doc::{BuildProgress, DocError};
 use slideglance_panels::stepping::completion_budget;
 #[cfg(test)]
 use slideglance_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use slideglance_pptx::Unlocking;
 use slideglance_session::{Completion, Session};
+use typecore_doc::DocError;
 use typecore_session::BuildState;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;

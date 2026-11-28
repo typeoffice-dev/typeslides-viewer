@@ -292,7 +292,7 @@ fn a_viewed_pptx_takes_show_0_in_its_slide_part_and_is_not_imported_again_for_it
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-fn describe(error: &slideglance_doc::DocError) -> String {
+fn describe(error: &typecore_doc::DocError) -> String {
     error.to_string()
 }
 

@@ -10,15 +10,16 @@ use std::time::Duration;
 use slideglance_doc::read_sources;
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
-    AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, DiagnosticPlace, DocError,
-    Evaluated, Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys,
-    VariantSelection, VariantSettings, Work, changes_between_counting, deck_config,
-    drawn_changes_between, import_pptx_deferred, place_diagnostics, variant_settings,
+    AssetError, Axis, BuildProgress, Built, CONFIG, ChangeWork, DiagnosticPlace, Evaluated, Fresh,
+    ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
+    VariantSettings, Work, changes_between_counting, deck_config, drawn_changes_between,
+    import_pptx_deferred, place_diagnostics, variant_settings,
 };
 use slideglance_font::AppFonts;
 use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 use typecore_doc::Changed;
+use typecore_doc::DocError;
 use typecore_doc::is_font_path;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
