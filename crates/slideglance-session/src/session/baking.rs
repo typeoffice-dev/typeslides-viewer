@@ -1,4 +1,4 @@
-//! The corrected pictures a writing session's builds put off (`slideglance_registry::Bakes`):
+//! The corrected pictures a writing session's builds put off (`typecore_registry::Bakes`):
 //! a build that would compute a picture's corrections puts a provisional picture in its place,
 //! and the session computes the picture off the thread it lives on, then builds once more to take
 //! it (`docs/design/viewer.md` 「세션 크레이트」 · 보정 그림의 계산).
@@ -27,8 +27,8 @@
 //!
 //! **The browser.** No thread runs there, and one computation takes seconds, so the web build
 //! runs none while the deck is edited: the provisional picture (the original corrected at most
-//! `slideglance_registry::PREVIEW_SIZE`) is drawn, and a writer completes its copy of the deck
-//! (`slideglance_registry::complete_bakes`) before it writes.
+//! `typecore_registry::PREVIEW_SIZE`) is drawn, and a writer completes its copy of the deck
+//! (`typecore_registry::complete_bakes`) before it writes.
 //!
 //! Bound: the queue holds at most one computation for each corrected picture the last build put
 //! off, each a handle on the deck's asset store and no bytes of its own; one computation runs.
@@ -39,9 +39,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_apphost::jobs::{JobId, JobRunner, Waker};
 use slideglance_image::corrections::Corrections;
-use slideglance_registry::Bakes;
+use typecore_registry::Bakes;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_registry::{BakeError, PendingBake};
+use typecore_registry::{BakeError, PendingBake};
 
 use super::Session;
 
@@ -235,7 +235,7 @@ impl Session {
     }
 
     /// The corrected pictures the session's builds computed and put off, for a writer that
-    /// completes its copy of the deck (`slideglance_registry::complete_bakes`) on its own thread.
+    /// completes its copy of the deck (`typecore_registry::complete_bakes`) on its own thread.
     #[must_use]
     pub fn bakes(&self) -> &Bakes {
         self.memo.bakes()

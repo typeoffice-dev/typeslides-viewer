@@ -6,8 +6,8 @@ mod common;
 
 use common::{Rng, Step, compare, corrected_deck, landed, next_step, same, session};
 use slideglance_doc::ENTRY;
-use slideglance_registry::complete_bakes;
 use slideglance_session::{Session, SourcePatch};
+use typecore_registry::complete_bakes;
 
 const STEPS: usize = 50;
 
@@ -145,7 +145,7 @@ fn put_off_corrected_pictures_equal_the_full_path_once_landed_and_completed() {
         }
         let full = slideglance_doc::build(s.files(), ENTRY, None).unwrap();
         let mut deck = (*s.built().unwrap().deck).clone();
-        complete_bakes(&mut deck, s.bakes()).unwrap();
+        complete_bakes(&mut deck.assets, s.bakes()).unwrap();
         assert!(deck == *full.deck, "step {step}: the completed copy");
         while !s.bakes_idle() {
             assert!(landed(&mut s), "step {step}: a computation lands");
