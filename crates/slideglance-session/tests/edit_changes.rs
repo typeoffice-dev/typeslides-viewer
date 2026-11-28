@@ -97,8 +97,8 @@ fn files_of(s: &Session) -> Files {
 fn built_slides(before: Work, s: &Session) -> (u64, u64) {
     let now = s.work();
     (
-        now.slides_built - before.slides_built,
-        now.slides_reused - before.slides_reused,
+        now.parts.parts_built - before.parts.parts_built,
+        now.parts.parts_reused - before.parts.parts_reused,
     )
 }
 

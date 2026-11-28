@@ -1124,7 +1124,7 @@ fn ink_kept_on_several_slides_is_one_step_and_each_slide_as_kept_alone() {
     let after = s.work();
     assert_eq!(after.builds - work.builds, 1, "built once");
     assert_eq!(
-        after.slides_built - work.slides_built,
+        after.parts.parts_built - work.parts.parts_built,
         2,
         "the two slides with strokes"
     );

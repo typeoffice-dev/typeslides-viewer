@@ -151,8 +151,8 @@ fn one_effect_edit_builds_the_one_slide_again() {
     apply(&mut s, patches);
     let after = s.work();
     assert_eq!(
-        after.slides_built,
-        before.slides_built + 1,
+        after.parts.parts_built,
+        before.parts.parts_built + 1,
         "{before:?} {after:?}"
     );
     assert_eq!(
@@ -165,7 +165,7 @@ fn one_effect_edit_builds_the_one_slide_again() {
         "{before:?} {after:?}"
     );
     assert!(
-        after.slides_reused > before.slides_reused,
+        after.parts.parts_reused > before.parts.parts_reused,
         "{before:?} {after:?}"
     );
 }
@@ -253,8 +253,8 @@ fn an_effect_for_a_shape_without_a_key_gives_it_a_key_in_one_undo_step() {
     assert_eq!(rows(&s).len(), 1);
     let after = s.work();
     assert_eq!(
-        after.slides_built,
-        before.slides_built + 1,
+        after.parts.parts_built,
+        before.parts.parts_built + 1,
         "{before:?} {after:?}"
     );
     assert_eq!(
