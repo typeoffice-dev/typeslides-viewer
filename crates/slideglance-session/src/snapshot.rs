@@ -16,7 +16,6 @@ use std::any::{Any, type_name};
 use std::sync::Arc;
 
 use slideglance_doc::{DeckModel, PlacedDiagnostic, SlideKeys, VariantSelection};
-use typecore_registry::variants::VariantSettings;
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use typecore_doc::DocError;
@@ -24,6 +23,7 @@ use typecore_doc::{FolderFace, UnreadFace};
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
 use typecore_registry::sites::Sites;
+use typecore_registry::variants::VariantSettings;
 
 use crate::Session;
 use crate::event::ForeignProduct;

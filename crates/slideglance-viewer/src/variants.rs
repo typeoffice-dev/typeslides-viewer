@@ -10,9 +10,9 @@
 
 use egui::Context;
 use slideglance_doc::{Axis, VariantSelection};
-use typecore_registry::variants::VariantSettings;
 use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_look::widgets::{VariantAxis, VariantBar, WindowLayout};
+use typecore_registry::variants::VariantSettings;
 
 use crate::Viewer;
 use crate::keys::{
