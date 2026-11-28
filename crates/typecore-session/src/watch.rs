@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
-use crate::SessionError;
+use crate::error::SessionError;
 use crate::folder::DocumentFolder;
 
 /// How often a canvas showing a session drains its watch ([`crate::Session::poll`]): the
@@ -42,7 +42,7 @@ pub const WATCH_CAPACITY: usize = 1024;
 
 /// What a drain reports.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Report {
+pub struct Report {
     /// The deck paths that changed, when they fitted the watch's bound.
     pub paths: BTreeSet<String>,
     /// More changed than the bound holds: every file of the deck is to be read again.
@@ -213,13 +213,13 @@ impl FolderWatch {
     }
 
     /// What was reported since the last drain, without waiting.
-    pub(crate) fn drain(&self) -> Result<Report, SessionError> {
+    pub fn drain(&self) -> Result<Report, SessionError> {
         let pending = std::mem::take(&mut *self.shared.lock());
         self.report(pending)
     }
 
     /// What was reported, waiting up to `timeout` for the first report.
-    pub(crate) fn wait(&self, timeout: Duration) -> Result<Report, SessionError> {
+    pub fn wait(&self, timeout: Duration) -> Result<Report, SessionError> {
         let deadline = Instant::now() + timeout;
         let mut pending = self.shared.lock();
         while pending.is_empty() {
@@ -274,7 +274,7 @@ impl FolderWatch {
 
     /// Every file of the deck on disk, by deck path, as the product's folder reading would
     /// read them, without reading them; none for a watch on one file.
-    pub(crate) fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
+    pub fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
         let mut out = BTreeSet::new();
         let Some(folder) = self.folder else {
             return Ok(out);

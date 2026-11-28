@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_session::Session;
 use slideglance_viewer::{ExportCause, ExportStage, LocationRequest, PdfExportError, Viewer};
+use typecore_session::DRAIN_INTERVAL;
 
 mod support;
 

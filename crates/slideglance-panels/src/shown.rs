@@ -28,12 +28,11 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_registry::Sites;
-use slideglance_session::{
-    BuildState, FontFiles, ForeignProduct, Holder, PackageNames, Snapshot, SourceState,
-};
+use slideglance_session::{FontFiles, ForeignProduct, PackageNames, Snapshot};
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
 use typecore_render::UiLanguage;
+use typecore_session::{BuildState, Holder, SourceState};
 
 use crate::build_errors::{BuildError, build_errors};
 use crate::sections::{SlideRun, slide_runs};

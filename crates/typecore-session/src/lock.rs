@@ -28,7 +28,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::SessionError;
+use crate::error::SessionError;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::folder::DocumentFolder;
 
@@ -61,7 +61,7 @@ impl Holder {
     /// taking the lock; `None` when no session holds it, or the lock file cannot be read and
     /// so names no one.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn of(root: &Path, folder: &DocumentFolder) -> Option<Self> {
+    pub fn of(root: &Path, folder: &DocumentFolder) -> Option<Self> {
         let file = open_regular(&root.join(folder.lock_file()))?;
         match file.try_lock_shared() {
             // No writer holds the lock: a name the file still holds is a crashed writer's.

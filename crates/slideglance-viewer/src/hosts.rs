@@ -20,7 +20,7 @@ use slideglance_look::widgets::{
 };
 use slideglance_panels::unlocking::PasswordForm;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_session::SourceState;
+use typecore_session::SourceState;
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_l10n::Localizer;

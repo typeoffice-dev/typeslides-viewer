@@ -26,12 +26,13 @@ use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_pptx::PackageOrigin;
-use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_session::Session;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
     readable_fonts, resources,
 };
+use typecore_session::DRAIN_INTERVAL;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 

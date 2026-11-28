@@ -13,8 +13,9 @@ use common::deck_copy;
 use slideglance_doc::DocError;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
-    Event, Job, OpenError, Opening, QUIET, Session, SessionError, SessionThread, Snapshot,
+    Event, Job, OpenError, Opening, QUIET, Session, SessionThread, Snapshot,
 };
+use typecore_session::SessionError;
 use typecore_session::{Origin, SourcePatch};
 
 /// How long the tests wait for an event before they call it lost.

@@ -36,38 +36,25 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod background;
-#[cfg(target_arch = "wasm32")]
-mod browser;
 mod cache;
 mod event;
-mod folder;
 mod font_files;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
 mod linked_folder;
-mod lock;
 mod session;
 mod snapshot;
-mod state;
-#[cfg(not(target_arch = "wasm32"))]
-mod watch;
 
 use std::fmt;
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{Opening, SessionThread};
-#[cfg(target_arch = "wasm32")]
-pub use browser::{BrowserFolder, BrowserPoll, BrowserWrites, WriteFailure};
 pub use cache::{AppliedCache, NodePath};
 pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
-pub use folder::DocumentFolder;
 pub use font_files::FontFiles;
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
-pub use lock::{HOLDER_BYTES, Holder};
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
@@ -77,59 +64,8 @@ use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_lang::QueryError;
 use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::{SlidesSnapshot, Snapshot};
-pub use state::{BuildState, SourceState, State};
 pub use typecore_doc::Sources;
-use typecore_model::assets::AssetError;
-use typecore_session::{PartError, PatchError};
-#[cfg(not(target_arch = "wasm32"))]
-pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};
-
-/// Why a session could not open a deck or take a change.
-#[derive(Debug)]
-pub enum SessionError {
-    /// Another session holds the deck's write lock: the holder its lock file names (in the
-    /// browser, the tab the lock's record names), or `None` when it has not written its name
-    /// yet.
-    Locked { holder: Option<Holder> },
-    /// The browser refused to read or write a file or folder of the deck at `path`.
-    #[cfg(target_arch = "wasm32")]
-    Browser { path: String, message: String },
-    /// A file of the deck could not be read or written.
-    #[cfg(not(target_arch = "wasm32"))]
-    Io {
-        path: PathBuf,
-        error: std::io::Error,
-    },
-    /// The deck folder could not be watched.
-    #[cfg(not(target_arch = "wasm32"))]
-    Watch(notify::Error),
-    /// A change did not apply to the files.
-    Patch(PatchError),
-    /// A deck path that leaves the deck folder or names no file.
-    BadPath(String),
-    /// A file whose bytes were released could not be read again.
-    Asset(AssetError),
-    /// The session only views its deck ([`Session::view`]) and changes nothing of it.
-    Viewing,
-    /// The part of an agent edit could not be reverted on its own.
-    Part(PartError),
-    /// The current sources do not build, so the elements of the slides are not known.
-    Unbuilt,
-    /// What the product refuses of its own changes ([`SlidesError`] for the presentation),
-    /// read back with [`SessionError::product`].
-    Product(Box<dyn std::error::Error + Send + Sync>),
-}
-
-impl SessionError {
-    /// The product's error this one carries, when it is an `E`.
-    #[must_use]
-    pub fn product<E: std::error::Error + 'static>(&self) -> Option<&E> {
-        match self {
-            SessionError::Product(e) => e.downcast_ref::<E>(),
-            _ => None,
-        }
-    }
-}
+use typecore_session::{DocumentFolder, SessionError};
 
 /// What a session refuses of the presentation's own changes: a slide's hidden state or ink,
 /// and the PPTX package that takes them.
@@ -182,36 +118,6 @@ impl From<SlidesError> for SessionError {
     }
 }
 
-impl fmt::Display for SessionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SessionError::Locked { holder: Some(h) } => {
-                write!(f, "the deck is open for writing in {h}")
-            }
-            SessionError::Locked { holder: None } => {
-                f.write_str("the deck is open for writing in another session")
-            }
-            #[cfg(target_arch = "wasm32")]
-            SessionError::Browser { path, message } => {
-                write!(f, "the browser refused {path}: {message}")
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            SessionError::Io { path, error } => write!(f, "{}: {error}", path.display()),
-            #[cfg(not(target_arch = "wasm32"))]
-            SessionError::Watch(e) => write!(f, "the deck folder cannot be watched: {e}"),
-            SessionError::Patch(e) => write!(f, "{e}"),
-            SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the deck"),
-            SessionError::Asset(e) => write!(f, "{e}"),
-            SessionError::Viewing => f.write_str("the deck is open for viewing only"),
-            SessionError::Part(e) => write!(f, "{e}"),
-            SessionError::Unbuilt => f.write_str("the deck's current sources do not build"),
-            SessionError::Product(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {}
-
 /// Why [`Session::value_source`] gives no answer.
 #[derive(Debug)]
 pub enum ValueSourceError {
@@ -240,9 +146,3 @@ impl fmt::Display for ValueSourceError {
 }
 
 impl std::error::Error for ValueSourceError {}
-
-impl From<PatchError> for SessionError {
-    fn from(e: PatchError) -> Self {
-        SessionError::Patch(e)
-    }
-}

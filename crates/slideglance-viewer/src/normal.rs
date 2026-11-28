@@ -25,7 +25,7 @@ use slideglance_look::widgets::{
 use typecore_render::RenderError;
 
 use crate::frameless::DrawnAt;
-use slideglance_session::BuildState;
+use typecore_session::BuildState;
 
 use crate::build_state::writer_message;
 use crate::commands::{

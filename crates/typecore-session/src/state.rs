@@ -1,7 +1,7 @@
 //! What the screens draw of a session: values the session owns and a screen reads every frame
 //! ([`Session::state`](crate::Session::state)), never keeping a copy.
 
-use slideglance_doc::{BuildPhase, BuildProgress};
+use typecore_registry::{BuildPhase, BuildProgress};
 
 use crate::lock::Holder;
 

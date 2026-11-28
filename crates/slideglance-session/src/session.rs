@@ -28,19 +28,19 @@ use typecore_registry::part::PartChanges;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
-use crate::SessionError;
-#[cfg(target_arch = "wasm32")]
-use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
 use crate::font_files::FontFiles;
-use crate::lock::Holder;
+use typecore_session::Holder;
+use typecore_session::SessionError;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::lock::WriteLock;
-use crate::state::{BuildState, SourceState, State};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
+use typecore_session::WriteLock;
+#[cfg(target_arch = "wasm32")]
+use typecore_session::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
+use typecore_session::{BuildState, SourceState, State};
 use typecore_session::{
     Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 use typecore_session::{PatchError, SourcePatch};
 
 mod baking;
@@ -1410,7 +1410,7 @@ impl Session {
     }
 
     /// Takes the changes the watch reported since the last call, without waiting. A canvas
-    /// showing the session calls it every [`DRAIN_INTERVAL`](crate::DRAIN_INTERVAL).
+    /// showing the session calls it every [`DRAIN_INTERVAL`](typecore_session::DRAIN_INTERVAL).
     ///
     /// A deck folder or a PPTX file that is no longer where it was opened from changes
     /// nothing: the files and the last build stay as they were and [`Session::state`] reports
@@ -1466,7 +1466,7 @@ impl Session {
     }
 
     /// The changed paths the watch holds until the next drain, at most
-    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY), 0 while the deck is gone; `None` for a deck
+    /// [`WATCH_CAPACITY`](typecore_session::WATCH_CAPACITY), 0 while the deck is gone; `None` for a deck
     /// nothing follows.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn watch_pending(&self) -> Option<usize> {

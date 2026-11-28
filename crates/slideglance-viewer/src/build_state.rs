@@ -18,7 +18,7 @@
 
 use slideglance_l10n::{Args, Message};
 pub use slideglance_panels::{BuildError, build_errors};
-use slideglance_session::Holder;
+use typecore_session::Holder;
 
 use crate::keys::{VIEWER_STATUS_EDITING, VIEWER_STATUS_EDITOR_NAME};
 

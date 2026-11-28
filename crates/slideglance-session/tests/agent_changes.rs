@@ -8,8 +8,9 @@ mod common;
 
 use common::{compare, deck_copy, deck_of, session};
 use slideglance_doc::{ENTRY, Work};
-use slideglance_session::{Session, SessionError};
+use slideglance_session::Session;
 use typecore_doc::Files;
+use typecore_session::SessionError;
 use typecore_session::{Change, Origin, Part, PartError, SourcePatch};
 
 fn text(s: &Session, file: &str) -> String {

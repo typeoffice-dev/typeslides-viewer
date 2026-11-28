@@ -26,8 +26,9 @@ use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 
 use super::hidden::{Own, Stamp};
-use crate::watch::Waker;
-use crate::{SessionError, SlidesError};
+use crate::SlidesError;
+use typecore_session::SessionError;
+use typecore_session::Waker;
 
 /// The change of the package one ink edit makes.
 #[derive(Debug)]
