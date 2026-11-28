@@ -7,8 +7,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_session::{Change, Entry, Session, SessionError, SourcePatch};
+use slideglance_session::{Session, SessionError};
 use typecore_model::assets::AssetId;
+use typecore_session::{Change, Entry, SourcePatch};
 
 /// Waits until the watch has reported a change the session took, for up to ten seconds.
 fn take_outside_change(s: &mut Session) -> bool {
@@ -273,7 +274,7 @@ fn a_deck_file_linked_out_of_the_deck_is_refused_on_open_and_on_sync() {
         Err(e) => {
             let message = e.to_string();
             assert!(
-                message.contains("leak.txt") && message.contains("outside the deck folder"),
+                message.contains("leak.txt") && message.contains("outside the document folder"),
                 "{message}"
             );
         }
@@ -297,7 +298,7 @@ fn a_deck_file_linked_out_of_the_deck_is_refused_on_open_and_on_sync() {
         .sync(&paths)
         .expect_err("a file linked out of the deck is read");
     assert!(
-        error.to_string().contains("outside the deck folder"),
+        error.to_string().contains("outside the document folder"),
         "{error}"
     );
 }
@@ -324,7 +325,7 @@ fn an_edit_to_a_file_replaced_by_a_link_out_of_the_deck_is_not_written_outside()
         }])
         .expect_err("the write through the link is refused");
     assert!(
-        error.to_string().contains("outside the deck folder"),
+        error.to_string().contains("outside the document folder"),
         "{error}"
     );
     assert_eq!(
