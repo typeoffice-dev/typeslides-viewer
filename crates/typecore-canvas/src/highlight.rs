@@ -1,5 +1,5 @@
-//! The marks a caller puts on a slide ([`Highlight`]): an axis-aligned box or a turned
-//! quadrilateral in slide px, with rounded corners, filled and outlined in the caller's colours.
+//! The marks a caller puts on a page ([`Highlight`]): an axis-aligned box or a turned
+//! quadrilateral in page px, with rounded corners, filled and outlined in the caller's colours.
 
 use egui::layers::ShapeIdx;
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
@@ -11,10 +11,10 @@ const DEFAULT_ROUNDING: f32 = 2.0;
 /// How many straight pieces a quarter turn of a rounded corner is drawn with, at most.
 const ARC_PIECES: usize = 8;
 
-/// Where a mark stands on the slide, in slide px.
+/// Where a mark stands on the page, in page px.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HighlightArea {
-    /// A box with its sides along the slide's.
+    /// A box with its sides along the page's.
     Box(SlideRect),
     /// Four corners in order around the area (either way round), such as a turned element's
     /// box (`DrawnSlide::element`'s corners). A quadrilateral that is not convex is
@@ -22,11 +22,11 @@ pub enum HighlightArea {
     Quad([Point; 4]),
 }
 
-/// A mark the caller puts on the slide, filled and outlined in the caller's colours.
+/// A mark the caller puts on the page, filled and outlined in the caller's colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Highlight {
     pub area: HighlightArea,
-    /// The radius of its corners in slide px, so they scale with the slide; `None` rounds them
+    /// The radius of its corners in page px, so they scale with the page; `None` rounds them
     /// by 2 screen points at any zoom.
     pub radius: Option<f64>,
     /// What fills it.
@@ -35,7 +35,7 @@ pub struct Highlight {
     pub stroke: Option<Stroke>,
 }
 
-/// A place in the canvas's paint list, above the slide and its highlights and under the
+/// A place in the canvas's paint list, above the page and its highlights and under the
 /// selection and its handles, where the caller paints marks of its own over an element: what
 /// it paints there never covers a handle.
 #[derive(Clone)]
@@ -81,7 +81,7 @@ impl Highlight {
         }
     }
 
-    /// The mark with its corners rounded by `radius` slide px.
+    /// The mark with its corners rounded by `radius` page px.
     #[must_use]
     pub fn radius(mut self, radius: f64) -> Self {
         self.radius = Some(radius);
@@ -95,8 +95,8 @@ impl Highlight {
         self
     }
 
-    /// Paints the mark on `painter`, a slide point placed by `to_screen` on a slide drawn at
-    /// `scale` screen points a slide px.
+    /// Paints the mark on `painter`, a page point placed by `to_screen` on a page drawn at
+    /// `scale` screen points a page px.
     pub fn paint(&self, painter: &Painter, to_screen: impl Fn(f64, f64) -> Pos2, scale: f32) {
         let rounding = self
             .radius

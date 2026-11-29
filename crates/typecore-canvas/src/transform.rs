@@ -1,25 +1,25 @@
-//! Where a slide stands on the screen: the one map between slide px and screen points that
+//! Where a page stands on the screen: the one map between page px and screen points that
 //! drawing, hit tests and the caret all go through.
 
 use egui::{Pos2, Rect, Vec2, vec2};
 use slideglance_draw::Rect as SlideRect;
 
-/// How large the canvas shows its slide.
+/// How large the canvas shows its page.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Zoom {
     /// As large as the space the canvas is given holds, centred in it.
     #[default]
     Fit,
-    /// This many screen points a slide px, centred where the space is larger.
+    /// This many screen points a page px, centred where the space is larger.
     Scale(f32),
 }
 
-/// The scales ⌘+ and ⌘− step through, in screen points a slide px: PowerPoint's zoom
+/// The scales ⌘+ and ⌘− step through, in screen points a page px: PowerPoint's zoom
 /// menu from 10% to 400%.
 pub const ZOOM_STEPS: [f32; 11] = [0.1, 0.25, 0.33, 0.5, 0.66, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
 
 impl Zoom {
-    /// The step after `scale` (the scale the slide is shown at now, a fitted one included),
+    /// The step after `scale` (the scale the page is shown at now, a fitted one included),
     /// larger or smaller; the end step past the ends.
     #[must_use]
     pub fn step(scale: f32, larger: bool) -> Zoom {
@@ -36,7 +36,7 @@ impl Zoom {
     }
 }
 
-/// A page of a surface: its size at 100 %, in px. A slide is one page in slide px.
+/// A page of a surface: its size at 100 %, in px. A presentation's slide is one page.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PageBox {
     pub width: f64,
@@ -52,13 +52,13 @@ impl From<(f64, f64)> for PageBox {
 /// How the canvas arranges the pages of a surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Arrangement {
-    /// One page, centred: a slide.
+    /// One page, centred: a presentation's slide.
     #[default]
     Single,
 }
 
-/// A slide placed on the screen: its top left corner in screen points and the screen
-/// points one slide px takes.
+/// A page placed on the screen: its top left corner in screen points and the screen
+/// points one page px takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlideTransform {
     pub origin: Pos2,
@@ -97,9 +97,9 @@ impl SlideTransform {
         }
     }
 
-    /// The space a slide at `zoom` is placed in within `rect`: for a fitted slide `rect` less
+    /// The space a page at `zoom` is placed in within `rect`: for a fitted page `rect` less
     /// `margin` points on every side (less where `rect` is narrower than two margins), for a
-    /// slide at a scale the whole of `rect`, which a slide larger than it fills edge to edge.
+    /// page at a scale the whole of `rect`, which a page larger than it fills edge to edge.
     #[must_use]
     pub fn space(rect: Rect, zoom: Zoom, margin: f32) -> Rect {
         match zoom {
@@ -129,13 +129,13 @@ impl SlideTransform {
         pan.clamp(Vec2::ZERO, (slide - space.size()).max(Vec2::ZERO))
     }
 
-    /// The screen point of the slide point `(x, y)`.
+    /// The screen point of the page point `(x, y)`.
     #[must_use]
     pub fn to_screen(&self, x: f64, y: f64) -> Pos2 {
         self.origin + vec2(x as f32, y as f32) * self.scale
     }
 
-    /// The screen rectangle of a rectangle in slide px.
+    /// The screen rectangle of a rectangle in page px.
     #[must_use]
     pub fn rect_to_screen(&self, r: SlideRect) -> Rect {
         Rect::from_min_max(
@@ -144,7 +144,7 @@ impl SlideTransform {
         )
     }
 
-    /// The slide point under the screen point `p`.
+    /// The page point under the screen point `p`.
     #[must_use]
     pub fn to_slide(&self, p: Pos2) -> (f64, f64) {
         let at = (p - self.origin) / self.scale;
@@ -196,7 +196,7 @@ mod tests {
             Vec2::ZERO,
         );
         let slide = t.slide_rect((960.0, 540.0).into());
-        // The width holds the slide: 28 points left and right, centred down.
+        // The width holds the page: 28 points left and right, centred down.
         assert!((slide.left() - (252.0 + 28.0)).abs() < 1e-3, "{slide:?}");
         assert!(
             (slide.right() - (252.0 + 1348.0 - 28.0)).abs() < 1e-3,
@@ -222,7 +222,7 @@ mod tests {
         );
         assert_eq!(t.origin, pos2(5.0, 5.0));
         assert_eq!(t.to_screen(10.0, 10.0), pos2(25.0, 25.0));
-        // Scrolled by 30 points across and past the end down: the slide overhangs by 1820
+        // Scrolled by 30 points across and past the end down: the page overhangs by 1820
         // and 980 points.
         let t = SlideTransform::place(
             &[(960.0, 540.0).into()],
@@ -279,7 +279,7 @@ mod tests {
         out
     }
 
-    /// The origin, scale and clamped pan of every case of [`grid`], as bits: placing a slide
+    /// The origin, scale and clamped pan of every case of [`grid`], as bits: placing a page
     /// gives these exact values.
     const PINNED: &str = include_str!("transform_pins/grid.txt");
 

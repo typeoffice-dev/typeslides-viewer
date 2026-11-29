@@ -1,12 +1,12 @@
-//! Where a dragged element would go in the slide's layout, read off the tree the build laid
+//! Where a dragged element would go in the page's layout, read off the tree the build laid
 //! out (`slideglance_layout::Laid`): the container under the pointer, the place among its
 //! children or the grid cell an element would take there, and the sibling an arrow key swaps
 //! a layout item with.
 //!
 //! Every answer is the layout's ([`Laid::container_at`], [`Laid::insertion`],
-//! [`GridTracks::cell_at`], [`GridTracks::area`]); the canvas only turns slide px into EMU and
-//! back. A [`SlideLayout`] belongs to one build of one slide: the caller makes it again from
-//! the build that redrew the slide, as the canvas draws the slide again
+//! [`GridTracks::cell_at`], [`GridTracks::area`]); the canvas only turns page px into EMU and
+//! back. A [`SlideLayout`] belongs to one build of one page: the caller makes it again from
+//! the build that redrew the page, as the canvas draws the page again
 //! (`CanvasState::invalidate`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,7 +16,7 @@ use slideglance_layout::{Arrangement, Axis, Frame, Laid};
 use slideglance_units::{DEFAULT_DPI, EMU_PER_INCH};
 use typecore_registry::layout::PlanKey;
 
-/// EMU in a slide px.
+/// EMU in a page px.
 const EMU_PER_PX: f64 = EMU_PER_INCH as f64 / DEFAULT_DPI as f64;
 
 /// How far outside its container, in screen points, a dragged layout item still goes back
@@ -49,12 +49,12 @@ pub enum Place {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drop {
     pub place: Place,
-    /// The container's frame, in slide px.
+    /// The container's frame, in page px.
     pub container: Rect,
     pub mark: Mark,
 }
 
-/// The mark drawn where a drop would go, in slide px.
+/// The mark drawn where a drop would go, in page px.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mark {
     /// The insertion line between two children.
@@ -63,10 +63,10 @@ pub enum Mark {
     Cells { area: Rect, taken: bool },
 }
 
-/// The laid-out tree of one slide, with its nodes matched to the elements the slide draws.
+/// The laid-out tree of one page, with its nodes matched to the elements the page draws.
 #[derive(Clone, Debug)]
 pub struct SlideLayout {
-    /// The slide's key.
+    /// The page's key.
     pub slide: String,
     laid: Laid<PlanKey>,
     /// The layout node each drawn element was laid out as: a leaf, or a `Box` written as a
@@ -131,14 +131,14 @@ impl SlideLayout {
         (node.in_flow && arranges).then_some(parent)
     }
 
-    /// The frame of the layout node `plan`, in slide px.
+    /// The frame of the layout node `plan`, in page px.
     #[must_use]
     pub fn frame(&self, plan: &PlanKey) -> Option<Rect> {
         self.laid.frames.get(plan).map(rect)
     }
 
-    /// What a drop at the slide point `at` would do, the dragged layout nodes `dragged` left
-    /// out: in the innermost container under the point that arranges children, the slide
+    /// What a drop at the page point `at` would do, the dragged layout nodes `dragged` left
+    /// out: in the innermost container under the point that arranges children, the page
     /// root only when it lays out children of its own. `None` where the point is over no
     /// such container.
     #[must_use]
@@ -149,7 +149,7 @@ impl SlideLayout {
         if root && !self.arranges_children(container, dragged) {
             return None;
         }
-        // A container spanning the slide is under every point across it: there it takes a drop
+        // A container spanning the page is under every point across it: there it takes a drop
         // only over the items it lays out.
         let inside =
             |r: Rect| at.0 >= r.x && at.0 <= r.right() && at.1 >= r.y && at.1 <= r.bottom();
@@ -159,9 +159,9 @@ impl SlideLayout {
         self.drop_in(container, at, dragged)
     }
 
-    /// The area, in slide px, a drop goes into `container` within: its frame, save along an
-    /// axis the container spans the whole slide on (the slide root, a `Box` written with no
-    /// position or size, which a column stretches over the slide's height), where a person sees
+    /// The area, in page px, a drop goes into `container` within: its frame, save along an
+    /// axis the container spans the whole page on (the page root, a `Box` written with no
+    /// position or size, which a column stretches over the page's height), where a person sees
     /// it only as its items: there the area is the bounds of its in-flow children (the frame
     /// while it has none). A layout item dragged past this area by more than [`LEAVE_REACH`]
     /// is taken out of the layout.
@@ -193,7 +193,7 @@ impl SlideLayout {
         Some(Rect::new(x, y, width, height))
     }
 
-    /// What a drop at the slide point `at` into `container` would do, the dragged layout nodes
+    /// What a drop at the page point `at` into `container` would do, the dragged layout nodes
     /// `dragged` left out.
     #[must_use]
     pub fn drop_in(
@@ -316,7 +316,7 @@ impl SlideLayout {
     }
 }
 
-/// The slide point `at` in whole EMU.
+/// The page point `at` in whole EMU.
 fn emu(at: (f64, f64)) -> (i64, i64) {
     (
         (at.0 * EMU_PER_PX).round() as i64,

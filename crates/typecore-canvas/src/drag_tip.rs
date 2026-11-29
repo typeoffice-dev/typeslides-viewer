@@ -3,7 +3,7 @@
 //! 16.114 draws it so (measured): a dark box with a lighter edge, values with two decimals in
 //! the ruler's unit, the angle with one, the box 14.5 screen points right of the pointer and
 //! 15 below it (the angle's 15 above). Its words are the owner's ([`TipLabels`]); it costs one
-//! box a frame, however large the deck.
+//! box a frame, however large the document.
 
 use egui::{
     Color32, CornerRadius, FontId, Painter, Pos2, Rect, Shadow, Stroke, StrokeKind, Vec2, pos2,
@@ -12,7 +12,7 @@ use egui::{
 
 use crate::style::OverlayStyle;
 
-/// What the tip shows, in slide px and degrees.
+/// What the tip shows, in page px and degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DragTip {
     /// A move: the left and the top of the element's frame.
@@ -24,7 +24,7 @@ pub enum DragTip {
 }
 
 /// The tip's words and unit, which the owner names in the app's language: `per_px` units a
-/// slide px, written after the value as `symbol`.
+/// page px, written after the value as `symbol`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TipLabels {
     pub left: String,

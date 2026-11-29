@@ -26,7 +26,7 @@ pub struct OverlayStyle {
     pub painted: bool,
     /// The selection's boxes, the words' frame, handle outlines, a drag's marks.
     pub accent: Color32,
-    /// The outline of elements wholly off the slide, connection sites, adjust handles' outlines.
+    /// The outline of elements wholly off the page, connection sites, adjust handles' outlines.
     pub muted: Color32,
     /// The caret and an input method's composition underline.
     pub ink: Color32,
