@@ -4,7 +4,8 @@
 //! kind of file links do not open, another computer's file, nothing where it points); and why a
 //! presentation a link plays could not be read or may not open over the shows already standing.
 //! Each app shows them in its own dialog host and acts on the answer; this module holds what they
-//! say and the mount table that decides which paths open without the question.
+//! say. The mount table that decides which paths open without the question is
+//! [`typecore_panels::link_target::MountTable`].
 //!
 //! Bound: a dialog holds the link's text and one path; the mount table is read at most once a
 //! show and let go when it ends.
@@ -14,9 +15,7 @@ use std::path::{Path, PathBuf};
 use egui::Ui;
 use typecore_l10n::{Args, Localizer, Message, ScreenText};
 use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, Tone};
-use typecore_panels::link_target::{
-    Mount, Refusal, SystemProbe, file_name, lexical, mounts, proven_local,
-};
+use typecore_panels::link_target::{Refusal, file_name, lexical};
 
 use super::link_target::slide_named;
 use super::{LINKED_DEPTH, LinkRequest};
@@ -101,33 +100,6 @@ pub fn refused(refusal: Refusal, link: &str) -> LinkDialog {
             file: file_name(link),
             looked,
         },
-    }
-}
-
-/// The system's table of mounts as the show running read it: read at the first link press that
-/// needs it and kept until the show ends, so a show asks the system for it once. `None` inside
-/// when it could not be read: nothing is proven local then.
-#[derive(Default)]
-pub struct MountTable(Option<Option<Vec<Mount>>>);
-
-impl MountTable {
-    /// Whether `path` is proven to lie on this computer's own disks without reading anything of
-    /// it on another mount (`typecore_panels::link_target::proven_local`).
-    pub fn proves_local(&mut self, path: &Path) -> bool {
-        let table = self.0.get_or_insert_with(|| mounts().ok());
-        table
-            .as_deref()
-            .is_some_and(|table| proven_local(path, table, &SystemProbe).is_ok())
-    }
-
-    /// Lets the table go: the show ended.
-    pub fn forget(&mut self) {
-        self.0 = None;
-    }
-
-    /// Whether the table was read during this show.
-    pub fn read(&self) -> bool {
-        self.0.is_some()
     }
 }
 
