@@ -1,13 +1,13 @@
-//! The address a deck names for an online video or a hyperlink, checked before any host receives
+//! The address a document names for an online video or a hyperlink, checked before any host receives
 //! it (viewer.md 「미디어」, 「하이퍼링크와 동작」).
 //!
-//! A deck names the address, so it is untrusted text that the desktop hands to the system's URL
+//! A document names the address, so it is untrusted text that the desktop hands to the system's URL
 //! opener and the web app to the `src` of a sandboxed frame or to a new tab. Only a
 //! [`WebAddress`] reaches any of them, and one is made only here: the text must be an `http` or `https` URL in the plain
 //! `scheme://host/...` shape, with no user information, no control, white space or hidden
 //! formatting character, no backslash and no length past [`MAX_LENGTH`]. The host receives the
 //! parsed address written out again (ASCII, percent-encoded, the host in lower case and
-//! punycode), never the deck's text, so a form that two URL parsers read differently (a tab or a
+//! punycode), never the document's text, so a form that two URL parsers read differently (a tab or a
 //! line feed inside, `https:///host`, `https:host`, a percent-encoded host, `0x7f.1`) is either
 //! refused or becomes the one address the browser also reads.
 
@@ -129,7 +129,7 @@ impl WebAddress {
     }
 }
 
-/// A character no address of a deck may hold: the URL standard drops some of them silently
+/// A character no address of a document may hold: the URL standard drops some of them silently
 /// (tab, line feed, carriage return) and a browser's address bar or a shell shows others as
 /// something they are not (the right-to-left override, a zero-width space).
 fn is_refused_char(c: char) -> bool {
@@ -174,7 +174,7 @@ fn percent_decoded(text: &str) -> Option<String> {
 
 /// A character an address of the `to` list may hold: letters, digits, `.`, `_`, `+`, `-`, and the
 /// `@` and `,` that make the list. Anything else (a quoted local part, a comment, an
-/// internationalised address) is not a plain address and cannot be written by a deck link.
+/// internationalised address) is not a plain address and cannot be written by a document's link.
 fn is_address_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-' | '@' | ',')
 }
@@ -207,7 +207,7 @@ fn holds_escape(text: &str) -> bool {
 /// field. The header fields are `subject` and `body` only, each once; `attach`, `attachment`,
 /// `cc`, `bcc`, `from` and every other field are refused. A decoded value holds no control
 /// character (a line break stays allowed in a `body`), is UTF-8, and holds none of `?`, `&`,
-/// `=` and `#` (a deck link cannot put them in a subject or body: a client that decodes before
+/// `=` and `#` (a document's link cannot put them in a subject or body: a client that decodes before
 /// it splits would read them as the fields they separate) and no escape left in it (a double
 /// encoding). Each value is written again with every byte but the unreserved characters
 /// percent-encoded, so the written link reads the same however many parts decode it.

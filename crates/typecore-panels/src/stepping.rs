@@ -2,7 +2,7 @@
 //! build is a future the session makes in steps, and each frame gives it [`STEP_BUDGET`] of
 //! them ([`IDLE_STEP_BUDGET`] while the window gets no input), the rest of the frame left to
 //! drawing. The steps are the build run at once, so what it makes is the same. Both apps build a
-//! presentation a link plays in a browser this way.
+//! document a link opens in a browser this way.
 //!
 //! Bound: nothing is kept; the caller holds the build.
 
@@ -41,7 +41,7 @@ pub fn step_for_a_frame<T>(
     }
 }
 
-/// The time a frame gives a presentation's build: [`STEP_BUDGET`], more while the person gives
+/// The time a frame gives a document's build: [`STEP_BUDGET`], more while the person gives
 /// the window no input.
 #[must_use]
 pub fn completion_budget(ctx: &Context) -> Duration {

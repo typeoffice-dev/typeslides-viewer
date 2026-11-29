@@ -494,12 +494,12 @@ mod tests {
     #[test]
     fn a_path_on_a_local_disk_is_proven_local() {
         let fake = Fake {
-            links: vec![("/Users/kim/decks", "/Volumes/USB Stick/decks")],
+            links: vec![("/Users/kim/docs", "/Volumes/USB Stick/docs")],
             read: RefCell::new(Vec::new()),
         };
         assert_eq!(
-            proven_local(Path::new("/Users/kim/decks/other.pptx"), &table(), &fake),
-            Ok(PathBuf::from("/Volumes/USB Stick/decks/other.pptx"))
+            proven_local(Path::new("/Users/kim/docs/other.pptx"), &table(), &fake),
+            Ok(PathBuf::from("/Volumes/USB Stick/docs/other.pptx"))
         );
         assert_eq!(
             proven_local(Path::new("/Users/kim/../kim/./a.pptx"), &table(), &fake),
@@ -513,11 +513,11 @@ mod tests {
     #[test]
     fn no_component_on_a_network_mount_is_read_unasked() {
         let fake = Fake {
-            links: vec![("/Users/kim/share", "/Volumes/share/decks")],
+            links: vec![("/Users/kim/share", "/Volumes/share/docs")],
             read: RefCell::new(Vec::new()),
         };
         for (path, stop) in [
-            ("/net/server/decks/other.pptx", "/net"),
+            ("/net/server/docs/other.pptx", "/net"),
             ("/Volumes/share/other.pptx", "/Volumes/share"),
             ("/Users/kim/share/other.pptx", "/Volumes/share"),
         ] {
