@@ -1,7 +1,21 @@
 //! The presentation's part of a session: its constructors, its PPTX package, its slides by key.
 
+mod held;
+mod hidden;
+mod ink;
+#[cfg(not(target_arch = "wasm32"))]
+mod writer;
+
+pub use ink::InkSaved;
+#[cfg(not(target_arch = "wasm32"))]
+pub use ink::{InkLost, UNWRITTEN_LIMIT};
+
+use crate::Completion;
+use crate::Session;
 use crate::product::SlidesOf;
 use crate::product::slides_product;
+use crate::session::Use;
+use slideglance_doc::ENTRY;
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeSet;
@@ -21,20 +35,14 @@ use typecore_registry::BuildProgress;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
-#[cfg(not(target_arch = "wasm32"))]
-use typecore_session::FolderWatch;
+#[cfg(target_arch = "wasm32")]
+use typecore_session::BrowserFolder;
 use typecore_session::SessionError;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::WriteLock;
-#[cfg(target_arch = "wasm32")]
-use typecore_session::{BrowserFolder, BrowserLock, BrowserPlace};
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::SlidesProduct;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::product::SlideIds;
 
-use super::*;
 /// What the presentation keeps of a session.
 #[derive(Default)]
 pub(crate) struct SlidesState {
@@ -189,9 +197,7 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
-        let mut session = Session::from_folder(slides_product(), root, fonts, None, progress)?;
-        session.read_writer();
-        Ok(session)
+        Session::from_folder(slides_product(), root, fonts, None, progress)
     }
 
     /// Opens the deck folder `folder` in the browser to write it: takes the deck's Web Locks
@@ -210,23 +216,7 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
-        let lock = BrowserLock::take(&folder).await?;
-        let files = folder.read_all().await?;
-        let mut session = Session::with_sources_stepping(
-            slides_product(),
-            Sources::from_files(files),
-            ENTRY,
-            fonts,
-            progress,
-            Use::Write,
-        )
-        .await;
-        session.browser = Some(BrowserPlace {
-            folder,
-            _lock: lock,
-            unwritten: Default::default(),
-        });
-        Ok(session)
+        Session::open_browser_folder(slides_product(), folder, fonts, progress).await
     }
 
     /// A session over files held in memory that only views them: every change is refused
@@ -297,25 +287,6 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, DocError> {
-        #[cfg(not(target_arch = "wasm32"))]
-        let followed = match &origin {
-            // Watched before it is read, so a save made while it is imported is taken.
-            PackageOrigin::File(file) => FolderWatch::file(file).ok().map(|watch| Followed {
-                watch: Some(watch),
-                waker: None,
-                place: Place::Package(Package {
-                    file: file.clone(),
-                    limits: *limits,
-                    unlocking: Unlocking {
-                        open_unverified: false,
-                        ..unlocking.clone()
-                    },
-                    waived: None,
-                    own: Own::default(),
-                }),
-            }),
-            PackageOrigin::Memory(_) => None,
-        };
         let held = held_of(&origin, limits, unlocking);
         let file = match &origin {
             #[cfg(not(target_arch = "wasm32"))]
@@ -325,45 +296,14 @@ impl Session {
                 .unwrap_or_default(),
             PackageOrigin::Memory(_) => String::new(),
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        let (files, slide_ids, waived) = match &origin {
-            PackageOrigin::File(path) => {
-                let waiver = if unlocking.open_unverified {
-                    Waiver::Now
-                } else {
-                    Waiver::Off
-                };
-                let imported = import_file(&SlidesProduct, path, limits, unlocking, waiver)?;
-                let slide_ids = imported
-                    .product
-                    .downcast::<SlideIds>()
-                    .map(|ids| ids.0)
-                    .unwrap_or_default();
-                (imported.files, slide_ids, imported.waived)
-            }
-            PackageOrigin::Memory(_) => {
-                let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
-                (files, slide_ids, None)
-            }
-        };
-        #[cfg(target_arch = "wasm32")]
-        let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
-        #[cfg(not(target_arch = "wasm32"))]
-        let followed = followed.map(|mut f| {
-            if let Place::Package(package) = &mut f.place {
-                package.waived = waived;
-            }
-            f
-        });
-        let mut session =
-            Session::with_sources(slides_product(), files, ENTRY, fonts, progress, Use::View);
+        let (mut session, import) =
+            Session::view_package(slides_product(), origin, limits, unlocking, fonts, progress)?;
+        let slide_ids = import
+            .downcast::<SlideIds>()
+            .map(|ids| ids.0)
+            .unwrap_or_default();
         session.slides_mut().held = held;
         session.slides_mut().package = Some(Arc::new(PackageNames { file, slide_ids }));
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            session.followed = followed;
-            session.read_linked();
-        }
         Ok(session)
     }
 
@@ -438,5 +378,39 @@ impl Session {
     /// What reading the builds' changes cost so far.
     pub fn change_work(&self) -> ChangeWork {
         self.slides().change_work
+    }
+
+    /// [`Session::view_pptx_stepping_unlocked`] that shows the slide at `start` before the rest
+    /// of the deck is built ([`Session::view_files_preview`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::view_pptx_unlocked`].
+    pub async fn view_pptx_preview_unlocked(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+        start: usize,
+    ) -> Result<(Self, Option<Completion>), DocError> {
+        let held = held_of(&origin, &limits, &unlocking);
+        let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
+        let (mut session, completion) = Session::with_sources_preview(
+            slides_product(),
+            files,
+            ENTRY,
+            fonts,
+            progress,
+            start,
+            Use::View,
+        )
+        .await;
+        session.slides_mut().held = held;
+        session.slides_mut().package = Some(Arc::new(PackageNames {
+            file: String::new(),
+            slide_ids,
+        }));
+        Ok((session, completion))
     }
 }

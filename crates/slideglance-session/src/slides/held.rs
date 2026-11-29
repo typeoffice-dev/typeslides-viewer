@@ -38,7 +38,7 @@ use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageBytes;
 
-use super::Session;
+use crate::Session;
 use crate::SlidesError;
 use typecore_session::SessionError;
 

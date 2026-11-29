@@ -11,7 +11,6 @@
 //! ([`Session::jump`]): the rest is dropped between two steps, a preview of the slides wanted
 //! so far is made, and the rest starts again.
 
-use crate::product::SlidesOf;
 use crate::product::slides_product;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -26,17 +25,12 @@ use typecore_doc::Changed;
 use typecore_doc::DocError;
 use typecore_doc::Memo;
 use typecore_doc::{Files, Sources};
-use typecore_package::ReadLimits;
-use typecore_package::Unlocking;
-use typecore_package::deferred::PackageOrigin;
 use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
 use typecore_registry::steps::step;
 use typecore_session::SessionProduct;
 
-use super::slides::held_of;
-use super::{PackageNames, Session, Use, import_pptx};
-use slideglance_doc::ENTRY;
+use super::{Session, Use};
 
 /// Holds the memo a build runs on and gives it back where it was put when the build ends or is
 /// dropped between two of its steps.
@@ -124,41 +118,9 @@ impl Session {
         .await
     }
 
-    /// [`Session::view_pptx_stepping_unlocked`] that shows the slide at `start` before the rest
-    /// of the deck is built ([`Session::view_files_preview`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`Session::view_pptx_unlocked`].
-    pub async fn view_pptx_preview_unlocked(
-        origin: PackageOrigin,
-        limits: ReadLimits,
-        unlocking: Unlocking,
-        fonts: Option<Arc<AppFonts>>,
-        progress: Option<Arc<BuildProgress>>,
-        start: usize,
-    ) -> Result<(Self, Option<Completion>), DocError> {
-        let held = held_of(&origin, &limits, &unlocking);
-        let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let (mut session, completion) = Session::with_sources_preview(
-            slides_product(),
-            files,
-            ENTRY,
-            fonts,
-            progress,
-            start,
-            Use::View,
-        )
-        .await;
-        session.slides_mut().held = held;
-        session.slides_mut().package = Some(Arc::new(PackageNames {
-            file: String::new(),
-            slide_ids,
-        }));
-        Ok((session, completion))
-    }
-
-    async fn with_sources_preview(
+    /// A session over `files` that builds the part at `start` first, with the completion that
+    /// builds the rest ([`Session::view_files_preview`]).
+    pub async fn with_sources_preview(
         product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,

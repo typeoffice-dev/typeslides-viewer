@@ -44,6 +44,7 @@ mod linked;
 mod linked_folder;
 mod product;
 mod session;
+mod slides;
 mod slides_event;
 mod snapshot;
 
@@ -61,11 +62,12 @@ pub use identity::{
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use product::SlidesProduct;
-pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
-#[cfg(not(target_arch = "wasm32"))]
-pub use session::{InkLost, UNWRITTEN_LIMIT};
+pub use session::{BAKE_THREADS, Completed, Completion, Saved, Session};
 use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_pptx::{InkError, ShownError};
+#[cfg(not(target_arch = "wasm32"))]
+pub use slides::{InkLost, UNWRITTEN_LIMIT};
+pub use slides::{InkSaved, PackageNames};
 pub use slides_event::SlidesEvent;
 pub use snapshot::{SlidesSnapshot, Snapshot};
 pub use typecore_doc::Work;
