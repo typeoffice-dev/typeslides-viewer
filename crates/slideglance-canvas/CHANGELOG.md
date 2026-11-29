@@ -28,6 +28,12 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- `Canvas::playing(playing)` is `Canvas::scene(&scene)` with `let scene = PlayedScene::new(playing)`
+  made before the canvas; the elements a position could not draw are `PlayedScene::skipped`, read
+  after `Canvas::show`, in place of `CanvasOutput::skipped`. `Scene` is what the canvas asks of a
+  played page.
+- `Need` is imported from `typecore_canvas`. `SlideCache::drawn_by` draws through a `PageDrawer`
+  (`SlideDrawer` for a deck with its options), and `DrawnSlide` implements `PageDrawing`.
 - The items every document canvas shares live in the crate `typecore-canvas` and are imported from
   there, not from `slideglance_canvas`: `Surface`, `PageId`, `PageBox`, `Arrangement`, `Zoom`,
   `ZOOM_STEPS`, `SlideTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,

@@ -5,30 +5,30 @@
 //! with its edit geometry and takes presses by each element's outline under the hit rule
 //! (`typecore_canvas::hit`).
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
-    Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
-    Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind,
-    TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Color32, Context, Event, EventFilter, IMEPurpose, Key, KeyboardShortcut, Mesh, Modifiers,
+    PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId,
+    Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
-use slideglance_playback::transition::Transition;
-use slideglance_playback::{Skipped, TransitionKind};
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
-use crate::drawn::{Ahead, DrawnSlide, SlideCache, picture_scale};
+use crate::drawn::{Ahead, SlideCache, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::linked_marks::{self, LinkedMark};
 use crate::notes::NotesCache;
-use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
+use crate::played::{PlayedCache, Prepared};
+use crate::scene::Scene;
 use crate::slide_surface::SlideSurface;
 use crate::view_lines::{self, ViewLines};
+use slideglance_model::deck::Deck;
 use typecore_canvas::drag_tip::{self, TipLabels};
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::handle::Handle;
@@ -92,10 +92,10 @@ pub struct CanvasState {
     /// The words of the tip a move, a resize or a turn shows beside the pointer, which the
     /// owner names; no tip without them.
     pub tip_labels: Option<TipLabels>,
-    cache: SlideCache,
+    pub(crate) cache: SlideCache,
     /// The slide shown drawn with the edits of words not built yet.
     composed: ComposedSlide,
-    played: PlayedCache,
+    pub(crate) played: PlayedCache,
     /// When and where read mode's last primary press was, to tell a double click where the
     /// host gives no click counts.
     last_press: Option<(f64, Pos2)>,
@@ -132,7 +132,7 @@ impl CanvasState {
         self.click_counts = counts.into_iter().collect();
     }
 
-    /// The played slides kept ([`Canvas::playing`]).
+    /// The played slides kept ([`Canvas::scene`]).
     #[must_use]
     pub fn played(&self) -> &PlayedCache {
         &self.played
@@ -189,9 +189,6 @@ pub struct CanvasOutput {
     pub overlay: Overlay,
     /// Why the slide could not be drawn.
     pub error: Option<CanvasError>,
-    /// The elements a played position could not draw and left out, the rest of the slide drawn
-    /// ([`slideglance_playback::Skipped`]); empty for a slide at rest.
-    pub skipped: Vec<Skipped>,
     /// Whether the slide's picture is still being drawn and nothing of it was shown
     /// ([`Canvas::ahead`]); the host may mark the place.
     pub waiting: bool,
@@ -633,11 +630,6 @@ pub struct AheadLimits {
     pub pixels: Option<usize>,
 }
 
-/// The points of a change between slides, as fractions of its time, whose frames draw it
-/// ahead ([`Canvas::prepare`]): its start, its middle and its end, between which a transition
-/// shows each slide it draws.
-const TRANSITION_SAMPLES: [(u32, u32); 3] = [(0, 1), (1, 2), (1, 1)];
-
 /// The slide widget.
 pub struct Canvas<'a, 'o> {
     surface: SlideSurface<'a>,
@@ -651,7 +643,7 @@ pub struct Canvas<'a, 'o> {
     fit_margin: f32,
     shadow: Option<Shadow>,
     layout: Option<&'a SlideLayout>,
-    playing: Option<Playing<'a>>,
+    scene: Option<&'a dyn Scene>,
     label: Option<String>,
     reading: bool,
 }
@@ -672,7 +664,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             fit_margin: 0.0,
             shadow: None,
             layout: None,
-            playing: None,
+            scene: None,
             label: None,
             reading: false,
         }
@@ -694,13 +686,35 @@ impl<'a, 'o> Canvas<'a, 'o> {
         self
     }
 
-    /// Draws the slide at a playback position, or the change into it, instead of at rest: a
-    /// slide show's slide. The picture is drawn in layers, each rasterised again only when
-    /// what it draws changed (`crate::played`).
+    /// Draws the slide at a position `scene` plays instead of at rest: a slide show's slide
+    /// ([`crate::PlayedScene`]), drawn as the scene draws it.
     #[must_use]
-    pub fn playing(mut self, playing: Playing<'a>) -> Self {
-        self.playing = Some(playing);
+    pub fn scene(mut self, scene: &'a dyn Scene) -> Self {
+        self.scene = Some(scene);
         self
+    }
+
+    /// This canvas showing `scene` in place of its own, the label left off: a frame of the
+    /// scene's span drawn ahead.
+    #[must_use]
+    pub fn sampled(&self, scene: &'a dyn Scene) -> Self {
+        Canvas {
+            scene: Some(scene),
+            label: None,
+            ..*self
+        }
+    }
+
+    /// The deck the slide is drawn from.
+    #[must_use]
+    pub fn deck(&self) -> &'a Deck {
+        self.surface.deck()
+    }
+
+    /// The index of the slide shown.
+    #[must_use]
+    pub fn index(&self) -> usize {
+        self.index
     }
 
     /// The slide's laid-out tree from the build `deck` came from ([`crate::slide_layout`]), which
@@ -747,19 +761,19 @@ impl<'a, 'o> Canvas<'a, 'o> {
     }
 
     /// Whether this canvas takes its slide's picture from the cache's threads: a slide at
-    /// rest, or a show's position at which the slide rests ([`Canvas::playing`]), while
+    /// rest, or a show's position at which the slide rests ([`Canvas::scene`]), while
     /// drawing threads run ([`SlideCache::set_source`]). A position that moves is drawn in the
     /// frame from its layers; without threads (wasm32) a show draws in the frame as well, so
     /// it never shows a slide missing while a still frame draws it.
     fn rest_drawn_ahead(&self, state: &CanvasState) -> bool {
-        let Some(playing) = &self.playing else {
+        let Some(scene) = self.scene else {
             return true;
         };
         let Some(slide) = self.surface.deck().slides.get(self.index) else {
             return false;
         };
         let drawn = state.cache.kept(&slide.key, self.index);
-        state.cache.source().is_some() && state.played.shows_rest(&slide.key, drawn, playing)
+        state.cache.source().is_some() && scene.rests(state, &slide.key, drawn)
     }
 
     /// Leaves `margin` points of the space around a fitted slide ([`Zoom::Fit`]); a slide at
@@ -837,7 +851,6 @@ impl<'a, 'o> Canvas<'a, 'o> {
             slide: None,
             overlay: Overlay::default(),
             error: None,
-            skipped: Vec::new(),
             waiting: false,
             standing: false,
             fits: false,
@@ -845,8 +858,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
         };
         if self.ahead && self.mode != Mode::Edit && self.rest_drawn_ahead(state) {
             // A show's slide at rest is its picture: what the place drew played is over.
-            if self.playing.is_some() {
-                state.played.leave(out.response.id);
+            if let Some(scene) = self.scene {
+                scene.leave(state, out.response.id);
             }
             self.show_ahead(ui, state, rect, &mut out);
             if self.mode == Mode::Read {
@@ -858,9 +871,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         // same either way.
         let options = RenderOptions {
             edit_geometry: self.mode != Mode::View,
-            text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
-            text_units: self.playing.is_some_and(|p| p.text_units()),
-            graphic_parts: self.playing.is_some_and(|p| p.graphic_parts()),
+            text_ranges: self.scene.is_some_and(|s| s.drawn_for().ranges),
+            text_units: self.scene.is_some_and(|s| s.drawn_for().units),
+            graphic_parts: self.scene.is_some_and(|s| s.drawn_for().parts),
             ..*self.options
         };
         let drawn = match state.cache.drawn(self.surface.deck(), self.index, &options) {
@@ -868,7 +881,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Err(e) => {
                 // A show's slide that cannot be drawn, or waits for faces, is placed as it
                 // would be, so its host stands the failure card or the fonts card there.
-                if self.playing.is_some() {
+                if self.scene.is_some() {
                     self.place_undrawn(state, rect, &mut out);
                 }
                 out.error = Some(e);
@@ -898,14 +911,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let mut played = false;
-        if let Some(playing) = &self.playing {
+        if let Some(scene) = self.scene {
             let id = out.response.id;
-            match self.paint_played(
-                ui, &painter, id, state, &drawn, &options, playing, &t, scale,
-            ) {
-                Ok((drawn, skipped)) => {
+            match scene.paint(&self, ui, &painter, id, state, &drawn, &options, &t, scale) {
+                Ok(drawn) => {
                     played = drawn;
-                    out.skipped = skipped;
                 }
                 Err(e) => {
                     out.error = Some(e);
@@ -1267,7 +1277,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         self.prepare_scene(ctx, rect, state, ahead)
     }
 
-    /// Whether a show's change between two slides ([`Playing::Transition`]) can play in a
+    /// Whether a show's change between two slides ([`Scene::is_change`]) can play in a
     /// canvas of `rect` without a frame rasterising: every layer of it drawn. Where drawing
     /// threads run ([`SlideCache::set_source`]) the layers it lacks are drawn there, and the
     /// window is woken as they land; without them, and for any other position, it is ready,
@@ -1282,9 +1292,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         rect: Rect,
         state: &mut CanvasState,
     ) -> Result<bool, CanvasError> {
-        if state.cache.source().is_none()
-            || !matches!(self.playing, Some(Playing::Transition { .. }))
-        {
+        if state.cache.source().is_none() || !self.scene.is_some_and(|s| s.is_change()) {
             return Ok(true);
         }
         let all = AheadLimits {
@@ -1310,55 +1318,18 @@ impl<'a, 'o> Canvas<'a, 'o> {
         state: &mut CanvasState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
-        let Some(Playing::Transition {
-            from,
-            from_timeline,
-            timeline,
-            t,
-        }) = self.playing
-        else {
-            return self.prepare_frame(ctx, rect, state, ahead);
-        };
-        let change = self
-            .surface
-            .deck()
-            .slides
-            .get(self.index)
-            .and_then(|s| Transition::of(s.slide.transition.as_deref(), &s.key));
-        let times: Vec<u32> = match change {
-            Some(c) if !matches!(c.kind, TransitionKind::Morph(_)) => {
-                let last = c.duration.saturating_sub(1);
-                TRANSITION_SAMPLES
-                    .iter()
-                    .map(|(n, d)| last * n / d)
-                    .collect()
-            }
-            _ => vec![t],
-        };
-        let mut answer = Prepared::Ready;
-        for at in times {
-            let sampled = Canvas {
-                playing: Some(Playing::Transition {
-                    from,
-                    from_timeline,
-                    timeline,
-                    t: at,
-                }),
-                label: None,
-                ..*self
-            };
-            match sampled.prepare_frame(ctx, rect, state, ahead)? {
-                Prepared::More => return Ok(Prepared::More),
-                Prepared::Refused => return Ok(Prepared::Refused),
-                Prepared::Waiting => answer = Prepared::Waiting,
-                Prepared::Ready => {}
-            }
+        match self.scene {
+            Some(scene) => scene.prepare(self, ctx, rect, state, ahead),
+            None => self.prepare_frame(ctx, rect, state, ahead),
         }
-        Ok(answer)
     }
 
     /// Draws ahead the frame this canvas shows ([`Canvas::prepare_scene`]).
-    fn prepare_frame(
+    ///
+    /// # Errors
+    ///
+    /// The slide's drawing, its playback or the backend failing.
+    pub fn prepare_frame(
         &self,
         ctx: &Context,
         rect: Rect,
@@ -1367,14 +1338,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
     ) -> Result<Prepared, CanvasError> {
         let options = RenderOptions {
             edit_geometry: self.mode == Mode::Edit,
-            text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
-            text_units: self.playing.is_some_and(|p| p.text_units()),
-            graphic_parts: self.playing.is_some_and(|p| p.graphic_parts()),
+            text_ranges: self.scene.is_some_and(|s| s.drawn_for().ranges),
+            text_units: self.scene.is_some_and(|s| s.drawn_for().units),
+            graphic_parts: self.scene.is_some_and(|s| s.drawn_for().parts),
             ..*self.options
         };
         // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
         // be shown at, off this frame; its picture lands for the frame that shows it.
-        if self.ahead && self.playing.is_some() && self.rest_drawn_ahead(state) {
+        if self.ahead && self.scene.is_some() && self.rest_drawn_ahead(state) {
             let size = state.cache.size_ahead(self.surface.deck(), self.index);
             let space =
                 SlideTransform::space(rect, self.zoom.unwrap_or(state.zoom), self.fit_margin);
@@ -1422,7 +1393,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         // A picture at rest is the whole slide's raster: drawn ahead only when it fits.
         let whole = (size.0 * scale) * (size.1 * scale);
         let picture_fits = ahead.pixels.is_none_or(|p| whole <= p as f64);
-        let Some(playing) = &self.playing else {
+        let Some(scene) = self.scene else {
             if picture_fits {
                 state
                     .cache
@@ -1430,53 +1401,17 @@ impl<'a, 'o> Canvas<'a, 'o> {
             }
             return Ok(Prepared::Ready);
         };
-        let (w, h) = size;
-        let side = ctx.input(|i| i.max_texture_side) as f64;
-        let played_scale = scale.min(side / w.max(h).max(1.0));
-        state.played.fit_budget(slide_bytes(size, played_scale));
-        let from = match playing {
-            Playing::Transition {
-                from: Some(from), ..
-            } if !laid_out(state, *from) => {
-                return Ok(Prepared::Ready);
+        match scene.prepare_played(self, ctx, state, &drawn, &options, scale, ahead)? {
+            Some(prepared) => Ok(prepared),
+            None => {
+                if picture_fits {
+                    state
+                        .cache
+                        .picture(ctx, self.surface.deck(), self.index, &options, scale)?;
+                }
+                Ok(Prepared::Ready)
             }
-            Playing::Transition { from, .. } => self.outgoing(state, *from, &options),
-            Playing::Step { .. } => None,
-        };
-        let Some(played) = state.played.played(
-            self.surface.deck(),
-            self.index,
-            &drawn,
-            from.as_ref(),
-            playing,
-            &options,
-        )?
-        else {
-            if picture_fits {
-                state
-                    .cache
-                    .picture(ctx, self.surface.deck(), self.index, &options, scale)?;
-            }
-            return Ok(Prepared::Ready);
-        };
-        let moving = match playing {
-            Playing::Step { timeline, .. } => moving_keys(timeline),
-            Playing::Transition { .. } => BTreeSet::new(),
-        };
-        // Where drawing threads run, the layers are rasterised there.
-        let drawers = match state.cache.source() {
-            Some(_) => Some(state.cache.drawers()),
-            None => None,
-        };
-        state.played.prepare(
-            ctx,
-            played,
-            &moving,
-            played_scale,
-            ahead.layers,
-            ahead.pixels,
-            drawers,
-        )
+        }
     }
 
     /// View mode drawn ahead: the slide placed by the size kept or the deck's, its picture
@@ -1517,7 +1452,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         // ahead at its scale, so moving to one shows it drawn rather than its smaller
         // picture stretched while it is drawn. A show knows what its next press shows, which
         // its host draws ahead ([`Canvas::prepare`]).
-        if matches!(shown, Ahead::Drawn(_)) && self.playing.is_none() {
+        if matches!(shown, Ahead::Drawn(_)) && self.scene.is_none() {
             let neighbours = [self.index.checked_add(1), self.index.checked_sub(1)];
             for index in neighbours.into_iter().flatten() {
                 if index < self.surface.page_count() {
@@ -1709,59 +1644,6 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
     }
 
-    /// Draws the slide at the position `playing` names, at `scale` device pixels a slide px
-    /// where `t` places it, and says whether it did: `false` when the slide stands at rest,
-    /// which its picture at rest draws.
-    #[allow(clippy::too_many_arguments)]
-    fn paint_played(
-        &self,
-        ui: &Ui,
-        painter: &Painter,
-        id: Id,
-        state: &mut CanvasState,
-        drawn: &Arc<DrawnSlide>,
-        options: &RenderOptions<'_>,
-        playing: &Playing<'_>,
-        t: &SlideTransform,
-        scale: f64,
-    ) -> Result<(bool, Vec<Skipped>), CanvasError> {
-        // The screen takes no texture with a side past its limit.
-        let (w, h) = drawn.size();
-        let side = ui.ctx().input(|i| i.max_texture_side) as f64;
-        let scale = scale.min(side / w.max(h).max(1.0));
-        state.played.fit_budget(slide_bytes((w, h), scale));
-        let from = match playing {
-            Playing::Transition { from, .. } => self.outgoing(state, *from, options),
-            Playing::Step { .. } => None,
-        };
-        let Some(mut played) = state.played.played(
-            self.surface.deck(),
-            self.index,
-            drawn,
-            from.as_ref(),
-            playing,
-            options,
-        )?
-        else {
-            return Ok((false, Vec::new()));
-        };
-        let skipped = std::mem::take(&mut played.skipped);
-        let moving = match playing {
-            Playing::Step { timeline, .. } => moving_keys(timeline),
-            Playing::Transition { .. } => BTreeSet::new(),
-        };
-        let painted = state.played.paint(
-            ui.ctx(),
-            painter,
-            id,
-            played,
-            &moving,
-            scale,
-            t.slide_rect(drawn.size().into()),
-        )?;
-        Ok((painted, skipped))
-    }
-
     /// Places the slide of this canvas, which has no drawing, in `rect` by the size the cache
     /// knows or the deck's, as [`Canvas::show`] places a slide it drew.
     fn place_undrawn(&self, state: &CanvasState, rect: Rect, out: &mut CanvasOutput) {
@@ -1772,20 +1654,6 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out.transform = Some(t);
         out.slide = Some(t.slide_rect(size.into()));
         out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size.into()));
-    }
-
-    /// The drawing of the slide `from` that a change to this canvas's slide fades out, or
-    /// `None` when it comes from black (no slide) or that slide cannot be drawn. The failure
-    /// of the slide it comes from is shown in that slide's own place and is not this slide's:
-    /// the change starts from black, as a show that comes from no slide does, and this slide
-    /// shows no error.
-    fn outgoing(
-        &self,
-        state: &mut CanvasState,
-        from: Option<usize>,
-        options: &RenderOptions<'_>,
-    ) -> Option<Arc<DrawnSlide>> {
-        from.and_then(|from| state.cache.drawn(self.surface.deck(), from, options).ok())
     }
 
     /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard and the host has not kept them
@@ -1838,11 +1706,4 @@ impl<'a, 'o> Canvas<'a, 'o> {
             state.pan,
         );
     }
-}
-
-/// The bytes of a whole slide of `size` slide px drawn at `scale` device pixels a slide px.
-fn slide_bytes(size: (f64, f64), scale: f64) -> usize {
-    // Rounded up, as the raster's target is.
-    let side = |v: f64| (v * scale).ceil().max(0.0) as usize;
-    side(size.0).saturating_mul(side(size.1)).saturating_mul(4)
 }
