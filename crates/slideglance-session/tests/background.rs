@@ -5,6 +5,8 @@
 
 mod common;
 
+use slideglance_session::SlidesSnapshotOf;
+use slideglance_session::SlidesThread;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,10 +14,11 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use slideglance_doc::{Axis, CONFIG, DeckModel, VariantSelection};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Event, Opening, QUIET, SessionThread, SlidesEvent, Snapshot};
+use slideglance_session::{Opening, SlidesEvent};
 use typecore_doc::DocError;
 use typecore_model::assets::DeckFiles;
 use typecore_session::SessionError;
+use typecore_session::{Event, QUIET, SessionThread, Snapshot};
 
 /// How long the tests wait for an event before they call it lost.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -253,7 +256,7 @@ fn a_snapshot_shares_the_font_files_until_a_build_reads_a_changed_one() {
 }
 
 /// The source of `slides/one.tsx` with its title replaced by `title`.
-fn retitled_one(s: &slideglance_session::Session, title: &str) -> Vec<u8> {
+fn retitled_one(s: &typecore_session::Session, title: &str) -> Vec<u8> {
     let source = String::from_utf8(s.files().read("slides/one.tsx").unwrap().to_vec()).unwrap();
     source.replace("분기 보고", title).into_bytes()
 }

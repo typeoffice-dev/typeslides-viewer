@@ -8,9 +8,10 @@ mod common;
 
 use common::{compare, deck_copy, deck_of, session};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
 use typecore_doc::Files;
 use typecore_doc::Work;
+use typecore_session::Session;
 use typecore_session::SessionError;
 use typecore_session::{Change, Origin, Part, PartError, SourcePatch};
 

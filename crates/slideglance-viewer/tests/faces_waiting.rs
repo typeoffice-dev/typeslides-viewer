@@ -2,6 +2,7 @@
 //! fetches them: the status line says it was not drawn while it waits, and once the faces have
 //! arrived and the slide is drawn with them, it says so no more.
 
+use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::sleep;
@@ -11,10 +12,10 @@ use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
-use slideglance_session::Session;
 use slideglance_viewer::{Viewer, keys};
 use typecore_doc::Files;
 use typecore_l10n::Key;
+use typecore_session::Session;
 
 fn font_dir() -> PathBuf {
     std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(

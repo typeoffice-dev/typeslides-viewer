@@ -136,7 +136,7 @@ impl DeckFonts {
     }
 
     /// Draws the deck's linked pictures from `linked`, the source its owner made
-    /// (`slideglance_session::Session::linked`), from the next drawing; `None` draws every link
+    /// (`typecore_session::Session::linked`), from the next drawing; `None` draws every link
     /// as one reaching no file. What the canvas keeps was drawn with the source before; the
     /// caller drops it ([`crate::CanvasState::invalidate`]) when it changed.
     pub fn set_linked(&mut self, linked: Option<Arc<dyn LinkedSource>>) {

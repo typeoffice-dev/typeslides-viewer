@@ -16,6 +16,7 @@
 //! Bound: one build in steps, holding the session it makes until it ends; a presentation
 //! chosen meanwhile drops it.
 
+use slideglance_session::SlidesSession;
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
@@ -31,10 +32,10 @@ use slideglance_doc::steps::step;
 use slideglance_panels::stepping::completion_budget;
 #[cfg(test)]
 use slideglance_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
-use slideglance_session::{Completion, Session};
 use typecore_doc::DocError;
 use typecore_package::Unlocking;
 use typecore_session::BuildState;
+use typecore_session::{Completion, Session};
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 

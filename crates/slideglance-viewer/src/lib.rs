@@ -159,9 +159,7 @@ use slideglance_panels::show::{LinkedShows, Replay, web_address};
 use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_session::SessionThread;
-use slideglance_session::{LinkedFolder, Session, Snapshot};
+use slideglance_session::LinkedFolder;
 use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 #[cfg(not(target_arch = "wasm32"))]
@@ -170,6 +168,9 @@ use typecore_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Holder;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::SessionThread;
+use typecore_session::{Session, Snapshot};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};

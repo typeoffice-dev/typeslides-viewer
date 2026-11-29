@@ -13,6 +13,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
@@ -21,7 +22,6 @@ use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
-use slideglance_session::Session;
 use slideglance_viewer::commands::{Command, Need, commands};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};
@@ -29,6 +29,7 @@ use support::media::{CLIP, Recorder, TONE};
 use support::{Framed, framed, scratch, settle};
 use typecore_commands::Input;
 use typecore_l10n::Language;
+use typecore_session::Session;
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 

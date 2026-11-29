@@ -11,6 +11,7 @@
 //! last call. Text is measured in the app font set in
 //! `$SLIDEGLANCE_FONTS` when set.
 
+use slideglance_session::SlidesSession;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -18,10 +19,10 @@ use std::time::Instant;
 
 use slideglance_doc::InkEdit;
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_session::{Session, Snapshot};
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;
+use typecore_session::{Session, Snapshot};
 
 fn stroke() -> Vec<InkTrace> {
     let points = (0..40)

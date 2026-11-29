@@ -2,6 +2,7 @@
 //! system, the canvas's test deck opened as a viewer, and the screenshots of the frames.
 #![allow(dead_code)]
 
+use slideglance_session::SlidesSession;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -10,9 +11,9 @@ use egui::Theme;
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_session::Session;
 use slideglance_viewer::{ExportDefaults, ExportHost, Viewer};
 use typecore_l10n::Language;
+use typecore_session::Session;
 
 use super::drawn;
 

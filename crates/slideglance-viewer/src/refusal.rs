@@ -11,6 +11,7 @@
 //!
 //! Bound: one refusal, the last, until its bar is closed or a presentation opens.
 
+use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX, PPTX_EXTENSIONS, pdf_file_name};
 use std::future::Future;
 use std::path::Path;
@@ -20,7 +21,6 @@ use std::sync::Arc;
 use slideglance_doc::{BuildProgress, ENTRY};
 use slideglance_font::AppFonts;
 use slideglance_panels::unlocking::wrong_password;
-use slideglance_session::Session;
 use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_l10n::{Args, Key, Message};
@@ -29,6 +29,7 @@ use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
+use typecore_session::Session;
 
 use crate::recent::{RecentKind, presentation_name, shown_name};
 use crate::stepped::Opened;

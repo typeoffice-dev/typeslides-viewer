@@ -16,13 +16,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 #[cfg(not(target_arch = "wasm32"))]
+use crate::Report;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::SessionError;
+#[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::read_deck_file;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_model::assets::AssetError;
-#[cfg(not(target_arch = "wasm32"))]
-use typecore_session::Report;
-#[cfg(not(target_arch = "wasm32"))]
-use typecore_session::SessionError;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;

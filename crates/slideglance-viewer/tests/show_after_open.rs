@@ -11,6 +11,7 @@
 
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::sleep;
@@ -23,10 +24,10 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_playback::Position;
-use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer};
 use support::{deck_in, scratch, viewer_in};
 use typecore_doc::Files;
+use typecore_session::Session;
 
 /// How long a frame nobody asked for is waited for before the window counts as stalled: past
 /// the longest a slide of these tests takes a drawing thread on a loaded machine.

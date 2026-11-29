@@ -7,6 +7,17 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed
 
+- `Session`, `SessionThread`, `Event`, `Job`, `OpenError`, `QUIET`, `RequestId`, `ForeignProduct`,
+  `Snapshot`, `Saved`, `Completion`, `Completed`, `BAKE_THREADS` and `ValueSourceError` are
+  `typecore_session`'s, and `Work` is `typecore_doc`'s; this crate no longer names them. The
+  presentation's constructors (`from_files`, `view_files`, `open`, `view`, `view_pptx*`,
+  `open_browser`), its package, slide keys and change work, hiding slides, the slides' ink and the
+  package held from memory are the methods of `SlidesSession`, implemented on the shared session.
+  `SessionThread::start`, `set_slides_hidden` and `set_slide_ink` are the methods of `SlidesThread`
+  (with `Opening`), the presentation's changes run as product jobs (`SessionThread::run_product`)
+  and answered as `SlidesEvent` in `Event::Product`. `Snapshot::deck`, `slide_keys` and `slides`
+  are the methods of `SlidesSnapshotOf`.
+
 - `Snapshot::deck` and `Snapshot::slide_keys` are methods that read the presentation's part of the
   snapshot (`SlidesSnapshot`, which holds them as fields); `slide_keys()` is empty for a snapshot
   another product made.

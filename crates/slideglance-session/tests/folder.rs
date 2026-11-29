@@ -3,13 +3,14 @@
 
 mod common;
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_doc::DeckModel;
-use slideglance_session::Session;
 use typecore_model::assets::AssetId;
+use typecore_session::Session;
 use typecore_session::SessionError;
 use typecore_session::{Change, Entry, SourcePatch};
 

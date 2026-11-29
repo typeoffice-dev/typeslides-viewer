@@ -2,7 +2,7 @@
 //! 「잉크 편집」), and the show's ink kept when it ends (「잉크 저장」).
 //!
 //! Every change of the presentation's ink is one edit of one content part, asked of the session
-//! ([`slideglance_session::Session::set_slide_ink`]), which writes it where the presentation
+//! ([`typecore_session::Session::set_slide_ink`]), which writes it where the presentation
 //! lives and builds the one slide again. This module keeps what the window needs around that:
 //! the parts of the slide shown with their strokes placed on it ([`slideglance_render::slide_inks`],
 //! read once per build of the slide), the stroke picked, and the window's own undo and redo of

@@ -3,6 +3,9 @@
 
 mod common;
 
+use slideglance_session::SlidesSession;
+use slideglance_session::SlidesSnapshotOf;
+use slideglance_session::SlidesThread;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,10 +17,11 @@ use slideglance_image::corrections::Corrections;
 
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Event, Opening, Session, SessionThread};
+use slideglance_session::Opening;
 use typecore_doc::DocError;
 use typecore_model::assets::AssetId;
 use typecore_session::SourcePatch;
+use typecore_session::{Event, Session, SessionThread};
 
 fn brightness(percent: i32) -> Corrections {
     Corrections {

@@ -18,7 +18,7 @@ use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 
-use typecore_session::SessionProduct;
+use crate::SessionProduct;
 
 /// The SHA-256 of a file's bytes.
 pub(super) type FileDigest = [u8; 32];

@@ -9,6 +9,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -22,7 +23,6 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
 use slideglance_look::widgets::focus_shown;
-use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, UsedBy};
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR};
 use slideglance_viewer::settings::Section;
@@ -30,6 +30,7 @@ use slideglance_viewer::{Page, View, Viewer};
 use support::{common, scratch};
 use typecore_doc::Files;
 use typecore_l10n::Language;
+use typecore_session::Session;
 
 /// The recent list the start page shows: a folder and a PPTX file that are not on disk.
 const RECENT: &str = r#"{"schema": 1, "entries": [

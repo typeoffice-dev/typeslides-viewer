@@ -34,21 +34,21 @@ use typecore_registry::variants::{Axis, VariantSelection};
 use typecore_script::Evaluated;
 
 #[cfg(not(target_arch = "wasm32"))]
-use typecore_session::DocumentFolder;
-use typecore_session::FontFiles;
-use typecore_session::Holder;
-use typecore_session::SessionError;
+use crate::DocumentFolder;
+use crate::FontFiles;
+use crate::Holder;
+use crate::SessionError;
 #[cfg(not(target_arch = "wasm32"))]
-use typecore_session::WriteLock;
+use crate::WriteLock;
 #[cfg(target_arch = "wasm32")]
-use typecore_session::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
-use typecore_session::{BuildState, SourceState, State};
-use typecore_session::{
+use crate::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
+use crate::{BuildState, SourceState, State};
+use crate::{
     Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use typecore_session::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
-use typecore_session::{PatchError, SessionProduct, SourcePatch};
+use crate::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
+use crate::{PatchError, SessionProduct, SourcePatch};
 
 mod baking;
 mod draft;
@@ -597,6 +597,11 @@ impl Session {
         }
     }
 
+    /// The product the session's document is written for.
+    pub fn product(&self) -> &Arc<dyn SessionProduct> {
+        &self.product
+    }
+
     /// What the product keeps of the session, read as its own type `T`: `None` for another
     /// product's.
     pub fn product_state<T: Any>(&self) -> Option<&T> {
@@ -779,7 +784,7 @@ impl Session {
 
     /// Sets the bytes of change text the history may hold ([`HISTORY_LIMIT`] by default).
     ///
-    /// [`HISTORY_LIMIT`]: typecore_session::HISTORY_LIMIT
+    /// [`HISTORY_LIMIT`]: crate::HISTORY_LIMIT
     pub fn set_history_limit(&mut self, limit: usize) {
         self.history.set_limit(limit);
     }
@@ -1281,7 +1286,7 @@ impl Session {
     }
 
     /// Takes the changes the watch reported since the last call, without waiting. A canvas
-    /// showing the session calls it every [`DRAIN_INTERVAL`](typecore_session::DRAIN_INTERVAL).
+    /// showing the session calls it every [`DRAIN_INTERVAL`](crate::DRAIN_INTERVAL).
     ///
     /// A deck folder or a PPTX file that is no longer where it was opened from changes
     /// nothing: the files and the last build stay as they were and [`Session::state`] reports
@@ -1337,7 +1342,7 @@ impl Session {
     }
 
     /// The changed paths the watch holds until the next drain, at most
-    /// [`WATCH_CAPACITY`](typecore_session::WATCH_CAPACITY), 0 while the deck is gone; `None` for a deck
+    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY), 0 while the deck is gone; `None` for a deck
     /// nothing follows.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn watch_pending(&self) -> Option<usize> {
@@ -1350,7 +1355,8 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn follow(&mut self, wait: Option<Duration>) -> Result<bool, SessionError> {
         // The file is imported as the ink written later makes it.
-        self.wait_for_ink_writes();
+        let product = Arc::clone(&self.product);
+        product.before_reimport(self);
         let Some(followed) = &mut self.followed else {
             return Ok(false);
         };

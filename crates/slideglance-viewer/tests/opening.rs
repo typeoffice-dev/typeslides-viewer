@@ -3,6 +3,7 @@
 //! a refusal that leaves the presentation shown as it was.
 
 use slideglance_doc::DeckError;
+use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,7 +14,6 @@ use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
-use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentList};
 use slideglance_viewer::{
@@ -22,6 +22,7 @@ use slideglance_viewer::{
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 use typecore_doc::DocError;
 use typecore_l10n::{Args, Language, Localizer, Message};
+use typecore_session::Session;
 
 /// The recent list the app data in `dir` holds.
 fn stored(dir: &Path) -> RecentList {

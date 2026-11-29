@@ -18,6 +18,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::SessionProduct;
 use slideglance_font::AppFonts;
 use typecore_doc::Built;
 use typecore_doc::Changed;
@@ -27,7 +28,6 @@ use typecore_doc::Sources;
 use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
 use typecore_registry::steps::{block_on, step};
-use typecore_session::SessionProduct;
 
 use super::{Session, Use};
 

@@ -44,17 +44,17 @@ use super::writer::{Outcome, PackageWriter, Pending};
 use crate::PRESENTATION_FOLDER;
 use crate::SlidesError;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::session::FollowedPlace;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::session::Stamp;
-use crate::{Saved, Session};
+use typecore_session::FollowedPlace;
 use typecore_session::SessionError;
 use typecore_session::SourcePatch;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::Stamp;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::Waker;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::WriteLock;
 use typecore_session::{Change, Entry, Origin};
+use typecore_session::{Saved, Session};
 
 /// What came of a slide's ink edit: where it was kept and the deck path of each content
 /// part's file it added, in the order of the edits that added them.
@@ -109,18 +109,60 @@ pub(crate) struct InkWrites {
     signature_dropped: bool,
 }
 
-impl Session {
-    /// Applies `edits` in order to the ink of the slide at `slide`, writing the change where
-    /// the deck lives, and builds again. Refused when the current sources do not build
-    /// ([`SessionError::Unbuilt`]), when the slide's source does not hold the ink where the
-    /// edit reaches it ([`SlidesError::Ink`]), when the package cannot take it
-    /// ([`SlidesError::InkPackage`]), and for a deck folder another session writes
-    /// ([`SessionError::Locked`]).
-    pub fn set_slide_ink(
+/// The presentation's operations of this module on a session.
+pub(crate) trait InkOps: Sized {
+    fn set_slide_ink(&mut self, slide: usize, edits: &[InkEdit]) -> Result<InkSaved, SessionError>;
+    fn set_ink_of_slides(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<Vec<String>, SessionError>;
+    fn ink_changes(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<(Vec<Change>, Vec<InkChange>), SessionError>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_ink_in_background(&mut self, done: Waker);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn settle_ink_writes(&mut self);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn finish_ink_writes(&mut self);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_ink_lost(&mut self) -> Option<InkLost>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_ink_signature_dropped(&mut self) -> bool;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn unwritten_ink(&self) -> usize;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn writes_ink_later(&self) -> bool;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_ink_writer(&mut self) -> Result<(), SessionError>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn queue_ink_write(
         &mut self,
         slide: usize,
-        edits: &[InkEdit],
-    ) -> Result<InkSaved, SessionError> {
+        package: Vec<InkPartEdit>,
+        back: Entry,
+        touched: BTreeSet<String>,
+    ) -> u64;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn roll_back_ink(&mut self, from: u64, reason: SessionError);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn wait_for_ink_writes(&mut self);
+    fn package_names(&mut self) -> BTreeSet<String>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn forget_package_names(&mut self);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn note_package_names(&mut self, edits: &[InkPartEdit]);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_ink(
+        &mut self,
+        slide: usize,
+        edits: &[InkPartEdit],
+    ) -> Result<(Option<WriteLock>, bool), SessionError>;
+}
+
+impl InkOps for Session {
+    fn set_slide_ink(&mut self, slide: usize, edits: &[InkEdit]) -> Result<InkSaved, SessionError> {
         // An earlier edit that could not be written is rolled back before this one is made.
         #[cfg(not(target_arch = "wasm32"))]
         match self.slides_mut().inks.unwritten.len() >= UNWRITTEN_LIMIT {
@@ -187,14 +229,7 @@ impl Session {
         Ok(saved)
     }
 
-    /// Applies each slide's edits to its ink as one step of the history: one undo takes the
-    /// whole change back. Each slide's change is the one [`Session::set_slide_ink`] makes of
-    /// the same edits (the same InkML part and ink element); the deck is built once, which
-    /// builds again the slides whose sources changed. Refused, with nothing changed, as
-    /// [`Session::set_slide_ink`] refuses any of the slides, and for a session that only views
-    /// its deck ([`SessionError::Viewing`]), which keeps ink slide by slide. A slide named twice
-    /// takes both lists of edits, in the order given.
-    pub fn set_ink_of_slides(
+    fn set_ink_of_slides(
         &mut self,
         slides: &[(usize, &[InkEdit])],
     ) -> Result<Vec<String>, SessionError> {
@@ -218,13 +253,6 @@ impl Session {
         Ok(made.into_iter().flat_map(|c| c.added).collect())
     }
 
-    /// The changes of the sources that apply each slide's edits to its ink, in the order they
-    /// apply, with each slide's change in the order `slides` names them. The source files are
-    /// taken in the order `slides` first names them, and within one file the slides from the
-    /// one whose source stands last back to the first, each read from the sources the ones
-    /// before it changed: a slide's change never moves where another slide's source stands,
-    /// and a part one adds is a name the next does not take. Slides kept one by one in that
-    /// order with [`Session::set_slide_ink`] make the same files.
     fn ink_changes(
         &mut self,
         slides: &[(usize, &[InkEdit])],
@@ -312,20 +340,13 @@ impl Session {
         Ok((changes, made.into_iter().flatten().collect()))
     }
 
-    /// Writes the ink of the PPTX file the session views on a thread of its own from now on:
-    /// [`Session::set_slide_ink`] answers once the sources take the edit and the slide is
-    /// built, and `done` is called, from the writer's thread, after each write. What a deck
-    /// folder or a deck in memory takes is written where the edit is answered as before.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn write_ink_in_background(&mut self, done: Waker) {
+    fn write_ink_in_background(&mut self, done: Waker) {
         self.slides_mut().inks.done = Some(done);
     }
 
-    /// Reads what the background writes ended with: the edits they made good are let go, and
-    /// when one failed, the edits not yet written are rolled back and the deck is built once;
-    /// the loss waits for [`Session::take_ink_lost`]. Does not wait.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn settle_ink_writes(&mut self) {
+    fn settle_ink_writes(&mut self) {
         let outcomes = self
             .slides()
             .inks
@@ -350,44 +371,35 @@ impl Session {
         }
     }
 
-    /// Waits for the background writes to end, then [`Session::settle_ink_writes`].
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn finish_ink_writes(&mut self) {
+    fn finish_ink_writes(&mut self) {
         if let Some(writer) = &self.slides_mut().inks.writer {
             writer.flush();
         }
         self.settle_ink_writes();
     }
 
-    /// The loss the last settled writes left, once: the edits of a ticket from [`InkLost::from`]
-    /// on are no longer in the sources, the build or the file.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn take_ink_lost(&mut self) -> Option<InkLost> {
+    fn take_ink_lost(&mut self) -> Option<InkLost> {
         self.slides_mut().inks.lost.take()
     }
 
-    /// Whether a background write dropped the file's digital signature since the last call,
-    /// once: the edit that began it was answered as kept in the file ([`Saved::File`]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn take_ink_signature_dropped(&mut self) -> bool {
+    fn take_ink_signature_dropped(&mut self) -> bool {
         std::mem::take(&mut self.slides_mut().inks.signature_dropped)
     }
 
-    /// How many ink edits were answered and are not in the file yet.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn unwritten_ink(&self) -> usize {
+    fn unwritten_ink(&self) -> usize {
         self.slides().inks.unwritten.len()
     }
 
-    /// Whether an edit of the ink of this session is written after it is answered: the
-    /// session views a PPTX file and was told to write in the background.
     #[cfg(not(target_arch = "wasm32"))]
     fn writes_ink_later(&self) -> bool {
         self.slides().inks.done.is_some()
             && matches!(self.followed_place(), Some(FollowedPlace::Package { .. }))
     }
 
-    /// Starts the thread that writes the ink of the PPTX file, once.
     #[cfg(not(target_arch = "wasm32"))]
     fn start_ink_writer(&mut self) -> Result<(), SessionError> {
         if self.slides().inks.writer.is_some() {
@@ -409,8 +421,6 @@ impl Session {
         Ok(())
     }
 
-    /// Queues the change of the package an edit makes, applied to the sources already, and
-    /// answers the edit's ticket.
     #[cfg(not(target_arch = "wasm32"))]
     fn queue_ink_write(
         &mut self,
@@ -436,8 +446,6 @@ impl Session {
         ticket
     }
 
-    /// Takes back every edit not written, last first, and builds once. The writer takes edits
-    /// again.
     #[cfg(not(target_arch = "wasm32"))]
     fn roll_back_ink(&mut self, from: u64, reason: SessionError) {
         let mut touched = BTreeSet::new();
@@ -462,16 +470,13 @@ impl Session {
         }
     }
 
-    /// Waits for the background writes before a change that reads or writes the file itself.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn wait_for_ink_writes(&mut self) {
+    fn wait_for_ink_writes(&mut self) {
         if self.slides_mut().inks.writer.is_some() {
             self.finish_ink_writes();
         }
     }
 
-    /// The part names of the PPTX file the session views, which an ink file added must not
-    /// take; none for any other deck. The file is read once: the ink edits keep the names after.
     fn package_names(&mut self) -> BTreeSet<String> {
         if let Some(held) = &mut self.slides_mut().held {
             return held.names().clone();
@@ -498,14 +503,11 @@ impl Session {
         BTreeSet::new()
     }
 
-    /// Reads the part names of the PPTX file again at the next ink edit.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn forget_package_names(&mut self) {
+    fn forget_package_names(&mut self) {
         self.slides_mut().names = None;
     }
 
-    /// The part names of the PPTX file once `edits` are written: the parts they add, and
-    /// without the parts they take out.
     #[cfg(not(target_arch = "wasm32"))]
     fn note_package_names(&mut self, edits: &[InkPartEdit]) {
         if let Some(FollowedPlace::Package { .. }) = self.followed_place()
@@ -525,9 +527,6 @@ impl Session {
         }
     }
 
-    /// For a session that views a deck folder, takes its write lock for the write that
-    /// follows; for one that views a PPTX file, writes the slide's ink into the package, and
-    /// says whether that dropped a digital signature.
     #[cfg(not(target_arch = "wasm32"))]
     fn write_ink(
         &mut self,

@@ -4,6 +4,7 @@
 //! The deck's words are set in the test face under `tests/deck/fonts/`, which the chain reads
 //! before the app font set; the app font set ends the chain, as a layout requires.
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::time::Instant;
 
@@ -15,8 +16,8 @@ use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
-use slideglance_session::Session;
 use typecore_registry::part::PartChanges;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 
 const K: usize = 30;

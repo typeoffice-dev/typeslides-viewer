@@ -12,8 +12,8 @@ use typecore_doc::DocError;
 use typecore_registry::variants::VariantSelection;
 
 use crate::Session;
+use crate::SessionError;
 use crate::snapshot::Snapshot;
-use typecore_session::SessionError;
 
 /// How long the deck must go without a change before the session builds what changed, and
 /// how often a browser host reads a local folder for changes made from outside.

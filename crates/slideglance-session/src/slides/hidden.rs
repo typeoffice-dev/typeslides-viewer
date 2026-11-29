@@ -18,6 +18,8 @@
 //! The session's own write reaches its watch like a change from outside: a PPTX file written is
 //! known by its length and time ([`Stamp`]) and not imported again.
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::ink::InkOps;
 use crate::product::SlidesOf;
 use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
@@ -33,27 +35,36 @@ use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
-use crate::Saved;
-use crate::Session;
 use crate::SlidesError;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::session::FollowedPlace;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::session::Stamp;
+use typecore_session::FollowedPlace;
+use typecore_session::Saved;
+use typecore_session::Session;
 use typecore_session::SessionError;
 use typecore_session::SourcePatch;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::Stamp;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::WriteLock;
 use typecore_session::{Change, Entry, Origin};
 
-impl Session {
-    /// Hides the slides at `slides` from the slide show (`hidden`) or shows them there again,
-    /// writing the change where the deck lives, and builds again. A slide already so is left
-    /// as it is. Refused when the current sources do not build ([`SessionError::Unbuilt`]),
-    /// when a slide's state is not written on the slide's own element
-    /// ([`SlidesError::Hidden`]), and for a deck folder another session writes
-    /// ([`SessionError::Locked`]).
-    pub fn set_slides_hidden(
+/// The presentation's operations of this module on a session.
+pub(crate) trait HiddenOps: Sized {
+    fn set_slides_hidden(
+        &mut self,
+        slides: &BTreeSet<usize>,
+        hidden: bool,
+    ) -> Result<Saved, SessionError>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_hidden(
+        &mut self,
+        slides: &BTreeSet<usize>,
+        hidden: bool,
+    ) -> Result<(Option<WriteLock>, bool), SessionError>;
+}
+
+impl HiddenOps for Session {
+    fn set_slides_hidden(
         &mut self,
         slides: &BTreeSet<usize>,
         hidden: bool,
@@ -123,9 +134,6 @@ impl Session {
         Ok(saved)
     }
 
-    /// For a session that views a deck folder, takes its write lock for the write that
-    /// follows; for one that views a PPTX file, writes the slides' state into the package, and
-    /// says whether that dropped a digital signature.
     #[cfg(not(target_arch = "wasm32"))]
     fn write_hidden(
         &mut self,

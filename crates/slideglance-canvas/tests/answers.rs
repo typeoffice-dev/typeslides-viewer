@@ -7,6 +7,7 @@
 mod common;
 mod harness;
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::slice;
 use std::sync::Arc;
@@ -23,8 +24,8 @@ use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::{ElementGeometry, PlacedSite};
-use slideglance_session::Session;
 use typecore_model::element::ElementKind;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 use typecore_text::editing::{Placed, TextPos, TextSpan};
 

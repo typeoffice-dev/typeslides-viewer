@@ -10,6 +10,7 @@
 //!
 //! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
 
+use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -38,7 +39,6 @@ use slideglance_panels::{
 };
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Session, Snapshot};
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
 use typecore_doc::Files;
@@ -46,6 +46,7 @@ use typecore_doc::face_parses;
 use typecore_l10n::{Language, Localizer, Message};
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
+use typecore_session::{Session, Snapshot};
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;

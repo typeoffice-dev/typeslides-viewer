@@ -1,5 +1,5 @@
 //! A session that lives on a thread of its own, for a window that must never wait for a deck:
-//! the thread opens the deck folder or the PPTX file, builds it, follows the changes made to it
+//! the thread opens the document its product names (a folder or a package file), builds it, follows the changes made to it
 //! from outside and builds again, and hands the window a [`Snapshot`] of each build. The window
 //! keeps drawing the snapshot it holds while the thread works.
 //!
@@ -28,45 +28,29 @@
 //! the window until the window takes it, a clone of the module sources and the other files'
 //! shared store; one command queue.
 
-use slideglance_doc::DeckError;
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slideglance_doc::{BuildProgress, InkEdit, VariantSelection};
-use slideglance_font::AppFonts;
-use slideglance_pptx::PptxError;
 use typecore_doc::DocError;
-use typecore_package::Unlocking;
-use typecore_package::deferred::PackageOrigin;
-use typecore_package::{CryptoError, ReadLimits};
+use typecore_registry::BuildProgress;
+use typecore_registry::variants::VariantSelection;
 
+use crate::BuildState;
+use crate::Waker;
 use crate::event::{Event, OpenError, QUIET};
-use crate::slides_event::SlidesEvent;
 use crate::snapshot::Snapshot;
 use crate::{Job, RequestId, Session};
-use typecore_session::BuildState;
-use typecore_session::Waker;
 
-/// What the thread opens.
-#[derive(Clone, Debug)]
-pub enum Opening {
-    /// A deck folder, viewed ([`Session::view`]).
-    Folder(PathBuf),
-    /// A deck folder, opened to write it under its write lock ([`Session::open`]); refused
-    /// with the holder named when another session writes it
-    /// (`SessionError::Locked`).
-    Write(PathBuf),
-    /// A PPTX file, imported within these limits ([`Session::view_pptx`]).
-    Pptx(PathBuf, ReadLimits),
-    /// A PPTX file that may be encrypted with a password, decrypted with what the
-    /// [`Unlocking`] holds and imported within these limits ([`Session::view_pptx_unlocked`]).
-    PptxUnlocked(PathBuf, ReadLimits, Unlocking),
-}
+/// What opens the session on its thread, with the progress the first build reports into.
+pub type Opener = Box<dyn FnOnce(Arc<BuildProgress>) -> Result<Session, OpenError> + Send>;
+
+/// A change of the product's own run on the session: what it reports to the window
+/// ([`Event::Product`]), and whether a build followed that the window is sent.
+pub type ProductJob = Box<dyn FnOnce(&mut Session) -> (Box<dyn Any + Send>, bool) + Send>;
 
 /// What the window tells the thread.
 enum Command {
@@ -78,17 +62,12 @@ enum Command {
     Apply,
     /// Build again with no file changed (installed faces changed).
     Rebuild,
-    /// Hide the slides from the slide show, or show them there again.
-    SetHidden {
-        slides: BTreeSet<usize>,
-        hidden: bool,
-    },
     /// Build in another document variant.
     SetVariant(VariantSelection),
-    /// Change a slide's ink.
-    SetInk { slide: usize, edits: Vec<InkEdit> },
-    /// The writer of the PPTX file's ink ended a write.
-    InkWritten,
+    /// Run a change of the product's own.
+    RunProduct(ProductJob),
+    /// The product's work apart from the thread (a write in the background) ended a step.
+    ProductWoke,
     /// A computation of a corrected picture ended ([`Session::poll_bakes`]).
     Baked,
     /// Run a job on the session.
@@ -103,22 +82,23 @@ pub struct SessionThread<P> {
     events: Receiver<Event<P>>,
     progress: Arc<BuildProgress>,
     waker: Arc<Mutex<Option<Waker>>>,
-    /// The ink edits answered and not yet in the file, as the thread last counted them.
+    /// The product's writes answered and not yet where the document lives, as the thread last
+    /// counted them ([`SessionProduct::pending_writes`](crate::SessionProduct::pending_writes)).
     unwritten: Arc<AtomicUsize>,
-    /// The writes asked of the thread that it has not finished: ink edits, hidden marks and
+    /// The writes asked of the thread that it has not finished: the product's changes and
     /// jobs.
     asked: Arc<AtomicUsize>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl<P: Send + 'static> SessionThread<P> {
-    /// Starts a thread that opens `opening` measured in `fonts`, saying the deck's problems
+    /// Starts a thread that opens its session with `open`, saying the document's problems
     /// with `describe`; it reports [`Event::Opened`] first.
-    pub fn start(
-        opening: Opening,
-        fonts: Option<Arc<AppFonts>>,
-        describe: fn(&DocError) -> P,
-    ) -> Result<Self, std::io::Error> {
+    ///
+    /// # Errors
+    ///
+    /// The thread could not be started.
+    pub fn spawn(open: Opener, describe: fn(&DocError) -> P) -> Result<Self, std::io::Error> {
         let (commands, inbox) = mpsc::channel();
         let (outbox, events) = mpsc::channel();
         let progress = Arc::new(BuildProgress::default());
@@ -136,8 +116,8 @@ impl<P: Send + 'static> SessionThread<P> {
         };
         let followed = Arc::clone(&progress);
         let thread = std::thread::Builder::new()
-            .name("slideglance-session".to_owned())
-            .spawn(move || worker.run(opening, fonts, followed))?;
+            .name("document-session".to_owned())
+            .spawn(move || worker.run(open, followed))?;
         Ok(SessionThread {
             commands,
             events,
@@ -186,18 +166,12 @@ impl<P: Send + 'static> SessionThread<P> {
         let _ = self.commands.send(Command::Rebuild);
     }
 
-    /// Hides the slides at `slides` from the slide show (`hidden`) or shows them there again
-    /// ([`Session::set_slides_hidden`]); the thread answers [`SlidesEvent::Hidden`].
-    pub fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {
+    /// Runs `job`, a change of the product's own, on the session in the order the commands
+    /// were given: the thread reports what it returns as [`Event::Product`], then the snapshot
+    /// of the build ([`Event::Built`]) when the change was kept.
+    pub fn run_product(&self, job: ProductJob) {
         self.asked.fetch_add(1, Ordering::AcqRel);
-        let _ = self.commands.send(Command::SetHidden { slides, hidden });
-    }
-
-    /// Applies `edits` to the ink of the slide at `slide` ([`Session::set_slide_ink`]); the
-    /// thread answers [`SlidesEvent::Ink`].
-    pub fn set_slide_ink(&self, slide: usize, edits: Vec<InkEdit>) {
-        self.asked.fetch_add(1, Ordering::AcqRel);
-        let _ = self.commands.send(Command::SetInk { slide, edits });
+        let _ = self.commands.send(Command::RunProduct(job));
     }
 
     /// Runs `job` on the session in the order the commands were given: the thread answers
@@ -258,29 +232,8 @@ impl<P> Worker<P> {
         sent
     }
 
-    fn run(self, opening: Opening, fonts: Option<Arc<AppFonts>>, progress: Arc<BuildProgress>) {
-        let opened =
-            match opening {
-                Opening::Folder(root) => Session::view_following(&root, fonts, Some(progress))
-                    .map_err(OpenError::Session),
-                Opening::Write(root) => Session::open_following(&root, fonts, Some(progress))
-                    .map_err(OpenError::Session),
-                Opening::Pptx(file, limits) => Session::view_pptx_following(
-                    PackageOrigin::File(file),
-                    &limits,
-                    fonts,
-                    Some(progress),
-                )
-                .map_err(OpenError::Doc),
-                Opening::PptxUnlocked(file, limits, unlocking) => Session::view_pptx_unlocked(
-                    PackageOrigin::File(file),
-                    &limits,
-                    &unlocking,
-                    fonts,
-                    Some(progress),
-                )
-                .map_err(OpenError::Doc),
-            };
+    fn run(self, open: Opener, progress: Arc<BuildProgress>) {
+        let opened = open(progress);
         let mut session = match opened {
             Ok(session) => session,
             Err(e) => {
@@ -293,9 +246,13 @@ impl<P> Worker<P> {
             let _ = changes.send(Command::Changed);
         }));
         let changes = self.changes.clone();
-        session.write_ink_in_background(Arc::new(move || {
-            let _ = changes.send(Command::InkWritten);
-        }));
+        let product = Arc::clone(session.product());
+        product.thread_started(
+            &mut session,
+            Arc::new(move || {
+                let _ = changes.send(Command::ProductWoke);
+            }),
+        );
         let changes = self.changes.clone();
         session.set_bake_waker(Arc::new(move || {
             let _ = changes.send(Command::Baked);
@@ -382,43 +339,19 @@ impl<P> Worker<P> {
                         return;
                     }
                 }
-                Ok(Command::SetHidden { slides, hidden }) => {
-                    let result = session.set_slides_hidden(&slides, hidden);
-                    self.asked.fetch_sub(1, Ordering::AcqRel);
-                    let kept = result.is_ok();
-                    if !self.send(
-                        SlidesEvent::Hidden {
-                            slides,
-                            hidden,
-                            result,
-                        }
-                        .into(),
-                    ) {
-                        return;
-                    }
-                    if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
-                        return;
-                    }
-                }
-                Ok(Command::SetInk { slide, edits }) => {
-                    // A loss the writes left is answered before the edit that follows it.
-                    session.settle_ink_writes();
+                Ok(Command::RunProduct(job)) => {
+                    let product = Arc::clone(session.product());
+                    // What the product's work apart left is answered before the change that
+                    // follows it.
+                    product.settle(session);
                     if !self.unsaved(session) {
                         return;
                     }
-                    let result = session.set_slide_ink(slide, &edits);
+                    let (report, kept) = job(session);
                     self.unwritten
-                        .store(session.unwritten_ink(), Ordering::Release);
+                        .store(product.pending_writes(session), Ordering::Release);
                     self.asked.fetch_sub(1, Ordering::AcqRel);
-                    let kept = result.is_ok();
-                    if !self.send(
-                        SlidesEvent::Ink {
-                            slide,
-                            edits,
-                            result,
-                        }
-                        .into(),
-                    ) {
+                    if !self.send(Event::Product(report)) {
                         return;
                     }
                     if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
@@ -446,10 +379,11 @@ impl<P> Worker<P> {
                         return;
                     }
                 }
-                Ok(Command::InkWritten) => {
-                    session.settle_ink_writes();
+                Ok(Command::ProductWoke) => {
+                    let product = Arc::clone(session.product());
+                    product.settle(session);
                     self.unwritten
-                        .store(session.unwritten_ink(), Ordering::Release);
+                        .store(product.pending_writes(session), Ordering::Release);
                     if !self.unsaved(session) {
                         return;
                     }
@@ -490,22 +424,20 @@ impl<P> Worker<P> {
         }
     }
 
-    /// Tells the window what the background writes of the ink found: the edits the file could
-    /// not take, with the build without them, and a signature the file lost; says whether the
-    /// window still listens.
+    /// Tells the window what the product's work apart from the thread found (TypeSlides: ink
+    /// edits the file could not take, with the build without them, and a signature the file
+    /// lost); says whether the window still listens.
     fn unsaved(&self, session: &mut Session) -> bool {
-        if let Some(lost) = session.take_ink_lost()
-            && !(self.send(
-                SlidesEvent::InkUnsaved {
-                    from: lost.from,
-                    reason: lost.reason,
-                }
-                .into(),
-            ) && self.send(Event::Built(Snapshot::take(session, self.describe))))
-        {
-            return false;
+        let product = Arc::clone(session.product());
+        for (report, built) in product.reports(session) {
+            if !self.send(Event::Product(report)) {
+                return false;
+            }
+            if built && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                return false;
+            }
         }
-        !session.take_ink_signature_dropped() || self.send(SlidesEvent::InkSignatureDropped.into())
+        true
     }
 
     /// Drains the watch and builds what it reported; says whether the window still listens.
@@ -514,17 +446,13 @@ impl<P> Worker<P> {
             // A drain that changed nothing the deck builds from (the write lock, a gone
             // folder) still changes what the screens show of the session.
             Ok(_) => {
-                let refused = matches!(
-                    session
-                        .take_reimport_problem()
-                        .and_then(DocError::product::<DeckError>),
-                    Some(DeckError::Read(PptxError::Encryption(
-                        CryptoError::Integrity
-                    )))
-                );
+                let product = Arc::clone(session.product());
+                let refused = session
+                    .take_reimport_problem()
+                    .is_some_and(|problem| product.integrity_refused(problem));
                 if refused
                     && let Some((file, unlocking)) = session.package_file()
-                    && !self.send(SlidesEvent::Unverified { file, unlocking }.into())
+                    && !self.send(Event::Product(product.unverified(file, unlocking)))
                 {
                     return false;
                 }

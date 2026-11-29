@@ -10,8 +10,9 @@ use slideglance_doc::InkEdit;
 use typecore_package::Unlocking;
 use typecore_session::SessionError;
 
-use crate::event::{Event, ForeignProduct};
-use crate::{InkSaved, Saved};
+use crate::InkSaved;
+use typecore_session::Saved;
+use typecore_session::{Event, ForeignProduct};
 
 /// What a presentation's own jobs report, carried by [`Event::Product`].
 #[derive(Debug)]

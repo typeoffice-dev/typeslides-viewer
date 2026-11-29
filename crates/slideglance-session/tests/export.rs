@@ -7,6 +7,8 @@ mod common;
 #[path = "common/signed.rs"]
 mod signed;
 
+use slideglance_session::SlidesSession;
+use slideglance_session::SlidesSnapshotOf;
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -15,12 +17,13 @@ use common::deck_files;
 use slideglance_doc::{DeckModel, ENTRY, InkEdit};
 use slideglance_model::schema::p;
 use slideglance_pptx::{encrypt, is_encrypted, unlock};
-use slideglance_session::{Session, SlidesError, Snapshot};
+use slideglance_session::SlidesError;
 use typecore_doc::Built;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
+use typecore_session::{Session, Snapshot};
 
 fn package() -> Vec<u8> {
     slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap()

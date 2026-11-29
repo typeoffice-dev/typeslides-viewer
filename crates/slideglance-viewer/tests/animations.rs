@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_PANE_NAME,
@@ -22,6 +22,7 @@ use slideglance_viewer::{Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
 use typecore_l10n::{Language, Localizer};
+use typecore_session::Session;
 
 fn viewer_on(name: &str, slide: usize) -> Harness<'static, Framed> {
     let dir = scratch(name);

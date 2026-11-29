@@ -8,6 +8,9 @@ mod common;
 #[path = "common/signed.rs"]
 mod signed;
 
+use slideglance_session::SlidesSession;
+use slideglance_session::SlidesSnapshotOf;
+use slideglance_session::SlidesThread;
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -18,9 +21,7 @@ use slideglance_doc::{DeckModel, ENTRY, InkEdit, InkEditError, import_pptx};
 use slideglance_doc::{build, export_pptx};
 use slideglance_model::schema::p;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{
-    Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent,
-};
+use slideglance_session::{Opening, SlidesError, SlidesEvent};
 use typecore_doc::Built;
 use typecore_doc::DocError;
 use typecore_doc::Files;
@@ -28,6 +29,7 @@ use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::SessionError;
+use typecore_session::{Event, Saved, Session, SessionThread};
 
 /// The test deck imported from the package it exports: modules carrying the import marker,
 /// which a content part is written in.
@@ -411,7 +413,7 @@ fn a_thread_answers_where_the_ink_was_kept_and_builds_it() {
     }
     match thread.wait_event(patience) {
         Some(Event::Built(snapshot)) => {
-            let snapshot: slideglance_session::Snapshot<String> = snapshot;
+            let snapshot: typecore_session::Snapshot<String> = snapshot;
             let deck = snapshot.deck().cloned().unwrap();
             assert_eq!(content_parts(&deck.slides[1].slide), 1);
         }
@@ -891,7 +893,7 @@ fn a_thread_says_which_ink_the_file_could_not_take() {
                 other => panic!("an event the test does not expect: {other:?}"),
             },
             Some(Event::Built(snapshot)) => {
-                let snapshot: slideglance_session::Snapshot<String> = snapshot;
+                let snapshot: typecore_session::Snapshot<String> = snapshot;
                 last_parts = Some(content_parts(&snapshot.deck().unwrap().slides[1].slide));
             }
             _ => panic!("an event the test does not expect"),

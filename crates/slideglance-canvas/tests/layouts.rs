@@ -2,6 +2,7 @@
 //! once per layout and size, kept through an edit of a slide, and drawn again for the layout an
 //! edit changed alone.
 
+use slideglance_session::SlidesSession;
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
@@ -14,7 +15,7 @@ use image::{ImageFormat, Rgb, RgbImage};
 use slideglance_canvas::{CanvasError, DeckFonts, LAYOUT_SIZES_KEPT, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
-use slideglance_session::Session;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 
 const MASTER: &str = "masters/corporate.tsx";

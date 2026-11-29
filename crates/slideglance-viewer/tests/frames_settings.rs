@@ -25,6 +25,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 
 use egui::accesskit::Role;
@@ -34,7 +35,6 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_look::keys::ABOUT_COPY_INFO;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::MessageKind;
-use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{
@@ -44,6 +44,7 @@ use slideglance_viewer::{Page, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, framed, scratch};
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
+use typecore_session::Session;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1600.0, 1000.0);

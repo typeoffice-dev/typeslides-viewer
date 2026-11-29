@@ -4,6 +4,7 @@
 //! composed drawing and its boxes are the ones a canvas without the memo draws. The memo is
 //! cleared when faces arrive while it stands, and what it holds stays flat over many keys.
 
+use slideglance_session::SlidesSession;
 use std::sync::Arc;
 
 use slideglance_doc::{DeckModel, ENTRY};
@@ -11,7 +12,7 @@ use slideglance_draw::NodeKey;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
-use slideglance_session::Session;
+use typecore_session::Session;
 use typecore_text::editing::TextPos;
 
 use super::tests::{deck_files, font_dir, session};

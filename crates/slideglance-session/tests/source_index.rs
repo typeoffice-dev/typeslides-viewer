@@ -11,11 +11,12 @@ mod common;
 use common::deck_files;
 use slideglance_doc::{Axis, CONFIG, ENTRY, VariantSelection};
 use slideglance_lang::SLIDES_LANG;
-use slideglance_session::{Session, ValueSourceError};
+use slideglance_session::SlidesSession;
 use typecore_doc::Files;
 use typecore_lang::{SourceIndexWork, value_source};
 use typecore_registry::{Child, Node};
 use typecore_session::SourcePatch;
+use typecore_session::{Session, ValueSourceError};
 
 const KPI: &str = r##"import { TextBox } from "@slideglance/components";
 

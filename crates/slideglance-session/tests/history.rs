@@ -65,7 +65,7 @@ fn an_edit_is_recorded_as_the_smallest_patch() {
 mod typing {
     use std::time::Duration;
 
-    use slideglance_session::Session;
+    use typecore_session::Session;
     use typecore_session::{Origin, SourcePatch, TYPING_PAUSE};
 
     use super::common::session;
@@ -397,7 +397,7 @@ mod typing {
 mod composed {
     use std::time::Duration;
 
-    use slideglance_session::Session;
+    use typecore_session::Session;
     use typecore_session::{ComposedText, ComposedWords, SourcePatch};
 
     use super::common::{compare, session};
@@ -738,7 +738,7 @@ mod composed {
 }
 
 mod agent {
-    use slideglance_session::Session;
+    use typecore_session::Session;
     use typecore_session::SessionError;
     use typecore_session::{ElementPatches, Origin, PartError, SourcePatch};
 

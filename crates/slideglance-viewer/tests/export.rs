@@ -3,6 +3,7 @@
 //! frames written as screenshots. The frames that need a state only a running thread reaches
 //! are in the crate (`src/export/tests.rs`).
 
+use slideglance_session::SlidesSession;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,9 +12,9 @@ use std::time::{Duration, Instant};
 use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_session::Session;
 use slideglance_viewer::{ExportCause, ExportStage, LocationRequest, PdfExportError, Viewer};
 use typecore_session::DRAIN_INTERVAL;
+use typecore_session::Session;
 
 mod support;
 

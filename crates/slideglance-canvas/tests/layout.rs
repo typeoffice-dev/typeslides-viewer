@@ -6,6 +6,7 @@
 //! and builds and draws nothing until it is released; the edit it stands for then rebuilds and
 //! redraws one slide.
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 
 mod common;
@@ -21,7 +22,7 @@ use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_render::RenderOptions;
-use slideglance_session::Session;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 
 /// A slide px a centimetre.
