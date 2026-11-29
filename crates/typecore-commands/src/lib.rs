@@ -1,5 +1,5 @@
-//! The shapes a command table is written in, which the viewer's table and its menus use and
-//! which do not name a command of the viewer: a row ([`CommandSpec`]) over the app's command
+//! The shapes an app's command table is written in, which its table and its menus use and
+//! which name no command of an app: a row ([`CommandSpec`]) over the app's command
 //! type and what the app adds to a row, the icon it is drawn with ([`IconName`]), the inputs
 //! that give a command ([`Input`], [`Chord`]), the platforms that have it ([`Platforms`]), and
 //! the menus ([`MenuSpec`], [`MenuRow`], [`MenuRole`], [`SystemRow`]).
@@ -9,7 +9,7 @@ use typecore_l10n::Key as TextKey;
 
 /// One row of a command table: the command, the identifier a menu row, a setting, a log and
 /// the embed protocol carry, its name and icon, the inputs that give it, the platforms that
-/// have it, and what the product adds to the row (`X`: the viewer's group and availability).
+/// have it, and what the product adds to the row (`X`: in the viewer, its group and availability).
 #[derive(Debug)]
 pub struct CommandSpec<C: 'static, X: 'static> {
     pub command: C,
@@ -118,12 +118,12 @@ impl Chord {
 pub enum Input {
     /// A key with modifiers.
     Chord(Chord),
-    /// A press of the primary pointer button on the slide.
+    /// A press of the primary pointer button on the page.
     Click,
-    /// A press on a shape of the slide shown that starts one of its trigger sequences, by the
-    /// pointer or, from the keyboard, on the shape's button.
+    /// A press on an element of the page shown that starts one of its trigger sequences, by
+    /// the pointer or, from the keyboard, on the element's button.
     ShapeClick,
-    /// A slide number typed, then Return.
+    /// A page number typed, then Return.
     NumberThenReturn,
     /// The platform's copy, ⌘C (Ctrl+C): its own event (`egui::Event::Copy`), which the
     /// browser gives inside its copy event, the one place a page may write the clipboard.
