@@ -186,10 +186,6 @@ pub struct Session {
     drawn_changes: PartChanges,
     /// The font files of the last build that succeeded ([`Session::font_files`]).
     font_files: Arc<FontFiles>,
-    /// The slides of the last build that succeeded by key ([`Session::slide_keys`]).
-    slide_keys: Arc<SlideKeys>,
-    /// What reading the builds' changes cost ([`Session::change_work`]).
-    change_work: ChangeWork,
     /// Whether a font file changed since `font_files` was read.
     fonts_stale: bool,
     /// Whether the session only views the deck: it takes changes made from outside and
@@ -200,22 +196,14 @@ pub struct Session {
     variant: VariantSelection,
     /// The deck's variant settings as its config last read; none for a deck without them.
     variants: Arc<VariantChoices>,
-    /// What names the slides of the PPTX package the session views; `None` for a deck folder.
-    package: Option<Arc<PackageNames>>,
     /// Where the files the deck's pictures link are read from ([`Session::linked`]).
     linked: Option<Arc<dyn LinkedSource>>,
     #[cfg(not(target_arch = "wasm32"))]
     followed: Option<Followed>,
-    /// The PPTX package the session views from memory, with the changes it holds for it
-    /// ([`Session::export_package`]).
-    held: Option<held::Held>,
     /// What a drain found changed from outside while a window held the changes
     /// ([`Session::outside_change`]), taken with the next drain.
     #[cfg(not(target_arch = "wasm32"))]
     stashed: Option<Report>,
-    /// The ink edits written into a PPTX file in the background.
-    #[cfg(not(target_arch = "wasm32"))]
-    inks: ink::InkWrites,
     /// The browser folder a writing session in the browser writes ([`Session::open_browser`]).
     #[cfg(target_arch = "wasm32")]
     browser: Option<BrowserPlace>,
@@ -227,10 +215,30 @@ pub struct Session {
     index_changed: Option<BTreeSet<String>>,
     /// The change a drag shows before it is let go ([`Session::draft`]).
     draft: Option<draft::Draft>,
+    /// What the presentation keeps of the session: its slides by key, its PPTX package and the
+    /// ink written into it.
+    slides: SlidesState,
     /// The corrected pictures the builds put off, computed apart ([`Session::poll_bakes`]);
     /// none in the browser, where no thread computes them.
     #[cfg(not(target_arch = "wasm32"))]
     baking: Baking,
+}
+
+/// What the presentation keeps of a session.
+#[derive(Default)]
+struct SlidesState {
+    /// The slides of the last build that succeeded by key ([`Session::slide_keys`]).
+    slide_keys: Arc<SlideKeys>,
+    /// What reading the builds' changes cost ([`Session::change_work`]).
+    change_work: ChangeWork,
+    /// What names the slides of the PPTX package the session views; `None` for a deck folder.
+    package: Option<Arc<PackageNames>>,
+    /// The PPTX package the session views from memory, with the changes it holds for it
+    /// ([`Session::export_package`]).
+    held: Option<held::Held>,
+    /// The ink edits written into a PPTX file in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    inks: ink::InkWrites,
 }
 
 /// What a session is opened for, fixed before its first build.
@@ -316,25 +324,20 @@ impl Session {
             drawn_changes: PartChanges::default(),
             font_files: FontFiles::none(),
             fonts_stale: true,
-            slide_keys: Arc::default(),
-            change_work: ChangeWork::default(),
             viewing,
             variant: VariantSelection::default(),
             variants: Arc::default(),
-            package: None,
             linked: None,
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
-            held: None,
             #[cfg(not(target_arch = "wasm32"))]
             stashed: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            inks: ink::InkWrites::default(),
             #[cfg(target_arch = "wasm32")]
             browser: None,
             source_index: SourceIndex::new(&SLIDES_LANG),
             index_changed: None,
             draft: None,
+            slides: SlidesState::default(),
             #[cfg(not(target_arch = "wasm32"))]
             baking: Baking::default(),
         }
@@ -613,8 +616,8 @@ impl Session {
             f
         });
         let mut session = Session::with_sources(files, ENTRY, fonts, progress, Use::View);
-        session.held = held;
-        session.package = Some(Arc::new(PackageNames { file, slide_ids }));
+        session.slides.held = held;
+        session.slides.package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
         {
             session.followed = followed;
@@ -657,8 +660,8 @@ impl Session {
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
         let mut session =
             Session::with_sources_stepping(files, ENTRY, fonts, progress, Use::View).await;
-        session.held = held;
-        session.package = Some(Arc::new(PackageNames {
+        session.slides.held = held;
+        session.slides.package = Some(Arc::new(PackageNames {
             file: String::new(),
             slide_ids,
         }));
@@ -798,13 +801,13 @@ impl Session {
 
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
     pub fn package(&self) -> Option<&Arc<PackageNames>> {
-        self.package.as_ref()
+        self.slides.package.as_ref()
     }
 
     /// Names the PPTX package the session views `file` (a file name, not a path), as a
     /// locator names it: a package read from memory comes with no name of its own.
     pub fn name_package(&mut self, file: &str) {
-        if let Some(names) = &mut self.package {
+        if let Some(names) = &mut self.slides.package {
             Arc::make_mut(names).file = file.to_string();
         }
     }
@@ -1588,7 +1591,7 @@ impl Session {
                         self.reimport = None;
                         self.forget_package_names();
                         self.reimport_fresh = false;
-                        if let Some(names) = &mut self.package
+                        if let Some(names) = &mut self.slides.package
                             && names.slide_ids != slide_ids
                         {
                             Arc::make_mut(names).slide_ids = slide_ids;
@@ -1745,35 +1748,37 @@ impl Session {
     pub(crate) fn take_built(&mut self, built: Built, fresh: Option<&[usize]>) {
         let deck_model = DeckModel::of(&built);
         let keys = match (fresh, &self.built) {
-            (Some(fresh), Some(_)) => SlideKeys::after(&self.slide_keys, &deck_model.deck, fresh),
+            (Some(fresh), Some(_)) => {
+                SlideKeys::after(&self.slides.slide_keys, &deck_model.deck, fresh)
+            }
             _ => Arc::new(SlideKeys::of(&deck_model.deck)),
         };
         let (changes, drawn) = match (&self.built, fresh) {
             (Some(old), Some(fresh))
-                if !self.slide_keys.has_shared_keys() && !keys.has_shared_keys() =>
+                if !self.slides.slide_keys.has_shared_keys() && !keys.has_shared_keys() =>
             {
                 let read = Fresh {
                     old,
                     new: &built,
                     fresh,
-                    old_keys: &self.slide_keys,
+                    old_keys: &self.slides.slide_keys,
                     new_keys: &keys,
                 };
-                let applied = read.between(&mut self.change_work);
-                let drawn = read.drawn_between(&applied, &mut self.change_work);
+                let applied = read.between(&mut self.slides.change_work);
+                let drawn = read.drawn_between(&applied, &mut self.slides.change_work);
                 (applied, drawn)
             }
             (Some(old), _) => {
                 let (applied, compared) = changes_between_counting(old, &built);
                 let drawn = drawn_changes_between(old, &built, &applied);
-                self.change_work.whole_walks += 1;
-                self.change_work.slides_read += deck_model.deck.slides.len() as u64;
-                self.change_work.slides_compared += compared as u64;
+                self.slides.change_work.whole_walks += 1;
+                self.slides.change_work.slides_read += deck_model.deck.slides.len() as u64;
+                self.slides.change_work.slides_compared += compared as u64;
                 (applied, drawn)
             }
             (None, _) => (PartChanges::everything(), PartChanges::everything()),
         };
-        self.slide_keys = keys;
+        self.slides.slide_keys = keys;
         self.part_changes.merge(changes);
         self.drawn_changes.merge(drawn);
         self.built = Some(built);
@@ -1786,12 +1791,12 @@ impl Session {
     /// The slides of the last build that succeeded by key, shared until a build changes the
     /// slide count or the key or slide layout at an index.
     pub fn slide_keys(&self) -> &Arc<SlideKeys> {
-        &self.slide_keys
+        &self.slides.slide_keys
     }
 
     /// What reading the builds' changes cost so far.
     pub fn change_work(&self) -> ChangeWork {
-        self.change_work
+        self.slides.change_work
     }
 
     /// The deck's own font files as the last build that succeeded read them: the files under
