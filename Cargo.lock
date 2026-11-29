@@ -6544,8 +6544,12 @@ version = "0.1.0-preview.23"
 dependencies = [
  "js-sys",
  "libc",
+ "log",
  "notify",
+ "sha2",
  "slideglance-font",
+ "slideglance-image",
+ "typecore-apphost",
  "typecore-doc",
  "typecore-lang",
  "typecore-model",
