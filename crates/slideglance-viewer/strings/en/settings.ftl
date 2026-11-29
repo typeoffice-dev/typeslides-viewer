@@ -13,12 +13,6 @@ viewer-settings-section-about = About
 
 ## General
 viewer-settings-group-language = Language
-viewer-settings-group-appearance = Appearance
-viewer-settings-appearance = Theme
-    .description = The colours of the app's screens. Slides and slide shows keep their own colours.
-viewer-settings-appearance-system = Follow the system setting
-viewer-settings-appearance-light = Light
-viewer-settings-appearance-dark = Dark
 viewer-settings-group-start = Start
 viewer-settings-language = Display language
     .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.

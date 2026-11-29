@@ -34,3 +34,9 @@ look-picker-blue = Blue
 look-picker-recent = Recent Colors
 look-picker-ok = OK
 look-picker-cancel = Cancel
+
+## Settings
+
+look-group-personal = Personalize
+look-dark-mode-off = Turn off Dark Mode
+    .description = When on, the app's screens are drawn light even while the system is in Dark Mode. Slides and slide shows keep their own colours.

@@ -29,22 +29,22 @@ use typecore_look::{Icon, Look};
 use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::commands::Command;
 use crate::commands::ViewerCommands;
-use crate::components::{AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup};
+use crate::components::{
+    AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
+};
 use crate::keys::{
     VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_REPOSITORY,
     VIEWER_SETTINGS_A11Y_ANNOUNCE, VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_FOCUS, VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_MOTION, VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_MOTION_PLAY, VIEWER_SETTINGS_A11Y_MOTION_REDUCE,
-    VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_APPEARANCE,
-    VIEWER_SETTINGS_APPEARANCE__DESCRIPTION, VIEWER_SETTINGS_APPEARANCE_DARK,
-    VIEWER_SETTINGS_APPEARANCE_LIGHT, VIEWER_SETTINGS_APPEARANCE_SYSTEM, VIEWER_SETTINGS_BACK,
-    VIEWER_SETTINGS_GROUP_APPEARANCE, VIEWER_SETTINGS_GROUP_LANGUAGE, VIEWER_SETTINGS_LANGUAGE,
-    VIEWER_SETTINGS_LANGUAGE__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE_SYSTEM,
-    VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
-    VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
-    VIEWER_SETTINGS_SECTION_FONTS, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
-    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SECTIONS,
+    VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_BACK, VIEWER_SETTINGS_GROUP_LANGUAGE,
+    VIEWER_SETTINGS_LANGUAGE, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
+    VIEWER_SETTINGS_LANGUAGE_SYSTEM, VIEWER_SETTINGS_PDF_HIDDEN,
+    VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION, VIEWER_SETTINGS_SECTION_ABOUT,
+    VIEWER_SETTINGS_SECTION_ACCESSIBILITY, VIEWER_SETTINGS_SECTION_FONTS,
+    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF, VIEWER_SETTINGS_SECTION_SHOW,
+    VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SECTIONS,
 };
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
@@ -258,35 +258,13 @@ impl Viewer {
         self.start_rows(ui, intents);
     }
 
-    /// 「일반 › 모양」: the theme the screens are drawn in.
+    /// 「일반 › 개인 설정」: 「어둡게 모드 끄기」, the group both apps draw.
     fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.look, &self.l10n);
-        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_APPEARANCE)).show(ui, |ui| {
-            let name = l10n.text(VIEWER_SETTINGS_APPEARANCE);
-            let options = vec![
-                (
-                    Appearance::System,
-                    l10n.text(VIEWER_SETTINGS_APPEARANCE_SYSTEM),
-                ),
-                (
-                    Appearance::Light,
-                    l10n.text(VIEWER_SETTINGS_APPEARANCE_LIGHT),
-                ),
-                (Appearance::Dark, l10n.text(VIEWER_SETTINGS_APPEARANCE_DARK)),
-            ];
-            let chosen = options
-                .iter()
-                .position(|(appearance, _)| *appearance == self.settings.appearance)
-                .unwrap_or(0);
-            let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_APPEARANCE__DESCRIPTION))
-                .show(ui, |ui| {
-                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
-                });
-            if let Some(appearance) = picked {
-                intents.push(Intent::Appearance(appearance));
-            }
-        });
+        if let Some(appearance) =
+            AppearanceGroup::new(&self.look, &self.l10n, self.settings.appearance).show(ui)
+        {
+            intents.push(Intent::Appearance(appearance));
+        }
     }
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.

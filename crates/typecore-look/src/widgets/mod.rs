@@ -84,7 +84,7 @@ pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use overlay::{Drawer, OverlayResponse, Sheet};
 pub use page_title::PageTitle;
 pub use popover::{Report, ReportAnswer, ReportRow, ReportSection, report_frame};
-pub use settings::{SettingGroup, SettingRow};
+pub use settings::{AppearanceGroup, SettingGroup, SettingRow};
 pub use side_menu::{SideMenu, SideMenuAnswer, SideMenuEntry};
 pub use start::{
     RecentAction, RecentEntry, RecentKind, RecentList, RecentTexts, StartAction, StartPage,

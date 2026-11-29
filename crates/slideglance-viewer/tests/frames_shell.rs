@@ -36,7 +36,6 @@ use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
     VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
-use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
 use typecore_commands::CoreCommand;
@@ -270,13 +269,14 @@ fn normal_snapshot() {
     h.snapshot("shell_normal");
 }
 
-/// The normal view in the dark theme: the chrome in the dark palette, the slide as authored.
+/// The normal view in the dark theme the system draws: the chrome in the dark palette, the
+/// slide as authored.
 #[test]
 fn normal_dark_snapshot() {
     let dir = scratch("shell-normal-dark");
-    let mut v = deck_viewer(&dir);
-    v.change_settings(|s| s.appearance = Appearance::Dark);
+    let v = deck_viewer(&dir);
     let mut h = harness_in(v, Language::Korean, WINDOW);
+    h.input_mut().system_theme = Some(Theme::Dark);
     support::settle(&mut h, |s| &s.viewer);
     assert_eq!(h.ctx.theme(), Theme::Dark);
     h.snapshot("shell_normal_dark");
@@ -286,14 +286,11 @@ fn normal_dark_snapshot() {
 /// the text pixel farthest from the pane's background is the ink, in both themes.
 #[test]
 fn notes_words_are_drawn_in_the_themes_notes_ink() {
-    for (appearance, theme, palette) in [
-        (Appearance::Light, Theme::Light, &LIGHT),
-        (Appearance::Dark, Theme::Dark, &DARK),
-    ] {
+    for (theme, palette) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
         let dir = scratch(&format!("shell-notes-ink-{theme:?}"));
-        let mut v = deck_viewer(&dir);
-        v.change_settings(|s| s.appearance = appearance);
+        let v = deck_viewer(&dir);
         let mut h = harness_in(v, Language::Korean, WINDOW);
+        h.input_mut().system_theme = Some(theme);
         support::settle(&mut h, |s| &s.viewer);
         assert_eq!(h.ctx.theme(), theme);
         let name = text(Language::Korean, VIEWER_NOTES_PANE_NAME);

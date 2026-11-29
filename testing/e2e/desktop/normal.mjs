@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { entries, menuRow, waitShown, zoom } from "./commands.mjs";
-import { DECK_NAME, FRAME_SLIDE, KEY_CODES, SIDE_MENU, check, chords, label, menu, settle, start, toFrameSlide, using, waitData, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, SIDE_MENU, check, chords, label, menu, settle, start, systemDark, toFrameSlide, using, waitData, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -67,12 +67,14 @@ export const normalScenarios = [
     async run(ctx) {
       // In each theme the notes' words are drawn in that theme's notes ink, whatever colour the
       // notes state (the frame deck's notes are dark text from the notes master).
+      // The dark theme is the system's: the machine that runs the lane keeps it dark.
+      check(systemDark(), "the system's appearance is not dark: the dark notes ink cannot be drawn without changing it");
       for (const theme of ["light", "dark"]) {
         const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
         const home = ctx.folder(`home-notes-${theme}`);
         const data = join(home, "Library", "Application Support", "SlideGlance");
         mkdirSync(data, { recursive: true });
-        writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: theme }));
+        writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: theme === "dark" ? "system" : "light" }));
         await using(await start(ctx, { home, args: [deck] }), async (app) => {
           await toFrameSlide(ctx, app);
           const pane = await app.waitFor(notesPane(ctx), "the notes pane, open with the presentation");

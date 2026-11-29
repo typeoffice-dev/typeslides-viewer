@@ -5,7 +5,7 @@
 
 mod support;
 
-use egui::{Key, Modifiers, Role};
+use egui::{Key, Modifiers, Role, Theme};
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
@@ -136,7 +136,8 @@ fn a_theme_change_leaves_the_build_and_the_drawings_alone() {
     let deck = std::ptr::from_ref(viewer(&h).presentation().expect("a deck"));
     let drawn = viewer(&h).canvas().cache().work().drawn;
     assert!(drawn > 0);
-    for appearance in [Appearance::Dark, Appearance::Light] {
+    h.input_mut().system_theme = Some(Theme::Dark);
+    for appearance in [Appearance::System, Appearance::Light] {
         h.state_mut()
             .viewer
             .change_settings(|s| s.appearance = appearance);

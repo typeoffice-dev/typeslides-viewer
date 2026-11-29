@@ -6,7 +6,6 @@ mod support;
 use egui::{Rect, Theme};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_l10n::Language;
@@ -14,15 +13,15 @@ use typecore_l10n::Language;
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 
 /// The test deck in the window, in the theme `appearance`, shown in `view`.
-fn themed(name: &str, appearance: Appearance, view: View) -> Harness<'static, Framed> {
+fn themed(name: &str, system: Theme, view: View) -> Harness<'static, Framed> {
     let dir = scratch(name);
     let mut v: Viewer = viewer_in(&dir);
     v.open_path(&deck_in(&dir, "분기 보고"));
     support::opened(&mut v);
-    v.change_settings(|s| s.appearance = appearance);
     v.go_to(0);
     v.set_view(view);
     let mut h = framed(v, Language::Korean, WINDOW);
+    h.input_mut().system_theme = Some(system);
     support::settle(&mut h, |s| &s.viewer);
     h
 }
@@ -46,9 +45,9 @@ fn picture(h: &mut Harness<'static, Framed>, label: &str) -> image::RgbaImage {
 #[test]
 fn a_slide_is_drawn_alike_in_both_themes() {
     for (view, label) in [(View::Normal, "슬라이드 1"), (View::Show, "슬라이드 1")] {
-        let mut light = themed("rules-b-theme-light", Appearance::Light, view);
+        let mut light = themed("rules-b-theme-light", Theme::Light, view);
         assert_eq!(light.ctx.theme(), Theme::Light);
-        let mut dark = themed("rules-b-theme-dark", Appearance::Dark, view);
+        let mut dark = themed("rules-b-theme-dark", Theme::Dark, view);
         assert_eq!(dark.ctx.theme(), Theme::Dark);
         let (a, b) = (picture(&mut light, label), picture(&mut dark, label));
         assert_eq!(
