@@ -24,7 +24,7 @@ use typecore_render::RenderError;
 
 use crate::Viewer;
 use crate::commands::Command;
-use crate::components::FailedSlide;
+use crate::components::FailedPage;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::font_fetch::FontTransport;
 use crate::font_fetch::{After, FetchFailure, FontDownloads, FontPlace};
@@ -579,13 +579,13 @@ pub(crate) fn waiting_card(
     let card = if missing.is_empty() || fetching {
         // The faces are on their way: the app's own on the web, or the group being fetched.
         match problem {
-            Some(_) if missing.is_empty() => FailedSlide::new(
+            Some(_) if missing.is_empty() => FailedPage::new(
                 look,
                 l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
                 l10n.text(VIEWER_REASON_SLIDE_WAITING),
                 rect,
             ),
-            _ => FailedSlide::new(
+            _ => FailedPage::new(
                 look,
                 l10n.text(keys::VIEWER_FONTS_DOWNLOADING_TITLE),
                 l10n.text_with(keys::VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
@@ -601,7 +601,7 @@ pub(crate) fn waiting_card(
             place_message(&group_place(downloads, group)),
         )
         .number("number", (index + 1) as f64);
-        let card = FailedSlide::new(
+        let card = FailedPage::new(
             look,
             l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
             l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE__HINT, &args),

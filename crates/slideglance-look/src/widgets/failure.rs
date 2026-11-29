@@ -1,5 +1,5 @@
 //! What stands in the place of what could not be made: the card of a slide that could not be
-//! drawn ([`FailedSlide`]) and the page of a presentation that did not build ([`BuildFailure`]).
+//! drawn ([`FailedPage`]) and the page of a presentation that did not build ([`BuildFailure`]).
 
 use std::sync::Arc;
 
@@ -28,7 +28,7 @@ fn centred(ui: &Ui, galley: Arc<Galley>, color: Color32, x: f32, y: f32) -> f32 
 /// 「상태와 문구」 그리지 못한 슬라이드). The card stands in for a slide, so it keeps a slide's white
 /// and the light text in every theme, in the window and on a show's black alike.
 #[derive(Debug)]
-pub struct FailedSlide<'a> {
+pub struct FailedPage<'a> {
     look: &'a Look,
     title: ScreenText,
     reason: ScreenText,
@@ -37,11 +37,11 @@ pub struct FailedSlide<'a> {
     action: Option<ScreenText>,
 }
 
-impl<'a> FailedSlide<'a> {
+impl<'a> FailedPage<'a> {
     /// The card titled `title` saying `reason`, over `rect`.
     #[must_use]
     pub fn new(look: &'a Look, title: ScreenText, reason: ScreenText, rect: Rect) -> Self {
-        FailedSlide {
+        FailedPage {
             look,
             title,
             reason,
@@ -134,7 +134,7 @@ impl<'a> FailedSlide<'a> {
     }
 }
 
-impl Widget for FailedSlide<'_> {
+impl Widget for FailedPage<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         self.show(ui).0
     }

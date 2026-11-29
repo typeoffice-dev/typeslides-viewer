@@ -121,10 +121,10 @@ pub struct Palette {
     pub reading_title_ink: Color32,
     /// A preview's border, the hatching of a preview being drawn (fill and stripe), and a
     /// section header's and a slide number's text (viewer.md 「색」 미리 보기).
-    pub slide_border: Color32,
-    pub slide_pending: Color32,
-    pub slide_pending_stripe: Color32,
-    pub slide_label: Color32,
+    pub page_border: Color32,
+    pub page_pending: Color32,
+    pub page_pending_stripe: Color32,
+    pub page_label: Color32,
     /// The plate under a hidden slide's eye mark (viewer.md 「색」 숨긴 슬라이드 표시).
     pub hidden_plate: Color32,
     /// A zoomed slide's scroll bars (viewer.md 「색」 스크롤 막대).
@@ -205,10 +205,10 @@ pub const LIGHT: Palette = Palette {
     progress_fill: rgb(0x5C5C5C),
     reading_title_fill: rgb(0xFFFFFF),
     reading_title_ink: rgb(0x595959),
-    slide_border: rgb(0xD0D0D0),
-    slide_pending: rgb(0xF2F2F2),
-    slide_pending_stripe: rgb(0xE9E9E9),
-    slide_label: rgb(0x212121),
+    page_border: rgb(0xD0D0D0),
+    page_pending: rgb(0xF2F2F2),
+    page_pending_stripe: rgb(0xE9E9E9),
+    page_label: rgb(0x212121),
     hidden_plate: rgb(0xFFFFFF),
     scroll_thumb: rgb(0xC9C9C9),
 };
@@ -275,10 +275,10 @@ pub const DARK: Palette = Palette {
     progress_fill: rgb(0xA7A6A6),
     reading_title_fill: rgb(0x212121),
     reading_title_ink: rgb(0xA7A6A6),
-    slide_border: rgb(0x4A4A4A),
-    slide_pending: rgb(0x3A3A3A),
-    slide_pending_stripe: rgb(0x333333),
-    slide_label: rgb(0xFFFFFF),
+    page_border: rgb(0x4A4A4A),
+    page_pending: rgb(0x3A3A3A),
+    page_pending_stripe: rgb(0x333333),
+    page_label: rgb(0xFFFFFF),
     hidden_plate: rgb(0x2B2B2B),
     scroll_thumb: rgb(0x5A5A5A),
 };

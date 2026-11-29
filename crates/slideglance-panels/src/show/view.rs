@@ -53,7 +53,7 @@ use crate::keys::{
 };
 use crate::shown::Shown;
 use slideglance_look::widgets::{
-    ClickHighlight, CommandButton, EndScreen, FailedSlide, Place, ShowToolButton, ShowTools,
+    ClickHighlight, CommandButton, EndScreen, FailedPage, Place, ShowToolButton, ShowTools,
     TriggerSpot,
 };
 
@@ -1174,7 +1174,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 &Args::new().number("number", index as f64 + 1.0),
             );
             let reason = self.l10n.message(&self.host.failed_reason(error));
-            ui.add(FailedSlide::new(
+            ui.add(FailedPage::new(
                 self.look,
                 title,
                 reason,

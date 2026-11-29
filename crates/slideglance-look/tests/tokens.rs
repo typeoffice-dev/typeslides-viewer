@@ -207,10 +207,10 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
         (
             "미리 보기",
             vec![
-                p.slide_border,
-                p.slide_pending,
-                p.slide_pending_stripe,
-                p.slide_label,
+                p.page_border,
+                p.page_pending,
+                p.page_pending_stripe,
+                p.page_label,
             ],
         ),
         ("숨긴 슬라이드 표시", vec![p.hidden_plate]),
@@ -681,7 +681,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("왼쪽 {}", number(slides::SECTION_INSET)),
                 number(slides::SECTION_TEXT),
-                hex(LIGHT.slide_label),
+                hex(LIGHT.page_label),
             ],
         ),
         (
@@ -691,7 +691,7 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("{} ×", number(slides::SORTER_WIDTH)),
                 format!("행 간격(위끝 사이) {}", number(slides::SORTER_ROW)),
                 format!("사이가 {} 이상", number(slides::SORTER_GAP)),
-                format!("테두리 1 `{}`", hex(LIGHT.slide_border)),
+                format!("테두리 1 `{}`", hex(LIGHT.page_border)),
                 format!("강조색 {}", number(slides::CHOSEN_WIDTH)),
             ],
         ),
@@ -700,7 +700,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("미리 보기 아래 {}", number(slides::NUMBER_GAP)),
                 number(slides::NUMBER_TEXT),
-                hex(LIGHT.slide_label),
+                hex(LIGHT.page_label),
             ],
         ),
         (

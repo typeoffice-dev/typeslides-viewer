@@ -331,7 +331,7 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: ".vw-pop (70-viewer.js)",
     },
     CatalogueEntry {
-        widget: "FailedSlide",
+        widget: "FailedPage",
         parts: &[],
         mockup: "the failed slide's card (.vw-fail)",
     },

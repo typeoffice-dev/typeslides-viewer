@@ -152,7 +152,7 @@ fn pairs(p: &Palette) -> Vec<(&'static str, Color32, Color32)> {
     out.push(("on_ink", p.on_ink, p.on));
     out.push(("on_accent", p.on_accent, p.accent));
     out.push(("link", p.link, p.panel));
-    out.push(("slide_label", p.slide_label, p.workspace));
+    out.push(("page_label", p.page_label, p.workspace));
     out.push((
         "reading_title_ink",
         p.reading_title_ink,

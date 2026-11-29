@@ -7,7 +7,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_look::Icon;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::{
-    BuildFailure, CaptionLine, ClickHighlight, CommandButton, EndScreen, ErrorRow, FailedSlide,
+    BuildFailure, CaptionLine, ClickHighlight, CommandButton, EndScreen, ErrorRow, FailedPage,
     MediaBar, MediaBarNames, NextEnd, Place, PresenterButton, PresenterLine, PresenterProgress,
     PresenterText, PresenterTool, ShowTools, StripTile, Surface, TriggerSpot,
 };
@@ -26,7 +26,7 @@ pub(super) fn failed_slide_snapshot() {
             &Args::new().number("number", 3.0),
         );
         let reason = copy(&s.l10n, "w-failed-reason");
-        ui.add(FailedSlide::new(&s.look, title, reason, rect));
+        ui.add(FailedPage::new(&s.look, title, reason, rect));
     });
     finish(&mut h, "viewer_failed_slide");
 }

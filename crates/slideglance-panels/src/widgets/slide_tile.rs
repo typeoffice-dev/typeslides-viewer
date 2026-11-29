@@ -280,7 +280,7 @@ impl Widget for SlideTile<'_> {
             painter.rect_stroke(
                 picture,
                 CornerRadius::ZERO,
-                Stroke::new(LINE_WIDTH, colors(ui).slide_border),
+                Stroke::new(LINE_WIDTH, colors(ui).page_border),
                 StrokeKind::Inside,
             );
             if self.chosen {
@@ -295,7 +295,7 @@ impl Widget for SlideTile<'_> {
             let galley = painter.layout_no_wrap(
                 self.number.as_str().to_owned(),
                 font,
-                colors(ui).slide_label,
+                colors(ui).page_label,
             );
             let at = match self.place {
                 // Right-aligned in the column, 16 from the preview (PowerPoint 16.114, measured).
@@ -312,12 +312,12 @@ impl Widget for SlideTile<'_> {
                 ),
             };
             let number_rect = Rect::from_min_size(at, galley.size());
-            painter.galley(at, galley, colors(ui).slide_label);
+            painter.galley(at, galley, colors(ui).page_label);
             if self.hidden {
                 painter.hline(
                     number_rect.x_range(),
                     number_rect.center().y,
-                    Stroke::new(LINE_WIDTH, colors(ui).slide_label),
+                    Stroke::new(LINE_WIDTH, colors(ui).page_label),
                 );
             }
         }
