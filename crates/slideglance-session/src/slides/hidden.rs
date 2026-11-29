@@ -32,14 +32,14 @@ use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
-use super::Place;
-use super::Session;
-use super::kept::Saved;
-#[cfg(not(target_arch = "wasm32"))]
-use super::kept::Stamp;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
+use crate::Saved;
+use crate::Session;
 use crate::SlidesError;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::session::FollowedPlace;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::session::Stamp;
 use typecore_session::SessionError;
 use typecore_session::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
@@ -61,11 +61,11 @@ impl Session {
         // The package is written whole from the file on disk: the ink written later goes first.
         #[cfg(not(target_arch = "wasm32"))]
         self.wait_for_ink_writes();
-        let built = match (&self.built, &self.problem) {
+        let built = match (self.built(), self.problem()) {
             (Some(built), None) => built,
             _ => return Err(SessionError::Unbuilt),
         };
-        let changes: Vec<Change> = slides_hidden_patches(built, &self.files, slides, hidden)
+        let changes: Vec<Change> = slides_hidden_patches(built, self.files(), slides, hidden)
             .map_err(SlidesError::Hidden)?
             .into_iter()
             .map(|p| {
@@ -94,8 +94,8 @@ impl Session {
         if changes.is_empty() {
             return Ok(saved);
         }
-        if !self.viewing {
-            self.change(changes, Origin::Edit, Vec::new())?;
+        if !self.is_viewing() {
+            self.edit_changes(&changes)?;
             return Ok(saved);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -106,17 +106,16 @@ impl Session {
             parts: Vec::new(),
             mark: None,
         };
-        let back = entry.apply(&mut self.files)?;
+        let back = self.apply_unrecorded(&entry)?;
         let touched = entry.files();
-        if let Err(e) = self.write(&touched) {
-            back.apply(&mut self.files)?;
+        if let Err(e) = self.write_files(&touched) {
+            self.apply_unrecorded(&back)?;
             return Err(e);
         }
         if let Some(held) = &mut self.slides_mut().held {
             held.record_hidden(&before, hidden);
         }
-        self.mark(touched);
-        self.build();
+        self.rebuild(touched);
         #[cfg(not(target_arch = "wasm32"))]
         if signature_dropped {
             return Ok(Saved::FileSignatureDropped);
@@ -133,15 +132,13 @@ impl Session {
         slides: &BTreeSet<usize>,
         hidden: bool,
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
-        match self.followed.as_mut().map(|f| &mut f.place) {
-            Some(Place::Folder(folder)) => Ok((
-                Some(WriteLock::acquire(&folder.root, &PRESENTATION_FOLDER)?),
-                false,
-            )),
-            Some(Place::Package(package)) => {
-                let (stamp, signature_dropped) =
-                    write_package(&package.file, &package.limits, slides, hidden)?;
-                package.own.set(stamp);
+        match self.followed_place() {
+            Some(FollowedPlace::Folder { root }) => {
+                Ok((Some(WriteLock::acquire(root, &PRESENTATION_FOLDER)?), false))
+            }
+            Some(FollowedPlace::Package { file, limits, own }) => {
+                let (stamp, signature_dropped) = write_package(file, limits, slides, hidden)?;
+                own.set(stamp);
                 Ok((None, signature_dropped))
             }
             None => Ok((None, false)),

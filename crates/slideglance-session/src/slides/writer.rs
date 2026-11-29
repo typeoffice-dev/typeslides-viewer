@@ -25,8 +25,8 @@ use slideglance_pptx::{InkPartEdit, set_slide_ink};
 use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 
-use super::kept::{Own, Stamp};
 use crate::SlidesError;
+use crate::session::{Own, Stamp};
 use typecore_session::SessionError;
 use typecore_session::Waker;
 

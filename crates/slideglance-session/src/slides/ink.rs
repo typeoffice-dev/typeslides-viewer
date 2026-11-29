@@ -39,15 +39,15 @@ use typecore_model::assets::{DeckFiles, FileBytes};
 use typecore_package::ReadLimits;
 
 #[cfg(not(target_arch = "wasm32"))]
-use super::Place;
-#[cfg(not(target_arch = "wasm32"))]
-use super::kept::Stamp;
-#[cfg(not(target_arch = "wasm32"))]
 use super::writer::{Outcome, PackageWriter, Pending};
-use super::{Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
 use crate::SlidesError;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::session::FollowedPlace;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::session::Stamp;
+use crate::{Saved, Session};
 use typecore_session::SessionError;
 use typecore_session::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
@@ -140,8 +140,8 @@ impl Session {
         if changes.is_empty() {
             return Ok(saved);
         }
-        if !self.viewing {
-            self.change(changes, Origin::Edit, Vec::new())?;
+        if !self.is_viewing() {
+            self.edit_changes(&changes)?;
             return Ok(saved);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -153,12 +153,11 @@ impl Session {
                 parts: Vec::new(),
                 mark: None,
             };
-            let back = entry.apply(&mut self.files)?;
+            let back = self.apply_unrecorded(&entry)?;
             let touched = entry.files();
             self.note_package_names(&change.package);
             saved.ticket = self.queue_ink_write(slide, change.package, back, touched.clone());
-            self.mark(touched);
-            self.build();
+            self.rebuild(touched);
             return Ok(saved);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -171,17 +170,16 @@ impl Session {
             parts: Vec::new(),
             mark: None,
         };
-        let back = entry.apply(&mut self.files)?;
+        let back = self.apply_unrecorded(&entry)?;
         let touched = entry.files();
-        if let Err(e) = self.write(&touched) {
-            back.apply(&mut self.files)?;
+        if let Err(e) = self.write_files(&touched) {
+            self.apply_unrecorded(&back)?;
             return Err(e);
         }
         if let Some(held) = &mut self.slides_mut().held {
             held.record_ink(slide, &change.package);
         }
-        self.mark(touched);
-        self.build();
+        self.rebuild(touched);
         #[cfg(not(target_arch = "wasm32"))]
         if signature_dropped {
             saved.saved = Saved::FileSignatureDropped;
@@ -200,7 +198,9 @@ impl Session {
         &mut self,
         slides: &[(usize, &[InkEdit])],
     ) -> Result<Vec<String>, SessionError> {
-        self.writable()?;
+        if self.is_viewing() {
+            return Err(SessionError::Viewing);
+        }
         // A slide named twice takes its edits in the order given, as one change.
         let mut merged: Vec<(usize, Vec<InkEdit>)> = Vec::new();
         for (slide, edits) in slides {
@@ -213,7 +213,7 @@ impl Session {
             merged.iter().map(|(s, e)| (*s, e.as_slice())).collect();
         let (changes, made) = self.ink_changes(&slides)?;
         if !changes.is_empty() {
-            self.change(changes, Origin::Edit, Vec::new())?;
+            self.edit_changes(&changes)?;
         }
         Ok(made.into_iter().flat_map(|c| c.added).collect())
     }
@@ -230,7 +230,7 @@ impl Session {
         slides: &[(usize, &[InkEdit])],
     ) -> Result<(Vec<Change>, Vec<InkChange>), SessionError> {
         let taken = self.package_names();
-        let built = match (&self.built, &self.problem) {
+        let built = match (self.built(), self.problem()) {
             (Some(built), None) => built,
             _ => return Err(SessionError::Unbuilt),
         };
@@ -267,7 +267,7 @@ impl Session {
                 .then_with(|| placed[b].1.cmp(&placed[a].1))
         });
         let mut overlay = Overlay {
-            base: &self.files,
+            base: self.files(),
             changed: BTreeMap::new(),
         };
         let mut changes = Vec::new();
@@ -384,10 +384,7 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn writes_ink_later(&self) -> bool {
         self.slides().inks.done.is_some()
-            && matches!(
-                self.followed.as_ref().map(|f| &f.place),
-                Some(Place::Package(_))
-            )
+            && matches!(self.followed_place(), Some(FollowedPlace::Package { .. }))
     }
 
     /// Starts the thread that writes the ink of the PPTX file, once.
@@ -397,21 +394,17 @@ impl Session {
             return Ok(());
         }
         let done = self.slides().inks.done.clone();
-        let (Some(Place::Package(package)), Some(done)) =
-            (self.followed.as_ref().map(|f| &f.place), done)
+        let (Some(FollowedPlace::Package { file, limits, own }), Some(done)) =
+            (self.followed_place(), done)
         else {
             return Ok(());
         };
-        let writer = PackageWriter::start(
-            package.file.clone(),
-            package.limits,
-            package.own.clone(),
-            done,
-        )
-        .map_err(|error| SessionError::Io {
-            path: package.file.clone(),
-            error,
-        })?;
+        let writer = PackageWriter::start(file.to_path_buf(), *limits, own.clone(), done).map_err(
+            |error| SessionError::Io {
+                path: file.to_path_buf(),
+                error,
+            },
+        )?;
         self.slides_mut().inks.writer = Some(writer);
         Ok(())
     }
@@ -449,15 +442,14 @@ impl Session {
     fn roll_back_ink(&mut self, from: u64, reason: SessionError) {
         let mut touched = BTreeSet::new();
         while let Some(edit) = self.slides_mut().inks.unwritten.pop() {
-            match edit.back.apply(&mut self.files) {
+            match self.apply_unrecorded(&edit.back) {
                 Ok(_) => touched.extend(edit.touched),
                 // The sources no longer hold what the edit changed: they are imported from the
                 // file again at the next change of it.
                 Err(e) => log::warn!("an ink edit could not be rolled back: {e}"),
             }
         }
-        self.mark(touched);
-        self.build();
+        self.rebuild(touched);
         // The names of the parts the lost edits added or took out are the file's again.
         self.forget_package_names();
         if let Some(writer) = &self.slides_mut().inks.writer {
@@ -472,7 +464,7 @@ impl Session {
 
     /// Waits for the background writes before a change that reads or writes the file itself.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn wait_for_ink_writes(&mut self) {
+    pub(crate) fn wait_for_ink_writes(&mut self) {
         if self.slides_mut().inks.writer.is_some() {
             self.finish_ink_writes();
         }
@@ -486,8 +478,10 @@ impl Session {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let read = match self.followed.as_ref().map(|f| &f.place) {
-                Some(Place::Package(package)) => Some((package.file.clone(), package.limits)),
+            let read = match self.followed_place() {
+                Some(FollowedPlace::Package { file, limits, .. }) => {
+                    Some((file.to_path_buf(), *limits))
+                }
                 _ => None,
             };
             if let Some((file, limits)) = read {
@@ -514,7 +508,7 @@ impl Session {
     /// without the parts they take out.
     #[cfg(not(target_arch = "wasm32"))]
     fn note_package_names(&mut self, edits: &[InkPartEdit]) {
-        if let Some(Place::Package(_)) = self.followed.as_ref().map(|f| &f.place)
+        if let Some(FollowedPlace::Package { .. }) = self.followed_place()
             && let Some(names) = &mut self.slides_mut().names
         {
             for edit in edits {
@@ -540,15 +534,13 @@ impl Session {
         slide: usize,
         edits: &[InkPartEdit],
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
-        match self.followed.as_mut().map(|f| &mut f.place) {
-            Some(Place::Folder(folder)) => Ok((
-                Some(WriteLock::acquire(&folder.root, &PRESENTATION_FOLDER)?),
-                false,
-            )),
-            Some(Place::Package(package)) => {
-                let (stamp, signature_dropped) =
-                    write_package(&package.file, &package.limits, slide, edits)?;
-                package.own.set(stamp);
+        match self.followed_place() {
+            Some(FollowedPlace::Folder { root }) => {
+                Ok((Some(WriteLock::acquire(root, &PRESENTATION_FOLDER)?), false))
+            }
+            Some(FollowedPlace::Package { file, limits, own }) => {
+                let (stamp, signature_dropped) = write_package(file, limits, slide, edits)?;
+                own.set(stamp);
                 Ok((None, signature_dropped))
             }
             None => Ok((None, false)),

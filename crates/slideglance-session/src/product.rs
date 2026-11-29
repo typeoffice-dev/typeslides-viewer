@@ -23,7 +23,7 @@ use typecore_session::{DocumentFolder, PackageImport, SessionProduct};
 
 use crate::PRESENTATION_FOLDER;
 use crate::Session;
-use crate::session::{SlidesState, import_pptx};
+use crate::slides::{SlidesState, import_pptx};
 
 /// Each slide's identifier in an imported package's slide list, by the slide's key.
 pub(crate) struct SlideIds(pub(crate) BTreeMap<String, u32>);

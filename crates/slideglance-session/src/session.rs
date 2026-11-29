@@ -26,7 +26,7 @@ use typecore_lang::SourceIndex;
 use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::assets::AssetError;
 use typecore_model::linked::LinkedSource;
-#[cfg(not(target_arch = "wasm32"))]
+use typecore_package::deferred::PackageOrigin;
 use typecore_package::{ReadLimits, Unlocking};
 use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
@@ -43,7 +43,7 @@ use typecore_session::SessionError;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::WriteLock;
 #[cfg(target_arch = "wasm32")]
-use typecore_session::{BrowserPlace, BrowserPoll, BrowserWrites};
+use typecore_session::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
 use typecore_session::{BuildState, SourceState, State};
 use typecore_session::{
     Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
@@ -54,34 +54,39 @@ use typecore_session::{PatchError, SessionProduct, SourcePatch};
 
 mod baking;
 mod draft;
-mod held;
-mod hidden;
 mod kept;
 mod preview;
-mod slides;
 mod source_index;
 pub use baking::BAKE_THREADS;
 #[cfg(not(target_arch = "wasm32"))]
 use baking::Baking;
 pub use preview::{Completed, Completion};
-pub use slides::PackageNames;
-pub(crate) use slides::{SlidesState, import_pptx};
-mod ink;
 #[cfg(not(target_arch = "wasm32"))]
 mod waiver;
-#[cfg(not(target_arch = "wasm32"))]
-mod writer;
 
-pub use ink::InkSaved;
 #[cfg(not(target_arch = "wasm32"))]
-pub use ink::{InkLost, UNWRITTEN_LIMIT};
-#[cfg(not(target_arch = "wasm32"))]
-#[cfg(not(target_arch = "wasm32"))]
-use kept::Own;
+pub use kept::Own;
 pub use kept::Saved;
+#[cfg(not(target_arch = "wasm32"))]
+pub use kept::Stamp;
+#[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::ENTRY;
 #[cfg(not(target_arch = "wasm32"))]
 use waiver::{FileDigest, Imported, Waiver, import_file};
+
+/// Where a session's document lives on disk ([`Session::followed_place`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub enum FollowedPlace<'a> {
+    /// A document folder.
+    Folder { root: &'a Path },
+    /// A package file, read within `limits`; `own` is the stamp of the session's own last
+    /// write of it, which the watch does not take for a change from outside.
+    Package {
+        file: &'a Path,
+        limits: &'a ReadLimits,
+        own: &'a Own,
+    },
+}
 
 /// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
@@ -226,7 +231,7 @@ pub struct Session {
 
 /// What a session is opened for, fixed before its first build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Use {
+pub enum Use {
     /// To write the deck: its builds put off computing corrected pictures.
     Write,
     /// To view it: its builds compute them.
@@ -236,7 +241,7 @@ pub(crate) enum Use {
 impl Session {
     /// A session over `files`, built at once; the build reports into `progress` when one is
     /// given, and the builds after it into nothing.
-    fn with_sources(
+    pub fn with_sources(
         product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
@@ -252,7 +257,7 @@ impl Session {
     /// A session over `files` that nothing is built of yet, for `using`: a session that writes
     /// its deck has its builds put off computing corrected pictures (`Bakes::set_deferred`), one
     /// that views it computes them in its builds.
-    pub(crate) fn unbuilt(
+    pub fn unbuilt(
         product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
@@ -303,7 +308,7 @@ impl Session {
     /// ([`slideglance_doc::Memo::build_stepping`]): it yields after the evaluation, after each
     /// slide built and as the layout starts, so an owner with no thread to spare (the browser)
     /// runs it between its frames. Run to its end it makes what the build at once makes.
-    async fn with_sources_stepping(
+    pub async fn with_sources_stepping(
         product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
@@ -358,8 +363,123 @@ impl Session {
         self.browser.as_ref()?.folder.poll()
     }
 
+    /// A session that writes the document folder `folder` in the browser for `product`: takes
+    /// the folder's Web Locks lock, reads every file and builds them in steps, reporting into
+    /// `progress`.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Locked`] when another tab writes the document; [`SessionError::Browser`]
+    /// when the folder cannot be read.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn open_browser_folder(
+        product: Arc<dyn SessionProduct>,
+        folder: BrowserFolder,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError> {
+        let lock = BrowserLock::take(&folder).await?;
+        let files = folder.read_all().await?;
+        let entry = product.entry();
+        let mut session = Session::with_sources_stepping(
+            product,
+            Sources::from_files(files),
+            entry,
+            fonts,
+            progress,
+            Use::Write,
+        )
+        .await;
+        session.browser = Some(BrowserPlace {
+            folder,
+            _lock: lock,
+            unwritten: Default::default(),
+        });
+        Ok(session)
+    }
+
+    /// A session that only views the package at `origin`, imported by its product within
+    /// `limits` and opened with `unlocking`, with what the product kept of the import. A
+    /// package read from a file is watched before it is read, so a save made while it is
+    /// imported is taken, and imported again when it changes; its integrity check is waived for
+    /// the bytes it has now when `unlocking` opens it unverified.
+    ///
+    /// # Errors
+    ///
+    /// Why the package could not be imported.
+    pub fn view_package(
+        product: Arc<dyn SessionProduct>,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        unlocking: &Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<(Self, Box<dyn Any + Send>), DocError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let followed = match &origin {
+            PackageOrigin::File(file) => FolderWatch::file(file).ok().map(|watch| Followed {
+                watch: Some(watch),
+                waker: None,
+                place: Place::Package(Package {
+                    file: file.clone(),
+                    limits: *limits,
+                    unlocking: Unlocking {
+                        open_unverified: false,
+                        ..unlocking.clone()
+                    },
+                    waived: None,
+                    own: Own::default(),
+                }),
+            }),
+            PackageOrigin::Memory(_) => None,
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let (files, import, waived) = match &origin {
+            PackageOrigin::File(path) => {
+                let waiver = if unlocking.open_unverified {
+                    Waiver::Now
+                } else {
+                    Waiver::Off
+                };
+                let imported = import_file(&*product, path, limits, unlocking, waiver)?;
+                (imported.files, imported.product, imported.waived)
+            }
+            PackageOrigin::Memory(_) => {
+                let imported = product.import_package(origin, limits, unlocking)?;
+                (imported.files, imported.product, None)
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        let (files, import) = {
+            let imported = product.import_package(origin, limits, unlocking)?;
+            (imported.files, imported.product)
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let followed = followed.map(|mut f| {
+            if let Place::Package(package) = &mut f.place {
+                package.waived = waived;
+            }
+            f
+        });
+        let entry = product.entry();
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+        let mut session = Session::with_sources(product, files, entry, fonts, progress, Use::View);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            session.followed = followed;
+            session.read_linked();
+        }
+        Ok((session, import))
+    }
+
+    /// A session over the document folder `root`, read and watched, holding `lock` when it
+    /// writes it.
+    ///
+    /// # Errors
+    ///
+    /// The folder cannot be watched or read.
     #[cfg(not(target_arch = "wasm32"))]
-    fn from_folder(
+    pub fn from_folder(
         product: Arc<dyn SessionProduct>,
         root: &Path,
         fonts: Option<Arc<AppFonts>>,
@@ -386,6 +506,7 @@ impl Session {
             waker: None,
         });
         session.read_linked();
+        session.read_writer();
         Ok(session)
     }
 
@@ -484,6 +605,46 @@ impl Session {
     /// [`Session::product_state`], to change it.
     pub fn product_state_mut<T: Any>(&mut self) -> Option<&mut T> {
         self.state.downcast_mut()
+    }
+
+    /// Where the session's document lives on disk, for a product that writes its own change
+    /// there (a viewing session's hidden slides and ink); `None` for a document in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn followed_place(&self) -> Option<FollowedPlace<'_>> {
+        Some(match &self.followed.as_ref()?.place {
+            Place::Folder(folder) => FollowedPlace::Folder { root: &folder.root },
+            Place::Package(package) => FollowedPlace::Package {
+                file: &package.file,
+                limits: &package.limits,
+                own: &package.own,
+            },
+        })
+    }
+
+    /// Applies `entry` to the files held as no step of the history, for a change of the
+    /// product's own that a viewing session takes; returns the entry that takes it back.
+    /// Nothing is written and nothing is built ([`Session::write_files`], [`Session::rebuild`]).
+    ///
+    /// # Errors
+    ///
+    /// A change of `entry` does not apply; the files are left as they were.
+    pub fn apply_unrecorded(&mut self, entry: &Entry) -> Result<Entry, SessionError> {
+        Ok(entry.apply(&mut self.files)?)
+    }
+
+    /// Writes `paths` from the files held where the document lives, as an edit writes them.
+    ///
+    /// # Errors
+    ///
+    /// A file could not be written.
+    pub fn write_files(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
+        self.write(paths)
+    }
+
+    /// Builds again after the files `touched` changed apart from the history.
+    pub fn rebuild(&mut self, touched: BTreeSet<String>) {
+        self.mark(touched);
+        self.build();
     }
 
     /// Whether the session only views its deck ([`Session::view`]).

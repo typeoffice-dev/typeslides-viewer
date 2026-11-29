@@ -28,7 +28,7 @@ use typecore_registry::variants::VariantChoices;
 
 use crate::Session;
 use crate::event::ForeignProduct;
-use crate::session::PackageNames;
+use crate::slides::PackageNames;
 use typecore_session::FontFiles;
 use typecore_session::Holder;
 use typecore_session::{BuildState, SourceState};
