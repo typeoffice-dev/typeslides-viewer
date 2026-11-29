@@ -21,9 +21,10 @@ use slideglance_look::tokens::slides::{
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use slideglance_panels::keys::VIEWER_SLIDES_STATE_PENDING;
 use slideglance_panels::{
-    FontWaits, Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
+    Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
 };
 use typecore_l10n::Args;
+use typecore_panels::FontWaits;
 
 use crate::commands::{Command, Notation};
 use crate::components::{NumberPlace, SlideTile, thumbnail_height};

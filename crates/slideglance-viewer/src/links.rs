@@ -27,16 +27,18 @@ pub(crate) use slideglance_panels::show::link_dialog::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_panels::show::link_dialog::{dialog_for, refused};
-#[cfg(all(test, not(target_arch = "wasm32")))]
-use slideglance_panels::show::link_target::Refusal;
-use slideglance_panels::show::link_target::file_name;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_panels::show::link_target::{confirmed, plays, unasked};
+use slideglance_panels::show::link_target::{plays, unasked};
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 #[cfg(target_arch = "wasm32")]
 use typecore_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+use typecore_panels::link_target::Refusal;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_panels::link_target::confirmed;
+use typecore_panels::link_target::file_name;
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
@@ -197,7 +199,7 @@ impl Viewer {
 
     /// Opens the file the question `dialog` asked about, or the file of a kind opened unasked
     /// whose link was pressed. Only now is the file system asked:
-    /// the path is resolved and checked (`slideglance_panels::show::link_target::confirmed`); a path that
+    /// the path is resolved and checked (`typecore_panels::link_target::confirmed`); a path that
     /// resolves to another file is asked about again with that file's path, and one that fails a
     /// check says why.
     #[cfg(not(target_arch = "wasm32"))]

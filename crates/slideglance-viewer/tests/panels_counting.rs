@@ -34,9 +34,7 @@ use slideglance_panels::show::{
     AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
     ShowStart, ShowState, View, WindowScreen,
 };
-use slideglance_panels::{
-    DeckView, FontWaits, PanelEnv, STILL_AFTER, Shown, SlideListOptions, slide_list,
-};
+use slideglance_panels::{DeckView, STILL_AFTER, Shown, SlideListOptions, slide_list};
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_viewer::reason::doc_error;
@@ -44,6 +42,7 @@ use slideglance_viewer::resources;
 use typecore_doc::Files;
 use typecore_doc::face_parses;
 use typecore_l10n::{Language, Localizer, Message};
+use typecore_panels::{FontWaits, PanelEnv};
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
 use typecore_session::{Session, Snapshot};

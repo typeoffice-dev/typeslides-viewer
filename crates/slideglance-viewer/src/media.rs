@@ -22,12 +22,12 @@ use typecore_l10n::{Args, Message};
 
 pub use crate::web_address::{WebAddress, WebAddressError};
 
-use slideglance_panels::show::link_target::file_name;
+use typecore_panels::link_target::file_name;
 
 use crate::keys;
 
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_panels::show::link_target::{confirmed_of, lexical_of};
+use typecore_panels::link_target::{confirmed_of, lexical_of};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::link_folder;

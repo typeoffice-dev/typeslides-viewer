@@ -20,11 +20,12 @@ use slideglance_look::tokens::text::NOTES as NOTES_TEXT;
 use slideglance_look::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use slideglance_look::widgets::{Edge, Surface, WindowLayout};
 use slideglance_render::NotesPaneOptions;
+use typecore_panels::PanelEnv;
 
 use crate::find::SearchFailure;
 use crate::keys::{VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
 use crate::widgets::NotesView;
-use crate::{DeckView, Panel, PanelEnv, Shown};
+use crate::{DeckView, Panel, Shown};
 
 /// How many screen points one px of the notes drawing takes: the notes are set in points
 /// (13 pt in the pane) on a list whose px are 3/4 of a point, so a point of text is a point on

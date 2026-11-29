@@ -28,6 +28,7 @@ neutral = [
     "typecore-lsp",
     "typecore-model",
     "typecore-package",
+    "typecore-panels",
     "typecore-registry",
     "typecore-render",
     "typecore-script",

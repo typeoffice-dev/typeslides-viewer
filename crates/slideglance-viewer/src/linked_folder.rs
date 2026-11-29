@@ -18,9 +18,9 @@ use egui::Context;
 use slideglance_panels::Shown;
 use slideglance_panels::show::linked_folder::named_in_folder;
 use slideglance_panels::show::{LINKED_DEPTH, LinkRequest, LinkedShow};
-use slideglance_panels::stepping::step_for_a_frame;
 use slideglance_session::FolderRead;
 use typecore_l10n::{Args, Message};
+use typecore_panels::stepping::step_for_a_frame;
 
 use crate::{Viewer, keys, reason, render_language};
 

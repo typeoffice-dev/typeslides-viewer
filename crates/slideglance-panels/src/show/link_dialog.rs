@@ -14,10 +14,11 @@ use std::path::{Path, PathBuf};
 use egui::Ui;
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, Tone};
 use typecore_l10n::{Args, Localizer, Message, ScreenText};
-
-use super::link_target::{
-    Mount, Refusal, SystemProbe, file_name, lexical, mounts, proven_local, slide_named,
+use typecore_panels::link_target::{
+    Mount, Refusal, SystemProbe, file_name, lexical, mounts, proven_local,
 };
+
+use super::link_target::slide_named;
 use super::{LINKED_DEPTH, LinkRequest};
 use crate::keys::{
     VIEWER_LINK_CANCEL, VIEWER_LINK_DEPTH, VIEWER_LINK_DEPTH_HINT, VIEWER_LINK_DEPTH_TITLE,
@@ -111,7 +112,7 @@ pub struct MountTable(Option<Option<Vec<Mount>>>);
 
 impl MountTable {
     /// Whether `path` is proven to lie on this computer's own disks without reading anything of
-    /// it on another mount (`slideglance_panels::show::link_target::proven_local`).
+    /// it on another mount (`typecore_panels::link_target::proven_local`).
     pub fn proves_local(&mut self, path: &Path) -> bool {
         let table = self.0.get_or_insert_with(|| mounts().ok());
         table

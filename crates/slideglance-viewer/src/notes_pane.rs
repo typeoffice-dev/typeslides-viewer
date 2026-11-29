@@ -3,7 +3,8 @@
 
 use egui::Ui;
 use slideglance_look::widgets::WindowLayout;
-use slideglance_panels::{NotesAnswer, PanelEnv, notes_body, notes_pane};
+use slideglance_panels::{NotesAnswer, notes_body, notes_pane};
+use typecore_panels::PanelEnv;
 
 use crate::Viewer;
 

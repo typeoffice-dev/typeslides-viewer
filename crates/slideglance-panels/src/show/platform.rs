@@ -14,7 +14,7 @@ use slideglance_playback::Cues;
 #[cfg(target_arch = "wasm32")]
 use web_time::{SystemTime, UNIX_EPOCH};
 
-use super::web_address::WebAddress;
+use typecore_panels::web_address::WebAddress;
 
 /// The time now, in milliseconds since the Unix epoch (UTC): what a stroke is kept with.
 #[must_use]

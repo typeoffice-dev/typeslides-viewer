@@ -1,8 +1,8 @@
 //! The web's first build of a presentation run between frames (viewer.md 「웹」 읽는 중): the
 //! browser has no thread to spare, so the session's first build runs in steps
 //! ([`Session::view_files_stepping`], [`Session::view_pptx_stepping`]),
-//! [`slideglance_panels::stepping::STEP_BUDGET`] of them a frame
-//! ([`slideglance_panels::stepping::IDLE_STEP_BUDGET`] while the window gets no input), and the
+//! [`typecore_panels::stepping::STEP_BUDGET`] of them a frame
+//! ([`typecore_panels::stepping::IDLE_STEP_BUDGET`] while the window gets no input), and the
 //! status line and the slide area show its step and its slide count meanwhile, as the desktop's
 //! 「빌드하는 중」 does. The steps are the build run at once, so what it makes is the same; an
 //! edit's build is not stepped.
@@ -28,12 +28,12 @@ use std::time::Instant;
 use egui::Context;
 use slideglance_doc::BuildProgress;
 use slideglance_doc::steps::step;
-use slideglance_panels::stepping::completion_budget;
-#[cfg(test)]
-use slideglance_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use slideglance_session::SlidesSession;
 use typecore_doc::DocError;
 use typecore_package::Unlocking;
+use typecore_panels::stepping::completion_budget;
+#[cfg(test)]
+use typecore_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use typecore_session::BuildState;
 use typecore_session::{Completion, Session};
 #[cfg(target_arch = "wasm32")]

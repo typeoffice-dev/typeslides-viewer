@@ -45,6 +45,9 @@ fn named(dir: &Path, names: &[&str]) -> Vec<String> {
     found
 }
 
+/// The crates the panels are written in: the shared panels and the presentation's.
+const PANELS: [&str; 2] = ["typecore-panels", "slideglance-panels"];
+
 fn crate_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)
 }
@@ -76,30 +79,28 @@ fn dependencies(manifest: &str) -> Vec<String> {
 /// through `Shown` and answers; the app that holds the session applies the answer.
 #[test]
 fn the_panels_never_name_the_session_or_its_thread() {
-    let found = named(
-        &crate_dir("slideglance-panels").join("src"),
-        &["Session", "SessionThread"],
-    );
-    assert!(found.is_empty(), "the panels name the session: {found:#?}");
+    for krate in PANELS {
+        let found = named(&crate_dir(krate).join("src"), &["Session", "SessionThread"]);
+        assert!(found.is_empty(), "{krate} names the session: {found:#?}");
+    }
 }
 
 /// The panels depend on no app and name none: both apps place them, so neither app's crate is
 /// under them.
 #[test]
 fn the_panels_depend_on_no_app() {
-    let manifest = read(&crate_dir("slideglance-panels").join("Cargo.toml"));
     let apps = ["slideglance-viewer", "slideglance-embed", "slideglance-ui"];
-    for name in dependencies(&manifest) {
-        assert!(
-            !apps.contains(&name.as_str()),
-            "the panels depend on {name}"
+    for krate in PANELS {
+        let manifest = read(&crate_dir(krate).join("Cargo.toml"));
+        for name in dependencies(&manifest) {
+            assert!(!apps.contains(&name.as_str()), "{krate} depends on {name}");
+        }
+        let found = named(
+            &crate_dir(krate).join("src"),
+            &["slideglance_viewer", "slideglance_embed", "slideglance_ui"],
         );
+        assert!(found.is_empty(), "{krate} names an app: {found:#?}");
     }
-    let found = named(
-        &crate_dir("slideglance-panels").join("src"),
-        &["slideglance_viewer", "slideglance_embed", "slideglance_ui"],
-    );
-    assert!(found.is_empty(), "the panels name an app: {found:#?}");
 }
 
 /// The look takes plain values only: it depends on no crate that holds a deck (the model, the
