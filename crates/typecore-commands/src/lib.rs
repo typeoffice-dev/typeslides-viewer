@@ -177,6 +177,21 @@ pub enum Input {
     Paste,
 }
 
+impl Input {
+    /// The chord it is, if it is one.
+    #[must_use]
+    pub const fn chord(self) -> Option<Chord> {
+        match self {
+            Input::Chord(chord) => Some(chord),
+            Input::Click
+            | Input::ShapeClick
+            | Input::NumberThenReturn
+            | Input::Copy
+            | Input::Paste => None,
+        }
+    }
+}
+
 /// The keys of the platform's copy ([`Input::Copy`]), as the sheet and the menus write them.
 pub const CHORD_COPY: Chord = Chord {
     key: Key::C,
