@@ -54,7 +54,7 @@ use crate::drawn::DrawnSlide;
 use crate::edit::{EditState, Retouched};
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
 use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::PageDrawer;
+use typecore_canvas::page::{DrawnFor, PageDrawer};
 use typecore_canvas::place::SlideLayout;
 
 /// The edits of one element's words drawn before they are built: the element, its table
@@ -194,7 +194,8 @@ impl ComposedSlide {
         self.work
     }
 
-    /// The slide `base` (the page at `index` that `drawer` draws) with the edits
+    /// The slide `base` (the page at `index` that `drawer` draws recording what `asked` asks)
+    /// with the edits
     /// `wanted`: the one kept when it was made from the same drawing and edits, else drawn
     /// now; `base` itself for no edits. An element whose text the build fits (`layout`, the
     /// slide's layout from the same build, [`SlideLayout::refits`]) has its text fitted again
@@ -204,6 +205,7 @@ impl ComposedSlide {
         drawer: &D,
         index: usize,
         base: &Arc<DrawnSlide>,
+        asked: DrawnFor,
         (wanted, layout, retouch): (Vec<Wanted>, Option<&SlideLayout>, Option<&Retouched>),
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
         if retouch.is_none()
@@ -239,7 +241,7 @@ impl ComposedSlide {
                 refit: layout.is_some_and(|l| l.refits(&w.key)),
             };
             self.work.composed += 1;
-            if let Some(drawn) = drawer.compose(index, &composing)? {
+            if let Some(drawn) = drawer.compose(index, &composing, asked)? {
                 redrawn.push((w.key.as_str().to_owned(), drawn));
             }
         }

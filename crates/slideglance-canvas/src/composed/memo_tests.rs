@@ -21,7 +21,7 @@ use slideglance_raster::ImageCache;
 
 use super::band::{Change, changed};
 use super::{ComposedSlide, device_box, device_rows, intersect, raster_box, raster_rows, wanted};
-use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide};
+use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
 use crate::slide_layout::slide_layout;
@@ -92,6 +92,7 @@ fn compose_both(
                 &SlideDrawer::new(deck, with),
                 index,
                 base_with,
+                drawn_for(with),
                 (wanted(&edit), layout, None),
             )
             .unwrap();
@@ -100,6 +101,7 @@ fn compose_both(
                 &SlideDrawer::new(deck, without),
                 index,
                 base_without,
+                drawn_for(without),
                 (wanted(&edit), layout, None),
             )
             .unwrap();
@@ -186,6 +188,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
             &SlideDrawer::new(&deck, &first),
             0,
             &base,
+            drawn_for(&first),
             (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
@@ -208,6 +211,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
             &SlideDrawer::new(&deck, &next),
             0,
             &base,
+            drawn_for(&next),
             (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
@@ -219,6 +223,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
             &SlideDrawer::new(&deck, &plain),
             0,
             &fresh_base,
+            drawn_for(&plain),
             (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
@@ -254,6 +259,7 @@ fn the_memo_holds_the_same_over_many_keys() {
                 &SlideDrawer::new(&deck, &options),
                 index,
                 &base,
+                drawn_for(&options),
                 (wanted(&edit_state), layout.as_ref(), None),
             )
             .unwrap();
@@ -297,6 +303,7 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
                             &SlideDrawer::new(&deck, &options),
                             index,
                             &base,
+                            drawn_for(&options),
                             (wanted(&e), layout.as_ref(), None),
                         )
                         .unwrap();

@@ -20,7 +20,7 @@ use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
-use crate::drawn::{Ahead, SlideCache, SlideDrawer, picture_scale};
+use crate::drawn::{Ahead, SlideCache, SlideDrawer, drawn_for, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::linked_marks::{self, LinkedMark};
 use crate::played::Prepared;
@@ -958,6 +958,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 &SlideDrawer::new(self.surface.deck(), &options),
                 self.index,
                 &base,
+                drawn_for(&options),
                 (wanted, self.layout, state.edit.retouched.as_ref()),
             )
         };

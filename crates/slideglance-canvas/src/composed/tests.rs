@@ -21,7 +21,7 @@ use typecore_session::SourcePatch;
 use typecore_text::editing::TextPos;
 
 use super::{ComposedSlide, device_box, intersect, raster_box, wanted};
-use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide};
+use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
 use crate::slide_layout::slide_layout;
@@ -124,6 +124,7 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
             &SlideDrawer::new(&deck, &options),
             0,
             &base,
+            drawn_for(&options),
             (wanted(&edit), layout.as_ref(), None),
         )
         .unwrap();
