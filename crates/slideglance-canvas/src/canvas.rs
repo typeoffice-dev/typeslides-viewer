@@ -23,6 +23,7 @@ use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
+use crate::drag_tip::{self, TipLabels};
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache, picture_scale};
 use crate::edit::{
     Asked, Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level,
@@ -88,6 +89,9 @@ pub struct CanvasState {
     pub overlay_style: OverlayStyle,
     /// The gridlines and drawing guides edit mode draws over the slide, which the owner names.
     pub view_lines: ViewLines,
+    /// The words of the tip a move, a resize or a turn shows beside the pointer, which the
+    /// owner names; no tip without them.
+    pub tip_labels: Option<TipLabels>,
     cache: SlideCache,
     /// The slide shown drawn with the edits of words not built yet.
     composed: ComposedSlide,
@@ -1174,6 +1178,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             if let Some(p) = at {
                 let lines = state.edit.smart_lines(&slide, t.to_slide(p), modifiers);
                 view_lines::paint_smart(&painter, &t, &lines, &state.overlay_style);
+                let tip = state.tip_labels.as_ref().and_then(|labels| {
+                    let tip = state.edit.drag_tip(&slide, t.to_slide(p), modifiers)?;
+                    Some((tip, labels))
+                });
+                if let Some((tip, labels)) = tip {
+                    drag_tip::paint(&painter, p, &tip, labels, &state.overlay_style);
+                }
             }
         }
         out.overlay.paint(&painter, picture, &state.overlay_style);
