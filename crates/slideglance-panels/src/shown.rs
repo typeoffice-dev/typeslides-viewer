@@ -37,7 +37,9 @@ use typecore_session::FontFiles;
 use typecore_session::{BuildState, Holder, SourceState};
 use typecore_session::{ForeignProduct, Snapshot};
 
-use crate::build_errors::{BuildError, build_errors};
+use typecore_panels::build_errors::BuildError;
+
+use crate::build_errors::build_errors;
 use crate::sections::{SlideRun, slide_runs};
 
 /// What a window shows of a presentation's build.

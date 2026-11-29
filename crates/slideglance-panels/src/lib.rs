@@ -49,7 +49,7 @@ pub use animations::{
     EffectTarget, PlacedTag, SlideEffect, animation_tags, effect_codes, effect_edit_names,
     effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,
 };
-pub use build_errors::{BuildError, build_errors};
+pub use build_errors::{SlidePlaces, build_errors};
 pub use changed::{CHANGED_SECONDS, ChangedMarks};
 pub use comments::{
     CommentDraft, CommentWriter, CommentsPane, FLASH_SECONDS, Note, Thread, comments_body,
