@@ -326,7 +326,8 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn settle_ink_writes(&mut self) {
         let outcomes = self
-            .slides.inks
+            .slides
+            .inks
             .writer
             .as_ref()
             .map(PackageWriter::outcomes)

@@ -2,7 +2,7 @@
 //! no thread to spare, shows the slide a host asked for as soon as it is built and builds the
 //! others after, between its frames.
 //!
-//! The first step makes a preview ([`slideglance_doc::Memo::build_preview_stepping`]): the deck
+//! The first step makes a preview ([`Memo::build_preview_stepping`]): the deck
 //! with its slides, sections and links, built with the content of the slides wanted only. The
 //! session shows those slides from it. The rest is a [`Completion`] the owner runs a step at a
 //! time while it keeps showing the session; the build it ends with is made from the same memo,
@@ -18,17 +18,18 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use slideglance_doc::steps::step;
-use slideglance_doc::{BuildProgress, Memo};
 use slideglance_font::AppFonts;
 use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
+use typecore_doc::Memo;
 use typecore_doc::{Files, Sources};
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
+use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
+use typecore_registry::steps::step;
 
 use super::{PackageNames, Session, Use, held_of, import_pptx};
 use slideglance_doc::ENTRY;
@@ -193,7 +194,7 @@ impl Session {
         self.changed = Changed::Files(BTreeSet::new());
         let home = Rc::new(RefCell::new(None));
         let lent = Lent {
-            memo: Some(std::mem::take(&mut self.memo)),
+            memo: Some(std::mem::replace(&mut self.memo, self.product.new_memo())),
             home: Rc::clone(&home),
         };
         let files = self.files.clone();

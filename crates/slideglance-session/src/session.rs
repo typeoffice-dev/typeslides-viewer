@@ -1,41 +1,39 @@
 //! The session: the one owner of an open deck's sources and the build made from them.
 
-use slideglance_lang::SLIDES_LANG;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use slideglance_doc::PRESENTATION_VARIANTS;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::read_sources;
-use slideglance_doc::steps::block_on;
-use slideglance_doc::{
-    AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, Evaluated, Fresh, ImportForm,
-    ImportOptions, Memo, SlideKeys, VariantSelection, changes_between_counting, deck_config,
-    drawn_changes_between, import_pptx_deferred, place_diagnostics,
-};
+use slideglance_doc::{ChangeWork, ImportForm, ImportOptions, SlideKeys, import_pptx_deferred};
 use slideglance_font::AppFonts;
 use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
+use typecore_doc::Memo;
 use typecore_doc::PartMemo;
 use typecore_doc::Work;
 use typecore_doc::is_font_path;
-use typecore_doc::variants::variant_settings;
 use typecore_doc::{DiagnosticPlace, PlacedDiagnostic};
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
 use typecore_lang::SourceIndex;
 use typecore_model::assets::ASSET_BUDGET;
+use typecore_model::assets::AssetError;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
+use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
+use typecore_registry::steps::block_on;
 use typecore_registry::variants::VariantChoices;
+use typecore_registry::variants::{Axis, VariantSelection};
+use typecore_script::Evaluated;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
@@ -52,7 +50,9 @@ use typecore_session::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
-use typecore_session::{PatchError, SourcePatch};
+use typecore_session::{PatchError, SessionProduct, SourcePatch};
+
+use crate::SlidesProduct;
 
 mod baking;
 mod draft;
@@ -164,6 +164,8 @@ pub struct Session {
     files: Sources,
     entry: String,
     fonts: Option<Arc<AppFonts>>,
+    /// The product the documents are written for.
+    product: Arc<dyn SessionProduct>,
     memo: Memo,
     /// The last build that succeeded.
     built: Option<Built>,
@@ -226,11 +228,11 @@ pub struct Session {
 
 /// What the presentation keeps of a session.
 #[derive(Default)]
-struct SlidesState {
+pub(crate) struct SlidesState {
     /// The slides of the last build that succeeded by key ([`Session::slide_keys`]).
-    slide_keys: Arc<SlideKeys>,
+    pub(crate) slide_keys: Arc<SlideKeys>,
     /// What reading the builds' changes cost ([`Session::change_work`]).
-    change_work: ChangeWork,
+    pub(crate) change_work: ChangeWork,
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
     package: Option<Arc<PackageNames>>,
     /// The PPTX package the session views from memory, with the changes it holds for it
@@ -307,12 +309,17 @@ impl Session {
         using: Use,
     ) -> Self {
         let viewing = using == Use::View;
-        let memo = Memo::default();
-        memo.bakes().set_deferred(!viewing);
+        let product: Arc<dyn SessionProduct> = Arc::new(SlidesProduct);
+        let memo = product.new_memo();
+        if let Some(bakes) = memo.bakes() {
+            bakes.set_deferred(!viewing);
+        }
         Session {
             files,
             entry: entry.to_string(),
             fonts,
+            source_index: SourceIndex::new(product.lang()),
+            product,
             memo,
             built: None,
             problem: None,
@@ -334,7 +341,6 @@ impl Session {
             stashed: None,
             #[cfg(target_arch = "wasm32")]
             browser: None,
-            source_index: SourceIndex::new(&SLIDES_LANG),
             index_changed: None,
             draft: None,
             slides: SlidesState::default(),
@@ -727,7 +733,7 @@ impl Session {
     pub fn state(&self) -> State<'_> {
         let build = match (&self.built, &self.problem) {
             (Some(built), None) => BuildState::Built {
-                parts: DeckModel::of(built).deck.slides.len(),
+                parts: self.product.part_count(built),
             },
             (Some(_), Some(_)) => BuildState::Stale,
             (None, _) => BuildState::Failed,
@@ -854,7 +860,7 @@ impl Session {
         };
         let diagnostics = problem.diagnostics();
         match self.evaluated() {
-            Some(evaluated) => place_diagnostics(&evaluated.root, &diagnostics),
+            Some(evaluated) => self.memo.product().place(&evaluated.root, &diagnostics),
             None => diagnostics
                 .into_iter()
                 .map(|diagnostic| PlacedDiagnostic {
@@ -1746,39 +1752,9 @@ impl Session {
     /// key names two slides, from every slide otherwise; its slide key index; and the font
     /// files it was made with where one changed since they were read.
     pub(crate) fn take_built(&mut self, built: Built, fresh: Option<&[usize]>) {
-        let deck_model = DeckModel::of(&built);
-        let keys = match (fresh, &self.built) {
-            (Some(fresh), Some(_)) => {
-                SlideKeys::after(&self.slides.slide_keys, &deck_model.deck, fresh)
-            }
-            _ => Arc::new(SlideKeys::of(&deck_model.deck)),
-        };
-        let (changes, drawn) = match (&self.built, fresh) {
-            (Some(old), Some(fresh))
-                if !self.slides.slide_keys.has_shared_keys() && !keys.has_shared_keys() =>
-            {
-                let read = Fresh {
-                    old,
-                    new: &built,
-                    fresh,
-                    old_keys: &self.slides.slide_keys,
-                    new_keys: &keys,
-                };
-                let applied = read.between(&mut self.slides.change_work);
-                let drawn = read.drawn_between(&applied, &mut self.slides.change_work);
-                (applied, drawn)
-            }
-            (Some(old), _) => {
-                let (applied, compared) = changes_between_counting(old, &built);
-                let drawn = drawn_changes_between(old, &built, &applied);
-                self.slides.change_work.whole_walks += 1;
-                self.slides.change_work.slides_read += deck_model.deck.slides.len() as u64;
-                self.slides.change_work.slides_compared += compared as u64;
-                (applied, drawn)
-            }
-            (None, _) => (PartChanges::everything(), PartChanges::everything()),
-        };
-        self.slides.slide_keys = keys;
+        let (changes, drawn) =
+            self.product
+                .take_built(&mut self.slides, self.built.as_ref(), &built, fresh);
         self.part_changes.merge(changes);
         self.drawn_changes.merge(drawn);
         self.built = Some(built);
@@ -1813,10 +1789,7 @@ impl Session {
     /// [`Session::build`] run in steps ([`slideglance_doc::Memo::build_stepping`]).
     async fn build_stepping(&mut self) {
         let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
-        let config_read = match &changed {
-            Changed::All => true,
-            Changed::Files(paths) => paths.contains(CONFIG),
-        };
+        let config_read = self.product.reads_config(&changed);
         self.fonts_stale |= match &changed {
             Changed::All => true,
             Changed::Files(paths) => paths.iter().any(|p| is_font_path(p)),
@@ -1830,9 +1803,7 @@ impl Session {
             .built
             .as_ref()
             .zip(self.memo.kept())
-            .is_some_and(|(shown, kept)| {
-                Arc::ptr_eq(&DeckModel::of(shown).deck, &DeckModel::of(kept).deck)
-            });
+            .is_some_and(|(shown, kept)| self.product.same_build(shown, kept));
         match self
             .memo
             .build_variant_stepping(
@@ -1845,7 +1816,7 @@ impl Session {
             .await
         {
             Ok(built) => {
-                let fresh = fresh_known.then(|| self.memo.fresh_slides().to_vec());
+                let fresh = fresh_known.then(|| self.product.fresh_parts(&self.memo).to_vec());
                 self.take_built(built, fresh.as_deref());
                 self.take_bakes(true);
             }
@@ -1870,18 +1841,7 @@ impl Session {
     /// options the deck still has. A config that does not read gives no variants; the build
     /// reports why.
     fn read_variants(&mut self) {
-        let settings = deck_config(&self.files)
-            .ok()
-            .and_then(|config| {
-                variant_settings(
-                    &self.files,
-                    &PRESENTATION_VARIANTS,
-                    config.variants.as_ref(),
-                )
-                .ok()
-                .map(|settings| settings.choices())
-            })
-            .unwrap_or_default();
+        let settings = self.product.variant_choices(&self.files);
         if *self.variants != settings {
             self.variants = Arc::new(settings);
         }

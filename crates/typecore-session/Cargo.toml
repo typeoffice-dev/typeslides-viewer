@@ -13,8 +13,10 @@ workspace = true
 [dependencies]
 typecore-model.workspace = true
 typecore-doc.workspace = true
+typecore-lang.workspace = true
 typecore-package.workspace = true
 typecore-registry.workspace = true
+typecore-script.workspace = true
 slideglance-font.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

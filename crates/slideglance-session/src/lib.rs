@@ -42,6 +42,7 @@ mod identity;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
 mod linked_folder;
+mod product;
 mod session;
 mod snapshot;
 
@@ -58,6 +59,7 @@ pub use identity::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
+pub use product::SlidesProduct;
 pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
