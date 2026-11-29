@@ -1,70 +1,56 @@
 //! The errors of a presentation that did not build, as the slide area lists them (viewer.md
-//! 「빌드와 오류」 빌드하지 못함): each a sentence chosen by its diagnostic code and where it
-//! stands (the slide, and the element by its words or its area), never the builder's own text, a
-//! file name or a source position.
-//!
-//! The errors are made once per build ([`crate::Shown`]), so a frame reads them and an edit that
-//! builds makes them again only when its build failed.
-//!
-//! Bound: one row per diagnostic of the build that failed.
+//! 「빌드와 오류」 빌드하지 못함): the sentence its diagnostic code picks, and where it stands (the
+//! slide, and the element by its words or its area). The list itself is
+//! [`typecore_panels::build_errors`]'s.
 
-use slideglance_doc::Severity;
 use slideglance_registry::Registry;
 use slideglance_registry::meta::Area;
-use typecore_doc::PlacedDiagnostic;
+use typecore_doc::{DiagnosticPlace, PlacedDiagnostic};
 use typecore_l10n::{Args, Message};
+// The shared module holds a function of the same name, which this gives the slides' places.
+use typecore_panels::build_errors as shared;
+use typecore_panels::build_errors::{BuildError, DiagnosticPlaces};
+use typecore_registry::diagnostic::Code;
 
 use crate::keys::{
     VIEWER_DIAGNOSTIC, VIEWER_ELEMENT_AREA, VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
 };
 
-/// One error of a presentation that did not build, as the slide area lists it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BuildError {
-    /// The sentence its code picks.
-    pub sentence: Message,
-    /// The slide it stands on (「슬라이드 3 · 분기 핵심 지표」); `None` for one on no slide.
-    pub place: Option<Message>,
-    /// The slide's number, from 1.
-    pub slide: Option<usize>,
+/// Where a presentation's diagnostics stand: on a slide by its number, the element by its words
+/// or its area.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SlidePlaces;
+
+impl DiagnosticPlaces for SlidePlaces {
+    fn sentence(&self, code: Code) -> Message {
+        Message::new(VIEWER_DIAGNOSTIC, Args::new().text("code", code.as_str()))
+    }
+
+    fn place(&self, place: &DiagnosticPlace) -> Option<Message> {
+        let number = place.slide?;
+        let element = place.element.as_ref();
+        let words = element.and_then(|e| e.words.clone());
+        let area = element.and_then(|e| area_of(&e.component));
+        let number = Args::new().number("number", number as f64);
+        Some(match (words, area) {
+            (Some(words), _) => Message::new(VIEWER_SLIDES_LOCATION, number.text("name", words)),
+            (None, Some(area)) => Message::new(
+                VIEWER_SLIDES_LOCATION,
+                number.message(
+                    "name",
+                    Message::new(VIEWER_ELEMENT_AREA, Args::new().text("area", area)),
+                ),
+            ),
+            (None, None) => Message::new(VIEWER_SLIDES_LOCATION_SLIDE, number),
+        })
+    }
 }
 
-/// The errors among `placed`, or every diagnostic when none is an error, in the order given.
+/// The errors among `placed`, or every diagnostic when none is an error, in the order given,
+/// each placed on its slide.
 #[must_use]
 pub fn build_errors(placed: &[PlacedDiagnostic]) -> Vec<BuildError> {
-    let any_error = placed
-        .iter()
-        .any(|p| p.diagnostic.severity == Severity::Error);
-    placed
-        .iter()
-        .filter(|p| !any_error || p.diagnostic.severity == Severity::Error)
-        .map(|p| BuildError {
-            sentence: Message::new(
-                VIEWER_DIAGNOSTIC,
-                Args::new().text("code", p.diagnostic.code.as_str()),
-            ),
-            place: p.place.slide.map(|number| {
-                let element = p.place.element.as_ref();
-                let words = element.and_then(|e| e.words.clone());
-                let area = element.and_then(|e| area_of(&e.component));
-                let number = Args::new().number("number", number as f64);
-                match (words, area) {
-                    (Some(words), _) => {
-                        Message::new(VIEWER_SLIDES_LOCATION, number.text("name", words))
-                    }
-                    (None, Some(area)) => Message::new(
-                        VIEWER_SLIDES_LOCATION,
-                        number.message(
-                            "name",
-                            Message::new(VIEWER_ELEMENT_AREA, Args::new().text("area", area)),
-                        ),
-                    ),
-                    (None, None) => Message::new(VIEWER_SLIDES_LOCATION_SLIDE, number),
-                }
-            }),
-            slide: p.place.slide,
-        })
-        .collect()
+    shared::build_errors(placed, &SlidePlaces)
 }
 
 /// The area a component belongs to, as `viewer-element-area` selects its name: `None` for a

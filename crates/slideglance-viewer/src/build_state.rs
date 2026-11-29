@@ -16,8 +16,9 @@
 //!
 //! Bound: one row per diagnostic of the build that failed.
 
-pub use slideglance_panels::{BuildError, build_errors};
+pub use slideglance_panels::build_errors;
 use typecore_l10n::{Args, Message};
+pub use typecore_panels::build_errors::BuildError;
 use typecore_session::Holder;
 
 use crate::keys::{VIEWER_STATUS_EDITING, VIEWER_STATUS_EDITOR_NAME};

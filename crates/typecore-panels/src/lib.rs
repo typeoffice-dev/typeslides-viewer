@@ -9,6 +9,7 @@
 //! ([`RESOURCES`]), which each app's localizer loads beside its own; a text that names the
 //! product's documents is a key of the product's strings, handed in by the product.
 
+pub mod build_errors;
 mod env;
 pub mod link_target;
 mod platform;
