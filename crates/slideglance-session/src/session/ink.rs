@@ -481,15 +481,15 @@ impl Session {
             return held.names().clone();
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place) {
-            if package.names.is_none()
+        if let Some(Place::Package(package)) = self.followed.as_ref().map(|f| &f.place) {
+            if self.slides.names.is_none()
                 && let Ok(bytes) = std::fs::read(&package.file)
             {
-                package.names = slideglance_pptx::part_names(&bytes, &package.limits)
+                self.slides.names = slideglance_pptx::part_names(&bytes, &package.limits)
                     .ok()
                     .map(|names| names.into_iter().collect());
             }
-            return package.names.clone().unwrap_or_default();
+            return self.slides.names.clone().unwrap_or_default();
         }
         BTreeSet::new()
     }
@@ -497,17 +497,15 @@ impl Session {
     /// Reads the part names of the PPTX file again at the next ink edit.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn forget_package_names(&mut self) {
-        if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place) {
-            package.names = None;
-        }
+        self.slides.names = None;
     }
 
     /// The part names of the PPTX file once `edits` are written: the parts they add, and
     /// without the parts they take out.
     #[cfg(not(target_arch = "wasm32"))]
     fn note_package_names(&mut self, edits: &[InkPartEdit]) {
-        if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place)
-            && let Some(names) = &mut package.names
+        if let Some(Place::Package(_)) = self.followed.as_ref().map(|f| &f.place)
+            && let Some(names) = &mut self.slides.names
         {
             for edit in edits {
                 match edit {

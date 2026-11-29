@@ -5,12 +5,21 @@
 
 use std::any::Any;
 
-use typecore_doc::{Built, Changed, Memo, Sources};
+use typecore_doc::{Built, Changed, DocError, Memo, Sources};
 use typecore_lang::ProductLang;
+use typecore_package::deferred::PackageOrigin;
+use typecore_package::{ReadLimits, Unlocking};
 use typecore_registry::part::PartChanges;
 use typecore_registry::variants::VariantChoices;
 
 use crate::DocumentFolder;
+
+/// A package imported into a document's files, with what the product keeps of the import
+/// (TypeSlides: each slide's identifier in the package's slide list).
+pub struct PackageImport {
+    pub files: Sources,
+    pub product: Box<dyn Any + Send>,
+}
 
 /// What a product gives a session.
 pub trait SessionProduct: Send + Sync + 'static {
@@ -57,4 +66,24 @@ pub trait SessionProduct: Send + Sync + 'static {
 
     /// The parts `memo`'s last build made fresh against the build it kept, by position.
     fn fresh_parts<'m>(&self, memo: &'m Memo) -> &'m [usize];
+
+    /// Imports the package at `origin`, read within `limits` and opened with `unlocking`,
+    /// into a document's files.
+    ///
+    /// # Errors
+    ///
+    /// Why the package could not be imported.
+    fn import_package(
+        &self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        unlocking: &Unlocking,
+    ) -> Result<PackageImport, DocError>;
+
+    /// Takes what the product kept of an import of the package the session views again,
+    /// after the file changed, into the product's `state`.
+    fn take_import(&self, state: &mut (dyn Any + Send), import: Box<dyn Any + Send>);
+
+    /// The refusal of a package whose integrity check was waived for bytes it no longer has.
+    fn integrity_failed(&self) -> DocError;
 }

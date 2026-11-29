@@ -6,30 +6,28 @@
 //! still has those bytes, and otherwise runs it, so a package that fails it again is refused
 //! as the first open was and the person is asked again.
 
-use slideglance_doc::DeckError;
-use std::collections::BTreeMap;
+use std::any::Any;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
-use slideglance_pptx::PptxError;
 use typecore_doc::DocError;
 use typecore_doc::Sources;
+use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
-use typecore_package::{CryptoError, ReadLimits};
 
-use super::import_pptx;
+use typecore_session::SessionProduct;
 
 /// The SHA-256 of a file's bytes.
 pub(super) type FileDigest = [u8; 32];
 
-/// A PPTX file imported: its files, each slide's identifier in the package's slide list by its
-/// key, and the digest the integrity check was waived for; `None` when it ran.
+/// A package file imported: its files, what the product keeps of the import, and the digest
+/// the integrity check was waived for; `None` when it ran.
 pub(super) struct Imported {
     pub(super) files: Sources,
-    pub(super) slide_ids: BTreeMap<String, u32>,
+    pub(super) product: Box<dyn Any + Send>,
     pub(super) waived: Option<FileDigest>,
 }
 
@@ -61,9 +59,11 @@ fn digest_of(file: &Path) -> io::Result<FileDigest> {
 /// Imports the PPTX file `file` with the password of `unlocking`, the integrity check waived
 /// as `waiver` says.
 ///
-/// A file whose bytes changed while it was read is refused as [`CryptoError::Integrity`]: the
+/// A file whose bytes changed while it was read is refused as the product's integrity refusal
+/// ([`SessionProduct::integrity_failed`]): the
 /// waiver does not cover what was read.
 pub(super) fn import_file(
+    product: &dyn SessionProduct,
     file: &Path,
     limits: &ReadLimits,
     unlocking: &Unlocking,
@@ -81,18 +81,16 @@ pub(super) fn import_file(
         language: unlocking.language,
         today: unlocking.today,
     };
-    let (files, slide_ids) =
-        import_pptx(PackageOrigin::File(file.to_path_buf()), limits, &waiving)?;
+    let imported =
+        product.import_package(PackageOrigin::File(file.to_path_buf()), limits, &waiving)?;
     if let Some(digest) = waived
         && digest_of(file).ok() != Some(digest)
     {
-        return Err(DocError::from(DeckError::Read(PptxError::Encryption(
-            CryptoError::Integrity,
-        ))));
+        return Err(product.integrity_failed());
     }
     Ok(Imported {
-        files,
-        slide_ids,
+        files: imported.files,
+        product: imported.product,
         waived,
     })
 }
