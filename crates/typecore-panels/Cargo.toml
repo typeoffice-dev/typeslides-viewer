@@ -13,10 +13,12 @@ workspace = true
 [dependencies]
 egui.workspace = true
 slideglance-look.workspace = true
+typecore-doc.workspace = true
 typecore-l10n = { workspace = true, features = ["egui"] }
 typecore-model.workspace = true
 typecore-package.workspace = true
 typecore-registry.workspace = true
+typecore-render.workspace = true
 url.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

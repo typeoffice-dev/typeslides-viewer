@@ -12,6 +12,7 @@
 mod env;
 pub mod link_target;
 mod platform;
+pub mod reason;
 pub mod stepping;
 pub mod unlocking;
 pub mod web_address;
