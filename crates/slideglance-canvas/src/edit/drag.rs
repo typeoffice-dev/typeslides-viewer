@@ -3,6 +3,8 @@
 //! drawing (`crate::handle`) and the slide's layout (`crate::place`), and draws and builds
 //! nothing until it is released.
 
+use std::slice;
+
 use egui::Modifiers;
 use slideglance_draw::{Affine, NodeKey, Point, Rect};
 use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry, OutlinePart};
@@ -156,7 +158,9 @@ impl EditState {
                 let (dx, dy) = (at.0 - from.0, at.1 - from.1);
                 let (dx, dy) = match into {
                     Moved::Into(_) => (dx, dy),
-                    Moved::Plain | Moved::Out => self.on_grid(slide, keys, (dx, dy), modifiers),
+                    Moved::Plain | Moved::Out => {
+                        self.on_grid(slide, keys, *from, (dx, dy), modifiers)
+                    }
                 };
                 let by = Affine::translate(dx, dy);
                 let maps = keys
@@ -275,7 +279,9 @@ impl EditState {
                 let into = moved(slide, &keys, at, scale, modifiers.command);
                 let (dx, dy) = match into {
                     Moved::Into(_) => (dx, dy),
-                    Moved::Plain | Moved::Out => self.on_grid(slide, &keys, (dx, dy), modifiers),
+                    Moved::Plain | Moved::Out => {
+                        self.on_grid(slide, &keys, from, (dx, dy), modifiers)
+                    }
                 };
                 if !matches!(into, Moved::Into(_)) && dx == 0.0 && dy == 0.0 {
                     return None;
@@ -364,20 +370,31 @@ impl EditState {
 }
 
 impl EditState {
-    /// The distance a move of `by` turns into on the grid: the top-left corner of what is
-    /// moved on the nearest grid point. A copy (⌥ or ⌃) lands where the pointer put it, as
-    /// PowerPoint 16.114 put the copy off the grid with snapping on (measured).
+    /// The distance a move of `by` turns into on the grid: the top-left corner of the element
+    /// the press took, pressed at `from`, on the nearest grid point, the others carried as far
+    /// (PowerPoint 16.114 put the pressed shape on the grid and the other shape selected off it,
+    /// measured). A copy (⌥ or ⌃) lands where the pointer put it, as PowerPoint 16.114 put the
+    /// copy off the grid with snapping on (measured).
     fn on_grid(
         &self,
         slide: &dyn Answers,
         keys: &[NodeKey],
+        from: (f64, f64),
         by: (f64, f64),
         modifiers: Modifiers,
     ) -> (f64, f64) {
-        match (self.grid, copies(modifiers)) {
-            (Some(g), false) => bounds_of(slide, keys).map_or(by, |b| g.moved(b, by)),
-            _ => by,
-        }
+        let Some(g) = self.grid.filter(|_| !copies(modifiers)) else {
+            return by;
+        };
+        let pressed = keys
+            .iter()
+            .filter_map(|k| bounds_of(slide, slice::from_ref(k)))
+            .find(|b| {
+                from.0 >= b.x && from.0 <= b.right() && from.1 >= b.y && from.1 <= b.bottom()
+            });
+        pressed
+            .or_else(|| bounds_of(slide, keys))
+            .map_or(by, |b| g.moved(b, by))
     }
 
     /// The frame a drag of `e`'s handle `side` from `from` to `at` leaves, its dragged edges on
