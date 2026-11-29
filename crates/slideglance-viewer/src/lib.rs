@@ -135,6 +135,7 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
+use slideglance_look::style::apply_theme;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -1369,10 +1370,7 @@ impl Viewer {
         self.read_form(ui.ctx());
         // The theme the settings choose; the system's is followed by egui frame by frame. A
         // switch repaints the chrome in the other palette and rebuilds nothing.
-        let theme = self.settings.appearance.preference();
-        if ui.ctx().options(|o| o.theme_preference) != theme {
-            ui.ctx().set_theme(theme);
-        }
+        apply_theme(ui.ctx(), self.settings.appearance.dark());
         self.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
