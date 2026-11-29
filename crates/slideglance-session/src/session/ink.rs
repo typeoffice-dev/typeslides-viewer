@@ -122,7 +122,7 @@ impl Session {
     ) -> Result<InkSaved, SessionError> {
         // An earlier edit that could not be written is rolled back before this one is made.
         #[cfg(not(target_arch = "wasm32"))]
-        match self.inks.unwritten.len() >= UNWRITTEN_LIMIT {
+        match self.slides.inks.unwritten.len() >= UNWRITTEN_LIMIT {
             // The writer is that far behind: the edit waits for it, so what the session holds
             // for the file stays bounded however fast the edits come.
             true => self.finish_ink_writes(),
@@ -176,7 +176,7 @@ impl Session {
             back.apply(&mut self.files)?;
             return Err(e);
         }
-        if let Some(held) = &mut self.held {
+        if let Some(held) = &mut self.slides.held {
             held.record_ink(slide, &change.package);
         }
         self.mark(touched);
@@ -317,7 +317,7 @@ impl Session {
     /// folder or a deck in memory takes is written where the edit is answered as before.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn write_ink_in_background(&mut self, done: Waker) {
-        self.inks.done = Some(done);
+        self.slides.inks.done = Some(done);
     }
 
     /// Reads what the background writes ended with: the edits they made good are let go, and
@@ -326,7 +326,7 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn settle_ink_writes(&mut self) {
         let outcomes = self
-            .inks
+            .slides.inks
             .writer
             .as_ref()
             .map(PackageWriter::outcomes)
@@ -337,8 +337,8 @@ impl Session {
                     ticket,
                     signature_dropped,
                 } => {
-                    self.inks.unwritten.retain(|u| u.ticket > ticket);
-                    self.inks.signature_dropped |= signature_dropped;
+                    self.slides.inks.unwritten.retain(|u| u.ticket > ticket);
+                    self.slides.inks.signature_dropped |= signature_dropped;
                 }
                 Outcome::Failed { first, error } => self.roll_back_ink(first, error),
             }
@@ -348,7 +348,7 @@ impl Session {
     /// Waits for the background writes to end, then [`Session::settle_ink_writes`].
     #[cfg(not(target_arch = "wasm32"))]
     pub fn finish_ink_writes(&mut self) {
-        if let Some(writer) = &self.inks.writer {
+        if let Some(writer) = &self.slides.inks.writer {
             writer.flush();
         }
         self.settle_ink_writes();
@@ -358,27 +358,27 @@ impl Session {
     /// on are no longer in the sources, the build or the file.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take_ink_lost(&mut self) -> Option<InkLost> {
-        self.inks.lost.take()
+        self.slides.inks.lost.take()
     }
 
     /// Whether a background write dropped the file's digital signature since the last call,
     /// once: the edit that began it was answered as kept in the file ([`Saved::File`]).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take_ink_signature_dropped(&mut self) -> bool {
-        std::mem::take(&mut self.inks.signature_dropped)
+        std::mem::take(&mut self.slides.inks.signature_dropped)
     }
 
     /// How many ink edits were answered and are not in the file yet.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn unwritten_ink(&self) -> usize {
-        self.inks.unwritten.len()
+        self.slides.inks.unwritten.len()
     }
 
     /// Whether an edit of the ink of this session is written after it is answered: the
     /// session views a PPTX file and was told to write in the background.
     #[cfg(not(target_arch = "wasm32"))]
     fn writes_ink_later(&self) -> bool {
-        self.inks.done.is_some()
+        self.slides.inks.done.is_some()
             && matches!(
                 self.followed.as_ref().map(|f| &f.place),
                 Some(Place::Package(_))
@@ -388,12 +388,12 @@ impl Session {
     /// Starts the thread that writes the ink of the PPTX file, once.
     #[cfg(not(target_arch = "wasm32"))]
     fn start_ink_writer(&mut self) -> Result<(), SessionError> {
-        if self.inks.writer.is_some() {
+        if self.slides.inks.writer.is_some() {
             return Ok(());
         }
         let (Some(Place::Package(package)), Some(done)) = (
             self.followed.as_ref().map(|f| &f.place),
-            self.inks.done.clone(),
+            self.slides.inks.done.clone(),
         ) else {
             return Ok(());
         };
@@ -407,7 +407,7 @@ impl Session {
             path: package.file.clone(),
             error,
         })?;
-        self.inks.writer = Some(writer);
+        self.slides.inks.writer = Some(writer);
         Ok(())
     }
 
@@ -421,14 +421,14 @@ impl Session {
         back: Entry,
         touched: BTreeSet<String>,
     ) -> u64 {
-        self.inks.ticket += 1;
-        let ticket = self.inks.ticket;
-        self.inks.unwritten.push(Unwritten {
+        self.slides.inks.ticket += 1;
+        let ticket = self.slides.inks.ticket;
+        self.slides.inks.unwritten.push(Unwritten {
             ticket,
             back,
             touched,
         });
-        if let Some(writer) = &self.inks.writer {
+        if let Some(writer) = &self.slides.inks.writer {
             writer.submit(Pending {
                 ticket,
                 slide,
@@ -443,7 +443,7 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn roll_back_ink(&mut self, from: u64, reason: SessionError) {
         let mut touched = BTreeSet::new();
-        while let Some(edit) = self.inks.unwritten.pop() {
+        while let Some(edit) = self.slides.inks.unwritten.pop() {
             match edit.back.apply(&mut self.files) {
                 Ok(_) => touched.extend(edit.touched),
                 // The sources no longer hold what the edit changed: they are imported from the
@@ -455,20 +455,20 @@ impl Session {
         self.build();
         // The names of the parts the lost edits added or took out are the file's again.
         self.forget_package_names();
-        if let Some(writer) = &self.inks.writer {
+        if let Some(writer) = &self.slides.inks.writer {
             writer.reset();
         }
         // Two losses before anyone asked are one: the earlier ticket names what is gone.
-        match self.inks.lost.take() {
-            Some(lost) if lost.from <= from => self.inks.lost = Some(lost),
-            _ => self.inks.lost = Some(InkLost { from, reason }),
+        match self.slides.inks.lost.take() {
+            Some(lost) if lost.from <= from => self.slides.inks.lost = Some(lost),
+            _ => self.slides.inks.lost = Some(InkLost { from, reason }),
         }
     }
 
     /// Waits for the background writes before a change that reads or writes the file itself.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn wait_for_ink_writes(&mut self) {
-        if self.inks.writer.is_some() {
+        if self.slides.inks.writer.is_some() {
             self.finish_ink_writes();
         }
     }
@@ -476,7 +476,7 @@ impl Session {
     /// The part names of the PPTX file the session views, which an ink file added must not
     /// take; none for any other deck. The file is read once: the ink edits keep the names after.
     fn package_names(&mut self) -> BTreeSet<String> {
-        if let Some(held) = &mut self.held {
+        if let Some(held) = &mut self.slides.held {
             return held.names().clone();
         }
         #[cfg(not(target_arch = "wasm32"))]

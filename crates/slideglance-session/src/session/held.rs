@@ -345,7 +345,7 @@ impl Session {
         &mut self,
         random: &mut dyn FnMut(&mut [u8]),
     ) -> Result<Written, SessionError> {
-        let held = self.held.as_mut().ok_or(SlidesError::NoPackage)?;
+        let held = self.slides.held.as_mut().ok_or(SlidesError::NoPackage)?;
         let written = held.write(random)?;
         held.saved = Saved {
             ink: held.ink.clone(),
@@ -360,7 +360,7 @@ impl Session {
     /// writes its changes into.
     #[must_use]
     pub fn holds_package(&self) -> bool {
-        self.held.is_some()
+        self.slides.held.is_some()
     }
 
     /// Whether the package [`Session::export_package`] would write differs from the one its last
@@ -368,7 +368,7 @@ impl Session {
     /// shown again are no change. False for a session that holds no package from memory.
     #[must_use]
     pub fn package_changed(&self) -> bool {
-        self.held.as_ref().is_some_and(Held::changed)
+        self.slides.held.as_ref().is_some_and(Held::changed)
     }
 }
 

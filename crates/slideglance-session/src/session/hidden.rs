@@ -169,7 +169,7 @@ impl Session {
             back.apply(&mut self.files)?;
             return Err(e);
         }
-        if let Some(held) = &mut self.held {
+        if let Some(held) = &mut self.slides.held {
             held.record_hidden(&before, hidden);
         }
         self.mark(touched);
