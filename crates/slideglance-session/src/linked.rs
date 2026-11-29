@@ -10,6 +10,7 @@
 //! Bound: one thread for each linked presentation the app keeps ([`LinkedReader::pop`] lets the
 //! top one go) and one being read.
 
+use crate::{Opening, SlidesThread};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,10 +19,10 @@ use typecore_doc::DocError;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 
-use crate::background::{Opening, SessionThread};
-use crate::event::{Event, OpenError};
-use crate::snapshot::Snapshot;
+use typecore_session::SessionThread;
+use typecore_session::Snapshot;
 use typecore_session::Waker;
+use typecore_session::{Event, OpenError};
 
 /// A presentation being read.
 struct Reading<P> {

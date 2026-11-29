@@ -3,6 +3,7 @@
 //! it.
 #![allow(dead_code)]
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use slideglance_canvas::{
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Rect};
 use slideglance_render::RenderOptions;
-use slideglance_session::Session;
+use typecore_session::Session;
 
 use crate::common::app_fonts;
 

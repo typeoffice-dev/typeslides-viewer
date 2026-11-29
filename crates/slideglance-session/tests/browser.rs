@@ -6,8 +6,9 @@
 
 use js_sys::{Date, Promise};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{PRESENTATION_FOLDER, Session};
+use slideglance_session::PRESENTATION_FOLDER;
 use typecore_doc::Files;
+use typecore_session::Session;
 use typecore_session::{BrowserFolder, SessionError};
 use typecore_session::{Origin, SourcePatch};
 use wasm_bindgen::JsCast;

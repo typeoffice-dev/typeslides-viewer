@@ -8,6 +8,7 @@
 //!   SLIDEGLANCE_FONTS=<app font set> cargo run --release -p slideglance-viewer \
 //!     --example show_frames -- <deck.pptx> [--ppp 2] [--presses 12] [--every 1600] [--back 0]
 
+use slideglance_session::SlidesSession;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,9 +17,9 @@ use std::time::Instant;
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, ViewportId, pos2, vec2};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_playback::Position;
-use slideglance_session::Session;
 use slideglance_viewer::{READ_LIMITS, View, Viewer};
 use typecore_package::deferred::PackageOrigin;
+use typecore_session::Session;
 
 fn arg(name: &str, default: f64) -> f64 {
     let all: Vec<String> = std::env::args().collect();

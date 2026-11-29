@@ -6,8 +6,9 @@ mod common;
 
 use common::{Rng, Step, compare, corrected_deck, landed, next_step, same, session};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
 use typecore_registry::complete_bakes;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 
 const STEPS: usize = 50;

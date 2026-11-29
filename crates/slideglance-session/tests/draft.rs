@@ -4,7 +4,8 @@
 mod common;
 
 use common::{compare, deck_copy, session};
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
+use typecore_session::Session;
 use typecore_session::{Change, SourcePatch};
 
 const FILE: &str = "slides/one.tsx";

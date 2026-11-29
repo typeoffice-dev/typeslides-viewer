@@ -9,6 +9,9 @@
 //! thumbnail and draws them again, and the placed strokes of the slide shown are read again
 //! once from the new build.
 
+use slideglance_session::SlidesSession;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_session::SlidesThread;
 use std::sync::Arc;
 
 use egui::{Context, Pos2, Rect, Response, Ui, pos2};
@@ -17,9 +20,10 @@ use slideglance_doc::InkEditError;
 use slideglance_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_render::slide_size;
-use slideglance_session::{InkSaved, Saved, SlidesError};
+use slideglance_session::{InkSaved, SlidesError};
 use typecore_l10n::{Args, Message};
 use typecore_model::ink::{InkPoint, InkRasterOp, InkTrace};
+use typecore_session::Saved;
 use typecore_session::SessionError;
 
 use crate::components::InkPick;

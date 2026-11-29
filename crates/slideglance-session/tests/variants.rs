@@ -7,9 +7,10 @@ mod common;
 use common::{Rng, deck_files, next_step};
 use slideglance_doc::build_variant;
 use slideglance_doc::{Axis, CONFIG, DeckModel, ENTRY, VariantSelection};
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
 use typecore_doc::Built;
 use typecore_doc::Files;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 
 const CONFIG_TEXT: &str = r#"{

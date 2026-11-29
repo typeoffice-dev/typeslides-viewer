@@ -4,6 +4,7 @@
 //! shapes and near lines, a group's two levels, the handles of a turned shape and of a
 //! connector, and that a drawing made for edit mode draws what view mode draws.
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::slice;
 
@@ -18,7 +19,7 @@ use slideglance_canvas::{
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
-use slideglance_session::Session;
+use typecore_session::Session;
 
 /// Screen points a slide px at the reading's zoom: 83 screen points an inch, 96 px an inch.
 const SCALE: f64 = 83.0 / 96.0;

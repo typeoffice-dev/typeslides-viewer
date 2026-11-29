@@ -11,14 +11,15 @@
 //! `support::pseudo::every_language` and reads each frame with `assert_fits`; the last test
 //! refuses a file that does not.
 
+use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
-use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer, keys};
 use typecore_l10n::{Args, Language, Message};
+use typecore_session::Session;
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;

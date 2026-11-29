@@ -3,7 +3,8 @@
 //! built at once.
 
 use slideglance_doc::{DeckModel, ENTRY, build};
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
+use typecore_session::Session;
 
 use std::sync::Arc;
 
@@ -25,7 +26,7 @@ fn fonts() -> Arc<AppFonts> {
 }
 
 /// The preview of the slide at `start` and the rest that follows it.
-fn opened(start: usize) -> (Session, slideglance_session::Completion) {
+fn opened(start: usize) -> (Session, typecore_session::Completion) {
     let (session, completion) = slideglance_doc::steps::block_on(Session::view_files_preview(
         deck_files(),
         ENTRY,

@@ -10,10 +10,12 @@ use common::{blue_png, compare, deck_copy, deck_files, session};
 use slideglance_doc::evaluate;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::{Session, Work};
+use slideglance_session::SlidesSession;
 use typecore_doc::Built;
 use typecore_doc::Files;
+use typecore_doc::Work;
 use typecore_registry::part::PartChanges;
+use typecore_session::Session;
 use typecore_session::SessionError;
 use typecore_session::{Change, SourcePatch};
 

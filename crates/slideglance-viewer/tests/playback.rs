@@ -9,6 +9,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,7 +28,6 @@ use slideglance_look::pace::FALLBACK_INTERVAL;
 use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
-use slideglance_session::Session;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
@@ -39,6 +39,7 @@ use support::{KITTEST_MARGIN, common, framed, scratch, settle};
 use typecore_l10n::Language;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::DRAIN_INTERVAL;
+use typecore_session::Session;
 
 /// Whether a frame asked for the next one within a display interval, as a moving show does
 /// (`slideglance_look::pace`; the 60 Hz interval with no app telling the rate). A frame that

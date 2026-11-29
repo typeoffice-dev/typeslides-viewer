@@ -20,9 +20,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use typecore_model::assets::AssetError;
 
 use super::Session;
-use typecore_session::PatchError;
-use typecore_session::SessionError;
-use typecore_session::{Change, Entry, Origin};
+use crate::PatchError;
+use crate::SessionError;
+use crate::{Change, Entry, Origin};
 
 /// The files a draft touched, each with the bytes it held before the draft's first change;
 /// none for a file the draft created.

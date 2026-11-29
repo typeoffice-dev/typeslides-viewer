@@ -38,8 +38,8 @@ use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageBytes;
 
-use crate::Session;
 use crate::SlidesError;
+use typecore_session::Session;
 use typecore_session::SessionError;
 
 /// The package a session views from memory and the changes it holds for it.
@@ -324,25 +324,20 @@ fn note_names(names: &mut BTreeSet<String>, edits: &[InkPartEdit]) {
     }
 }
 
-impl Session {
-    /// Writes the changes this session holds in memory only into the PPTX package it was
-    /// opened from and returns the package: the ink edits and the slides hidden from the show,
-    /// each written as a file is written ([`slideglance_pptx::set_slide_ink`]), every other
-    /// entry as it was stored. `Written::warnings` names what the write lost: a digital
-    /// signature over a part it changed is dropped. A package protected with a password comes
-    /// back protected with the same password, its salts and keys filled from `random`; the
-    /// session reads no randomness itself, so the owner gives bytes from the platform's source
-    /// (`random` is not called for a package that is not protected). Afterwards
-    /// [`Session::package_changed`] is false until the next change.
-    ///
-    /// # Errors
-    ///
-    /// [`SlidesError::NoPackage`] for a session that did not open a PPTX package from memory
-    /// (a package read from a file is written as it changes); [`SlidesError::Unverified`] for a
-    /// protected package opened though its integrity check failed, which holds changes; the
-    /// package refusing a change as
-    /// [`SlidesError::InkPackage`] or [`SlidesError::Package`].
-    pub fn export_package(
+/// The presentation's operations of this module on a session.
+pub(crate) trait HeldOps: Sized {
+    fn export_package(
+        &mut self,
+        random: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<Written, SessionError>;
+    #[must_use]
+    fn holds_package(&self) -> bool;
+    #[must_use]
+    fn package_changed(&self) -> bool;
+}
+
+impl HeldOps for Session {
+    fn export_package(
         &mut self,
         random: &mut dyn FnMut(&mut [u8]),
     ) -> Result<Written, SessionError> {
@@ -361,18 +356,11 @@ impl Session {
         Ok(written)
     }
 
-    /// Whether the session opened a PPTX package from memory, which [`Session::export_package`]
-    /// writes its changes into.
-    #[must_use]
-    pub fn holds_package(&self) -> bool {
+    fn holds_package(&self) -> bool {
         self.slides().held.is_some()
     }
 
-    /// Whether the package [`Session::export_package`] would write differs from the one its last
-    /// export wrote, the opened one before the first: an ink edit undone and a slide hidden and
-    /// shown again are no change. False for a session that holds no package from memory.
-    #[must_use]
-    pub fn package_changed(&self) -> bool {
+    fn package_changed(&self) -> bool {
         self.slides().held.as_ref().is_some_and(Held::changed)
     }
 }

@@ -7,6 +7,9 @@ mod common;
 #[path = "common/signed.rs"]
 mod signed;
 
+use slideglance_session::SlidesSession;
+use slideglance_session::SlidesSnapshotOf;
+use slideglance_session::SlidesThread;
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -14,13 +17,12 @@ use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
 use slideglance_doc::{DeckModel, ENTRY, HiddenError};
-use slideglance_session::{
-    Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent, Snapshot,
-};
+use slideglance_session::{Opening, SlidesError, SlidesEvent};
 use typecore_doc::Built;
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::SessionError;
+use typecore_session::{Event, Saved, Session, SessionThread, Snapshot};
 
 fn hidden(built: Option<&Built>) -> Vec<usize> {
     let deck = &DeckModel::of(built.unwrap()).deck;

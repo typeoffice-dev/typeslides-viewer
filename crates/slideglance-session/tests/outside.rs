@@ -9,8 +9,8 @@ mod common;
 use std::collections::BTreeMap;
 
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::Session;
 use typecore_session::Origin;
+use typecore_session::Session;
 use typecore_session::SessionError;
 
 fn two_retitled(s: &Session, title: &str) -> Vec<u8> {

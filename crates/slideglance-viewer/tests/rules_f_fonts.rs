@@ -6,18 +6,19 @@
 
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::sync::Arc;
 use std::time::Instant;
 
 use egui::{Context, FontFamily};
 use slideglance_font::AppFonts;
 use slideglance_look::fonts::{CJK, UiFonts, ui_fonts};
-use slideglance_session::Session;
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::{View, Viewer};
 use support::live::{DECK_FACE, Live, drawn_at, font_deck, frame_at};
 use support::{common, fonts_with, installed_in, scratch, viewer_in};
 use typecore_l10n::Language;
+use typecore_session::Session;
 
 /// Whether the UI fonts made hold the regular face of `family`.
 fn holds(fonts: &UiFonts, family: &str) -> bool {

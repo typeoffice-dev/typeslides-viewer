@@ -17,6 +17,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -25,13 +26,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::ENTRY;
 use slideglance_look::widgets::MessageKind;
-use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, signed_pptx_in, viewer_in};
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
+use typecore_session::Session;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

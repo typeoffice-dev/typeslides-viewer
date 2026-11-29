@@ -34,26 +34,22 @@
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Session`], [`SessionThread`]
 //! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Change`], [`Saved`], [`InkSaved`] and [`Waker`].
 
-#[cfg(not(target_arch = "wasm32"))]
-mod background;
 mod cache;
-mod event;
 mod identity;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked;
 mod linked_folder;
 mod product;
-mod session;
 mod slides;
 mod slides_event;
-mod snapshot;
+mod slides_session;
+mod slides_snapshot;
+#[cfg(not(target_arch = "wasm32"))]
+mod slides_thread;
 
 use std::fmt;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use background::{Opening, SessionThread};
 pub use cache::{AppliedCache, NodePath};
-pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId};
 pub use identity::{
     FOLDER, PDF_EXTENSION, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, pdf_file_name,
     pptx_file_name,
@@ -62,16 +58,16 @@ pub use identity::{
 pub use linked::{LinkedRead, LinkedReader};
 pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use product::SlidesProduct;
-pub use session::{BAKE_THREADS, Completed, Completion, Saved, Session};
 use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_pptx::{InkError, ShownError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use slides::{InkLost, UNWRITTEN_LIMIT};
 pub use slides::{InkSaved, PackageNames};
 pub use slides_event::SlidesEvent;
-pub use snapshot::{SlidesSnapshot, Snapshot};
-pub use typecore_doc::Work;
-use typecore_lang::QueryError;
+pub use slides_session::SlidesSession;
+pub use slides_snapshot::{SlidesSnapshot, SlidesSnapshotOf};
+#[cfg(not(target_arch = "wasm32"))]
+pub use slides_thread::{Opening, SlidesThread};
 use typecore_session::{DocumentFolder, SessionError};
 
 /// What a session refuses of the presentation's own changes: a slide's hidden state or ink,
@@ -125,32 +121,3 @@ impl From<SlidesError> for SessionError {
         SessionError::Product(Box::new(e))
     }
 }
-
-/// Why [`Session::value_source`] gives no answer.
-#[derive(Debug)]
-pub enum ValueSourceError {
-    /// No tree stands for the files held: the deck was never built, or its files fail before
-    /// evaluation, or the rest of a first build after its preview is still being made.
-    Unevaluated,
-    /// The session builds in a document variant other than the default, whose tree carries
-    /// values the variant's files write; the query answers in the default variant only.
-    Variant,
-    /// The query refused: no element at the path.
-    Query(QueryError),
-}
-
-impl fmt::Display for ValueSourceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ValueSourceError::Unevaluated => {
-                f.write_str("no evaluated tree stands for the deck's current sources")
-            }
-            ValueSourceError::Variant => {
-                f.write_str("values are found in the default document variant only")
-            }
-            ValueSourceError::Query(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl std::error::Error for ValueSourceError {}

@@ -10,6 +10,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -35,12 +36,12 @@ use slideglance_look::tokens::slides::{
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
-use slideglance_session::Session;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
 use slideglance_viewer::{Page, View, Viewer, resources};
 use typecore_doc::Files;
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_session::Session;
 
 /// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in
 /// `language`, its look applied with the app font

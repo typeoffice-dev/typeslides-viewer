@@ -5,9 +5,12 @@
 //! within on each platform ([`READ_LIMITS`]). A product's session owns its document and uses
 //! these.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod background;
 #[cfg(target_arch = "wasm32")]
 mod browser;
 mod error;
+mod event;
 mod folder;
 mod font_files;
 mod history;
@@ -15,15 +18,20 @@ mod lock;
 mod patch;
 mod product;
 mod read_limits;
+mod session;
+mod snapshot;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod watch;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use background::SessionThread;
 #[cfg(target_arch = "wasm32")]
 pub use browser::{
     BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites, WriteFailure,
 };
-pub use error::SessionError;
+pub use error::{SessionError, ValueSourceError};
+pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId};
 pub use folder::DocumentFolder;
 pub use font_files::FontFiles;
 
@@ -37,6 +45,10 @@ pub use lock::{HOLDER_BYTES, Holder};
 pub use patch::{PatchError, SourcePatch};
 pub use product::{PackageImport, SessionProduct};
 pub use read_limits::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
+pub use session::{BAKE_THREADS, Completed, Completion, Saved, Session, Use};
+#[cfg(not(target_arch = "wasm32"))]
+pub use session::{FollowedPlace, Own, Stamp};
+pub use snapshot::Snapshot;
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, FolderWatch, Report, WATCH_CAPACITY, Waker};

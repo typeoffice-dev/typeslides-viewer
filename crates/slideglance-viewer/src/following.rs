@@ -7,7 +7,7 @@
 //! working; the presentation replaces it when the thread has built it, or a refusal answers.
 //!
 //! **Changes made from outside.** The thread builds what changed once the folder has been quiet
-//! for [`slideglance_session::QUIET`], one build at a time, the latest state winning, through the
+//! for [`typecore_session::QUIET`], one build at a time, the latest state winning, through the
 //! session's fast path. The window keeps showing the build it holds until the next one lands,
 //! then shows it and says so in the header (「변경 내용을 반영했습니다」) for
 //! [`UPDATED_FOR`]. A build that fails keeps the one shown and says why in the status line.
@@ -21,15 +21,17 @@
 //! a later open replaces; one snapshot shown.
 
 use slideglance_session::PPTX;
+use slideglance_session::SlidesThread;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use slideglance_session::{Event, OpenError, Opening, SessionThread, SlidesEvent};
+use slideglance_session::{Opening, SlidesEvent};
 use typecore_l10n::{Args, Message};
 use typecore_package::Unlocking;
 use typecore_session::SourceState;
+use typecore_session::{Event, OpenError, SessionThread};
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};

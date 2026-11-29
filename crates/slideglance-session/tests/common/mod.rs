@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use slideglance_session::SlidesSession;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,7 @@ use typecore_doc::Files;
 
 use slideglance_doc::{build, read_folder};
 use slideglance_image::corrections::encode_png;
-use slideglance_session::Session;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 
 pub fn deck_folder() -> PathBuf {

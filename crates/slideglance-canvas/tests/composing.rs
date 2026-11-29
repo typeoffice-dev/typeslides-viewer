@@ -10,6 +10,7 @@
 mod common;
 mod harness;
 
+use slideglance_session::SlidesSession;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::Path;
@@ -25,7 +26,7 @@ use slideglance_canvas::{
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
-use slideglance_session::Session;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 use typecore_text::editing::{TextPos, TextSpan};
 

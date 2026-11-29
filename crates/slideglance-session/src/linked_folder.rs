@@ -17,6 +17,7 @@
 //! top one go) and one build under way; the linked package's bytes are copied once from the
 //! folder's files into its build.
 
+use crate::SlidesSession;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -26,9 +27,9 @@ use typecore_doc::DocError;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 
-use crate::session::Session;
-use crate::snapshot::Snapshot;
 use typecore_session::READ_LIMITS;
+use typecore_session::Session;
+use typecore_session::Snapshot;
 
 /// The build of a linked presentation, run in steps.
 pub type FolderBuild = Pin<Box<dyn Future<Output = Result<Session, DocError>>>>;

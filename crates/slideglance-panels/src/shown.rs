@@ -1,5 +1,5 @@
 //! The build a window shows (viewer.md 「공용 패널」 패널이 받는 값): a snapshot of the
-//! presentation's last build ([`slideglance_session::Snapshot`]) and what the panels read of that
+//! presentation's last build ([`typecore_session::Snapshot`]) and what the panels read of that
 //! build, made once when the snapshot arrives. The panels read the presentation from it alone,
 //! whether the session that built it is the app's own or lives on a thread of its own, so a build
 //! running elsewhere never holds up a frame.
@@ -17,6 +17,7 @@
 //! Bound: one snapshot and what was made of its build, replaced by the next build's; the faces of
 //! the deck's own fonts as [`DeckFaces`] bounds them.
 
+use slideglance_session::SlidesSnapshotOf;
 use std::sync::Arc;
 
 use slideglance_canvas::DeckFonts;
@@ -24,7 +25,7 @@ use slideglance_doc::SlideKeys;
 use slideglance_doc::{LayoutFailure, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
-use slideglance_session::{ForeignProduct, PackageNames, Snapshot};
+use slideglance_session::PackageNames;
 use typecore_doc::{DeckFaces, FolderFace, UnreadFace};
 use typecore_l10n::Message;
 use typecore_model::linked::LinkedSource;
@@ -34,6 +35,7 @@ use typecore_registry::variants::VariantChoices;
 use typecore_render::UiLanguage;
 use typecore_session::FontFiles;
 use typecore_session::{BuildState, Holder, SourceState};
+use typecore_session::{ForeignProduct, Snapshot};
 
 use crate::build_errors::{BuildError, build_errors};
 use crate::sections::{SlideRun, slide_runs};

@@ -4,6 +4,7 @@
 //! pieces (the composed drawing, the box it reaches, the box's raster on the picture's grid) on
 //! the test deck in `tests/composing`.
 
+use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,8 +15,8 @@ use slideglance_model::deck::Deck;
 use slideglance_raster::{ImageCache, render_cached};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::element_boxes;
-use slideglance_session::Session;
 use typecore_doc::Files;
+use typecore_session::Session;
 use typecore_session::SourcePatch;
 use typecore_text::editing::TextPos;
 

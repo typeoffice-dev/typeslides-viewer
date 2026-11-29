@@ -17,12 +17,13 @@ use slideglance_panels::keys::{
     VIEWER_ANIMATIONS_LATER, VIEWER_ANIMATIONS_OPTIONS, VIEWER_ANIMATIONS_START,
     VIEWER_ANIMATIONS_TIMING,
 };
-use slideglance_session::Session;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{EffectDetail, Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
 use typecore_l10n::{Language, Localizer};
+use typecore_session::Session;
 
 fn viewer_on(name: &str, editing: bool) -> Harness<'static, Framed> {
     let dir = scratch(name);

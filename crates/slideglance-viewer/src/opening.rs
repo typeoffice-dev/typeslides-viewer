@@ -36,7 +36,7 @@ use typecore_l10n::{Args, DateTime, ScreenText};
 // The session crate names what a thread opens `Opening`, as this module names its own state.
 use slideglance_session::Opening as OpenTarget;
 #[cfg(doc)]
-use slideglance_session::Session;
+use typecore_session::Session;
 
 use crate::commands::Command;
 use crate::keys;

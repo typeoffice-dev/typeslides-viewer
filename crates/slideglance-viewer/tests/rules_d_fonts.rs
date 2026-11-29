@@ -8,11 +8,12 @@
 
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 
-use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer};
 use support::live::{DECK_FACE, Live, font_deck};
+use typecore_session::Session;
 
 /// How many times the font arrives and leaves.
 const K: usize = 6;

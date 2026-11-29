@@ -1,8 +1,8 @@
 //! The presentation's part of a session: its constructors, its PPTX package, its slides by key.
 
-mod held;
-mod hidden;
-mod ink;
+pub(crate) mod held;
+pub(crate) mod hidden;
+pub(crate) mod ink;
 #[cfg(not(target_arch = "wasm32"))]
 mod writer;
 
@@ -10,11 +10,8 @@ pub use ink::InkSaved;
 #[cfg(not(target_arch = "wasm32"))]
 pub use ink::{InkLost, UNWRITTEN_LIMIT};
 
-use crate::Completion;
-use crate::Session;
 use crate::product::SlidesOf;
 use crate::product::slides_product;
-use crate::session::Use;
 use slideglance_doc::ENTRY;
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +19,9 @@ use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::sync::Arc;
+use typecore_session::Completion;
+use typecore_session::Session;
+use typecore_session::Use;
 
 use slideglance_doc::{ChangeWork, ImportForm, ImportOptions, SlideKeys, import_pptx_deferred};
 use slideglance_font::AppFonts;
@@ -123,9 +123,92 @@ pub(crate) fn import_pptx(
     Ok((files, imported.slide_ids))
 }
 
-impl Session {
-    /// A session over files held in memory, with no folder to write to; built at once.
-    pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+/// The presentation's operations of this module on a session.
+pub(crate) trait SlidesOps: Sized {
+    fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self;
+    async fn view_files_stepping(
+        files: Files,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Self;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_following(
+        root: &Path,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn view(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError>;
+    #[cfg(not(target_arch = "wasm32"))]
+    fn view_following(
+        root: &Path,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError>;
+    #[cfg(target_arch = "wasm32")]
+    async fn open_browser(
+        folder: BrowserFolder,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError>;
+    fn view_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self;
+    fn view_pptx(
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+    ) -> Result<Self, DocError>;
+    fn view_pptx_following(
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError>;
+    fn view_pptx_unlocked(
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        unlocking: &Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError>;
+    async fn view_pptx_stepping(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError>;
+    async fn view_pptx_stepping_unlocked(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError>;
+    fn package(&self) -> Option<&Arc<PackageNames>>;
+    fn name_package(&mut self, file: &str);
+    fn slide_keys(&self) -> &Arc<SlideKeys>;
+    fn change_work(&self) -> ChangeWork;
+    async fn view_pptx_preview_unlocked(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+        start: usize,
+    ) -> Result<(Self, Option<Completion>), DocError>;
+    async fn view_files_preview(
+        files: Files,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+        start: usize,
+    ) -> (Self, Option<Completion>);
+}
+
+impl SlidesOps for Session {
+    fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
         Session::with_sources(
             slides_product(),
             Sources::from_files(files),
@@ -136,9 +219,7 @@ impl Session {
         )
     }
 
-    /// [`Session::view_files`] whose first build runs in steps and reports into `progress`
-    /// ([`Session::with_sources_stepping`]): what the browser opens between its frames.
-    pub async fn view_files_stepping(
+    async fn view_files_stepping(
         files: Files,
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
@@ -155,22 +236,13 @@ impl Session {
         .await
     }
 
-    /// Opens the deck folder `root`: takes its write lock, watches it, reads its files and
-    /// builds them. Refused with the holder named when another session holds the deck. The
-    /// files that are not modules, and the builds made from them, are released past
-    /// [`ASSET_BUDGET`] as they are read and after every build, and read again from the folder
-    /// when they are loaded.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
+    fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         Session::open_following(root, fonts, None)
     }
 
-    /// [`Session::open`], its first build reporting its step and the slides it built into
-    /// `progress`, which another thread reads ([`BuildState::of`]); the builds after it
-    /// report nothing. The write lock is taken before anything is read, so a deck another
-    /// session writes is refused at once.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn open_following(
+    fn open_following(
         root: &Path,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
@@ -179,20 +251,13 @@ impl Session {
         Session::from_folder(slides_product(), root, fonts, Some(lock), progress)
     }
 
-    /// Opens the deck folder `root` to view it: watches it, reads its files and builds them
-    /// as [`Session::open`] does, but takes no write lock, so the session that writes the deck
-    /// may hold it. Changes made from outside are taken as they are written; every change of
-    /// its own is refused with [`SessionError::Viewing`].
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn view(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
+    fn view(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         Session::view_following(root, fonts, None)
     }
 
-    /// [`Session::view`], its first build reporting its step and the slides it built into
-    /// `progress`, which another thread reads ([`BuildState::of`]); the builds after it
-    /// report nothing.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn view_following(
+    fn view_following(
         root: &Path,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
@@ -200,18 +265,8 @@ impl Session {
         Session::from_folder(slides_product(), root, fonts, None, progress)
     }
 
-    /// Opens the deck folder `folder` in the browser to write it: takes the deck's Web Locks
-    /// lock, reads every file of the folder and builds them in steps between frames, reporting
-    /// into `progress` (viewer.md 「웹의 쓰기 세션」). Each change is noted for the host to write
-    /// ([`Session::take_writes`]); a local folder's outside changes are read through
-    /// [`Session::outside_poll`].
-    ///
-    /// # Errors
-    ///
-    /// [`SessionError::Locked`] when another tab of the browser writes the deck, naming it as
-    /// far as its record does; [`SessionError::Browser`] when the folder cannot be read.
     #[cfg(target_arch = "wasm32")]
-    pub async fn open_browser(
+    async fn open_browser(
         folder: BrowserFolder,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
@@ -219,9 +274,7 @@ impl Session {
         Session::open_browser_folder(slides_product(), folder, fonts, progress).await
     }
 
-    /// A session over files held in memory that only views them: every change is refused
-    /// with [`SessionError::Viewing`].
-    pub fn view_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+    fn view_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
         Session::with_sources(
             slides_product(),
             Sources::from_files(files),
@@ -232,22 +285,7 @@ impl Session {
         )
     }
 
-    /// A session that only views the PPTX package at `origin`, imported in the literal form
-    /// within `limits`; nothing is written. The package's pictures, media and other binary
-    /// files stay in it ([`import_pptx_deferred`]): each is inflated from the package when it is
-    /// first loaded, and released past [`ASSET_BUDGET`] after every build, to be inflated again
-    /// when it is loaded again. A video no slide draws is never inflated.
-    ///
-    /// # Errors
-    ///
-    /// Why the package could not be imported: a package past one of `limits` names the limit
-    /// and the part.
-    ///
-    /// A package read from a file ([`PackageOrigin::File`]) is watched: when the file changes,
-    /// it is imported again and the deck built again through the fast path, which builds again
-    /// the slides whose imported files changed ([`Session::poll`]). A file that cannot be
-    /// watched is viewed as it was read.
-    pub fn view_pptx(
+    fn view_pptx(
         origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
@@ -255,9 +293,7 @@ impl Session {
         Session::view_pptx_unlocked(origin, limits, &Unlocking::default(), fonts, None)
     }
 
-    /// [`Session::view_pptx`], its first build reporting into `progress` as
-    /// [`Session::view_following`]'s does.
-    pub fn view_pptx_following(
+    fn view_pptx_following(
         origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
@@ -266,21 +302,7 @@ impl Session {
         Session::view_pptx_unlocked(origin, limits, &Unlocking::default(), fonts, progress)
     }
 
-    /// [`Session::view_pptx_following`] of a package that may be encrypted with a password:
-    /// `unlocking` decrypts it before it is imported. The password is used on import alone:
-    /// the session keeps it with the watched file, so an import after the file changes opens
-    /// it the same way, and an edit's build never reads it. `open_unverified` waives the
-    /// integrity check for the bytes the file has when it is opened alone: an import after the
-    /// file changed runs the check, and a file that fails it is refused as
-    /// [`Session::take_reimport_problem`] reports.
-    ///
-    /// # Errors
-    ///
-    /// As [`Session::view_pptx`]; an encrypted package without a password is refused as
-    /// [`slideglance_pptx::PptxError::Encrypted`], one the password does not open, that fails
-    /// its integrity check without `open_unverified`, or that is encrypted in a way reading
-    /// does not implement as [`slideglance_pptx::PptxError::Encryption`].
-    pub fn view_pptx_unlocked(
+    fn view_pptx_unlocked(
         origin: PackageOrigin,
         limits: &ReadLimits,
         unlocking: &Unlocking,
@@ -307,14 +329,7 @@ impl Session {
         Ok(session)
     }
 
-    /// [`Session::view_pptx`] of a package that is not watched, its first build run in steps and
-    /// reporting into `progress` ([`Session::with_sources_stepping`]): what the browser opens
-    /// between its frames. The import runs in the first step.
-    ///
-    /// # Errors
-    ///
-    /// Why the package could not be imported, as [`Session::view_pptx`] says.
-    pub async fn view_pptx_stepping(
+    async fn view_pptx_stepping(
         origin: PackageOrigin,
         limits: ReadLimits,
         fonts: Option<Arc<AppFonts>>,
@@ -324,13 +339,7 @@ impl Session {
             .await
     }
 
-    /// [`Session::view_pptx_stepping`] of a package that may be encrypted with a password,
-    /// decrypted with `unlocking` in the first step.
-    ///
-    /// # Errors
-    ///
-    /// As [`Session::view_pptx_unlocked`].
-    pub async fn view_pptx_stepping_unlocked(
+    async fn view_pptx_stepping_unlocked(
         origin: PackageOrigin,
         limits: ReadLimits,
         unlocking: Unlocking,
@@ -356,37 +365,25 @@ impl Session {
         Ok(session)
     }
 
-    /// What names the slides of the PPTX package the session views; `None` for a deck folder.
-    pub fn package(&self) -> Option<&Arc<PackageNames>> {
+    fn package(&self) -> Option<&Arc<PackageNames>> {
         self.slides().package.as_ref()
     }
 
-    /// Names the PPTX package the session views `file` (a file name, not a path), as a
-    /// locator names it: a package read from memory comes with no name of its own.
-    pub fn name_package(&mut self, file: &str) {
+    fn name_package(&mut self, file: &str) {
         if let Some(names) = &mut self.slides_mut().package {
             Arc::make_mut(names).file = file.to_string();
         }
     }
 
-    /// The slides of the last build that succeeded by key, shared until a build changes the
-    /// slide count or the key or slide layout at an index.
-    pub fn slide_keys(&self) -> &Arc<SlideKeys> {
+    fn slide_keys(&self) -> &Arc<SlideKeys> {
         &self.slides().slide_keys
     }
 
-    /// What reading the builds' changes cost so far.
-    pub fn change_work(&self) -> ChangeWork {
+    fn change_work(&self) -> ChangeWork {
         self.slides().change_work
     }
 
-    /// [`Session::view_pptx_stepping_unlocked`] that shows the slide at `start` before the rest
-    /// of the deck is built ([`Session::view_files_preview`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`Session::view_pptx_unlocked`].
-    pub async fn view_pptx_preview_unlocked(
+    async fn view_pptx_preview_unlocked(
         origin: PackageOrigin,
         limits: ReadLimits,
         unlocking: Unlocking,
@@ -414,12 +411,7 @@ impl Session {
         Ok((session, completion))
     }
 
-    /// [`Session::view_files_stepping`] that shows the slide at `start` before the rest of the
-    /// deck is built: the session holds the preview, and the completion, when there is one
-    /// (a preview that does not build is followed by the build of the whole at once, which
-    /// reports what keeps the deck from building), makes the rest. A `start` past the last
-    /// slide is the last slide.
-    pub async fn view_files_preview(
+    async fn view_files_preview(
         files: Files,
         entry: &str,
         fonts: Option<Arc<AppFonts>>,

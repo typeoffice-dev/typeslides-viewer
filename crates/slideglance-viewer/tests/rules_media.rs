@@ -5,13 +5,13 @@
 
 mod support;
 
+use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::Arc;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
-use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::media::HostCommand;
 use slideglance_viewer::{View, Viewer};
@@ -19,6 +19,7 @@ use support::link_deck::{exported, rewrite, with_presentation_properties};
 use support::media::{CLIP, Recorder, TONE};
 use support::{Framed, framed, scratch, settle, viewer_in};
 use typecore_l10n::Language;
+use typecore_session::Session;
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 

@@ -553,7 +553,7 @@ mod tests {
             assert_eq!(v.ink.strokes_on(&deck, index), SLIDE_STROKES, "refusal {k}");
             // The answer of a stroke taken before leaves the notice where it is.
             v.ink_answered(Ok(slideglance_session::InkSaved {
-                saved: slideglance_session::Saved::File,
+                saved: typecore_session::Saved::File,
                 added: Vec::new(),
                 ticket: 0,
             }));

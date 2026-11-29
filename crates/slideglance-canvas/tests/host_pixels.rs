@@ -2,6 +2,7 @@
 //! the slide at that width, the requests are drawn in the order of their priority one a still
 //! frame, and a build that changes a slide makes it be drawn again and nothing else.
 
+use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -14,8 +15,8 @@ use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BU
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
-use slideglance_session::Session;
 use typecore_registry::part::PartChanges;
+use typecore_session::Session;
 
 fn session() -> Session {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");

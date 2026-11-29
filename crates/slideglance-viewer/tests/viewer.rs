@@ -3,6 +3,7 @@
 //! drained at the canvas's cadence, the slide show, reading and presenter views, the slide
 //! sorter and the PDF export, with the slides each view draws counted.
 
+use slideglance_session::SlidesSession;
 use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -24,7 +25,6 @@ use egui::{
 use slideglance_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
-use slideglance_session::Session;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
@@ -33,6 +33,7 @@ use slideglance_viewer::{
 use typecore_l10n::{Language, Localizer, Message};
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::DRAIN_INTERVAL;
+use typecore_session::Session;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
