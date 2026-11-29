@@ -597,3 +597,85 @@ fn a_secondary_press_inside_the_words_edited_keeps_them_edited() {
     assert_eq!(out.first(), Some(&Intent::Select(vec![key("p")])));
     assert!(out.contains(&Intent::Text(None)));
 }
+
+/// A grid of 10 px with its lines through (0, 0).
+fn ten() -> Grid {
+    Grid {
+        origin: (0.0, 0.0),
+        spacing: (10.0, 10.0),
+    }
+}
+
+#[test]
+fn on_the_grid_a_drag_puts_the_top_left_corner_on_the_nearest_grid_point() {
+    let boxes = boxes();
+    let mut s = EditState {
+        grid: Some(ten()),
+        ..EditState::default()
+    };
+    press(&mut s, &boxes, (210.0, 10.0), Modifiers::NONE);
+    // The box at (200, 0) dragged by (7, 13) stands at (207, 13): the nearest point is (210, 10).
+    assert_eq!(
+        s.dragged(&boxes, (217.0, 23.0), 1.0, false),
+        Some(Dragged::Maps(vec![(
+            key("p"),
+            Affine::translate(10.0, 10.0)
+        )]))
+    );
+    assert_eq!(
+        release(&mut s, &boxes, (217.0, 23.0)),
+        Some(Intent::Move {
+            keys: keys(&["p"]),
+            dx: 10.0,
+            dy: 10.0
+        })
+    );
+    // A drag that ends nearer the point it started on moves nothing.
+    press(&mut s, &boxes, (210.0, 10.0), Modifiers::NONE);
+    assert_eq!(release(&mut s, &boxes, (213.0, 12.0)), None);
+}
+
+#[test]
+fn on_the_grid_a_copy_lands_where_the_pointer_put_it() {
+    let boxes = boxes();
+    let mut s = EditState {
+        grid: Some(ten()),
+        ..EditState::default()
+    };
+    let alt = Modifiers {
+        alt: true,
+        ..Modifiers::NONE
+    };
+    press(&mut s, &boxes, (210.0, 10.0), alt);
+    assert_eq!(
+        s.release_with(&boxes, (217.0, 23.0), 1.0, alt),
+        Some(Intent::Copy {
+            keys: keys(&["p"]),
+            dx: 7.0,
+            dy: 13.0
+        })
+    );
+}
+
+#[test]
+fn on_the_grid_an_arrow_takes_the_leading_edge_to_the_next_line() {
+    let boxes = Boxes(vec![element("q", "q", Rect::new(3.0, 4.0, 15.0, 15.0))]);
+    let mut s = EditState {
+        grid: Some(ten()),
+        ..EditState::default()
+    };
+    press(&mut s, &boxes, (5.0, 5.0), Modifiers::NONE);
+    release(&mut s, &boxes, (5.0, 5.0));
+    let step = |s: &mut EditState, k: Key| {
+        s.event(&pressed(k, Modifiers::NONE), &boxes, no_text)
+            .into_iter()
+            .find_map(|i| match i {
+                Intent::Move { dx, dy, .. } => Some((dx, dy)),
+                _ => None,
+            })
+    };
+    // The right edge at 18 goes to 20, the left edge at 3 to 0, the bottom at 19 to 20.
+    assert_eq!(step(&mut s, Key::ArrowRight), Some((2.0, 0.0)));
+    assert_eq!(step(&mut s, Key::ArrowLeft), Some((-3.0, 0.0)));
+    assert_eq!(step(&mut s, Key::ArrowDown), Some((0.0, 1.0)));
+}
