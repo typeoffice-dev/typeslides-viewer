@@ -31,7 +31,8 @@ use crate::links::{link_body_ui, link_spec};
 use crate::recent::shown_name;
 use crate::variants::combination_name;
 use slideglance_panels::show::{keep_ink_body, keep_ink_spec};
-use slideglance_panels::unlocking::{
+use slideglance_panels::unlocking::UNLOCKING_TEXTS;
+use typecore_panels::unlocking::{
     password_body, password_spec, repair_body, repair_spec, unverified_body, unverified_spec,
 };
 
@@ -110,7 +111,7 @@ impl Viewer {
                 ViewerDialog::Password(_) => password_spec(l10n),
                 ViewerDialog::Unverified(_) => unverified_spec(l10n),
                 ViewerDialog::KeepInk => keep_ink_spec(l10n),
-                ViewerDialog::Repair(_) => repair_spec(l10n),
+                ViewerDialog::Repair(_) => repair_spec(l10n, &UNLOCKING_TEXTS),
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
@@ -133,9 +134,11 @@ impl Viewer {
                 ViewerDialog::Fonts(_) => {}
                 ViewerDialog::Download(_) => {}
                 ViewerDialog::KeepInk => keep_ink_body(ui, l10n),
-                ViewerDialog::Password(form) => password_body(ui, look, l10n, form),
+                ViewerDialog::Password(form) => {
+                    password_body(ui, look, l10n, &UNLOCKING_TEXTS, form)
+                }
                 ViewerDialog::Unverified(_) => unverified_body(ui, l10n),
-                ViewerDialog::Repair(name) => repair_body(ui, l10n, name),
+                ViewerDialog::Repair(name) => repair_body(ui, l10n, &UNLOCKING_TEXTS, name),
             },
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.

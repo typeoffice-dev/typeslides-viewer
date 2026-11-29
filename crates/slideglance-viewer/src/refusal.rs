@@ -20,13 +20,13 @@ use std::sync::Arc;
 
 use slideglance_doc::{BuildProgress, ENTRY};
 use slideglance_font::AppFonts;
-use slideglance_panels::unlocking::wrong_password;
 use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_l10n::{Args, Key, Message};
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
+use typecore_panels::unlocking::wrong_password;
 use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
 use typecore_session::Session;

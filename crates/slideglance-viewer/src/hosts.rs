@@ -16,9 +16,9 @@ use slideglance_look::Icon;
 use slideglance_look::widgets::{
     Bar, BarOutcome, DialogHost, MessageHost, MessageKind, PopoverHost,
 };
-use slideglance_panels::unlocking::PasswordForm;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_l10n::{Args, Message};
+use typecore_panels::unlocking::PasswordForm;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::SourceState;
 
