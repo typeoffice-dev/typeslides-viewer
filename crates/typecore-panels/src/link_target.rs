@@ -114,6 +114,35 @@ pub const OPENED: [&str; 34] = [
     "mp3", "m4a", "wav", "aac", "aiff", "mp4", "m4v", "mov", "avi", "wmv",
 ];
 
+/// The system's table of mounts as one sitting with a document read it: read at the first link
+/// press that needs it and kept until the sitting ends, so it asks the system once. `None` inside
+/// when it could not be read: nothing is proven local then.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub struct MountTable(Option<Option<Vec<Mount>>>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl MountTable {
+    /// Whether `path` is proven to lie on this computer's own disks without reading anything of
+    /// it on another mount ([`proven_local`]).
+    pub fn proves_local(&mut self, path: &Path) -> bool {
+        let table = self.0.get_or_insert_with(|| mounts().ok());
+        table
+            .as_deref()
+            .is_some_and(|table| proven_local(path, table, &SystemProbe).is_ok())
+    }
+
+    /// Lets the table go: the sitting ended.
+    pub fn forget(&mut self) {
+        self.0 = None;
+    }
+
+    /// Whether the table was read during this sitting.
+    pub fn read(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
 /// Why a file link is not opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg(not(target_arch = "wasm32"))]
