@@ -4,7 +4,7 @@
 //!
 //! Where each handle stands is read off the element's edit geometry
 //! (`typecore_render::boxes::edit::ElementGeometry`): its corners, its rotation handle, its
-//! adjust handles and its box's map to the slide. A drag adds the pointer's movement to those
+//! adjust handles and its box's map to the page. A drag adds the pointer's movement to those
 //! answers: a side moves in the box's own axes, so a turned box keeps its opposite side where
 //! it is; a turn is the angle the pointer swept about the box's centre, in the space the frame
 //! is stated in; an adjust handle's values are `ElementGeometry::adjust_to`'s.
@@ -108,7 +108,7 @@ impl Side {
 }
 
 /// One end of a connector: where its box starts and where it ends, a flip swapping them on
-/// the slide.
+/// the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
     Start,
@@ -128,7 +128,7 @@ pub enum Handle {
     End(End),
 }
 
-/// Every handle of `e` on the slide, at `scale` screen points a slide px. A connector has its
+/// Every handle of `e` on the page, at `scale` screen points a page px. A connector has its
 /// two ends and its adjust handles, and no rotation handle: PowerPoint turns a connector without
 /// `noRot` through its rotate commands but draws no rotation handle on a selected one, straight,
 /// elbow or curved, turned or not; a graphic frame its sides; a group its sides and the
@@ -179,14 +179,14 @@ pub fn handles(e: &ElementGeometry, scale: f64) -> Vec<(Handle, Point)> {
     out
 }
 
-/// The map from `e`'s box, unflipped, to the slide: what its corners and its sides stand on,
+/// The map from `e`'s box, unflipped, to the page: what its corners and its sides stand on,
 /// a flip mirroring the element inside the box and leaving the box where it is.
 #[must_use]
 pub fn box_map(e: &ElementGeometry) -> Affine {
     frame_map(e, &e.frame)
 }
 
-/// The map from the unflipped box of `frame`, stated in `e`'s parent's space, to the slide.
+/// The map from the unflipped box of `frame`, stated in `e`'s parent's space, to the page.
 fn frame_map(e: &ElementGeometry, frame: &ElementFrame) -> Affine {
     let (cx, cy) = (frame.x + frame.width / 2.0, frame.y + frame.height / 2.0);
     e.to_slide
@@ -194,7 +194,7 @@ fn frame_map(e: &ElementGeometry, frame: &ElementFrame) -> Affine {
         .then(Affine::translate(frame.x, frame.y))
 }
 
-/// The frame `e` takes when its side `side` is dragged from the slide point `from` to `to`;
+/// The frame `e` takes when its side `side` is dragged from the page point `from` to `to`;
 /// `None` for a box mapped to nothing. Under `noChangeAspect` a corner keeps the box's
 /// proportions, by the larger of the two changes it was dragged through.
 #[must_use]
@@ -208,7 +208,7 @@ pub fn resized(e: &ElementGeometry, side: Side, from: Point, to: Point) -> Optio
         local = kept_aspect(side, whole, local);
     }
     // The new box's centre, from the old box's space into the parent's: the frame turns about
-    // its own centre, so the side left alone stays where it was on the slide.
+    // its own centre, so the side left alone stays where it was on the page.
     let centre = Affine::rotate(f.rotation, f.x + f.width / 2.0, f.y + f.height / 2.0)
         .then(Affine::translate(f.x, f.y))
         .apply(Point::new(
@@ -240,7 +240,7 @@ fn kept_aspect(side: Side, whole: Rect, dragged: Rect) -> Rect {
     Rect::new(x, y, w, h)
 }
 
-/// The rotation `e` takes when its rotation handle is dragged from the slide point `from` to
+/// The rotation `e` takes when its rotation handle is dragged from the page point `from` to
 /// `to`: its own plus the angle the pointer swept about its centre, in its parent's space,
 /// clockwise in degrees from 0 up to 360. `snap` keeps it to whole steps of 15 degrees, as ⇧
 /// does. `None` for a parent mapped to nothing.
@@ -276,7 +276,7 @@ pub fn reframed(e: &ElementGeometry, frame: &ElementFrame) -> Option<Affine> {
     )
 }
 
-/// Where `e`'s adjust handle `index` stands when dragged to the slide point `to`, and the
+/// Where `e`'s adjust handle `index` stands when dragged to the page point `to`, and the
 /// adjust values it sets there (`ElementGeometry::adjust_to`, which holds each value in its
 /// range).
 #[must_use]
@@ -296,7 +296,7 @@ pub fn adjusted(
     Some((at, values))
 }
 
-/// Where `e`'s end `end` stands on the slide.
+/// Where `e`'s end `end` stands on the page.
 #[must_use]
 pub fn end_point(e: &ElementGeometry, end: End) -> Point {
     let p = match end {
