@@ -57,6 +57,7 @@ mod reading;
 mod style;
 mod surface;
 mod transform;
+mod view_lines;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
 pub use canvas::{
@@ -93,3 +94,4 @@ pub use style::{HandleShape, OverlayStyle};
 pub use surface::{PageId, SlideSurface, Surface};
 pub use transform::{Arrangement, PageBox, SlideTransform, ZOOM_STEPS, Zoom};
 pub use typecore_registry::layout::PlanKey;
+pub use view_lines::{Guide, MIN_GAP, ViewLines, gridline_step};

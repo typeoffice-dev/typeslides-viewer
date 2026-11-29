@@ -39,6 +39,7 @@ use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
 use crate::surface::{SlideSurface, Surface};
 use crate::transform::{Arrangement, SlideTransform, Zoom};
+use crate::view_lines::{self, ViewLines};
 use typecore_registry::part::PartChanges;
 
 /// What the canvas does with input.
@@ -85,6 +86,8 @@ pub struct CanvasState {
     pub notes: NotesCache,
     /// How edit mode's overlay is drawn, or that it is not drawn.
     pub overlay_style: OverlayStyle,
+    /// The gridlines and drawing guides edit mode draws over the slide, which the owner names.
+    pub view_lines: ViewLines,
     cache: SlideCache,
     /// The slide shown drawn with the edits of words not built yet.
     composed: ComposedSlide,
@@ -1157,6 +1160,16 @@ impl<'a, 'o> Canvas<'a, 'o> {
         });
         out.overlay = Overlay::of(&state.edit, &slide, &t, size, dragged.as_ref())
             .with_handle_size(handle_size);
+        if state.overlay_style.painted {
+            view_lines::paint(
+                &painter,
+                &t,
+                size,
+                rect,
+                &state.view_lines,
+                &state.overlay_style,
+            );
+        }
         out.overlay.paint(&painter, picture, &state.overlay_style);
         // An input method places its candidates beside the caret while words are edited, and
         // stays asked for as long as they are: without an answer the platform turns it off
