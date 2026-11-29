@@ -6,7 +6,6 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -14,6 +13,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_canvas::Zoom;
 use slideglance_doc::DeckModel;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{OpenView, OpenZoom};
 use slideglance_viewer::{HitPlace, View, Viewer};

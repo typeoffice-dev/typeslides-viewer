@@ -3,7 +3,6 @@
 //! is drawn and read at the moment it is meant for. The flows through a real thread and real
 //! files are in `tests/export.rs`.
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,6 +12,7 @@ use std::time::Duration;
 use typecore_session::Session;
 
 use egui::Context;
+use slideglance_session::SlidesSession;
 
 use egui_kittest::kittest::{NodeT, Queryable};
 use typecore_l10n::Language;

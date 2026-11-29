@@ -20,13 +20,13 @@
 //! Bound: one thread for the presentation shown and one for a presentation being opened, which
 //! a later open replaces; one snapshot shown.
 
-use slideglance_session::PPTX;
-use slideglance_session::SlidesThread;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
+use slideglance_session::PPTX;
+use slideglance_session::SlidesThread;
 use slideglance_session::{Opening, SlidesEvent};
 use typecore_l10n::{Args, Message};
 use typecore_package::Unlocking;

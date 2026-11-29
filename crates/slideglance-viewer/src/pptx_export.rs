@@ -8,12 +8,12 @@
 //! [`Viewer::pptx_name`] gives. A package protected with a password is protected again with the
 //! same password, its salts and keys filled from the platform's source of random bytes.
 
-use slideglance_session::SlidesSession;
 use std::fmt;
 
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::SlidesError;
+use slideglance_session::SlidesSession;
 use slideglance_session::pptx_file_name;
 use typecore_l10n::{Args, Message};
 use typecore_session::Session;

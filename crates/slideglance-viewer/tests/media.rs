@@ -13,7 +13,6 @@
 mod pseudo;
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
@@ -22,6 +21,7 @@ use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::{Command, Need, commands};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};

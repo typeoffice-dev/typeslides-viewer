@@ -6,13 +6,13 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::sync::Arc;
 use std::time::Instant;
 
 use egui::{Context, FontFamily};
 use slideglance_font::AppFonts;
 use slideglance_look::fonts::{CJK, UiFonts, ui_fonts};
+use slideglance_session::SlidesSession;
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::{View, Viewer};
 use support::live::{DECK_FACE, Live, drawn_at, font_deck, frame_at};

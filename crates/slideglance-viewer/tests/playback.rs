@@ -9,7 +9,6 @@
 mod pseudo;
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,6 +27,7 @@ use slideglance_look::pace::FALLBACK_INTERVAL;
 use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
+use slideglance_session::SlidesSession;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};

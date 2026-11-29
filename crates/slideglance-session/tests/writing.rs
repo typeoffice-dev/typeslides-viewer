@@ -5,9 +5,6 @@
 
 mod common;
 
-use slideglance_session::SlidesSession;
-use slideglance_session::SlidesSnapshotOf;
-use slideglance_session::SlidesThread;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -15,6 +12,9 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::Opening;
+use slideglance_session::SlidesSession;
+use slideglance_session::SlidesSnapshotOf;
+use slideglance_session::SlidesThread;
 use typecore_doc::DocError;
 use typecore_session::SessionError;
 use typecore_session::{Event, Job, OpenError, QUIET, Session, SessionThread, Snapshot};

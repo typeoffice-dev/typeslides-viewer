@@ -4,7 +4,6 @@
 //! entry point runs a command through `Viewer::run`, the shortcuts page lists exactly the
 //! table, and the table's text is in every language.
 
-use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,6 +24,7 @@ use egui::{
 use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::{
     COMMANDS, Command, MENU_BAR, Need, Notation, PRESENTER_TOP, STATUS_BAR, Slot, TOOLBAR,
     TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,

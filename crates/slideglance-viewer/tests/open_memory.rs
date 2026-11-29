@@ -4,8 +4,6 @@
 //! presentation shown and gets the desktop's error bar, whose button asks the page for the
 //! picker it names; 「열기」 from anywhere else asks for either.
 
-use slideglance_session::SlidesSession;
-use slideglance_session::{FOLDER, PPTX};
 use std::sync::Arc;
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
@@ -19,6 +17,8 @@ use slideglance_doc::{DeckModel, export_pptx, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_session::SlidesError;
+use slideglance_session::SlidesSession;
+use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,

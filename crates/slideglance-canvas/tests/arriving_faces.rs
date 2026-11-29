@@ -4,7 +4,6 @@
 //! its builds asked for has arrived, every slide's pixels are the ones the eager set's session
 //! draws.
 
-use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,6 +13,7 @@ use slideglance_doc::read_folder;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
 use slideglance_registry::kinds::SLIDE;
+use slideglance_session::SlidesSession;
 use typecore_doc::Files;
 use typecore_render::RenderError;
 use typecore_session::Session;
