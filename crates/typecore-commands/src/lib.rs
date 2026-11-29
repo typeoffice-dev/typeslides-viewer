@@ -4,7 +4,7 @@
 //! that give a command ([`Input`], [`Chord`]), the platforms that have it ([`Platforms`]), and
 //! the menus ([`MenuSpec`], [`MenuRow`], [`MenuRole`], [`SystemRow`]).
 
-use egui::{Key, Modifiers};
+use egui::{Key, KeyboardShortcut, Modifiers};
 use typecore_l10n::Key as TextKey;
 
 /// One row of a command table: the command, the identifier a menu row, a setting, a log and
@@ -87,29 +87,71 @@ impl<C, X> CommandSpec<C, X> {
     }
 }
 
-/// A key with the modifiers held. `command` is ⌘ on macOS and Ctrl elsewhere.
+/// A key with the modifiers held, as egui names them: `command` is ⌘ on macOS and Ctrl
+/// elsewhere; `ctrl` is the Control key where it is a key of its own (⌃ on macOS); `mac_cmd` is
+/// macOS's ⌘ alone, for a chord only the Mac has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chord {
     pub key: Key,
     pub command: bool,
     pub alt: bool,
     pub shift: bool,
+    pub ctrl: bool,
+    pub mac_cmd: bool,
 }
 impl Chord {
+    /// The chord of `key` with `modifiers`.
+    #[must_use]
+    pub const fn of(modifiers: Modifiers, key: Key) -> Chord {
+        Chord {
+            key,
+            command: modifiers.command,
+            alt: modifiers.alt,
+            shift: modifiers.shift,
+            ctrl: modifiers.ctrl,
+            mac_cmd: modifiers.mac_cmd,
+        }
+    }
+
+    /// The chord as egui's shortcut, with the same modifiers.
+    #[must_use]
+    pub const fn shortcut(self) -> KeyboardShortcut {
+        KeyboardShortcut::new(
+            Modifiers {
+                alt: self.alt,
+                ctrl: self.ctrl,
+                shift: self.shift,
+                mac_cmd: self.mac_cmd,
+                command: self.command,
+            },
+            self.key,
+        )
+    }
+
     /// Whether `key` pressed with `modifiers` is this chord. Each modifier is matched exactly,
     /// so ⇧⌘G is not ⌘G, except ⇧ for a key that a layout may type with it (`+`, which is
     /// also its key typed without ⇧, `=`). A Control key held on macOS, where ⌘ is the command
-    /// modifier, is a modifier no chord has.
+    /// modifier, is a modifier no chord has unless the chord names it (`ctrl`); off macOS the
+    /// command modifier is the Control key, so a chord of ⌃ alone takes it there.
     #[must_use]
     pub fn matches(&self, key: Key, modifiers: Modifiers) -> bool {
         let plus = matches!(self.key, Key::Plus);
         let shift = plus || modifiers.shift == self.shift;
-        let control = modifiers.ctrl == (modifiers.command && !modifiers.mac_cmd);
+        let control = match self.ctrl {
+            true => modifiers.ctrl,
+            false => modifiers.ctrl == (modifiers.command && !modifiers.mac_cmd),
+        };
+        let command = match (self.ctrl, self.command || self.mac_cmd) {
+            (true, false) => !modifiers.command || (modifiers.ctrl && !modifiers.mac_cmd),
+            (_, wanted) => modifiers.command == wanted,
+        };
+        let mac = !self.mac_cmd || modifiers.mac_cmd;
         (key == self.key || (plus && key == Key::Equals))
-            && modifiers.command == self.command
+            && command
             && modifiers.alt == self.alt
             && shift
             && control
+            && mac
     }
 }
 
@@ -141,6 +183,8 @@ pub const CHORD_COPY: Chord = Chord {
     command: true,
     alt: false,
     shift: false,
+    ctrl: false,
+    mac_cmd: false,
 };
 
 /// A row the operating system supplies to the macOS menu bar, under its own name and

@@ -223,6 +223,8 @@ const fn bare(key: Key) -> Input {
         command: false,
         alt: false,
         shift: false,
+        ctrl: false,
+        mac_cmd: false,
     })
 }
 
@@ -232,6 +234,8 @@ const fn cmd(key: Key) -> Input {
         command: true,
         alt: false,
         shift: false,
+        ctrl: false,
+        mac_cmd: false,
     })
 }
 
@@ -241,6 +245,8 @@ const fn cmd_shift(key: Key) -> Input {
         command: true,
         alt: false,
         shift: true,
+        ctrl: false,
+        mac_cmd: false,
     })
 }
 
@@ -250,6 +256,8 @@ const fn cmd_alt(key: Key) -> Input {
         command: true,
         alt: true,
         shift: false,
+        ctrl: false,
+        mac_cmd: false,
     })
 }
 
@@ -259,6 +267,8 @@ const fn alt(key: Key) -> Input {
         command: false,
         alt: true,
         shift: false,
+        ctrl: false,
+        mac_cmd: false,
     })
 }
 
@@ -268,6 +278,8 @@ const fn alt_shift(key: Key) -> Input {
         command: false,
         alt: true,
         shift: true,
+        ctrl: false,
+        mac_cmd: false,
     })
 }
 
@@ -1035,6 +1047,8 @@ const CHORD_RETURN: Chord = Chord {
     command: false,
     alt: false,
     shift: false,
+    ctrl: false,
+    mac_cmd: false,
 };
 
 /// The keys of the platform's paste ([`Input::Paste`]), as the sheet writes them.
@@ -1043,6 +1057,8 @@ const CHORD_PASTE: Chord = Chord {
     command: true,
     alt: false,
     shift: false,
+    ctrl: false,
+    mac_cmd: false,
 };
 
 /// The shortcuts sheet of this platform's viewer ([`sheet_for`]).
