@@ -11,13 +11,12 @@ mod common;
 
 use common::app_fonts;
 use egui::{Modifiers, pos2};
-use slideglance_canvas::{
-    Answers, Attach, DeckFonts, Dragged, EditState, Intent, Overlay, SlideCache,
-};
+use slideglance_canvas::{Attach, DeckFonts, Dragged, EditState, Intent, Overlay, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
+use typecore_canvas::Answers;
 use typecore_canvas::{End, Handle, Side, SlideTransform};
 use typecore_session::Session;
 

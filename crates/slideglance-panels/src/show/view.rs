@@ -55,6 +55,7 @@ use crate::keys::{
 };
 use crate::shown::Shown;
 use crate::widgets::{ClickHighlight, EndScreen, ShowToolButton, ShowTools, TriggerSpot};
+use typecore_canvas::Answers;
 use typecore_look::widgets::{CommandButton, FailedPage, Place};
 
 /// How long the show stands still before it draws ahead, in ms.

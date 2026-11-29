@@ -42,7 +42,7 @@ use slideglance_render::{RenderOptions, Rendered, render_slide, slide_size};
 use typecore_render::RenderError;
 use typecore_render::boxes::edit::ElementGeometry;
 use typecore_render::boxes::text::SlideText;
-use typecore_render::boxes::{ElementBox, element_at, element_boxes};
+use typecore_render::boxes::{ElementBox, element_boxes};
 use typecore_render::merge::put_element;
 use typecore_text::editing::Placed;
 
@@ -52,6 +52,7 @@ use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
 use crate::layouts::LayoutPictures;
 use slideglance_registry::kinds::SLIDE;
 use typecore_canvas::error::CanvasError;
+use typecore_canvas::hit::Answers;
 use typecore_canvas::host_pixels::{Answer, HostPixels, Pixels, Wanted, pixel_size};
 use typecore_registry::part::PartChanges;
 
@@ -222,53 +223,18 @@ impl DrawnSlide {
     pub fn list(&self) -> &DisplayList {
         &self.rendered.list
     }
+}
 
-    /// The key of the element at the slide point `(x, y)`
-    /// (`typecore_render::boxes::element_at`).
-    #[must_use]
-    pub fn element_at(&self, x: f64, y: f64) -> Option<&NodeKey> {
-        element_at(&self.boxes, x, y)
+impl Answers for DrawnSlide {
+    fn boxes(&self) -> &[ElementBox] {
+        &self.boxes
     }
 
-    /// The box of the element `key`.
-    #[must_use]
-    pub fn element_box(&self, key: &NodeKey) -> Option<&ElementBox> {
-        self.boxes.iter().find(|b| &b.key == key)
-    }
-
-    /// Whether the element `key` draws words of its own (a shape's body or a table's cells).
-    #[must_use]
-    pub fn holds_text(&self, key: &NodeKey) -> bool {
-        self.rendered.text.iter().any(|t| t.key == key.as_str())
-    }
-
-    /// The slide's words, to search them and cut them into ranges.
-    #[must_use]
-    pub fn text(&self) -> SlideText<'_> {
-        SlideText::new(&self.rendered.list, &self.rendered.text)
-    }
-
-    /// What edit mode knows of each element of the slide, in drawing order; empty unless the
-    /// slide was drawn for edit mode.
-    #[must_use]
-    pub fn elements(&self) -> &[ElementGeometry] {
+    fn elements(&self) -> &[ElementGeometry] {
         &self.rendered.elements
     }
 
-    /// What edit mode knows of the element `key`.
-    #[must_use]
-    pub fn element(&self, key: &NodeKey) -> Option<&ElementGeometry> {
-        self.rendered
-            .elements
-            .iter()
-            .find(|e| e.key == key.as_str())
-    }
-
-    /// The words of the shape `key`, or of its table cell `cell` (row, grid column), placed
-    /// on the slide, answering the editing operations in slide px (`SlideText::body`); `None`
-    /// for a shape or a cell that draws no body or a slide not drawn for edit mode.
-    #[must_use]
-    pub fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
+    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
         self.rendered
             .text
             .iter()
@@ -277,10 +243,7 @@ impl DrawnSlide {
             .and_then(|(t, at)| Some(t.body.placed((*at)?)))
     }
 
-    /// Whether the slide point `(x, y)` lies on a drawn character of the shape `key`, or of its
-    /// table cell `cell`: inside one of its character boxes, taken back into the body's frame.
-    #[must_use]
-    pub fn on_glyph(&self, key: &NodeKey, cell: Option<(usize, usize)>, x: f64, y: f64) -> bool {
+    fn on_glyph(&self, key: &NodeKey, cell: Option<(usize, usize)>, x: f64, y: f64) -> bool {
         let Some(body) = self.body(key, cell) else {
             return false;
         };
@@ -299,6 +262,14 @@ impl DrawnSlide {
                     && p.y >= b.rect.y
                     && p.y <= b.rect.bottom()
             })
+    }
+
+    fn holds_text(&self, key: &NodeKey) -> bool {
+        self.rendered.text.iter().any(|t| t.key == key.as_str())
+    }
+
+    fn text(&self) -> SlideText<'_> {
+        SlideText::new(&self.rendered.list, &self.rendered.text)
     }
 }
 

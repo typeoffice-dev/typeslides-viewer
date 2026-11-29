@@ -4,7 +4,7 @@
 //! The canvas changes nothing of the deck. Every change is an [`Intent`] the caller turns into
 //! an edit through the session, and the slide it draws next is the one the session built.
 //! Every answer is read off the drawing ([`Answers`]): the element a press lands on by its
-//! outline under the hit rule (`crate::hit`), the handles from its edit geometry
+//! outline under the hit rule (`typecore_canvas::hit`), the handles from its edit geometry
 //! (`typecore_canvas::handle`), the caret, the selection and the composition from the body of its words
 //! (`typecore_text::editing`).
 //!
@@ -24,7 +24,7 @@
 //! reports the cell entered, and Enter on a selected table enters its first cell.
 //!
 //! Locks are kept (slideglance-editor interactions.md, 「원칙」): an element locked against
-//! selection is passed over by Tab, ⌘A and a drag rectangle (and by a press, `crate::hit`), one
+//! selection is passed over by Tab, ⌘A and a drag rectangle (and by a press, `typecore_canvas::hit`), one
 //! locked against moving stays where it is when the selection is dragged or nudged, and the
 //! words of one locked against text editing, or holding content kept as written, are not
 //! entered.
@@ -47,8 +47,8 @@ use typecore_render::boxes::ElementBox;
 use typecore_render::boxes::edit::ElementFrame;
 use typecore_text::editing::TextSpan;
 
-use crate::hit::{Answers, Target};
 use typecore_canvas::handle::{End, Handle, Side};
+use typecore_canvas::hit::{Answers, Target};
 use typecore_canvas::place::Place;
 
 /// The degrees ⌥← and ⌥→ turn an element by.

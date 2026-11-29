@@ -28,6 +28,7 @@ use slideglance_canvas::{Intent, Mode, SlideCache, Steps};
 use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
+use typecore_canvas::Answers;
 
 /// The second paragraph of the words deck's note.
 const COSTS: &str = "Costs held.";

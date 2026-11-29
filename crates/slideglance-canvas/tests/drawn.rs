@@ -16,6 +16,7 @@ use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
+use typecore_canvas::Answers;
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;
 use typecore_session::SourcePatch;

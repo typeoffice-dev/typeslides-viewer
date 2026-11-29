@@ -34,6 +34,7 @@ use crate::keys::{
 };
 use crate::widgets::{AnimationTag, EffectEditNames, EffectItem, tag_places};
 use crate::{DeckView, Shown};
+use typecore_canvas::Answers;
 
 /// An effect of a slide with the shape it targets.
 #[derive(Clone, Debug)]

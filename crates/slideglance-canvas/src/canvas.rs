@@ -3,7 +3,7 @@
 //! do, with pointer and key input turned into [`Intent`]s. Both modes draw the same picture.
 //! View mode reports the element whose box is under the pointer; edit mode draws the slide
 //! with its edit geometry and takes presses by each element's outline under the hit rule
-//! (`crate::hit`).
+//! (`typecore_canvas::hit`).
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -25,7 +25,6 @@ use crate::ahead::Need;
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
 use crate::drawn::{Ahead, DrawnSlide, SlideCache, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
-use crate::hit::{Answers, Laid};
 use crate::linked_marks::{self, LinkedMark};
 use crate::notes::NotesCache;
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
@@ -36,6 +35,7 @@ use typecore_canvas::error::CanvasError;
 use typecore_canvas::handle::Handle;
 use typecore_canvas::handle::handles;
 use typecore_canvas::highlight::{Highlight, MarkSlot};
+use typecore_canvas::hit::{Answers, Laid};
 use typecore_canvas::place::{Mark, SlideLayout};
 use typecore_canvas::pointed::{Pointed, lands};
 use typecore_canvas::style::{HandleShape, OverlayStyle};
@@ -985,7 +985,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let before = Overlay::of(
             &state.edit,
             &Laid {
-                drawn: &drawn,
+                drawn: &*drawn,
+                key: &drawn.key,
                 layout: self.layout,
             },
             &t,
@@ -1016,7 +1017,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let (x, y) = t.to_slide(p);
             let target = drawn.target(x, y, zoomed);
             let slide = Laid {
-                drawn: &drawn,
+                drawn: &*drawn,
+                key: &drawn.key,
                 layout: self.layout,
             };
             out.intents
@@ -1028,7 +1030,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let (x, y) = t.to_slide(p);
             let target = drawn.target(x, y, zoomed);
             let slide = Laid {
-                drawn: &drawn,
+                drawn: &*drawn,
+                key: &drawn.key,
                 layout: self.layout,
             };
             out.intents
@@ -1047,7 +1050,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
         };
         drawn = now;
         let laid = Laid {
-            drawn: &drawn,
+            drawn: &*drawn,
+            key: &drawn.key,
             layout: self.layout,
         };
         let slide: &dyn Answers = &laid;
@@ -1101,7 +1105,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     return out;
                 };
                 let slide = Laid {
-                    drawn: &now,
+                    drawn: &*now,
+                    key: &now.key,
                     layout: self.layout,
                 };
                 out.intents
@@ -1117,7 +1122,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return out;
         };
         let slide = Laid {
-            drawn: &drawn,
+            drawn: &*drawn,
+            key: &drawn.key,
             layout: self.layout,
         };
         if let (Some(slot), Some(pixels)) = (composed_slot, picture_size) {

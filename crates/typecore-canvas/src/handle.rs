@@ -10,7 +10,7 @@
 //! is stated in; an adjust handle's values are `ElementGeometry::adjust_to`'s.
 //!
 //! An element offers no handle for an operation its locks forbid or its kept content does not
-//! take (slideglance-editor interactions.md, 「원칙」): `noResize` takes its sides and a
+//! take: `noResize` takes its sides and a
 //! connector's ends, `noChangeAspect` its middle sides (a corner then keeps the box's
 //! proportions), `noRot` its rotation handle and `noAdjustHandles` its adjust handles; an
 //! element holding content kept as written (`ElementGeometry::preserved`) is only moved and

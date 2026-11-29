@@ -11,12 +11,12 @@ use egui::Rect as ScreenRect;
 use egui::{Area, Event, Id, Modifiers, Order, PointerButton, Pos2, Sense, Shape, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
-    Answers, Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache,
-    SlideSurface,
+    Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache, SlideSurface,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Rect};
 use slideglance_render::RenderOptions;
+use typecore_canvas::Answers;
 use typecore_canvas::SlideTransform;
 use typecore_session::Session;
 

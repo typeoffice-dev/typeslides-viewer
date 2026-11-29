@@ -10,22 +10,21 @@
 //!   line hit 6 out and missed 8 out, at 83 screen points an inch;
 //! - a master's or a layout's shape drawn on the slide takes no press;
 //! - an element locked against selection (`noSelect`), or drawn in a group locked against it,
-//!   takes no press, which goes to what is drawn under it (slideglance-editor interactions.md,
-//!   「원칙」).
+//!   takes no press, which goes to what is drawn under it.
 //!
 //! A press on a table frame names the cell it lands in (`ElementGeometry::cell_at`).
 //!
 //! The press is tested against each element's outline as the slide draws it
 //! (`typecore_render::boxes::edit::hits`), the topmost first; which of a group's members
-//! or the group itself is selected is edit mode's choice ([`crate::EditState::press`]).
+//! or the group itself is selected is edit mode's choice (`EditState::press`).
 
 use slideglance_draw::{NodeKey, Point};
-use typecore_render::boxes::ElementBox;
 use typecore_render::boxes::edit::{ElementGeometry, HitRule, PlacedSite, hits};
+use typecore_render::boxes::text::SlideText;
+use typecore_render::boxes::{ElementBox, element_at};
 use typecore_text::editing::Placed;
 
-use crate::drawn::DrawnSlide;
-use typecore_canvas::place::SlideLayout;
+use crate::place::SlideLayout;
 
 /// How far beyond a line's half width a press still lands on it, in screen points.
 pub const LINE_REACH: f64 = 7.0;
@@ -61,82 +60,39 @@ pub struct Target {
 pub trait Answers {
     /// Every keyed group's box, in drawing order (`typecore_render::boxes::element_boxes`).
     fn boxes(&self) -> &[ElementBox];
-    /// The edit geometry of the element `key`.
-    fn element(&self, key: &NodeKey) -> Option<&ElementGeometry>;
-    /// The words of the shape `key`, or of its table cell `cell`, placed on the slide.
+    /// What edit mode knows of each element of the page, in drawing order; empty unless the
+    /// page was drawn for edit mode.
+    fn elements(&self) -> &[ElementGeometry];
+    /// The words of the shape `key`, or of its table cell `cell` (row, grid column), placed on
+    /// the page, answering the editing operations in page px; `None` for a shape or a cell that
+    /// draws no body or a page not drawn for edit mode.
     fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>>;
-    /// The element the slide point `(x, y)` lands on at `scale` screen points a slide px.
-    fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target>;
-    /// The topmost element other than `except` the slide point `(x, y)` lands on, with its
-    /// connection sites: where a connector's dragged end can attach.
-    fn sites_at(
-        &self,
-        x: f64,
-        y: f64,
-        scale: f64,
-        except: &NodeKey,
-    ) -> Option<(NodeKey, Vec<PlacedSite>)>;
-    /// The slide's laid-out tree, where drops in a layout are answered; `None` when the caller
-    /// gave none, and every drag is then a free move.
-    fn layout(&self) -> Option<&SlideLayout> {
-        None
-    }
-}
+    /// Whether the page point `(x, y)` lies on a drawn character of the shape `key`, or of its
+    /// table cell `cell`.
+    fn on_glyph(&self, key: &NodeKey, cell: Option<(usize, usize)>, x: f64, y: f64) -> bool;
+    /// Whether the element `key` draws words of its own (a shape's body or a table's cells).
+    fn holds_text(&self, key: &NodeKey) -> bool;
+    /// The page's words, to search them and cut them into ranges.
+    fn text(&self) -> SlideText<'_>;
 
-/// A drawing with the layout of the build it was drawn from.
-pub(crate) struct Laid<'a> {
-    pub drawn: &'a DrawnSlide,
-    pub layout: Option<&'a SlideLayout>,
-}
-
-impl Answers for Laid<'_> {
-    fn boxes(&self) -> &[ElementBox] {
-        Answers::boxes(self.drawn)
+    /// The key of the element at the page point `(x, y)` (`typecore_render::boxes::element_at`).
+    fn element_at(&self, x: f64, y: f64) -> Option<&NodeKey> {
+        element_at(self.boxes(), x, y)
     }
 
+    /// The box of the element `key`.
+    fn element_box(&self, key: &NodeKey) -> Option<&ElementBox> {
+        self.boxes().iter().find(|b| &b.key == key)
+    }
+
+    /// The edit geometry of the element `key`.
     fn element(&self, key: &NodeKey) -> Option<&ElementGeometry> {
-        Answers::element(self.drawn, key)
+        self.elements().iter().find(|e| e.key == key.as_str())
     }
 
-    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
-        Answers::body(self.drawn, key, cell)
-    }
-
-    fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target> {
-        Answers::target(self.drawn, x, y, scale)
-    }
-
-    fn sites_at(
-        &self,
-        x: f64,
-        y: f64,
-        scale: f64,
-        except: &NodeKey,
-    ) -> Option<(NodeKey, Vec<PlacedSite>)> {
-        Answers::sites_at(self.drawn, x, y, scale, except)
-    }
-
-    fn layout(&self) -> Option<&SlideLayout> {
-        self.layout.filter(|l| l.slide == self.drawn.key)
-    }
-}
-
-impl Answers for DrawnSlide {
-    fn boxes(&self) -> &[ElementBox] {
-        &self.boxes
-    }
-
-    fn element(&self, key: &NodeKey) -> Option<&ElementGeometry> {
-        DrawnSlide::element(self, key)
-    }
-
-    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
-        DrawnSlide::body(self, key, cell)
-    }
-
+    /// The element the page point `(x, y)` lands on at `scale` screen points a page px.
     fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target> {
         let elements = self.elements();
-        // A member of a group locked against selection is passed over with its group.
         let group_locked = |e: &ElementGeometry| {
             e.top != e.key
                 && elements
@@ -162,6 +118,8 @@ impl Answers for DrawnSlide {
         })
     }
 
+    /// The topmost element other than `except` the page point `(x, y)` lands on, with its
+    /// connection sites: where a connector's dragged end can attach.
     fn sites_at(
         &self,
         x: f64,
@@ -174,5 +132,68 @@ impl Answers for DrawnSlide {
             .find(|h| h.element.key != except.as_str())?;
         let key = NodeKey::new(hit.element.key.as_str()).ok()?;
         Some((key, hit.element.connection_sites()))
+    }
+
+    /// The page's laid-out tree, where drops in a layout are answered; `None` when the caller
+    /// gave none, and every drag is then a free move.
+    fn layout(&self) -> Option<&SlideLayout> {
+        None
+    }
+}
+
+/// A drawing with the layout of the build it was drawn from.
+/// A page's drawing with the laid-out tree the caller gave, answering drops in a layout
+/// when the tree is the page's (`key`).
+pub struct Laid<'a> {
+    pub drawn: &'a dyn Answers,
+    pub key: &'a str,
+    pub layout: Option<&'a SlideLayout>,
+}
+
+impl Answers for Laid<'_> {
+    fn boxes(&self) -> &[ElementBox] {
+        self.drawn.boxes()
+    }
+
+    fn elements(&self) -> &[ElementGeometry] {
+        self.drawn.elements()
+    }
+
+    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
+        self.drawn.body(key, cell)
+    }
+
+    fn on_glyph(&self, key: &NodeKey, cell: Option<(usize, usize)>, x: f64, y: f64) -> bool {
+        self.drawn.on_glyph(key, cell, x, y)
+    }
+
+    fn holds_text(&self, key: &NodeKey) -> bool {
+        self.drawn.holds_text(key)
+    }
+
+    fn text(&self) -> SlideText<'_> {
+        self.drawn.text()
+    }
+
+    fn element(&self, key: &NodeKey) -> Option<&ElementGeometry> {
+        self.drawn.element(key)
+    }
+
+    fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target> {
+        self.drawn.target(x, y, scale)
+    }
+
+    fn sites_at(
+        &self,
+        x: f64,
+        y: f64,
+        scale: f64,
+        except: &NodeKey,
+    ) -> Option<(NodeKey, Vec<PlacedSite>)> {
+        self.drawn.sites_at(x, y, scale, except)
+    }
+
+    fn layout(&self) -> Option<&SlideLayout> {
+        self.layout.filter(|l| l.slide == self.key)
     }
 }

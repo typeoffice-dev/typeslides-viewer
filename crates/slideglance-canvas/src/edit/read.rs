@@ -10,8 +10,7 @@ use egui::{Event, Key, Modifiers};
 use slideglance_draw::NodeKey;
 
 use super::{Drag, EditState, Intent, Trigger, Words, inside_element, linked, point};
-use crate::drawn::DrawnSlide;
-use crate::hit::{Answers, Target};
+use typecore_canvas::hit::{Answers, Target};
 
 impl EditState {
     /// A press at the slide point `at` in read mode, with `modifiers` held; `target` is the
@@ -138,13 +137,13 @@ impl EditState {
     /// (`typecore_text::editing::Placed::text`): paragraphs and line breaks as `\n`; `None`
     /// when no words are selected.
     #[must_use]
-    pub fn selected_text(&self, drawn: &DrawnSlide) -> Option<String> {
+    pub fn selected_text(&self, drawn: &dyn Answers) -> Option<String> {
         let words = self.editing.as_ref()?;
         let span = words.selection();
         if span.is_empty() {
             return None;
         }
-        let body = Answers::body(drawn, &words.key, words.cell)?;
+        let body = drawn.body(&words.key, words.cell)?;
         Some(body.text(span))
     }
 

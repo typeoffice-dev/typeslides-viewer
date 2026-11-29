@@ -1,12 +1,13 @@
 use egui::{Event, Key, Modifiers};
-use slideglance_draw::{Affine, NodeKey, Rect};
+use slideglance_draw::{Affine, DisplayList, NodeKey, Rect};
 use typecore_render::boxes::edit::{ElementGeometry, PlacedSite};
+use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_at};
 use typecore_text::editing::{Cursor, Placed, TextPos};
 
 use super::*;
-use crate::hit::Target;
 use crate::view_lines::Guide;
+use typecore_canvas::hit::Target;
 
 /// A slide of boxes alone: no edit geometry and no words, what a unit test can build. The
 /// press lands on the smallest box around the point.
@@ -16,11 +17,21 @@ impl Answers for Boxes {
     fn boxes(&self) -> &[ElementBox] {
         &self.0
     }
-    fn element(&self, _: &NodeKey) -> Option<&ElementGeometry> {
-        None
+    fn elements(&self) -> &[ElementGeometry] {
+        &[]
     }
     fn body(&self, _: &NodeKey, _: Option<(usize, usize)>) -> Option<Placed<'_>> {
         None
+    }
+    fn on_glyph(&self, _: &NodeKey, _: Option<(usize, usize)>, _: f64, _: f64) -> bool {
+        false
+    }
+    fn holds_text(&self, _: &NodeKey) -> bool {
+        false
+    }
+    fn text(&self) -> SlideText<'_> {
+        let list = DisplayList::new(1.0, 1.0).expect("a list of one px");
+        SlideText::new(&list, &[])
     }
     fn target(&self, x: f64, y: f64, _: f64) -> Option<Target> {
         let key = element_at(&self.0, x, y)?.clone();

@@ -17,6 +17,7 @@ use harness::{
 };
 use slideglance_canvas::{Editing, Intent, Mode, Overlay, SlideCache};
 use slideglance_draw::Rect;
+use typecore_canvas::Answers;
 use typecore_canvas::{SlideTransform, Zoom};
 
 fn centre(t: &SlideTransform, r: Rect) -> Pos2 {

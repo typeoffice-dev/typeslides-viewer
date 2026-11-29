@@ -15,9 +15,9 @@ use super::{
     Attach, DRAW_CLICK, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks,
     point, spanned, top_level,
 };
-use crate::hit::Answers;
 use typecore_canvas::drag_tip::DragTip;
 use typecore_canvas::handle::{adjusted, end_point, reframed, resized, rotated};
+use typecore_canvas::hit::Answers;
 use typecore_canvas::place::{Drop, LEAVE_REACH};
 
 /// What a drag in progress does. Every place is a slide point, where the press was.
