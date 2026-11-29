@@ -1103,6 +1103,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             ui.memory_mut(|m| m.set_focus_lock_filter(out.response.id, filter));
             state.edit.nudge.at(zoomed, ui.input(|i| i.time));
             state.edit.scale = zoomed;
+            state.edit.size = size;
             for event in ui.input(|i| i.filtered_events(&filter)) {
                 let Some(now) = recompose(state, &mut out) else {
                     return out;
@@ -1170,6 +1171,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 &state.view_lines,
                 &state.overlay_style,
             );
+            if let Some(p) = at {
+                let lines = state.edit.smart_lines(&slide, t.to_slide(p), modifiers);
+                view_lines::paint_smart(&painter, &t, &lines, &state.overlay_style);
+            }
         }
         out.overlay.paint(&painter, picture, &state.overlay_style);
         // An input method places its candidates beside the caret while words are edited, and

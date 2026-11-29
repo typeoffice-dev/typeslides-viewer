@@ -731,3 +731,50 @@ fn a_press_on_a_guide_where_no_element_is_drags_the_guide() {
         })
     );
 }
+
+#[test]
+fn a_move_within_reach_of_another_top_is_pulled_onto_it_and_the_grid_keeps_the_other_axis() {
+    let boxes = Boxes(vec![
+        element("a", "a", Rect::new(0.0, 0.0, 100.0, 50.0)),
+        element("b", "b", Rect::new(300.0, 200.0, 100.0, 60.0)),
+    ]);
+    let mut s = EditState {
+        grid: Some(ten()),
+        smart: true,
+        scale: 1.0,
+        size: (1000.0, 600.0),
+        ..EditState::default()
+    };
+    press(&mut s, &boxes, (10.0, 10.0), Modifiers::NONE);
+    // a's top at 196, four screen points short of b's: pulled to 200; x on the grid at 10.
+    let lines = s.smart_lines(&boxes, (17.0, 206.0), Modifiers::NONE);
+    assert_eq!(
+        lines,
+        vec![SmartLine {
+            horizontal: true,
+            at: 200.0,
+            from: 10.0 - SMART_OVERHANG,
+            to: 400.0 + SMART_OVERHANG,
+        }]
+    );
+    assert_eq!(
+        release(&mut s, &boxes, (17.0, 206.0)),
+        Some(Intent::Move {
+            keys: keys(&["a"]),
+            dx: 10.0,
+            dy: 200.0
+        })
+    );
+    // Off, and with the grid off, it lands where the pointer put it.
+    s.smart = false;
+    s.grid = None;
+    press(&mut s, &boxes, (10.0, 10.0), Modifiers::NONE);
+    assert_eq!(
+        release(&mut s, &boxes, (17.0, 206.0)),
+        Some(Intent::Move {
+            keys: keys(&["a"]),
+            dx: 7.0,
+            dy: 196.0
+        })
+    );
+}
