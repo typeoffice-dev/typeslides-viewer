@@ -12,7 +12,7 @@ use egui::Context;
 use slideglance_doc::{Axis, VariantSelection};
 use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_look::widgets::{VariantAxis, VariantBar, WindowLayout};
-use typecore_registry::variants::VariantSettings;
+use typecore_registry::variants::VariantChoices;
 
 use crate::Viewer;
 use crate::keys::{
@@ -33,7 +33,7 @@ fn axis_name(axis: Axis) -> Key {
 /// The name of the option `id` of `axis`: its label as the presentation writes it, or 「기본」.
 fn option_name(
     l10n: &Localizer,
-    settings: &VariantSettings,
+    settings: &VariantChoices,
     axis: Axis,
     id: Option<&str>,
 ) -> ScreenText {
@@ -51,7 +51,7 @@ fn option_name(
 }
 
 /// The axes the bar shows: those with options, in the settings' order.
-fn axes(settings: &VariantSettings) -> Vec<Axis> {
+fn axes(settings: &VariantChoices) -> Vec<Axis> {
     Axis::ALL
         .into_iter()
         .filter(|&axis| !settings.options(axis).is_empty())
@@ -63,7 +63,7 @@ fn axes(settings: &VariantSettings) -> Vec<Axis> {
 /// dialog and the web's download dialog name it.
 pub(crate) fn combination_name(
     l10n: &Localizer,
-    settings: &VariantSettings,
+    settings: &VariantChoices,
     selection: &VariantSelection,
 ) -> Option<String> {
     let names: Vec<String> = Axis::ALL

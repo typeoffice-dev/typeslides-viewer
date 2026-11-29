@@ -30,7 +30,7 @@ use typecore_doc::{DeckFaces, FolderFace, UnreadFace};
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
 use typecore_registry::sites::Sites;
-use typecore_registry::variants::VariantSettings;
+use typecore_registry::variants::VariantChoices;
 use typecore_render::UiLanguage;
 use typecore_session::FontFiles;
 use typecore_session::{BuildState, Holder, SourceState};
@@ -191,7 +191,7 @@ impl Shown {
 
     /// The presentation's document variants; none for one without them.
     #[must_use]
-    pub fn variants(&self) -> &VariantSettings {
+    pub fn variants(&self) -> &VariantChoices {
         &self.snapshot.variants
     }
 
