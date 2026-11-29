@@ -11,7 +11,7 @@ use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::DrawnFor;
 use typecore_canvas::transform::SlideTransform;
 
-use crate::canvas::{AheadLimits, Canvas, CanvasState};
+use crate::canvas::{AheadLimits, Canvas, PageState};
 use crate::drawn::DrawnSlide;
 use crate::played::Prepared;
 
@@ -27,10 +27,10 @@ pub trait Scene {
 
     /// Whether the page `key` stands at rest at the position, so its picture at rest shows
     /// it; `kept` is its drawing the cache keeps.
-    fn rests(&self, state: &CanvasState, key: &str, kept: Option<&DrawnSlide>) -> bool;
+    fn rests(&self, key: &str, kept: Option<&DrawnSlide>) -> bool;
 
     /// The canvas `id` shows the page at rest: what it drew played is over.
-    fn leave(&self, state: &mut CanvasState, id: Id);
+    fn leave(&self, id: Id);
 
     /// Draws the position where `t` places the page at `scale` device pixels a page px and
     /// says whether it did: `false` when the page stands at rest, which its picture draws.
@@ -45,7 +45,7 @@ pub trait Scene {
         ui: &Ui,
         painter: &Painter,
         id: Id,
-        state: &mut CanvasState,
+        state: &mut PageState,
         drawn: &Arc<DrawnSlide>,
         options: &RenderOptions<'_>,
         t: &SlideTransform,
@@ -63,7 +63,7 @@ pub trait Scene {
         canvas: &Canvas<'_, '_>,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError>;
 
@@ -78,7 +78,7 @@ pub trait Scene {
         &self,
         canvas: &Canvas<'_, '_>,
         ctx: &Context,
-        state: &mut CanvasState,
+        state: &mut PageState,
         drawn: &Arc<DrawnSlide>,
         options: &RenderOptions<'_>,
         scale: f64,

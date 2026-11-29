@@ -51,12 +51,13 @@ mod scene;
 mod slide_error;
 mod slide_layout;
 mod slide_reading;
+mod slide_state;
 mod slide_surface;
 mod view_lines;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET};
 pub use canvas::{
-    AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
+    AheadLimits, Canvas, CanvasOutput, Ghost, HANDLE_REACH, Mode, Overlay, PageState,
 };
 pub use composed::ComposeWork;
 pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
@@ -77,6 +78,7 @@ pub use scene::Scene;
 pub use slide_error::SlideError;
 pub use slide_layout::slide_layout;
 pub use slide_reading::slide_reading;
+pub use slide_state::CanvasState;
 pub use slide_surface::SlideSurface;
 pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;

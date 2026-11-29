@@ -28,6 +28,11 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- The canvas's own state is `PageState`; `CanvasState` holds it (reached through `Deref`) beside
+  `notes` and the show's played slides, and keeps `invalidate` and `release_show` over all three.
+  `Canvas::show`, `Canvas::prepare` and the rest take `&mut PageState` (a `&mut CanvasState`
+  coerces). `PlayedScene::new` takes the played slides: `let (page, played) = state.split()`, then
+  `PlayedScene::new(playing, played)` and `canvas.scene(&scene).show(ui, page)`.
 - `Canvas::playing(playing)` is `Canvas::scene(&scene)` with `let scene = PlayedScene::new(playing)`
   made before the canvas; the elements a position could not draw are `PlayedScene::skipped`, read
   after `Canvas::show`, in place of `CanvasOutput::skipped`. `Scene` is what the canvas asks of a

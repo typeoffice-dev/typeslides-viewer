@@ -34,7 +34,7 @@
 //! Live editing: an edit drops the places of the slides it changed and the layers waiting for
 //! them; what lands for them after is thrown away. Nothing of another slide is redrawn.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
@@ -61,7 +61,7 @@ use slideglance_render::RenderOptions;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
-use crate::canvas::{AheadLimits, Canvas, CanvasState};
+use crate::canvas::{AheadLimits, Canvas, PageState};
 use crate::drawn::DrawnSlide;
 use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
 use crate::scene::Scene as CanvasScene;
@@ -1791,15 +1791,20 @@ fn slide_bytes(size: (f64, f64), scale: f64) -> usize {
 /// changed. The elements a position could not draw are kept for the caller
 /// ([`PlayedScene::skipped`]).
 pub struct PlayedScene<'a> {
-    playing: Playing<'a>,
+    playing: Cell<Playing<'a>>,
+    /// The show's played slides, drawn and kept through this scene.
+    played: RefCell<&'a mut PlayedCache>,
     skipped: RefCell<Vec<Skipped>>,
 }
 
 impl<'a> PlayedScene<'a> {
+    /// `playing` drawn through the show's played slides `played`
+    /// (`CanvasState::played_mut`).
     #[must_use]
-    pub fn new(playing: Playing<'a>) -> Self {
+    pub fn new(playing: Playing<'a>, played: &'a mut PlayedCache) -> Self {
         PlayedScene {
-            playing,
+            playing: Cell::new(playing),
+            played: RefCell::new(played),
             skipped: RefCell::new(Vec::new()),
         }
     }
@@ -1818,7 +1823,7 @@ impl<'a> PlayedScene<'a> {
     /// no error.
     fn outgoing(
         canvas: &Canvas<'_, '_>,
-        state: &mut CanvasState,
+        state: &mut PageState,
         from: Option<usize>,
         options: &RenderOptions<'_>,
     ) -> Option<Arc<DrawnSlide>> {
@@ -1830,22 +1835,24 @@ impl CanvasScene for PlayedScene<'_> {
     fn drawn_for(&self) -> DrawnFor {
         DrawnFor {
             edit: false,
-            ranges: self.playing.text_ranges(),
-            units: self.playing.text_units(),
-            parts: self.playing.graphic_parts(),
+            ranges: self.playing.get().text_ranges(),
+            units: self.playing.get().text_units(),
+            parts: self.playing.get().graphic_parts(),
         }
     }
 
     fn is_change(&self) -> bool {
-        matches!(self.playing, Playing::Transition { .. })
+        matches!(self.playing.get(), Playing::Transition { .. })
     }
 
-    fn rests(&self, state: &CanvasState, key: &str, kept: Option<&DrawnSlide>) -> bool {
-        state.played.shows_rest(key, kept, &self.playing)
+    fn rests(&self, key: &str, kept: Option<&DrawnSlide>) -> bool {
+        self.played
+            .borrow()
+            .shows_rest(key, kept, &self.playing.get())
     }
 
-    fn leave(&self, state: &mut CanvasState, id: Id) {
-        state.played.leave(id);
+    fn leave(&self, id: Id) {
+        self.played.borrow_mut().leave(id);
     }
 
     fn paint(
@@ -1854,7 +1861,7 @@ impl CanvasScene for PlayedScene<'_> {
         ui: &Ui,
         painter: &Painter,
         id: Id,
-        state: &mut CanvasState,
+        state: &mut PageState,
         drawn: &Arc<DrawnSlide>,
         options: &RenderOptions<'_>,
         t: &SlideTransform,
@@ -1864,17 +1871,18 @@ impl CanvasScene for PlayedScene<'_> {
         let (w, h) = drawn.size();
         let side = ui.ctx().input(|i| i.max_texture_side) as f64;
         let scale = scale.min(side / w.max(h).max(1.0));
-        state.played.fit_budget(slide_bytes((w, h), scale));
-        let from = match &self.playing {
-            Playing::Transition { from, .. } => Self::outgoing(canvas, state, *from, options),
+        let mut cache = self.played.borrow_mut();
+        cache.fit_budget(slide_bytes((w, h), scale));
+        let from = match self.playing.get() {
+            Playing::Transition { from, .. } => Self::outgoing(canvas, state, from, options),
             Playing::Step { .. } => None,
         };
-        let Some(mut played) = state.played.played(
+        let Some(mut played) = cache.played(
             canvas.deck(),
             canvas.index(),
             drawn,
             from.as_ref(),
-            &self.playing,
+            &self.playing.get(),
             options,
         )?
         else {
@@ -1882,11 +1890,11 @@ impl CanvasScene for PlayedScene<'_> {
             return Ok(false);
         };
         self.skipped.replace(std::mem::take(&mut played.skipped));
-        let moving = match &self.playing {
+        let moving = match self.playing.get() {
             Playing::Step { timeline, .. } => moving_keys(timeline),
             Playing::Transition { .. } => BTreeSet::new(),
         };
-        state.played.paint(
+        cache.paint(
             ui.ctx(),
             painter,
             id,
@@ -1902,7 +1910,7 @@ impl CanvasScene for PlayedScene<'_> {
         canvas: &Canvas<'_, '_>,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         let Playing::Transition {
@@ -1910,7 +1918,7 @@ impl CanvasScene for PlayedScene<'_> {
             from_timeline,
             timeline,
             t,
-        } = self.playing
+        } = self.playing.get()
         else {
             return canvas.prepare_frame(ctx, rect, state, ahead);
         };
@@ -1929,32 +1937,36 @@ impl CanvasScene for PlayedScene<'_> {
             }
             _ => vec![t],
         };
-        let mut answer = Prepared::Ready;
+        let shown = self.playing.get();
+        let mut answer = Ok(Prepared::Ready);
         for at in times {
-            let sampled = PlayedScene::new(Playing::Transition {
+            self.playing.set(Playing::Transition {
                 from,
                 from_timeline,
                 timeline,
                 t: at,
             });
-            match canvas
-                .sampled(&sampled)
-                .prepare_frame(ctx, rect, state, ahead)?
-            {
-                Prepared::More => return Ok(Prepared::More),
-                Prepared::Refused => return Ok(Prepared::Refused),
-                Prepared::Waiting => answer = Prepared::Waiting,
-                Prepared::Ready => {}
+            match canvas.sampled(self).prepare_frame(ctx, rect, state, ahead) {
+                Ok(Prepared::More) => answer = Ok(Prepared::More),
+                Ok(Prepared::Refused) => answer = Ok(Prepared::Refused),
+                Ok(Prepared::Waiting) => {
+                    answer = Ok(Prepared::Waiting);
+                    continue;
+                }
+                Ok(Prepared::Ready) => continue,
+                Err(e) => answer = Err(e),
             }
+            break;
         }
-        Ok(answer)
+        self.playing.set(shown);
+        answer
     }
 
     fn prepare_played(
         &self,
         canvas: &Canvas<'_, '_>,
         ctx: &Context,
-        state: &mut CanvasState,
+        state: &mut PageState,
         drawn: &Arc<DrawnSlide>,
         options: &RenderOptions<'_>,
         scale: f64,
@@ -1964,28 +1976,29 @@ impl CanvasScene for PlayedScene<'_> {
         let (w, h) = size;
         let side = ctx.input(|i| i.max_texture_side) as f64;
         let played_scale = scale.min(side / w.max(h).max(1.0));
-        state.played.fit_budget(slide_bytes(size, played_scale));
-        let from = match &self.playing {
+        let mut cache = self.played.borrow_mut();
+        cache.fit_budget(slide_bytes(size, played_scale));
+        let from = match self.playing.get() {
             Playing::Transition {
                 from: Some(from), ..
-            } if !(ahead.lay_out || state.cache.holds(canvas.deck(), *from, options)) => {
+            } if !(ahead.lay_out || state.cache.holds(canvas.deck(), from, options)) => {
                 return Ok(Some(Prepared::Ready));
             }
-            Playing::Transition { from, .. } => Self::outgoing(canvas, state, *from, options),
+            Playing::Transition { from, .. } => Self::outgoing(canvas, state, from, options),
             Playing::Step { .. } => None,
         };
-        let Some(played) = state.played.played(
+        let Some(played) = cache.played(
             canvas.deck(),
             canvas.index(),
             drawn,
             from.as_ref(),
-            &self.playing,
+            &self.playing.get(),
             options,
         )?
         else {
             return Ok(None);
         };
-        let moving = match &self.playing {
+        let moving = match self.playing.get() {
             Playing::Step { timeline, .. } => moving_keys(timeline),
             Playing::Transition { .. } => BTreeSet::new(),
         };
@@ -1994,8 +2007,7 @@ impl CanvasScene for PlayedScene<'_> {
             Some(_) => Some(state.cache.drawers()),
             None => None,
         };
-        state
-            .played
+        cache
             .prepare(
                 ctx,
                 played,

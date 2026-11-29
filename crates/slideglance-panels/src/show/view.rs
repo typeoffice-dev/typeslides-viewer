@@ -916,12 +916,13 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let deck = Arc::clone(&session.built()?.deck);
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
-        let scene = PlayedScene::new(playing);
+        let (page, played) = self.canvas.split();
+        let scene = PlayedScene::new(playing, played);
         let ready = Canvas::new(SlideSurface::new(&deck), index, &options)
             .zoom(Zoom::Fit)
             .scene(&scene)
             .ahead()
-            .ready(ctx, rect, self.canvas);
+            .ready(ctx, rect, page);
         let waits = match ready {
             Ok(ready) => !ready,
             // A change whose drawing stopped part way is passed over to its slide, its
@@ -1005,12 +1006,13 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let Some((index, playing)) = playing_of(&drawn) else {
                 continue;
             };
-            let scene = PlayedScene::new(playing);
+            let (page, played) = self.canvas.split();
+            let scene = PlayedScene::new(playing, played);
             let prepared = Canvas::new(SlideSurface::new(&deck), index, &options)
                 .zoom(Zoom::Fit)
                 .scene(&scene)
                 .ahead()
-                .prepared(ctx, rect, self.canvas, self.opts.ahead);
+                .prepared(ctx, rect, page, self.opts.ahead);
             match prepared {
                 Ok(Prepared::Ready) => {}
                 // A scene refused for want of room is asked for again in later frames, once
@@ -1089,7 +1091,15 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let since = show.playback.slide_ms();
             self.canvas.played_mut().set_since(since);
         }
-        let scene = PlayedScene::new(playing);
+        // The slide shown is drawn magnified when the show is zoomed, drawn again at that size
+        // so it stays sharp, within the space it is given.
+        let space = Rect::from_min_size(ui.cursor().min, ui.available_size());
+        let (fitted, place) = match main {
+            true => self.zoomed_place(space, self.slide_ratio_known()),
+            false => (space, space),
+        };
+        let (page, played) = self.canvas.split();
+        let scene = PlayedScene::new(playing, played);
         let canvas = Canvas::new(SlideSurface::new(&deck), index, &options)
             .zoom(Zoom::Fit)
             .scene(&scene)
@@ -1098,19 +1108,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             true => canvas.label(label.as_str()).reading(self.prefs.announce),
             false => canvas,
         };
-        // The slide shown is drawn magnified when the show is zoomed, drawn again at that size
-        // so it stays sharp, within the space it is given.
-        let space = Rect::from_min_size(ui.cursor().min, ui.available_size());
-        let (fitted, place) = match main {
-            true => self.zoomed_place(space, self.slide_ratio_known()),
-            false => (space, space),
-        };
         let out = if place == fitted {
-            canvas.show(ui, self.canvas)
+            canvas.show(ui, page)
         } else {
             let mut zoomed = ui.new_child(UiBuilder::new().max_rect(place));
             zoomed.set_clip_rect(space.intersect(ui.clip_rect()));
-            let out = canvas.show(&mut zoomed, self.canvas);
+            let out = canvas.show(&mut zoomed, page);
             ui.allocate_rect(space, Sense::hover());
             out
         };
