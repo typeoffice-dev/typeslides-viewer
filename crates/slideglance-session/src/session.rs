@@ -12,10 +12,9 @@ use slideglance_doc::PRESENTATION_VARIANTS;
 use slideglance_doc::read_sources;
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
-    AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, DiagnosticPlace, Evaluated,
-    Fresh, ImportForm, ImportOptions, Memo, PlacedDiagnostic, SlideKeys, VariantSelection,
-    changes_between_counting, deck_config, drawn_changes_between, import_pptx_deferred,
-    place_diagnostics,
+    AssetError, Axis, BuildProgress, CONFIG, ChangeWork, DeckModel, Evaluated, Fresh, ImportForm,
+    ImportOptions, Memo, SlideKeys, VariantSelection, changes_between_counting, deck_config,
+    drawn_changes_between, import_pptx_deferred, place_diagnostics,
 };
 use slideglance_font::AppFonts;
 use typecore_doc::Built;
@@ -25,6 +24,7 @@ use typecore_doc::PartMemo;
 use typecore_doc::Work;
 use typecore_doc::is_font_path;
 use typecore_doc::variants::variant_settings;
+use typecore_doc::{DiagnosticPlace, PlacedDiagnostic};
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
