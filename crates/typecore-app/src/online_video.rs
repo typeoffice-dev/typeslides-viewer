@@ -1,10 +1,10 @@
-//! Which online videos a page lets play in a frame (viewer.md 「미디어」). A deck names the video's
-//! address, so it is untrusted: the frame is made only for an address the page's policy admits,
-//! and the policy is the page's, not the deck's.
+//! Which online videos a page lets play in a frame (viewer.md 「미디어」). A document names the
+//! video's address, so it is untrusted: the frame is made only for an address the page's policy
+//! admits, and the policy is the page's, not the document's.
 //!
 //! An address is admitted when it is `https` on the default port, is not the page's own origin
-//! (a frame of the page's origin would run the deck's choice with the page's privileges), and the
-//! policy allows its host: [`OnlineVideo::Any`] every other host (the viewer's own web page),
+//! (a frame of the page's origin would run the document's choice with the page's privileges), and the
+//! policy allows its host: [`OnlineVideo::Any`] every other host (the app's own web page),
 //! [`OnlineVideo::Origins`] the listed hosts and their subdomains, [`OnlineVideo::Off`] none.
 
 use url::Url;
