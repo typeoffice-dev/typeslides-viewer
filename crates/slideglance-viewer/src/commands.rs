@@ -19,10 +19,6 @@ use slideglance_look::Icon;
 use typecore_l10n::{Args, Key as TextKey, Localizer, ScreenText};
 
 use crate::View;
-use crate::command_row::{
-    CHORD_COPY, Chord, CommandSpec, IconName, Input, MenuRole, MenuRow, MenuSpec, Platforms,
-    SystemRow,
-};
 use crate::keys::{
     VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_ANIMATIONS,
     VIEWER_COMMAND_ANIMATIONS__STATUS, VIEWER_COMMAND_BLACK_SCREEN, VIEWER_COMMAND_CLEAR_INK,
@@ -69,6 +65,10 @@ use crate::keys::{
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
+use typecore_commands::{
+    CHORD_COPY, Chord, CommandSpec, IconName, Input, MenuRole, MenuRow, MenuSpec, Platforms,
+    SystemRow,
+};
 
 /// A command of the viewer. Its place in [`COMMANDS`] is its discriminant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

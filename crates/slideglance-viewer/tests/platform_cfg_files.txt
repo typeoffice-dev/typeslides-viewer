@@ -3,7 +3,6 @@
 # listed, or a listed file without one, fails rules_a_screens.
 # file | category
 app_data.rs | files
-command_row.rs | availability
 commands.rs | availability
 comments.rs | test
 dispatch.rs | window

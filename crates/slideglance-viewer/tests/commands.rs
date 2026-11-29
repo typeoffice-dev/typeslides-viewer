@@ -25,7 +25,6 @@ use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_session::Session;
-use slideglance_viewer::command_row::{Chord, Input, MenuRow};
 use slideglance_viewer::commands::{
     COMMANDS, Command, MENU_BAR, Need, Notation, PRESENTER_TOP, STATUS_BAR, Slot, TOOLBAR,
     TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,
@@ -34,6 +33,7 @@ use slideglance_viewer::commands::{
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};
+use typecore_commands::{Chord, Input, MenuRow};
 use typecore_l10n::{Language, Localizer};
 
 fn deck_folder() -> PathBuf {

@@ -59,7 +59,6 @@ mod web {
     };
     use slideglance_session::{FOLDER, PPTX};
     use slideglance_viewer::app_data::{AppData, VIEWER};
-    use slideglance_viewer::command_row::Chord;
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
@@ -77,6 +76,7 @@ mod web {
     use slideglance_viewer::{
         AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
     };
+    use typecore_commands::Chord;
     use typecore_doc::Files;
     use typecore_l10n::{Args, Message};
     use wasm_bindgen::JsCast as _;

@@ -29,7 +29,6 @@ use slideglance_panels::show::{
 use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 use typecore_l10n::{Args, Key, Localizer, Message};
 
-use crate::command_row::Input;
 use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};
 use crate::font_fetch::FontDownloads;
 use crate::frameless::{DrawnAt, FrameEvent, InkTarget, ShowClick, ShowEnd};
@@ -40,6 +39,7 @@ use crate::keys::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{Viewer, reason};
+use typecore_commands::Input;
 
 /// The show's slots and the viewer's command in each.
 const SLOTS: [(ShowSlot, Command); 47] = [

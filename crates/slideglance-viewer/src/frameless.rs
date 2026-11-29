@@ -51,11 +51,11 @@ use typecore_render::RenderError;
 
 pub(crate) use state::Skipped;
 
-use crate::command_row::{Chord, Input};
 use crate::commands::{Command, Group, commands};
 use crate::font_fetch::After;
 use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
+use typecore_commands::{Chord, Input};
 
 /// The most events kept until a host takes them.
 pub const MAX_EVENTS: usize = 256;
