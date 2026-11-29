@@ -39,6 +39,7 @@
 mod ahead;
 mod canvas;
 mod composed;
+mod drag_tip;
 mod drawn;
 mod edit;
 mod fonts;
@@ -64,6 +65,7 @@ pub use canvas::{
     AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
 };
 pub use composed::ComposeWork;
+pub use drag_tip::{DragTip, TipLabels};
 pub use drawn::{
     Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
 };

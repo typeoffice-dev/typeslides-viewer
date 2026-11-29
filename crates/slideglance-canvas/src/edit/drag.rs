@@ -15,6 +15,7 @@ use super::{
     Attach, DRAW_CLICK, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks,
     point, spanned, top_level,
 };
+use crate::drag_tip::DragTip;
 use crate::handle::{adjusted, end_point, reframed, resized, rotated};
 use crate::hit::Answers;
 use crate::place::{Drop, LEAVE_REACH};
@@ -433,6 +434,58 @@ impl EditState {
         let x = lines.iter().any(|l| !l.horizontal).then_some(by.0 + dx);
         let y = lines.iter().any(|l| l.horizontal).then_some(by.1 + dy);
         ((x, y), lines)
+    }
+
+    /// The tip the drag in progress shows with the pointer at the slide point `at`: the pressed
+    /// element's place for a move (the first moved when the press was on none), the frame's
+    /// size for a resize, the angle for a turn; none for any other drag.
+    #[must_use]
+    pub fn drag_tip(
+        &self,
+        slide: &dyn Answers,
+        at: (f64, f64),
+        modifiers: Modifiers,
+    ) -> Option<DragTip> {
+        match self.drag.as_ref()? {
+            Drag::Move { keys, from, .. } => {
+                let by = (at.0 - from.0, at.1 - from.1);
+                let by = self.on_grid(slide, keys, *from, by, modifiers);
+                let pressed = keys.iter().find(|k| {
+                    bounds_of(slide, slice::from_ref(*k)).is_some_and(|b| {
+                        from.0 >= b.x
+                            && from.0 <= b.right()
+                            && from.1 >= b.y
+                            && from.1 <= b.bottom()
+                    })
+                });
+                let frame = pressed
+                    .and_then(|k| slide.element(k))
+                    .or_else(|| keys.iter().find_map(|k| slide.element(k)))?
+                    .frame;
+                Some(DragTip::Position {
+                    left: frame.x + by.0,
+                    top: frame.y + by.1,
+                })
+            }
+            Drag::Resize { key, side, from } => {
+                let e = slide.element(key)?;
+                let frame = self.resized_on_grid(e, *side, *from, at)?;
+                Some(DragTip::Size {
+                    width: frame.width,
+                    height: frame.height,
+                })
+            }
+            Drag::Rotate { key, from } => {
+                let e = slide.element(key)?;
+                Some(DragTip::Angle(rotated(
+                    e,
+                    point(*from),
+                    point(at),
+                    modifiers.shift,
+                )?))
+            }
+            _ => None,
+        }
     }
 
     /// The smart guides drawn while the move in progress is dragged to the slide point `at`;
