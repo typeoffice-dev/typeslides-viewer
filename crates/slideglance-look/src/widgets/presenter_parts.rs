@@ -11,7 +11,7 @@ use egui::{
 use typecore_l10n::ScreenText;
 
 use super::hatch;
-use crate::tokens::{AS_DRAWN, DISABLED_OPACITY, presenter as p, show};
+use crate::tokens::{AS_DRAWN, DISABLED_OPACITY, dark, presenter as p, show};
 use crate::{Icon, IconSize, Look};
 
 /// The icon texture drawn for an icon `side` points large: the smallest of the look's sizes at
@@ -130,8 +130,8 @@ impl<'a> PresenterButton<'a> {
             name,
             size,
             side,
-            color: show::TEXT,
-            off: show::TEXT.gamma_multiply(DISABLED_OPACITY),
+            color: dark::TEXT,
+            off: dark::TEXT.gamma_multiply(DISABLED_OPACITY),
             enabled: true,
             on: false,
             plate: false,
@@ -236,7 +236,7 @@ impl PresenterText {
     /// The time of day: 28 points in `#A3A3A3`.
     #[must_use]
     pub fn time_of_day(text: ScreenText, scale: f32) -> Self {
-        PresenterText::new(text.as_str(), show::CLOCK_TEXT * scale, show::TEXT, false)
+        PresenterText::new(text.as_str(), show::CLOCK_TEXT * scale, dark::TEXT, false)
     }
 
     /// 「일시 중지됨」: 18 points in `#DA6A53`.
@@ -248,7 +248,7 @@ impl PresenterText {
     /// 「다음 슬라이드」: 24 points in `#A3A3A3`.
     #[must_use]
     pub fn heading(text: ScreenText, scale: f32) -> Self {
-        PresenterText::new(text.as_str(), show::HEADING_TEXT * scale, show::TEXT, false)
+        PresenterText::new(text.as_str(), show::HEADING_TEXT * scale, dark::TEXT, false)
     }
 
     /// 「슬라이드 n/N」 or 「쇼 끝」: 18 points in `#999999`.
@@ -337,7 +337,7 @@ impl Widget for PresenterLine {
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::hover());
         ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, show::LINE);
+            .rect_filled(rect, CornerRadius::ZERO, dark::LINE);
         response
     }
 }
@@ -374,14 +374,14 @@ impl Widget for NextEnd {
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::hover());
         ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, show::BLACK);
+            .rect_filled(rect, CornerRadius::ZERO, dark::BLACK);
         let Some(text) = self.text else {
             return response;
         };
         let font = FontId::new(self.size, FontFamily::Proportional);
         let width = ui
             .painter()
-            .layout_no_wrap(text.as_str().to_owned(), font.clone(), show::TEXT)
+            .layout_no_wrap(text.as_str().to_owned(), font.clone(), dark::TEXT)
             .size()
             .x;
         if width <= rect.width() {
@@ -390,16 +390,16 @@ impl Widget for NextEnd {
                 Align2::CENTER_CENTER,
                 text.as_str(),
                 font,
-                show::TEXT,
+                dark::TEXT,
             );
         } else {
             let mut job =
-                LayoutJob::simple(text.as_str().to_owned(), font, show::TEXT, rect.width());
+                LayoutJob::simple(text.as_str().to_owned(), font, dark::TEXT, rect.width());
             job.halign = Align::Center;
             let galley = ui.painter().layout_job(job);
             let top = rect.center().y - galley.size().y / 2.0;
             ui.painter()
-                .galley(pos2(rect.center().x, top), galley, show::TEXT);
+                .galley(pos2(rect.center().x, top), galley, dark::TEXT);
         }
         let name = text.as_str().to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Label, true, name.clone()));
@@ -462,7 +462,7 @@ impl Widget for StripTile {
         let font = FontId::new(p::STRIP_NUMBER_TEXT * self.scale, FontFamily::Proportional);
         let galley = ui
             .painter()
-            .layout_no_wrap(self.number.as_str().to_owned(), font, show::TEXT);
+            .layout_no_wrap(self.number.as_str().to_owned(), font, dark::TEXT);
         let gap = p::STRIP_NUMBER_GAP * self.scale;
         let outer = vec2(self.size.x, self.size.y + gap + galley.size().y);
         let (rect, response) = ui.allocate_exact_size(outer, Sense::click());
@@ -495,12 +495,12 @@ impl Widget for StripTile {
         }
         let at = pos2(picture.left(), picture.bottom() + gap);
         let number = Rect::from_min_size(at, galley.size());
-        painter.galley(at, galley, show::TEXT);
+        painter.galley(at, galley, dark::TEXT);
         if self.hidden {
             painter.hline(
                 number.x_range(),
                 number.center().y,
-                Stroke::new(self.scale.max(0.5), show::TEXT),
+                Stroke::new(self.scale.max(0.5), dark::TEXT),
             );
         }
         let name = self.name;

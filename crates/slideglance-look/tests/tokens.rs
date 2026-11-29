@@ -15,9 +15,10 @@ use slideglance_look::IconSize;
 use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
-    SIDE_GAP, SIDE_WIDTH, about, animations, backstage, button, dark_menu, dialog, dropdown,
-    errors, field, icon, keys, menu, message, page, picker, popover, presenter, progress, recent,
-    settings, show, slides, status, swatch, table, text, timeline, toolbar, window, zoom,
+    SIDE_GAP, SIDE_WIDTH, about, animations, backstage, button, dark, dark_menu, dialog, dropdown,
+    errors, field, icon, keys, list, menu, message, page, picker, popover, presenter, preview,
+    progress, recent, settings, show, slides, status, swatch, table, text, timeline, toolbar,
+    window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -411,12 +412,12 @@ fn the_size_tokens_are_viewer_mds() {
             &["창", "슬라이드 목록 첫 미리 보기"],
             vec![
                 format!("위 {}", number(slides::LIST_FIRST)),
-                format!("위 {}", number(slides::SECTION_INSET)),
-                format!("높이는 {}", number(slides::SECTION_HEIGHT)),
+                format!("위 {}", number(list::SECTION_INSET)),
+                format!("높이는 {}", number(list::SECTION_HEIGHT)),
                 format!("까지는 {}", number(slides::LIST_HEADER_GAP)),
                 format!(
                     "위 {}",
-                    number(slides::SECTION_INSET + slides::LIST_HEADER_GAP)
+                    number(list::SECTION_INSET + slides::LIST_HEADER_GAP)
                 ),
             ],
         ),
@@ -432,7 +433,7 @@ fn the_size_tokens_are_viewer_mds() {
         ),
         (
             &["발표자 보기", "바탕, 글자, 구분선"],
-            vec![hex(show::PRESENTER), hex(show::TEXT), hex(show::LINE)],
+            vec![hex(dark::PANEL), hex(dark::TEXT), hex(dark::LINE)],
         ),
         (
             &["발표자 보기", "경과 시간, 일시 중지 · 다시 시작"],
@@ -440,7 +441,7 @@ fn the_size_tokens_are_viewer_mds() {
         ),
         (
             &["발표자 보기", "「다음 슬라이드」"],
-            vec![number(show::HEADING_TEXT), hex(show::TEXT)],
+            vec![number(show::HEADING_TEXT), hex(dark::TEXT)],
         ),
         (
             &["발표자 보기", "지금 슬라이드"],
@@ -561,7 +562,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("위 {}", number(show::END_TOP)),
                 number(show::END_TEXT),
-                hex(show::TEXT),
+                hex(dark::TEXT),
             ],
         ),
         (
@@ -647,9 +648,9 @@ fn the_size_tokens_are_viewer_mds() {
             &["창", "그리지 못한 슬라이드"],
             vec![
                 format!("아이콘 {}", icon::S48),
-                format!("사이 {}", number(slides::FAILED_GAP)),
-                format!("제목 {}", number(slides::FAILED_TITLE)),
-                format!("이유 {}", number(slides::FAILED_REASON)),
+                format!("사이 {}", number(preview::FAILED_GAP)),
+                format!("제목 {}", number(preview::FAILED_TITLE)),
+                format!("이유 {}", number(preview::FAILED_REASON)),
             ],
         ),
         (
@@ -679,8 +680,8 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["여러 슬라이드", "섹션 머리글"],
             vec![
-                format!("왼쪽 {}", number(slides::SECTION_INSET)),
-                number(slides::SECTION_TEXT),
+                format!("왼쪽 {}", number(list::SECTION_INSET)),
+                number(list::SECTION_TEXT),
                 hex(LIGHT.page_label),
             ],
         ),
@@ -706,11 +707,11 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["읽기용 보기", "제목 표시줄"],
             vec![
-                format!("높이 {}", number(show::READING_TITLE_HEIGHT)),
+                format!("높이 {}", number(dark::TITLE_HEIGHT)),
                 format!(
                     "창 단추 자리 {}에서 {}",
                     number(window::WINDOW_BUTTONS_WIDTH),
-                    number(show::READING_TITLE_GAP)
+                    number(dark::TITLE_GAP)
                 ),
                 hex(LIGHT.reading_title_fill),
                 format!(
@@ -720,23 +721,23 @@ fn the_size_tokens_are_viewer_mds() {
                 ),
             ],
         ),
-        (&["읽기용 보기", "슬라이드"], vec![hex(show::BLACK)]),
+        (&["읽기용 보기", "슬라이드"], vec![hex(dark::BLACK)]),
         (
             &["읽기용 보기", "읽기 막대"],
             vec![
-                format!("높이 {}", number(show::READING_BAR_HEIGHT)),
-                format!("좌우 여백 {}", show::READING_BAR_MARGIN),
-                format!("(사이 {})", number(show::READING_BAR_GAP)),
-                hex(show::BLACK),
+                format!("높이 {}", number(dark::BAR_HEIGHT)),
+                format!("좌우 여백 {}", dark::BAR_MARGIN),
+                format!("(사이 {})", number(dark::BAR_GAP)),
+                hex(dark::BLACK),
                 format!(
                     "「슬라이드 n/N」 {} `{}`",
                     number(text::BODY),
-                    hex(show::TEXT)
+                    hex(dark::TEXT)
                 ),
                 format!(
                     "이름 {} `{}`",
                     number(text::DARK_TOOL),
-                    hex(show::TOOL_TEXT)
+                    hex(dark::TOOL_TEXT)
                 ),
                 format!("단추 높이 {}", number(toolbar::BUTTON_HEIGHT)),
             ],
@@ -748,7 +749,7 @@ fn the_size_tokens_are_viewer_mds() {
             ],
             vec![
                 format!("이름 {}", number(text::DARK_TOOL)),
-                hex(show::TOOL_TEXT),
+                hex(dark::TOOL_TEXT),
                 format!("아이콘 {}", IconSize::S20.points()),
             ],
         ),
@@ -779,7 +780,7 @@ fn the_size_tokens_are_viewer_mds() {
             &["슬라이드 쇼", "쇼 도구 막대"],
             vec![format!(
                 "포인터 아래 단추 `#FFFFFF` {}",
-                percent(f32::from(show::TOOL_HOVER.a()) / 255.0)
+                percent(f32::from(dark::TOOL_HOVER.a()) / 255.0)
             )],
         ),
         (

@@ -12,7 +12,7 @@ use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
 use crate::tokens::toolbar::*;
 use crate::tokens::window::{TITLE_BUTTON_HEIGHT, TITLE_BUTTON_WIDTH};
-use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, text};
+use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, dark, text};
 
 /// The toolbar row: the chrome colour, a line under it and the space at its ends (mockup
 /// `.vtool`).
@@ -95,8 +95,8 @@ impl<'a> ToolbarButton<'a> {
         self
     }
 
-    /// Draws the button for a dark surface ([`Surface::Show`](super::Surface::Show),
-    /// [`Surface::Presenter`](super::Surface::Presenter)).
+    /// Draws the button for a dark surface ([`Surface::Dark`](super::Surface::Dark),
+    /// [`Surface::DarkPanel`](super::Surface::DarkPanel)).
     #[must_use]
     pub fn dark(mut self) -> Self {
         self.dark = true;
@@ -130,12 +130,12 @@ impl<'a> ToolbarButton<'a> {
             (false, false) => (size, p.ink_3, p.ink, [p.hover, p.pressed, p.on]),
             (true, enabled) => {
                 let ink = if enabled {
-                    show::TOOL_TEXT
+                    dark::TOOL_TEXT
                 } else {
-                    show::TOOL_TEXT.gamma_multiply(DISABLED_OPACITY)
+                    dark::TOOL_TEXT.gamma_multiply(DISABLED_OPACITY)
                 };
-                let lit = show::TOOL_HOVER;
-                (text::DARK_TOOL, ink, show::TOOL_TEXT, [lit, lit, lit])
+                let lit = dark::TOOL_HOVER;
+                (text::DARK_TOOL, ink, dark::TOOL_TEXT, [lit, lit, lit])
             }
         }
     }

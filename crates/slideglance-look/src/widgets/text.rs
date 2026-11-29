@@ -13,7 +13,7 @@ use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
-use crate::tokens::{NOTICE_GAP, NOTICE_WIDTH, progress, show, text};
+use crate::tokens::{NOTICE_GAP, NOTICE_WIDTH, dark, progress, text};
 
 /// How a label's text is drawn: its colour and size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,8 +45,8 @@ impl Tone {
             Tone::Secondary | Tone::Status => p.ink_2,
             Tone::Faint => p.ink_3,
             Tone::Error => p.error,
-            Tone::Dark => show::TEXT,
-            Tone::Tools => show::TOOLS_INK,
+            Tone::Dark => dark::TEXT,
+            Tone::Tools => dark::TOOLS_INK,
         }
     }
 
@@ -55,7 +55,7 @@ impl Tone {
     pub fn size(self) -> f32 {
         match self {
             Tone::Status => text::STATUS,
-            Tone::Tools => show::TOOLS_TEXT,
+            Tone::Tools => dark::TOOLS_TEXT,
             _ => text::BODY,
         }
     }
@@ -273,7 +273,7 @@ impl Widget for Notice<'_> {
         let area = ui.available_rect_before_wrap();
         let width = area.width().min(NOTICE_WIDTH);
         let (title_color, hint_color) = if self.dark {
-            (show::TEXT, show::TEXT)
+            (dark::TEXT, dark::TEXT)
         } else {
             (colors(ui).ink, colors(ui).ink_2)
         };

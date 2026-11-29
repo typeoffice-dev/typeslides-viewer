@@ -6,9 +6,9 @@ use std::f32::consts::SQRT_2;
 use egui::{CornerRadius, Painter, Pos2, Rect, Stroke, pos2};
 
 use crate::palette::colors_of;
-use crate::tokens::slides;
+use crate::tokens::preview;
 
-/// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
+/// Hatches `rect`: stripes of [`preview::PENDING_WIDTH`] in two greys at 135 degrees.
 pub fn hatch(painter: &Painter, rect: Rect) {
     let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
     painter.rect_filled(
@@ -17,7 +17,7 @@ pub fn hatch(painter: &Painter, rect: Rect) {
         colors_of(painter.ctx()).page_pending,
     );
     let stroke = Stroke::new(
-        slides::PENDING_WIDTH,
+        preview::PENDING_WIDTH,
         colors_of(painter.ctx()).page_pending_stripe,
     );
     for line in pending_stripes(rect) {
@@ -39,7 +39,7 @@ fn pending_stripes(rect: Rect) -> Vec<[Pos2; 2]> {
     {
         return Vec::new();
     }
-    let width = slides::PENDING_WIDTH;
+    let width = preview::PENDING_WIDTH;
     // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
     // the top left corner a light stripe comes first, and the two repeat every two widths
     // measured across them (x + y grows by the square root of 2 a point across).

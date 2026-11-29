@@ -19,7 +19,7 @@ use super::{describe, line, line_within};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
-use crate::tokens::show::{self, READING_TITLE_GAP, READING_TITLE_HEIGHT};
+use crate::tokens::dark::{self, TITLE_HEIGHT};
 use crate::tokens::text;
 use crate::tokens::window::{TITLE_BAR_HEIGHT, TITLE_BUTTONS_LEFT, TITLE_GAP};
 
@@ -49,9 +49,9 @@ pub struct TitleBar<'a, A> {
     /// The app's name, or the presentation's as its author wrote it.
     name: String,
     state: Option<ScreenText>,
-    /// The reading view's bar: white, its title from the window buttons' room on.
-    reading: bool,
-    /// The presenter view's bar in a window: the reading view's on the presenter view's dark.
+    /// A slim bar: white, its title from the window buttons' room on (a window view's).
+    slim: bool,
+    /// A slim bar on the dark panel's colour.
     dark: bool,
     /// The part under it continues its colour with no line between them (the editor's tab row).
     joined: bool,
@@ -77,7 +77,7 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             icon: Icon::DocumentText,
             name: name.into(),
             state: None,
-            reading: false,
+            slim: false,
             dark: false,
             joined: false,
             right: 0.0,
@@ -92,24 +92,23 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         self
     }
 
-    /// The reading view's bar showing `title` (「슬라이드 쇼 - [이름]」): 32 high in white, the
-    /// title in its grey from just after the window buttons' room, with no icon or state
-    /// (viewer.md 「치수」 읽기용 보기 · 제목 표시줄).
+    /// A slim bar showing `title`: 32 high in white, the title in its grey from just after the
+    /// window buttons' room, with no icon or state (a window view's title bar, viewer.md 「치수」
+    /// 읽기용 보기 · 제목 표시줄).
     #[must_use]
-    pub fn reading(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
+    pub fn slim(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
         TitleBar {
-            reading: true,
+            slim: true,
             ..TitleBar::new(look, window_buttons, title)
         }
     }
 
-    /// The presenter view's bar in a window showing `title` (「발표자 보기 - [이름]」): the
-    /// reading view's bar on the presenter view's `#191919`, its title in `#A3A3A3` (viewer.md
-    /// 「치수」 발표자 보기 · 창의 제목 표시줄).
+    /// A slim bar showing `title` on the dark panel's `#191919`, its title in `#A3A3A3` (the
+    /// presenter view's in a window, viewer.md 「치수」 발표자 보기 · 창의 제목 표시줄).
     #[must_use]
-    pub fn presenter(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
+    pub fn slim_dark(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
         TitleBar {
-            reading: true,
+            slim: true,
             dark: true,
             ..TitleBar::new(look, window_buttons, title)
         }
@@ -118,14 +117,14 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     /// The bar's height.
     #[must_use]
     pub fn height(&self) -> f32 {
-        if self.reading {
-            READING_TITLE_HEIGHT
+        if self.slim {
+            TITLE_HEIGHT
         } else {
             TITLE_BAR_HEIGHT
         }
     }
 
-    /// Whether it is drawn on the presenter view's dark.
+    /// Whether it is drawn on the dark panel's colour.
     #[must_use]
     pub fn dark(&self) -> bool {
         self.dark
@@ -149,8 +148,8 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     #[must_use]
     pub fn fill(&self, p: &Palette) -> Color32 {
         if self.dark {
-            show::PRESENTER
-        } else if self.reading {
+            dark::PANEL
+        } else if self.slim {
             p.reading_title_fill
         } else {
             p.chrome
@@ -214,8 +213,8 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             .min_rect()
             .right()
             .max(area.left() + self.window_buttons);
-        if self.reading {
-            self.reading_title(ui, area);
+        if self.slim {
+            self.slim_title(ui, area);
         } else {
             self.title(ui, area, buttons_end + TITLE_GAP);
         }
@@ -224,11 +223,11 @@ impl<'a, A: Clone> TitleBar<'a, A> {
 
     /// The reading view's title, from just after the window buttons' room, cut with an
     /// ellipsis at the bar's right end, its whole text then the tooltip.
-    fn reading_title(&self, ui: &Ui, area: Rect) -> Response {
-        let left = area.left() + self.window_buttons + READING_TITLE_GAP;
+    fn slim_title(&self, ui: &Ui, area: Rect) -> Response {
+        let left = area.left() + self.window_buttons + dark::TITLE_GAP;
         let room = (area.right() - left).max(0.0);
         let ink = match self.dark {
-            true => show::TEXT,
+            true => dark::TEXT,
             false => colors(ui).reading_title_ink,
         };
         let galley = line_within(ui, &self.name, text::LARGE, ink, room);

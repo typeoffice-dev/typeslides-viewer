@@ -17,7 +17,7 @@ use crate::Look;
 use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::colors;
-use crate::tokens::slides::{
+use crate::tokens::list::{
     DRAG_SCROLL_EDGE, DRAG_SCROLL_STEP, DROP_LINE, SECTION_HEIGHT, SECTION_INSET, SECTION_TEXT,
 };
 use crate::tokens::{LINE_WIDTH, touch};

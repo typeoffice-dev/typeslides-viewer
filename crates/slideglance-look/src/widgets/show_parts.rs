@@ -10,7 +10,7 @@ use typecore_l10n::ScreenText;
 
 use crate::form::Metrics;
 use crate::palette::colors;
-use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, touch};
+use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, dark, show, touch};
 use crate::{Icon, IconSize, Look};
 
 /// The grip's short side against the button's: 16 of 44 points at the large size.
@@ -131,13 +131,13 @@ impl Widget for EndScreen {
             false => (show::END_TEXT, show::END_TOP),
         };
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::ZERO, show::BLACK);
+        painter.rect_filled(rect, CornerRadius::ZERO, dark::BLACK);
         painter.text(
             pos2(rect.center().x, rect.top() + top),
             Align2::CENTER_TOP,
             self.text.as_str(),
             FontId::new(size, FontFamily::Proportional),
-            show::TEXT,
+            dark::TEXT,
         );
         let name = self.text.as_str().to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Label, true, name.clone()));
@@ -325,9 +325,9 @@ impl<'a> ShowToolButton<'a> {
 /// size: the room its name takes beside its icon.
 #[must_use]
 pub fn named_extra(ctx: &Context, text: &str, m: BarMetrics) -> f32 {
-    let font = FontId::new(show::TOOLS_TEXT, FontFamily::Proportional);
+    let font = FontId::new(dark::TOOLS_TEXT, FontFamily::Proportional);
     let label = ctx.fonts_mut(|f| {
-        f.layout_no_wrap(text.to_owned(), font, show::TOOLS_INK)
+        f.layout_no_wrap(text.to_owned(), font, dark::TOOLS_INK)
             .size()
             .x
     });
@@ -339,10 +339,10 @@ pub fn named_extra(ctx: &Context, text: &str, m: BarMetrics) -> f32 {
 
 impl Widget for ShowToolButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let font = FontId::new(show::TOOLS_TEXT, FontFamily::Proportional);
+        let font = FontId::new(dark::TOOLS_TEXT, FontFamily::Proportional);
         let galley = self.named.then(|| {
             ui.painter()
-                .layout_no_wrap(self.text.as_str().to_owned(), font, show::TOOLS_INK)
+                .layout_no_wrap(self.text.as_str().to_owned(), font, dark::TOOLS_INK)
         });
         let icon = f32::from(self.icon_size.points());
         let width = match &galley {
@@ -364,14 +364,14 @@ impl Widget for ShowToolButton<'_> {
             None => ui.allocate_exact_size(size, sense),
         };
         let tint = match self.enabled {
-            true => show::TOOLS_INK,
-            false => show::TOOLS_INK.gamma_multiply(DISABLED_OPACITY),
+            true => dark::TOOLS_INK,
+            false => dark::TOOLS_INK.gamma_multiply(DISABLED_OPACITY),
         };
         if self.on == Some(true) || (self.enabled && response.hovered()) {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(show::TOOLS_HOVER_RADIUS),
-                show::TOOL_HOVER,
+                dark::TOOL_HOVER,
             );
         }
         let left = match &galley {

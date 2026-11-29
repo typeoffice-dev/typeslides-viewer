@@ -11,8 +11,8 @@ use egui::{
 };
 use typecore_l10n::ScreenText;
 
-use crate::tokens::show;
 use crate::tokens::{LINE_WIDTH, icon};
+use crate::tokens::{dark, show};
 use crate::{Icon, IconSize, Look};
 
 /// The names the bar's buttons and track carry for the tooltip and the screen reader.
@@ -186,7 +186,7 @@ impl<'a> MediaBar<'a> {
         let font = FontId::new(show::MEDIA_TIME_TEXT, FontFamily::Proportional);
         let time = ui
             .painter()
-            .layout_no_wrap(self.time.clone(), font, show::TOOLS_INK);
+            .layout_no_wrap(self.time.clone(), font, dark::TOOLS_INK);
         let left = ui.available_width()
             - time.size().x
             - show::MEDIA_TIME_GAP
@@ -204,7 +204,7 @@ impl<'a> MediaBar<'a> {
         }
         ui.add_space(show::MEDIA_TIME_GAP - show::MEDIA_BAR_PADDING);
         let (rect, _) = ui.allocate_exact_size(time.size(), Sense::hover());
-        ui.painter().galley(rect.min, time, show::TOOLS_INK);
+        ui.painter().galley(rect.min, time, dark::TOOLS_INK);
         let (mute_icon, mute_name) = match self.mute {
             true => (Icon::SpeakerMute, &self.names.unmute),
             false => (Icon::Speaker2, &self.names.mute),
@@ -240,14 +240,14 @@ impl Widget for MediaButton<'_> {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(show::TOOLS_HOVER_RADIUS),
-                show::TOOL_HOVER,
+                dark::TOOL_HOVER,
             );
         }
         let size = f32::from(icon::S20);
         let at = Rect::from_center_size(rect.center(), Vec2::splat(size));
         if let Some(texture) = self.look.icon(ui.ctx(), self.icon, IconSize::S20) {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-            ui.painter().image(texture.id(), at, uv, show::TOOLS_INK);
+            ui.painter().image(texture.id(), at, uv, dark::TOOLS_INK);
         }
         let name = self.name.as_str().to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));
@@ -347,12 +347,12 @@ impl CaptionLine {
                         let galley = ui.painter().layout(
                             self.text.clone(),
                             font,
-                            show::TOOLS_INK,
+                            dark::TOOLS_INK,
                             self.video.width() - 2.0 * show::CAPTION_PADDING,
                         );
                         let (rect, response) =
                             ui.allocate_exact_size(galley.size(), Sense::hover());
-                        ui.painter().galley(rect.min, galley, show::TOOLS_INK);
+                        ui.painter().galley(rect.min, galley, dark::TOOLS_INK);
                         let text = self.text.clone();
                         response.widget_info(move || {
                             WidgetInfo::labeled(Role::Label, true, text.clone())

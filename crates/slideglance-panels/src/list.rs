@@ -19,7 +19,8 @@ use std::ops::Range;
 use egui::{CursorIcon, Modifiers, Response, TextureId, Ui, vec2};
 use slideglance_canvas::{Ahead, CanvasError, Need};
 use slideglance_look::Look;
-use slideglance_look::tokens::slides::{LIST_HEADER_GAP, SECTION_INSET};
+use slideglance_look::tokens::list::SECTION_INSET;
+use slideglance_look::tokens::slides::LIST_HEADER_GAP;
 use slideglance_look::tokens::touch;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{

@@ -420,7 +420,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             self.title_bar(&ctx, &mut layout);
         }
         let mut pressed = None;
-        layout.body(Surface::Presenter, |ui| {
+        layout.body(Surface::DarkPanel, |ui| {
             // The all-slides grid takes the presenter view's place until a slide is chosen or
             // Escape closes it.
             if self.slide_grid(ui) {

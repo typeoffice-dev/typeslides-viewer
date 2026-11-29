@@ -12,7 +12,7 @@ use typecore_l10n::ScreenText;
 use super::{Button, describe};
 use crate::fonts::bold;
 use crate::palette::{LIGHT, colors};
-use crate::tokens::{LINE_WIDTH, NOTICE_GAP, NOTICE_WIDTH, errors, slides, text as text_size};
+use crate::tokens::{LINE_WIDTH, NOTICE_GAP, NOTICE_WIDTH, errors, preview, text as text_size};
 use crate::{Icon, IconSize, Look};
 
 /// Paints `galley` in `color` centred on `x`, its top at `y`; answers its height.
@@ -85,18 +85,18 @@ impl<'a> FailedPage<'a> {
     fn paint(&self, ui: &mut Ui) -> bool {
         let rect = self.rect;
         let painter = ui.painter();
-        painter.add(slides::FAILED_SHADOW.as_shape(rect, CornerRadius::ZERO));
+        painter.add(preview::FAILED_SHADOW.as_shape(rect, CornerRadius::ZERO));
         painter.rect_filled(rect, CornerRadius::ZERO, LIGHT.panel);
         let width = (rect.width() - 2.0 * NOTICE_GAP).clamp(0.0, NOTICE_WIDTH);
         let title = painter.layout(
             self.title.as_str().to_owned(),
-            FontId::new(slides::FAILED_TITLE, bold()),
+            FontId::new(preview::FAILED_TITLE, bold()),
             LIGHT.ink,
             width,
         );
         let reason = painter.layout(
             self.reason.as_str().to_owned(),
-            FontId::new(slides::FAILED_REASON, FontFamily::Proportional),
+            FontId::new(preview::FAILED_REASON, FontFamily::Proportional),
             LIGHT.ink_2,
             width,
         );
@@ -107,9 +107,9 @@ impl<'a> FailedPage<'a> {
         let button_size = button.as_ref().map(|b| b.size(ui));
         let side = f32::from(IconSize::S48.points());
         let mut height =
-            side + slides::FAILED_GAP + title.size().y + slides::FAILED_GAP + reason.size().y;
+            side + preview::FAILED_GAP + title.size().y + preview::FAILED_GAP + reason.size().y;
         if let Some(size) = button_size {
-            height += slides::FAILED_GAP + size.y;
+            height += preview::FAILED_GAP + size.y;
         }
         let x = rect.center().x;
         let mut y = rect.center().y - height / 2.0;
@@ -121,12 +121,12 @@ impl<'a> FailedPage<'a> {
             LIGHT.ink_3,
             true,
         );
-        y += side + slides::FAILED_GAP;
-        y += centred(ui, title, LIGHT.ink, x, y) + slides::FAILED_GAP;
+        y += side + preview::FAILED_GAP;
+        y += centred(ui, title, LIGHT.ink, x, y) + preview::FAILED_GAP;
         y += centred(ui, reason, LIGHT.ink_2, x, y);
         match (button, button_size) {
             (Some(button), Some(size)) => {
-                let at = Rect::from_min_size(pos2(x - size.x / 2.0, y + slides::FAILED_GAP), size);
+                let at = Rect::from_min_size(pos2(x - size.x / 2.0, y + preview::FAILED_GAP), size);
                 ui.put(at, button).clicked()
             }
             _ => false,
