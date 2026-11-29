@@ -44,9 +44,11 @@ naming that script, and never falls back to an ad-hoc signature.
 The playback scenario renders with the builder's CLI: `SLIDEGLANCE_SG` when set, else `sg` under
 the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
 slideglance-cli` there); a build older than that checkout's last commit is refused, since its frames
-are an earlier builder's. The mockup frames are light, so the desktop part sets the system's
-appearance to light while it runs and puts the person's appearance back when it ends or is
-interrupted.
+are an earlier builder's. The mockup frames are light and the system's appearance is never
+changed: each viewer the desktop part starts draws light by its own setting (`settings.json`
+`"appearance": "light"`, written before the launch unless the scenario wrote its own settings). The
+rule that 「시스템 설정 따르기」 follows the system is the kittest
+`the_theme_follows_the_systems_until_one_is_chosen`, which gives the system's theme as input.
 
 The scenarios that need a second display (the presenter view beside the slide show, the links
 pressed in a show held to their whole-screen frames) add one for as long as they run:

@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { seedMockupRecents } from "./opening.mjs";
 import { TITLE } from "../lib/select.mjs";
-import { DECK_NAME, KEY_CODES, SIDE_MENU, check, label, menu, setSystemDark, settle, start, systemDark, using, waitData, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, SIDE_MENU, check, label, menu, settle, start, using, waitData, waitPosition } from "./helpers.mjs";
 
 export const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -157,76 +157,70 @@ export const settingsScenarios = [
     },
   },
   {
-    // viewer.md 「색」 테마: the window follows the system's appearance while it runs, and the
-    // setting 「테마」 forces either theme whatever the system draws. The person's appearance is
-    // put back however the scenario ends.
+    // viewer.md 「색」 테마: the setting 「테마」 draws the window in the theme chosen, kept in
+    // settings.json and at the next start. The system's appearance is never changed here: the rule
+    // that 「시스템 설정 따르기」 follows it is the kittest the_theme_follows_the_systems_until_one_is_chosen.
     id: "desktop/settings-theme",
     async run(ctx) {
       const home = ctx.folder("home-theme");
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
-      const original = systemDark();
       const shot = (name) => join(ctx.evidence, `desktop-theme-${name}.png`);
-      try {
-        setSystemDark(true);
-        const { names } = seedMockupRecents(ctx, home);
-        await using(await start(ctx, { home }), async (app) => {
-          for (const n of names) await app.waitFor({ role: "AXButton", name: n }, `the recent row 「${n}」`);
-          await settle();
-          const s = await waitTheme(app, shot("start-dark"), "dark", "the start page with the system dark");
-          // As 「뷰어 · 프레젠테이션 없음」 is held (desktop/recent-list).
-          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 프레젠테이션 없음", {
-            mask: [[880, 360, 480, 140]],
-            reason: `${TEXT_REASON}; the location column is left out, its folders being this lane's scratch`,
-          });
+      // The dark frames are drawn by the app's own 「어둡게」.
+      const data = join(home, "Library", "Application Support", "SlideGlance");
+      mkdirSync(data, { recursive: true });
+      writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "dark" }));
+      const { names } = seedMockupRecents(ctx, home);
+      await using(await start(ctx, { home }), async (app) => {
+        for (const n of names) await app.waitFor({ role: "AXButton", name: n }, `the recent row 「${n}」`);
+        await settle();
+        const s = await waitTheme(app, shot("start-dark"), "dark", "the start page in 「어둡게」");
+        // As 「뷰어 · 프레젠테이션 없음」 is held (desktop/recent-list).
+        await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 프레젠테이션 없음", {
+          mask: [[880, 360, 480, 140]],
+          reason: `${TEXT_REASON}; the location column is left out, its folders being this lane's scratch`,
         });
-        await using(await start(ctx, { home, args: [deck] }), async (app) => {
-          await waitPosition(ctx, app, 1);
-          let s = await waitTheme(app, shot("normal-dark"), "dark", "the normal view with the system dark");
-          // As 「뷰어 · 기본」 is held (desktop/open-folder): the title bar, the toolbar and the
-          // status bar, the body being V10's.
-          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 기본", {
-            regions: [
-              [0, 0, 1600, 73],
-              [0, 973, 1600, 27],
-            ],
-            // Light glyphs on the dark chrome leave more anti-aliased blocks than dark ones on
-            // the light chrome: 9.1% measured, the bars' colours equal.
-            tolerance: 0.1,
-            reason: `${TEXT_REASON}; only the title bar, the toolbar and the status bar are compared, the slide list, the slide area and the notes pane being V10's`,
-          });
-          // The system turns light while the window runs: the next frames are light.
-          setSystemDark(false);
-          await waitTheme(app, shot("normal-light"), "light", "the normal view after the system turned light");
-          setSystemDark(true);
-          await waitTheme(app, shot("normal-dark-again"), "dark", "the normal view after the system turned dark again");
-          // 「밝게」 holds while the system is dark.
-          await openSettings(ctx, app);
-          await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-light"));
-          await waitData(app, "settings.json", (v) => v.appearance === "light", "settings.json to hold the light theme");
-          await waitTheme(app, shot("forced-light"), "light", "「밝게」 with the system dark");
-          // 「어둡게」 holds while the system is light.
-          setSystemDark(false);
-          await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-dark"));
-          await waitData(app, "settings.json", (v) => v.appearance === "dark", "settings.json to hold the dark theme");
-          await settle();
-          s = await waitTheme(app, shot("settings-dark"), "dark", "「어둡게」 with the system light");
-          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 설정 · 일반", {
-            reason: `${TEXT_REASON}; the side menu is left out as in 「뷰어 · 설정 · 일반」`,
-            mask: [SIDE_MENU],
-          });
+      });
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        let s = await waitTheme(app, shot("normal-dark"), "dark", "the normal view in 「어둡게」");
+        // As 「뷰어 · 기본」 is held (desktop/open-folder): the title bar, the toolbar and the
+        // status bar, the body being V10's.
+        await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 기본", {
+          regions: [
+            [0, 0, 1600, 73],
+            [0, 973, 1600, 27],
+          ],
+          // Light glyphs on the dark chrome leave more anti-aliased blocks than dark ones on
+          // the light chrome: 9.1% measured, the bars' colours equal.
+          tolerance: 0.1,
+          reason: `${TEXT_REASON}; only the title bar, the toolbar and the status bar are compared, the slide list, the slide area and the notes pane being V10's`,
         });
-        // The forced theme is kept: a restart with the system light starts dark.
-        await using(await start(ctx, { home, args: [deck] }), async (app) => {
-          await waitPosition(ctx, app, 1);
-          await waitTheme(app, shot("restart-dark"), "dark", "the kept 「어둡게」 after a restart");
-          await openSettings(ctx, app);
-          await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-system"));
-          await waitData(app, "settings.json", (v) => v.appearance === "system", "settings.json to follow the system again");
-          await waitTheme(app, shot("system-light"), "light", "「시스템 설정 따르기」 with the system light");
+        // 「밝게」 chosen draws the window light at once.
+        await openSettings(ctx, app);
+        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-light"));
+        await waitData(app, "settings.json", (v) => v.appearance === "light", "settings.json to hold the light theme");
+        await waitTheme(app, shot("forced-light"), "light", "「밝게」 chosen");
+        // 「어둡게」 chosen draws it dark again.
+        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-dark"));
+        await waitData(app, "settings.json", (v) => v.appearance === "dark", "settings.json to hold the dark theme");
+        await settle();
+        s = await waitTheme(app, shot("settings-dark"), "dark", "「어둡게」 chosen");
+        await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 설정 · 일반", {
+          reason: `${TEXT_REASON}; the side menu is left out as in 「뷰어 · 설정 · 일반」`,
+          mask: [SIDE_MENU],
         });
-      } finally {
-        setSystemDark(original);
-      }
+        // 「밝게」 again, kept for the restart below.
+        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-light"));
+        await waitData(app, "settings.json", (v) => v.appearance === "light", "settings.json to hold the light theme again");
+      });
+      // The theme chosen is kept: a restart starts light.
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        await waitTheme(app, shot("restart-light"), "light", "the kept 「밝게」 after a restart");
+        await openSettings(ctx, app);
+        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-system"));
+        await waitData(app, "settings.json", (v) => v.appearance === "system", "settings.json to follow the system again");
+      });
     },
   },
   {

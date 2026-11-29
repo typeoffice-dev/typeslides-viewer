@@ -8,12 +8,12 @@ mod support;
 
 use std::path::Path;
 
-use egui::{Context, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
+use egui::{Context, Event, Key, Modifiers, RawInput, Rect, Theme, pos2, vec2};
 use slideglance_l10n::Language;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::settings::{PdfFolder, Section, Settings, Startup};
+use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};
 use slideglance_viewer::{Page, Viewer};
 use support::{deck_in, scratch, viewer_in};
 
@@ -207,6 +207,52 @@ fn a_language_chosen_while_running_says_the_dialogs_follow_at_the_next_launch() 
     assert!(bar.closable);
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert!(v.bar().is_none());
+}
+
+/// The window follows the system's appearance while 「시스템 설정 따르기」 is chosen, frame by
+/// frame as the system changes, and 「밝게」 or 「어둡게」 holds whatever the system draws (viewer.md
+/// 「색」 테마). The system's theme is this test's input, as egui reads it from the window.
+#[test]
+fn the_theme_follows_the_systems_until_one_is_chosen() {
+    let dir = scratch("settings-theme");
+    let mut v = viewer_with_about(&dir, &[]);
+    let ctx = Context::default();
+    let drawn = |ctx: &Context, v: &mut Viewer, system: Theme| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                pos2(0.0, 0.0),
+                vec2(WINDOW.0, WINDOW.1),
+            )),
+            system_theme: Some(system),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| v.show(ui));
+        output.textures_delta.clear();
+        ctx.theme()
+    };
+    assert_eq!(v.settings().appearance, Appearance::System);
+    assert_eq!(drawn(&ctx, &mut v, Theme::Dark), Theme::Dark);
+    assert_eq!(
+        drawn(&ctx, &mut v, Theme::Light),
+        Theme::Light,
+        "followed as it changes"
+    );
+    v.change_settings(|s| s.appearance = Appearance::Light);
+    assert_eq!(
+        drawn(&ctx, &mut v, Theme::Dark),
+        Theme::Light,
+        "「밝게」 holds"
+    );
+    v.change_settings(|s| s.appearance = Appearance::Dark);
+    assert_eq!(
+        drawn(&ctx, &mut v, Theme::Light),
+        Theme::Dark,
+        "「어둡게」 holds"
+    );
+    v.change_settings(|s| s.appearance = Appearance::System);
+    assert_eq!(drawn(&ctx, &mut v, Theme::Light), Theme::Light);
+    assert_eq!(json(&stored(&dir, "settings.json"))["appearance"], "system");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
