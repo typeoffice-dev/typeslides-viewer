@@ -5,8 +5,9 @@
 
 use egui::Modifiers;
 use slideglance_draw::{Affine, NodeKey, Point, Rect};
-use slideglance_render::boxes::edit::{ElementFrame, OutlinePart};
+use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry, OutlinePart};
 
+use super::grid::{bounds_of, snaps_frame};
 use super::{
     Attach, DRAW_CLICK, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks,
     point, spanned, top_level,
@@ -151,13 +152,19 @@ impl EditState {
         let snap = modifiers.shift;
         match self.drag.as_ref()? {
             Drag::Move { keys, from, .. } => {
-                let by = Affine::translate(at.0 - from.0, at.1 - from.1);
+                let into = moved(slide, keys, at, scale, modifiers.command);
+                let (dx, dy) = (at.0 - from.0, at.1 - from.1);
+                let (dx, dy) = match into {
+                    Moved::Into(_) => (dx, dy),
+                    Moved::Plain | Moved::Out => self.on_grid(slide, keys, (dx, dy), modifiers),
+                };
+                let by = Affine::translate(dx, dy);
                 let maps = keys
                     .iter()
                     .filter(|k| slide.element(k).is_some() || box_of(slide.boxes(), k).is_some())
                     .map(|k| (k.clone(), by))
                     .collect();
-                Some(match moved(slide, keys, at, scale, modifiers.command) {
+                Some(match into {
                     Moved::Into(drop) => Dragged::Place { maps, drop },
                     Moved::Plain | Moved::Out => Dragged::Maps(maps),
                 })
@@ -173,7 +180,7 @@ impl EditState {
             }
             Drag::Resize { key, side, from } => {
                 let e = slide.element(key)?;
-                let frame = resized(e, *side, point(*from), point(at))?;
+                let frame = self.resized_on_grid(e, *side, *from, at)?;
                 Some(Dragged::Maps(vec![(key.clone(), reframed(e, &frame)?)]))
             }
             Drag::Rotate { key, from } => {
@@ -264,10 +271,16 @@ impl EditState {
                 if keys.is_empty() {
                     return None;
                 }
-                // ⌥ or ⌃ held copies what is dragged (PowerPoint 16.114 left the source and put a copy at the drop with either held, and moved
-                // with ⌘ held). ⌃ is the copy modifier only where it is not the command key.
-                let copy = modifiers.alt || (modifiers.ctrl && !modifiers.command);
-                Some(match moved(slide, &keys, at, scale, modifiers.command) {
+                let copy = copies(modifiers);
+                let into = moved(slide, &keys, at, scale, modifiers.command);
+                let (dx, dy) = match into {
+                    Moved::Into(_) => (dx, dy),
+                    Moved::Plain | Moved::Out => self.on_grid(slide, &keys, (dx, dy), modifiers),
+                };
+                if !matches!(into, Moved::Into(_)) && dx == 0.0 && dy == 0.0 {
+                    return None;
+                }
+                Some(match into {
                     Moved::Plain if copy => Intent::Copy { keys, dx, dy },
                     Moved::Plain => Intent::Move { keys, dx, dy },
                     Moved::Into(drop) => Intent::Place {
@@ -286,7 +299,7 @@ impl EditState {
             }
             Drag::Resize { key, side, from } => {
                 let e = slide.element(&key)?;
-                let frame = resized(e, side, point(from), point(at))?;
+                let frame = self.resized_on_grid(e, side, from, at)?;
                 (frame != e.frame).then_some(Intent::Resize { key, frame })
             }
             Drag::Rotate { key, from } => {
@@ -348,6 +361,59 @@ impl EditState {
             }
         }
     }
+}
+
+impl EditState {
+    /// The distance a move of `by` turns into on the grid: the top-left corner of what is
+    /// moved on the nearest grid point. A copy (⌥ or ⌃) lands where the pointer put it, as
+    /// PowerPoint 16.114 put the copy off the grid with snapping on (measured).
+    fn on_grid(
+        &self,
+        slide: &dyn Answers,
+        keys: &[NodeKey],
+        by: (f64, f64),
+        modifiers: Modifiers,
+    ) -> (f64, f64) {
+        match (self.grid, copies(modifiers)) {
+            (Some(g), false) => bounds_of(slide, keys).map_or(by, |b| g.moved(b, by)),
+            _ => by,
+        }
+    }
+
+    /// The frame a drag of `e`'s handle `side` from `from` to `at` leaves, its dragged edges on
+    /// the grid when the frame stands unturned in the slide's own space and keeps no
+    /// proportions (an element in a group, a turned one or a corner that keeps its aspect
+    /// takes the pointer as it is).
+    fn resized_on_grid(
+        &self,
+        e: &ElementGeometry,
+        side: Side,
+        from: (f64, f64),
+        at: (f64, f64),
+    ) -> Option<ElementFrame> {
+        let frame = resized(e, side, point(from), point(at))?;
+        let kept = e.locks.no_change_aspect && side.is_corner();
+        match self.grid {
+            Some(g) if !kept && snaps_frame(&e.to_slide, frame.rotation) => {
+                let r = g.resized(side, Rect::new(frame.x, frame.y, frame.width, frame.height));
+                Some(ElementFrame {
+                    x: r.x,
+                    y: r.y,
+                    width: r.width.max(0.0),
+                    height: r.height.max(0.0),
+                    ..frame
+                })
+            }
+            _ => Some(frame),
+        }
+    }
+}
+
+/// Whether a drag with `modifiers` held copies what it moves: ⌥, or ⌃ where it is not the
+/// command key (PowerPoint 16.114 left the source and put a copy at the drop with either held,
+/// and moved with ⌘ held).
+fn copies(modifiers: Modifiers) -> bool {
+    modifiers.alt || (modifiers.ctrl && !modifiers.command)
 }
 
 /// The corner opposite `from` a draw dragged to `at` gives: `at` itself, or with `square` (⇧)

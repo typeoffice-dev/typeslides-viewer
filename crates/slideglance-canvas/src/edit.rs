@@ -60,6 +60,7 @@ const TURN_STEP: f64 = 15.0;
 pub const SCALE_STEP: f64 = 1.1;
 pub use context::Asked;
 pub use drag::{Drag, Dragged};
+pub use grid::Grid;
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
 pub use typecore_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
@@ -68,6 +69,7 @@ use words::uncarried;
 
 mod context;
 mod drag;
+mod grid;
 mod linked;
 mod nudge;
 mod read;
@@ -206,6 +208,9 @@ pub struct EditState {
     /// build: text typed over one of them selected writes nothing, as PowerPoint 16.114 writes
     /// nothing typed over a shape it locked (measured).
     pub locked: Vec<NodeKey>,
+    /// The grid moves, resizes and arrow presses snap to while the deck's view properties turn
+    /// snapping on, which its owner names ([`Grid`]); none while snapping is off.
+    pub grid: Option<Grid>,
 }
 
 /// A picture drawn from other pixels than its build's while the owner edits its corrections:
@@ -630,7 +635,8 @@ impl EditState {
     ///
     /// Inside words, Escape leaves them and keeps the element selected; every other event is
     /// the words' ([`Words`]). Outside words: an arrow key nudges the selected elements by one
-    /// screen point at the scale the slide is drawn at, further while it is held ([`Nudge`]; a
+    /// screen point at the scale the slide is drawn at, further while it is held ([`Nudge`]),
+    /// and with the grid on on to the next line from there ([`Grid`]; a
     /// layout item selected alone trades places with its neighbour along the flow instead,
     /// [`crate::SlideLayout::step`]), ⇧ and an arrow key size the selected elements a step about
     /// their centres ([`SCALE_STEP`]), ⌥← and ⌥→ turn them 15 degrees each about its own centre,
@@ -853,12 +859,14 @@ impl EditState {
                         to,
                     });
                 }
+                // Off the grid a press moves one screen point and further while held; on it,
+                // the leading edge goes that far and on to the next line.
                 let step = self.nudge.step();
-                Some(Intent::Move {
-                    keys,
-                    dx: sx * step,
-                    dy: sy * step,
-                })
+                let (dx, dy) = match (self.grid, grid::bounds_of(slide, &keys)) {
+                    (Some(g), Some(bounds)) => g.nudged(bounds, sx, sy, step),
+                    _ => (sx * step, sy * step),
+                };
+                Some(Intent::Move { keys, dx, dy })
             }
             _ => None,
         }

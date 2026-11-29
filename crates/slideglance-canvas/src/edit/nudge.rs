@@ -7,9 +7,9 @@
 //! single press moves one and a key held down speeds up by a point every third repeat
 //! (measured in PowerPoint 16.114 at zoom 100: 36 presses 40 ms apart moved a shape 225 pt, which
 //! the top of 10 gives and 234 pt without it; six presses 100 to 130 ms apart moved 9 pt and six
-//! 140 ms or more apart mostly 6 pt, `testing/powerpoint-probes/nudge-series` in the builder). The
-//! canvas has no grid to snap to, so ⌘ and ⌃ (PowerPoint's steps that pass over its grid) move
-//! the same distance.
+//! 140 ms or more apart mostly 6 pt, `testing/powerpoint-probes/nudge-series` in the builder).  ⌘ and ⌃
+//! move the same distance. With the deck's grid on, a press goes to the grid instead
+//! ([`crate::edit::Grid`]), ⌘ held alike (measured in PowerPoint 16.114).
 
 /// The most seconds between two presses of one series: between the 130 ms that ran on in every
 /// round PowerPoint 16.114 was measured at and the 140 ms that ended the series in most.
