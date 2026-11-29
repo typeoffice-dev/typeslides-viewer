@@ -13,7 +13,6 @@
 
 use serde::{Deserialize, Serialize};
 use slideglance_canvas::ZOOM_STEPS;
-use slideglance_l10n::{Language, Message, choose};
 use slideglance_look::form::StatusBarSize;
 use slideglance_panels::show::ShowPrefs;
 pub use slideglance_panels::show::prefs::{
@@ -21,6 +20,7 @@ pub use slideglance_panels::show::prefs::{
     ShowDisplay, ToolsBar,
 };
 pub use typecore_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE_SCHEMA};
+use typecore_l10n::{Language, Message, choose};
 
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};

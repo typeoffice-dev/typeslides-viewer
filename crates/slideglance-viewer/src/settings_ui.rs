@@ -9,7 +9,6 @@
 //! applied after the frame's drawing ends, so no widget holds the viewer while it changes.
 
 use egui::{Context, OpenUrl, Ui};
-use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::keys::{
     ABOUT_COPIED_MESSAGE, ABOUT_COPY_INFO, ABOUT_COPYRIGHT, ABOUT_LABEL_COPYRIGHT,
     ABOUT_LABEL_MADE_BY, ABOUT_LICENSES_COLUMN_LICENSE, ABOUT_LICENSES_COLUMN_NAME,
@@ -25,6 +24,7 @@ use slideglance_look::widgets::{
     SideMenuEntry, Surface, Tone, WindowLayout, button_row, scrolled,
 };
 use slideglance_look::{Icon, Look};
+use typecore_l10n::{Args, Key, Language, Localizer};
 
 use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::commands::Command;
@@ -759,7 +759,7 @@ impl Viewer {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use egui::{Context, OutputCommand};
-    use slideglance_l10n::Language;
+    use typecore_l10n::Language;
 
     use super::*;
     use crate::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};

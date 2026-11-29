@@ -18,7 +18,6 @@ use std::ops::Range;
 
 use egui::{CursorIcon, Modifiers, Response, TextureId, Ui, vec2};
 use slideglance_canvas::{Ahead, CanvasError, Need};
-use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::tokens::slides::{LIST_HEADER_GAP, SECTION_INSET};
 use slideglance_look::tokens::touch;
@@ -28,6 +27,7 @@ use slideglance_look::widgets::{
     SectionedList, context_menu_items,
 };
 use slideglance_model::deck::Deck;
+use typecore_l10n::{Args, ScreenText};
 use typecore_render::RenderError;
 
 use crate::keys::{

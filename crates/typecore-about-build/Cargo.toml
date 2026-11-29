@@ -1,5 +1,5 @@
 [package]
-name = "slideglance-about-build"
+name = "typecore-about-build"
 description = "Generates an app's about data at build time: its version, its commit and the open-source list from its dependency tree and the NOTICE file"
 version.workspace = true
 edition.workspace = true

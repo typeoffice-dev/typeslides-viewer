@@ -18,10 +18,10 @@ use std::mem;
 use egui::{Rect as ScreenRect, Theme, Ui, pos2};
 use slideglance_canvas::{CanvasError, Highlight};
 use slideglance_draw::Rect;
-use slideglance_l10n::Args;
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::search::SearchExcerpt;
+use typecore_l10n::Args;
 
 use crate::keys::{
     VIEWER_FIND_RESULT_NOTES, VIEWER_FIND_RESULT_SLIDE, VIEWER_FIND_RESULTS_NAME,

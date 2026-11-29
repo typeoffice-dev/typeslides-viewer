@@ -25,7 +25,6 @@ use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2, Rect, pos2, vec
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::{Locator, LocatorElement};
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::widgets::MessageKind;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
@@ -35,13 +34,14 @@ use slideglance_viewer::keys::{
 };
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, deck_in, framed, framed_stepping, pptx_in, scratch, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 
 /// The note's whole text, as 「텍스트 복사」 copies it.
 const NOTE: &str = "Sales grew in every region this quarter, led by the north.\nCosts held.";
 
-fn text(language: Language, key: slideglance_l10n::Key) -> String {
+fn text(language: Language, key: typecore_l10n::Key) -> String {
     Localizer::new(language, &resources())
         .text(key)
         .as_str()
@@ -262,7 +262,7 @@ const NOTHING: (f32, f32) = (1200.0, 700.0);
 fn copy_from_menu(
     h: &mut Harness<'static, Framed>,
     (x, y): (f32, f32),
-    key: slideglance_l10n::Key,
+    key: typecore_l10n::Key,
 ) -> Option<String> {
     let p = at(h, x, y);
     press(h, p, PointerButton::Secondary);
@@ -281,7 +281,7 @@ fn paste(h: &mut Harness<'static, Framed>, text: &str) {
 }
 
 /// The kind and the message key of the bar the viewer shows.
-fn bar(h: &Harness<'static, Framed>) -> Option<(MessageKind, slideglance_l10n::Key)> {
+fn bar(h: &Harness<'static, Framed>) -> Option<(MessageKind, typecore_l10n::Key)> {
     let bar = h.state().viewer.bar()?;
     Some((bar.kind, bar.message.key))
 }

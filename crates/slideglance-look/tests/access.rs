@@ -11,9 +11,9 @@ use egui::{Role, Sense, Theme, WidgetInfo, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::{Checkbox, Notice, SettingRow, why_disabled};
+use typecore_l10n::{Language, Localizer};
 
 use common::copy;
 

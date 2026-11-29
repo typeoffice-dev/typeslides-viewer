@@ -10,12 +10,12 @@ use egui::{
     Rect, Response, Role, ScrollArea, Sense, SetOpenCommand, Shape, Stroke, StrokeKind, TextureId,
     Ui, UiBuilder, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
 use slideglance_look::form::Metrics;
 use slideglance_look::palette::colors_of;
 use slideglance_look::tokens::{LINE_WIDTH, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
+use typecore_l10n::ScreenText;
 
 use crate::show::ink::ruler::{self, Ruler};
 use crate::show::strokes::{EFFECT_PENS, InkColor, Nib, Stroke as InkStroke};

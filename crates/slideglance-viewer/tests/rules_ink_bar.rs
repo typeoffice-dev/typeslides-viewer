@@ -7,13 +7,13 @@ mod support;
 use egui::{Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::resources;
 use slideglance_viewer::settings::{InkColour, PenWidth};
 use support::pointer::{drag, line};
 use support::show::{FRAME_SCREEN, point, run, show, viewer};
 use support::{Framed, KITTEST_MARGIN};
+use typecore_l10n::{Language, Localizer};
 
 fn name_of(command: Command) -> String {
     Localizer::new(Language::Korean, &resources())

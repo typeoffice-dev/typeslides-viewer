@@ -51,7 +51,7 @@ use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Color32, FontFamily, FontId, Galley, Id, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 pub use about::{AboutCard, Crumb};
 pub use button::Button;

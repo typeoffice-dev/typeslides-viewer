@@ -5,12 +5,12 @@ use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET, BADGE_PADDING, BADGE_TEXT};
 use slideglance_look::tokens::{AS_DRAWN, LINE_WIDTH, slides};
 use slideglance_look::widgets::hatch;
 use slideglance_look::{Icon, IconSize, Look};
+use typecore_l10n::ScreenText;
 
 /// Where a tile puts a slide's number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

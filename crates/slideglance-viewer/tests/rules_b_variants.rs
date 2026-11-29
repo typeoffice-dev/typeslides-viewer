@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 use slideglance_doc::{Axis, VariantSelection};
-use slideglance_l10n::Language;
 use slideglance_viewer::{View, Viewer};
 use support::{deck_in, framed, scratch, viewer_in};
+use typecore_l10n::Language;
 
 const CONFIG: &str = r#"{
   "variants": {

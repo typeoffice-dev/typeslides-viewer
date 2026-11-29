@@ -2,9 +2,9 @@
 //! 「공용 패널」 `PanelEnv`): the look its widgets draw in, the UI language's text, the window's
 //! form, and which font groups a slide waiting for them waits for the user to confirm.
 
-use slideglance_l10n::Localizer;
 use slideglance_look::Look;
 use slideglance_look::form::Form;
+use typecore_l10n::Localizer;
 
 /// The rest of what the panels draw with in one frame.
 #[derive(Clone, Copy)]

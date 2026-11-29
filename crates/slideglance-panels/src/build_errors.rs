@@ -9,10 +9,10 @@
 //! Bound: one row per diagnostic of the build that failed.
 
 use slideglance_doc::Severity;
-use slideglance_l10n::{Args, Message};
 use slideglance_registry::Registry;
 use slideglance_registry::meta::Area;
 use typecore_doc::PlacedDiagnostic;
+use typecore_l10n::{Args, Message};
 
 use crate::keys::{
     VIEWER_DIAGNOSTIC, VIEWER_ELEMENT_AREA, VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
@@ -95,8 +95,8 @@ fn area_name(area: Area) -> &'static str {
 #[cfg(test)]
 mod tests {
     use slideglance_doc::Code;
-    use slideglance_l10n::{Language, Localizer};
     use slideglance_registry::meta::AREAS;
+    use typecore_l10n::{Language, Localizer};
 
     use super::*;
     use crate::RESOURCES;
@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn every_code_and_every_area_has_its_own_text_in_every_language() {
         for language in [Language::Korean, Language::English] {
-            let l10n = Localizer::new(language, &[&slideglance_l10n::RESOURCES, &RESOURCES]);
+            let l10n = Localizer::new(language, &[&typecore_l10n::RESOURCES, &RESOURCES]);
             let text = |key, name, value: &str| {
                 l10n.text_with(key, &Args::new().text(name, value))
                     .as_str()

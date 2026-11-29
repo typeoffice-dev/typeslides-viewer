@@ -35,7 +35,7 @@ fn deck_copy(name: &str) -> PathBuf {
 /// The deck in `root`, watched, showing Korean.
 fn folder_viewer(root: &Path) -> Viewer {
     let mut v = Viewer::new(Session::view(root, Some(common::app_fonts())).unwrap());
-    v.set_language(slideglance_l10n::Language::Korean);
+    v.set_language(typecore_l10n::Language::Korean);
     v
 }
 

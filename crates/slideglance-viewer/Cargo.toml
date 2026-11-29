@@ -37,7 +37,7 @@ serde.workspace = true
 sha2.workspace = true
 url.workspace = true
 serde_json.workspace = true
-slideglance-l10n = { workspace = true, features = ["egui"] }
+typecore-l10n = { workspace = true, features = ["egui"] }
 slideglance-look.workspace = true
 slideglance-panels.workspace = true
 typecore-apphost.workspace = true
@@ -64,13 +64,13 @@ web-sys = { workspace = true, features = ["Window", "Storage", "Document", "Node
 web-time.workspace = true
 
 [build-dependencies]
-slideglance-l10n-build.workspace = true
+typecore-l10n-build.workspace = true
 
 [dev-dependencies]
 slideglance-look = { workspace = true, features = ["fit"] }
 unicode-normalization.workspace = true
 cfb.workspace = true
-slideglance-l10n-build.workspace = true
+typecore-l10n-build.workspace = true
 zip.workspace = true
 image.workspace = true
 

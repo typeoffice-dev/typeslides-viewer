@@ -7,7 +7,7 @@
     reason = "shared by several test files, each of which uses part of it"
 )]
 
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 /// Product names of other vendors. A screen text never names one.
 const VENDORS: [&str; 7] = [

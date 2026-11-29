@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 use egui::{Context, Key, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::{Viewer, keys, resources};
 use support::{Framed, damaged_pptx_in, deck_in, framed, ppt_in, pptx_in, scratch, viewer_in};
+use typecore_l10n::{Language, Localizer};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

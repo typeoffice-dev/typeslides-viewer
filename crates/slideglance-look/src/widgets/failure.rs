@@ -7,7 +7,7 @@ use egui::{
     Color32, CornerRadius, FontFamily, FontId, Galley, Rect, Response, Role, Sense, Stroke,
     StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{Button, describe};
 use crate::fonts::bold;

@@ -13,8 +13,8 @@ use std::path::Path;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
-use slideglance_l10n::Language;
 use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
+use typecore_l10n::Language;
 
 /// The names of the paths the flows open: what a user named, which is content, not copy.
 const CONTENT: [&str; 5] = [

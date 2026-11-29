@@ -9,8 +9,8 @@ use std::path::Path;
 use std::process::Command;
 
 use serde_json::Value;
-use slideglance_l10n::{Args, FALLBACK, Key, Language, Localizer, Message};
 use slideglance_viewer::resources;
+use typecore_l10n::{Args, FALLBACK, Key, Language, Localizer, Message};
 
 /// The page's variables, filled with their own `{name}` so the localizer's text can be
 /// compared with the page's pattern.
@@ -22,7 +22,7 @@ fn page_text() -> Value {
         .arg("-I")
         .arg(root.join("scripts/page-text.py"))
         .arg(root.join("crates/slideglance-viewer/strings"))
-        .arg(root.join("crates/slideglance-l10n/src/lib.rs"))
+        .arg(root.join("crates/typecore-l10n/src/lib.rs"))
         .args(["viewer-web-loading-", "viewer-web-startup-"])
         .output()
         .expect("python3 runs");

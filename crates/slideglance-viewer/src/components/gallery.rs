@@ -9,10 +9,10 @@ use std::sync::Arc;
 use egui::{Frame, Rect, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::Surface;
+use typecore_l10n::{Key, Language, Localizer};
 
 use super::{CATALOGUE, SheetGroup, SheetRow, ShortcutSheet, SlideScrollBars, test_app_fonts};
 use crate::resources;

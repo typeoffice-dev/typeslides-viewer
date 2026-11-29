@@ -3,7 +3,7 @@
 //! PDF로 내보내기; mockup `.vw-warnline`).
 
 use egui::{FontFamily, FontId, Response, Sense, Ui, Widget, WidgetInfo, pos2, vec2};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::Look;
 use crate::icons::{Icon, IconSize};

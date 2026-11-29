@@ -20,10 +20,10 @@ use muda::accelerator::{Key as MenuKey, KeyAccelerator, Modifiers as MenuModifie
 use muda::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
-use slideglance_l10n::Localizer;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::command_row::{Chord, MenuRole, MenuRow, SystemRow};
 use slideglance_viewer::commands::{Command, MENU_BAR};
+use typecore_l10n::Localizer;
 
 /// One command row of the bar and what it was last set to.
 struct Row {
@@ -343,10 +343,10 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_l10n::{Language, Localizer};
     use slideglance_viewer::command_row::MenuRow;
     use slideglance_viewer::commands::MENU_BAR;
     use slideglance_viewer::resources;
+    use typecore_l10n::{Language, Localizer};
 
     use super::{
         MenuChoice, WINDOW_ID, accelerator, choice, needs_building_again, recent_id, recent_index,

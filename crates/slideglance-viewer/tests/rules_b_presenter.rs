@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_panels::keys::VIEWER_PRESENTER_NEXT_HEADING;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::{View, resources};
 use support::{Framed, deck_in, framed_stepping, scratch, settle, viewer_in};
+use typecore_l10n::{Language, Localizer};
 
 /// A computer with two displays, the first the main one.
 struct Two;
@@ -31,7 +31,7 @@ impl DisplayHost for Two {
     }
 }
 
-fn text(key: slideglance_l10n::Key) -> String {
+fn text(key: typecore_l10n::Key) -> String {
     Localizer::new(Language::Korean, &resources())
         .text(key)
         .as_str()

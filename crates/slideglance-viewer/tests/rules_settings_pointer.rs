@@ -5,10 +5,10 @@ mod support;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, Viewer};
 use support::{Framed, framed_stepping, scratch, settle, viewer_in};
+use typecore_l10n::Language;
 
 const SHOW_TOOLS: &str = "쇼 도구 표시";
 

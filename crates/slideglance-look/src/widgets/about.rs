@@ -6,7 +6,7 @@ use egui::{
     Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, RichText, Role, Sense, Ui,
     WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::fonts::bold;
 use crate::form::Form;

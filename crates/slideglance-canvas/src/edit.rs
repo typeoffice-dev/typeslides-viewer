@@ -62,7 +62,7 @@ pub use context::Asked;
 pub use drag::{Drag, Dragged};
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
-pub use slideglance_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
+pub use typecore_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
 pub use words::Words;
 use words::uncarried;
 

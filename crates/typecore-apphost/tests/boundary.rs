@@ -111,7 +111,7 @@ fn the_app_host_depends_on_no_ui_library() {
             "the app host depends on {}",
             dependency.name
         );
-        if dependency.name == "slideglance-l10n" {
+        if dependency.name == "typecore-l10n" {
             assert!(
                 !dependency.line.contains("features"),
                 "the app host turns on a feature of the screen text: {}",

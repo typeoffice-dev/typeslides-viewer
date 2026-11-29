@@ -6,13 +6,13 @@
 use std::path::Path;
 
 use egui::{Context, Ui, Widget};
-use slideglance_l10n::{Args, Key, Localizer, Message, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::EXPORT_WIDTH;
 use slideglance_look::widgets::{
     Button, Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MessageKind,
     TextField, Tone, WarningLine,
 };
+use typecore_l10n::{Args, Key, Localizer, Message, ScreenText};
 
 use crate::Viewer;
 use crate::download::download_spec;

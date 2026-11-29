@@ -10,12 +10,12 @@
 use std::io::{Error, ErrorKind};
 
 use slideglance_doc::{HiddenError, InkEditError};
-use slideglance_l10n::{Args, Message};
 #[cfg(test)]
 use slideglance_pptx::{MergeError, PptxError};
 use slideglance_session::SlidesError;
 #[cfg(test)]
 use typecore_doc::DocError;
+use typecore_l10n::{Args, Message};
 use typecore_session::SessionError;
 
 pub use slideglance_panels::reason::{
@@ -113,7 +113,7 @@ pub fn write_error(error: &Error) -> Message {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_l10n::{Language, Localizer};
+    use typecore_l10n::{Language, Localizer};
 
     use slideglance_doc::DeckError;
 

@@ -10,9 +10,9 @@ use egui::Theme;
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_l10n::Language;
 use slideglance_session::Session;
 use slideglance_viewer::{ExportDefaults, ExportHost, Viewer};
+use typecore_l10n::Language;
 
 use super::drawn;
 

@@ -11,7 +11,7 @@ use icu_datetime::input::Time;
 use jiff::Timestamp;
 use jiff::civil::DateTime as CivilDateTime;
 use jiff::tz::TimeZone;
-use slideglance_l10n::DateTime;
+use typecore_l10n::DateTime;
 
 use super::{RecentKind, RecentList};
 use crate::names::shown_name;

@@ -10,8 +10,6 @@ use egui::{Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
-use slideglance_l10n::Language;
-use slideglance_l10n::Localizer;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_INK_FAILED, VIEWER_INK_MEMORY};
@@ -20,6 +18,8 @@ use slideglance_viewer::{View, Viewer};
 use support::draw::{WINDOW, drawing, opened, red_in, run, traces, until};
 use support::pointer::{drag, line};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_l10n::Language;
+use typecore_l10n::Localizer;
 
 /// The lowest point of the first slide's ink, in EMU on the slide.
 fn ink_bottom(v: &Viewer) -> f64 {

@@ -29,10 +29,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::Context;
-use slideglance_l10n::Message;
 use slideglance_panels::Shown;
 use slideglance_panels::show::LinkedShow;
 use slideglance_session::{LinkedRead, LinkedReader, OpenError};
+use typecore_l10n::Message;
 use typecore_package::Unlocking;
 
 use crate::hosts::ViewerDialog;

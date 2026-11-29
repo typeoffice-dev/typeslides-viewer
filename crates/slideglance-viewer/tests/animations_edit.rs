@@ -11,7 +11,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_author::edit::EffectEdit;
 use slideglance_doc::ENTRY;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_panels::keys::{
     VIEWER_ANIMATIONS_ADD, VIEWER_ANIMATIONS_DELAY, VIEWER_ANIMATIONS_DELETE,
     VIEWER_ANIMATIONS_DURATION, VIEWER_ANIMATIONS_EARLIER, VIEWER_ANIMATIONS_EFFECT_FLYIN,
@@ -23,6 +22,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::{EffectDetail, Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
+use typecore_l10n::{Language, Localizer};
 
 fn viewer_on(name: &str, editing: bool) -> Harness<'static, Framed> {
     let dir = scratch(name);

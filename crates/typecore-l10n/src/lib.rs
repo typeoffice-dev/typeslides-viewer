@@ -1,6 +1,6 @@
 //! The apps' screen text. Every text an app shows for something it provides is a Fluent
 //! message keyed by a stable identifier, kept in the crate's `strings/<language>/*.ftl`,
-//! embedded at build time (`slideglance-l10n-build`) and looked up here through generated key
+//! embedded at build time (`typecore-l10n-build`) and looked up here through generated key
 //! constants ([`Key`]); what a lookup gives is a [`ScreenText`], which only this crate makes.
 //!
 //! A [`Localizer`] holds the UI language, chosen at startup from the system's languages
@@ -15,7 +15,7 @@
 //! shows the `en` text wrapped in 「⟦」「⟧」 and stretched 1.4 times, for finding cut text.
 
 // The generated code names this crate by its path, as it does in every other crate.
-extern crate self as slideglance_l10n;
+extern crate self as typecore_l10n;
 
 mod format;
 mod josa;
@@ -37,7 +37,7 @@ use unic_langid::LanguageIdentifier;
 
 pub use format::{DateTime, parse_date_time};
 pub use josa::{particle_for_number, particle_for_text};
-pub use slideglance_l10n_build::SUPPORTED;
+pub use typecore_l10n_build::SUPPORTED;
 pub use units::Unit;
 
 mod l10n {
@@ -144,7 +144,7 @@ pub fn choose<'a>(requested: impl IntoIterator<Item = &'a str>) -> Language {
 }
 
 /// A stable identifier of one screen text: a message, or one attribute of it. Made by the
-/// constants `slideglance-l10n-build` generates from the `en` files.
+/// constants `typecore-l10n-build` generates from the `en` files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Key {
     id: &'static str,

@@ -16,7 +16,7 @@ slideglance-session.workspace = true
 typecore-session.workspace = true
 slideglance-canvas.workspace = true
 slideglance-look.workspace = true
-slideglance-l10n = { workspace = true, features = ["egui"] }
+typecore-l10n = { workspace = true, features = ["egui"] }
 typecore-model.workspace = true
 slideglance-model.workspace = true
 slideglance-doc.workspace = true
@@ -49,7 +49,7 @@ web-sys = { workspace = true, features = ["Window", "console"] }
 web-time.workspace = true
 
 [build-dependencies]
-slideglance-l10n-build.workspace = true
+typecore-l10n-build.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }

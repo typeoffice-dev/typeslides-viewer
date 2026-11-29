@@ -9,7 +9,7 @@ use egui::{
     Color32, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Rect, Response, Role,
     Sense, Stroke, Ui, Widget, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{describe, name, wrapped};
 use crate::Look;

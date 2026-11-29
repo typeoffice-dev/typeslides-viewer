@@ -9,10 +9,10 @@ use std::sync::Arc;
 use egui::{Rect, Theme, vec2};
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::icons::Icon;
 use slideglance_look::widgets::ToolbarButton;
+use typecore_l10n::{Language, Localizer};
 
 use common::copy;
 

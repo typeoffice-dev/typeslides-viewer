@@ -20,10 +20,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use slideglance_font::{AppFonts, InstalledFonts};
-use slideglance_l10n::Message;
 use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::font_store::{FETCHED_FOLDER, FontStore};
 use slideglance_viewer::keys;
+use typecore_l10n::Message;
 
 /// The folder of the app font set: the one `env` names (`$SLIDEGLANCE_FONTS`), else the one
 /// packaged with the executable at `exe` when it exists ([`packaged_fonts`]).

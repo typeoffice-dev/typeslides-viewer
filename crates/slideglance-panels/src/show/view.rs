@@ -21,7 +21,6 @@ use egui::{
 };
 use slideglance_canvas::{Canvas, CanvasError, Prepared, SlideSurface, Zoom};
 use slideglance_draw::{Jump, Link, NodeKey};
-use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::gesture::SwipeReader;
 use slideglance_look::pace::ask_next_frame;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
@@ -31,6 +30,7 @@ use slideglance_playback::{
     Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
 };
 use slideglance_render::{notes_text, slide_size};
+use typecore_l10n::{Args, ScreenText};
 use typecore_render::RenderError;
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};

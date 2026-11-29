@@ -4,13 +4,13 @@
 mod support;
 
 use egui::{Key, vec2};
-use slideglance_l10n::Language;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use support::draw::{WINDOW, drawing, run, traces, until};
 use support::framed;
 use support::pointer::{drag, line};
 use support::show::{key, viewer};
+use typecore_l10n::Language;
 
 /// Picked ink is the window's for as long as it stands on the slide: going to another slide
 /// lets it go, and coming back does not pick it again.

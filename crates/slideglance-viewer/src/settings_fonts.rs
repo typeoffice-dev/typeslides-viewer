@@ -9,8 +9,8 @@
 use std::path::Path;
 
 use egui::Ui;
-use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::{Button, SettingRow};
+use typecore_l10n::{Args, Message};
 
 use crate::Viewer;
 use crate::components::{FontGroupRow, FontGroupState, FontGroupTable, SettingGroup};

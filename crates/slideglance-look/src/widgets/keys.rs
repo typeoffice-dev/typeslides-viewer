@@ -7,7 +7,7 @@ use egui::{
     Align, CornerRadius, FontFamily, FontId, Frame, Layout, Margin, Response, Role, Sense, Stroke,
     TextFormat, Ui, Widget, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::name;
 use crate::fonts::bold;

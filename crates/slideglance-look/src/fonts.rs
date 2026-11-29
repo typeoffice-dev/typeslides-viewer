@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use egui::{FontData, FontDefinitions, FontFamily};
 use slideglance_font::{AppFonts, FontFace, FontStyle};
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 /// The Latin UI face's family.
 pub const LATIN: &str = "Selawik";

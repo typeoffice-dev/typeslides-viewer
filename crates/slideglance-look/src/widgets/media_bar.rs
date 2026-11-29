@@ -9,7 +9,7 @@ use egui::{
     Align2, Area, Context, CornerRadius, FontFamily, FontId, Frame, Id, Order, Pos2, Rect,
     Response, Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::tokens::show;
 use crate::tokens::{LINE_WIDTH, icon};

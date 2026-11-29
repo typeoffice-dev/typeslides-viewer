@@ -23,7 +23,6 @@ use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::Item;
-use slideglance_l10n::Language;
 use slideglance_look::pace::FALLBACK_INTERVAL;
 use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
@@ -37,6 +36,7 @@ use support::motion::{
 };
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
+use typecore_l10n::Language;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::DRAIN_INTERVAL;
 

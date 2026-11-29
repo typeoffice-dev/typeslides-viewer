@@ -31,7 +31,6 @@ use egui::{
 };
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::palette::{DARK, LIGHT};
 use slideglance_look::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
@@ -43,6 +42,7 @@ use slideglance_viewer::keys::{
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -107,7 +107,7 @@ fn harness_stepping(
     harness
 }
 
-fn text(language: Language, key: slideglance_l10n::Key) -> String {
+fn text(language: Language, key: typecore_l10n::Key) -> String {
     Localizer::new(language, &resources())
         .text(key)
         .as_str()

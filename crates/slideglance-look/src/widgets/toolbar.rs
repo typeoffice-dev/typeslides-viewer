@@ -3,7 +3,7 @@
 use egui::{
     Color32, CornerRadius, FontFamily, Frame, Response, Role, Sense, Stroke, Ui, Widget, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{line, name};
 use crate::Look;

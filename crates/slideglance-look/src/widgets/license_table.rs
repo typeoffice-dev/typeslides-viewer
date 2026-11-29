@@ -15,7 +15,7 @@ use egui::{
     Color32, FontFamily, FontId, Galley, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo,
     pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 /// One row of the table. The name, license and use are shown as written or as the app wrote
 /// them; a row cut short at the column's end shows all of it as its tooltip.

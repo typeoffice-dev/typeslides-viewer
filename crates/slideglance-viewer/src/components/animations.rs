@@ -4,7 +4,6 @@
 //! them and answers what was pressed.
 
 use egui::{Align, Frame, Label as EguiLabel, Layout, Margin, RichText, ScrollArea, Ui};
-use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::{Button, ContextRow, ToolbarButton, context_menu};
@@ -14,6 +13,7 @@ use slideglance_panels::widgets::{
     EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectItem, EffectItemRow,
     EffectSettings, EffectTool, EffectTools,
 };
+use typecore_l10n::ScreenText;
 
 /// What the pane's user pressed.
 #[derive(Clone, Copy, Debug, PartialEq)]

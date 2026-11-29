@@ -11,7 +11,6 @@ mod support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
-use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
 use slideglance_session::Session;
@@ -22,6 +21,7 @@ use slideglance_viewer::{
 };
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 use typecore_doc::DocError;
+use typecore_l10n::{Args, Language, Localizer, Message};
 
 /// The recent list the app data in `dir` holds.
 fn stored(dir: &Path) -> RecentList {

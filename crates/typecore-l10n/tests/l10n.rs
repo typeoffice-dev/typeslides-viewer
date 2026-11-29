@@ -6,11 +6,11 @@ use std::path::Path;
 
 use icu_calendar::{Date, Iso};
 use icu_datetime::input::Time;
-use slideglance_l10n::{
+use typecore_l10n::{
     Args, DateTime, KEEP_TOGETHER, Key, Language, Localizer, Message, RESOURCES, ResourceFile,
     Resources, SUPPORTED, Unit, choose,
 };
-use slideglance_l10n_build::{check_tree, strings_folders};
+use typecore_l10n_build::{check_tree, strings_folders};
 
 #[test]
 fn every_ftl_the_workspace_ships_has_every_key_in_every_supported_language() {
@@ -20,7 +20,7 @@ fn every_ftl_the_workspace_ships_has_every_key_in_every_supported_language() {
         .iter()
         .filter_map(|f| f.parent()?.file_name()?.to_str())
         .collect();
-    assert!(names.contains(&"slideglance-l10n"), "{names:?}");
+    assert!(names.contains(&"typecore-l10n"), "{names:?}");
     assert!(names.contains(&"slideglance-viewer"), "{names:?}");
     let problems = check_tree(&root, &SUPPORTED).unwrap();
     assert!(
@@ -76,7 +76,7 @@ static TEST_FILES: [ResourceFile; 2] = [
 static TEST: Resources = Resources::new("test", &TEST_FILES);
 
 fn l(language: Language) -> Localizer {
-    Localizer::new(language, &[&TEST, &slideglance_l10n::RESOURCES])
+    Localizer::new(language, &[&TEST, &typecore_l10n::RESOURCES])
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn two_crates_declaring_one_id_are_refused() {
 }
 
 mod josa {
-    use slideglance_l10n::{particle_for_number, particle_for_text};
+    use typecore_l10n::{particle_for_number, particle_for_text};
 
     /// The particle of each pair after `n`: 을/를, 이/가, 은/는, 과/와, 으로/로.
     fn all(n: f64) -> [&'static str; 5] {
@@ -388,7 +388,7 @@ fn the_josa_function_is_in_every_bundle_and_follows_the_value() {
 mod relative_date {
     use icu_calendar::{Date, Iso};
     use icu_datetime::input::Time;
-    use slideglance_l10n::{DateTime, Language, Localizer, RESOURCES};
+    use typecore_l10n::{DateTime, Language, Localizer, RESOURCES};
 
     fn at(y: i32, m: u8, d: u8, h: u8, min: u8) -> DateTime {
         DateTime {

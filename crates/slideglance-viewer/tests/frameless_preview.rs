@@ -13,11 +13,11 @@ use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use image::RgbaImage;
 use slideglance_doc::read_folder;
-use slideglance_l10n::Language;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent};
 use support::{Framed, common, framed, pptx_in, scratch, viewer_in};
+use typecore_l10n::Language;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

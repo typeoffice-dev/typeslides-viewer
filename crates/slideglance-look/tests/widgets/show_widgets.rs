@@ -4,7 +4,6 @@
 
 use egui::{Color32, ColorImage, Frame, Id, Rect, TextureHandle, TextureOptions, Ui, vec2};
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Args, Key};
 use slideglance_look::Icon;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::{
@@ -12,6 +11,7 @@ use slideglance_look::widgets::{
     MediaBar, MediaBarNames, NextEnd, Place, PresenterButton, PresenterLine, PresenterProgress,
     PresenterText, PresenterTool, ShowTools, StripTile, Surface, TriggerSpot,
 };
+use typecore_l10n::{Args, Key};
 
 use super::{finish, harness};
 use crate::common::copy;

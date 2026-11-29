@@ -2,9 +2,9 @@
 //! 보기」): every button of the window runs a command of the table, and the table holds none
 //! for either.
 
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::COMMANDS;
 use slideglance_viewer::resources;
+use typecore_l10n::{Language, Localizer};
 
 /// The words a live caption or a camera command would carry in an id or a name.
 const FORBIDDEN: [&str; 5] = ["caption", "camera", "subtitle", "자막", "카메라"];

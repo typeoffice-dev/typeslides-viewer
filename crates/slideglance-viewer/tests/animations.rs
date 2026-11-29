@@ -11,7 +11,6 @@ mod support;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
@@ -22,6 +21,7 @@ use slideglance_viewer::keys::{
 use slideglance_viewer::{Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
+use typecore_l10n::{Language, Localizer};
 
 fn viewer_on(name: &str, slide: usize) -> Harness<'static, Framed> {
     let dir = scratch(name);

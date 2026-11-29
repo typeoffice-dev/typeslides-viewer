@@ -2,7 +2,7 @@
 //! colours and the laser pointer's in the settings and the pen menu.
 
 use egui::{Color32, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::palette::colors;
 use crate::tokens::swatch::{BORDER, BORDER_WIDTH, GAP, RING, RING_GAP, RING_WIDTH, SIDE};

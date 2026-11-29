@@ -8,7 +8,7 @@ use egui::{
     Align, Align2, Color32, CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke,
     StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::hatch;
 use crate::tokens::{AS_DRAWN, DISABLED_OPACITY, presenter as p, show};

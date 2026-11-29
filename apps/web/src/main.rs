@@ -51,7 +51,6 @@ mod web {
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use js_sys::{Function, Promise, Reflect};
-    use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
     use slideglance_look::palette::colors;
     use slideglance_look::widgets::{
@@ -79,6 +78,7 @@ mod web {
         AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
     };
     use typecore_doc::Files;
+    use typecore_l10n::{Args, Message};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};

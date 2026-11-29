@@ -6,11 +6,11 @@ mod support;
 use egui::{Event, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::resources;
 use support::Framed;
 use support::show::{point, press, run, show_in, viewer};
+use typecore_l10n::{Language, Localizer};
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);
 

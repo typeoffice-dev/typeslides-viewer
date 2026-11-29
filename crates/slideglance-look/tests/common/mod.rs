@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_l10n::{Key, Language, Localizer, ResourceFile, Resources, ScreenText};
 use slideglance_look::{Icon, IconSize, Scale, rasterize};
+use typecore_l10n::{Key, Language, Localizer, ResourceFile, Resources, ScreenText};
 
 /// The app font set under `$SLIDEGLANCE_FONTS` (`scripts/fetch-fonts.py` in
 /// `slideglance-builder` fetches it).

@@ -9,7 +9,7 @@ use std::fmt::{self, Display, Formatter};
 use egui::{
     ColorImage, Rect, Response, Role, Sense, TextureHandle, TextureOptions, Ui, Widget, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 use usvg::{Paint, SpreadMethod};
 use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::{Affine, Point};

@@ -14,7 +14,6 @@ use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::Language;
 use slideglance_viewer::commands::{Command, commands};
 use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, ShowEnd, ShowScreen,
@@ -22,6 +21,7 @@ use slideglance_viewer::frameless::{
 };
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, encrypted_pptx_in, framed, scratch, viewer_in};
+use typecore_l10n::Language;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

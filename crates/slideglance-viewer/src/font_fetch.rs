@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::AppFontSource;
 use slideglance_font::{AppFontFile, AppFontGroup};
-use slideglance_l10n::Message;
+use typecore_l10n::Message;
 use url::Url;
 
 #[cfg(not(target_arch = "wasm32"))]

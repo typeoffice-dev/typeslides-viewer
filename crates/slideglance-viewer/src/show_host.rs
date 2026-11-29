@@ -14,7 +14,6 @@ use std::sync::Arc;
 
 use egui::{Context, Event, Pos2, Rect, Ui, ViewportBuilder, ViewportId};
 use slideglance_canvas::{AheadLimits, CanvasError, Skipped};
-use slideglance_l10n::{Args, Key, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::widgets::MessageKind;
 use slideglance_model::deck::Deck;
@@ -28,6 +27,7 @@ use slideglance_panels::show::{
     TitleBarSpec, View, eraser_reach, slide_has_ink,
 };
 use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
+use typecore_l10n::{Args, Key, Localizer, Message};
 
 use crate::command_row::Input;
 use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};

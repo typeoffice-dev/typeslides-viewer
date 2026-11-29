@@ -18,13 +18,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use slideglance_l10n::{Key as TextKey, Language, Localizer};
 use slideglance_viewer::command_row::{Input, MenuRow};
 use slideglance_viewer::commands::{
     COMMANDS, GESTURES, MENU_BAR, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE,
 };
 use slideglance_viewer::{View, resources};
+use typecore_l10n::{Key as TextKey, Language, Localizer};
 use viewer_md::viewer_md;
 
 fn e2e() -> PathBuf {

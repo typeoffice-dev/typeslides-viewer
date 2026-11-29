@@ -7,7 +7,6 @@ mod drawn;
 
 use drawn::texts;
 use egui::{Context, Key, Rect, pos2, vec2};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::Icon;
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
@@ -15,6 +14,7 @@ use slideglance_session::SlidesError;
 use slideglance_viewer::command_row::Input;
 use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
 use slideglance_viewer::{PptxExportError, Viewer, pptx_download_notice, resources};
+use typecore_l10n::{Language, Localizer};
 
 /// The command is 「PPTX로 내보내기」 with the `arrow_export` icon and one chord, ⇧⌘S, and the
 /// phone's 「더 보기」 menu lists it right after 「PDF로 내보내기」.
@@ -78,7 +78,7 @@ fn written(warnings: &[&str]) -> Written {
     }
 }
 
-fn say(language: Language, notice: &(MessageKind, slideglance_l10n::Message)) -> String {
+fn say(language: Language, notice: &(MessageKind, typecore_l10n::Message)) -> String {
     Localizer::new(language, &resources())
         .message(&notice.1)
         .to_string()

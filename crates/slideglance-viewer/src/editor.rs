@@ -8,8 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
+use typecore_l10n::{Args, Message};
 
 use crate::{Viewer, keys};
 

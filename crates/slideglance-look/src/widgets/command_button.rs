@@ -5,7 +5,7 @@
 //! button. The window's toolbar is the look's own row (`Toolbar`), fed from the command table.
 
 use egui::{Response, Ui, Widget};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{Button, StatusSegment, StatusState, ToolbarButton};
 use crate::{Icon, Look};

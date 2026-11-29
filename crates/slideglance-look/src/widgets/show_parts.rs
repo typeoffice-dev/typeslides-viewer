@@ -6,7 +6,7 @@ use egui::{
     Order, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo,
     pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::form::Metrics;
 use crate::palette::colors;

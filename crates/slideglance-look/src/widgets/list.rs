@@ -9,7 +9,7 @@ use egui::{
     AsIdSalt, CornerRadius, FontFamily, FontId, Id, Key, Pos2, Rect, Response, Role, ScrollArea,
     Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::field::TextField;
 use super::menu::{ContextRow, context_menu};

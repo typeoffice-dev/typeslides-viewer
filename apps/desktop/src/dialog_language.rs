@@ -16,7 +16,7 @@
 use std::process::Command;
 
 use objc2_foundation::{NSArray, NSBundle, NSString, NSUserDefaults, ns_string};
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 /// Makes the system's dialogs follow `language`, `None` for the system's languages. Says
 /// whether the app's defaults now say so.

@@ -2,7 +2,7 @@
 //! composing text is shown and is no value until it is committed, so the owner sees one change a
 //! commit whatever the number of composing keys (the find field searches once a syllable, not
 //! once a jamo); Escape, Enter, a press in the field and keyboard focus moving to another field
-//! end it with its text kept, as `slideglance_compose::Trigger::ending` says, and ask the platform
+//! end it with its text kept, as `typecore_compose::Trigger::ending` says, and ask the platform
 //! to drop its own copy; the input method's commit of a text the field already kept is not
 //! written twice. The frames are the shapes macOS (winit) and Chrome (eframe's text agent) send,
 //! as recorded for the canvas (`slideglance-editor` crates/slideglance-ui/tests/ime).
@@ -15,9 +15,9 @@ use std::sync::Arc;
 use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2, Rect, Theme, vec2};
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::TextField;
+use typecore_l10n::{Language, Localizer};
 
 struct State {
     look: Look,

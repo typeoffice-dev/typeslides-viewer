@@ -21,12 +21,12 @@ use slideglance_doc::DeckError;
 use std::fmt;
 
 use egui::{Grid, Key as EguiKey, Ui, Widget, vec2};
-use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::QUESTION_WIDTH;
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, TextField, Tone};
 use slideglance_pptx::{PptxError, RepairLanguage};
 use typecore_doc::DocError;
+use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_package::CryptoError;
 use typecore_package::{RepairDate, Unlocking};
 

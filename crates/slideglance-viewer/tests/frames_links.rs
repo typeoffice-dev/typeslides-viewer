@@ -25,11 +25,11 @@ use std::time::{Duration, Instant};
 use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use support::board::{Options, window};
 use support::link_deck::link_package;
 use support::{Framed, common, framed, scratch, settle, viewer_in};
+use typecore_l10n::Language;
 use typecore_package::deferred::PackageOrigin;
 
 /// The package whose link is `action` with `target` as its relationship's target, when it has one.

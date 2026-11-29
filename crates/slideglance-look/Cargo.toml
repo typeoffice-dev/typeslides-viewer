@@ -18,9 +18,9 @@ fit = []
 [dependencies]
 slideglance-font.workspace = true
 # The rules an input method's composition is read by in the text field, the ones the canvas
-# reads its words by (`slideglance_compose::Composer`, `Trigger::ending`).
-slideglance-compose.workspace = true
-slideglance-l10n = { workspace = true, features = ["egui"] }
+# reads its words by (`typecore_compose::Composer`, `Trigger::ending`).
+typecore-compose.workspace = true
+typecore-l10n = { workspace = true, features = ["egui"] }
 # The base fonts are egui's own faces (`fonts::base_fonts`).
 egui = { workspace = true, features = ["default_fonts"] }
 usvg.workspace = true
@@ -28,7 +28,7 @@ vello_cpu.workspace = true
 fearless_simd.workspace = true
 
 [build-dependencies]
-slideglance-l10n-build.workspace = true
+typecore-l10n-build.workspace = true
 
 [dev-dependencies]
 slideglance-look = { path = ".", features = ["fit"] }

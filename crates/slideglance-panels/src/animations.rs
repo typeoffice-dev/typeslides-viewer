@@ -12,10 +12,10 @@ use std::collections::BTreeSet;
 use egui::{Pos2, Rect};
 use slideglance_canvas::SlideTransform;
 use slideglance_draw::NodeKey;
-use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_model::deck::Slide;
 use slideglance_model::effects::{EffectClass, EffectRow, EffectStart, effect_rows};
 use slideglance_registry::effect_presets;
+use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_registry::Source;
 
 use crate::comments::element_found;

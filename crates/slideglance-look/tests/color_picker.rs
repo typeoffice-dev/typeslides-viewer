@@ -19,9 +19,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, TestRenderer};
 use image::RgbaImage;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key as MessageKey, Language, Localizer};
 use slideglance_look::widgets::{ColorPicker, PickerAnswer, PickerState};
 use slideglance_look::{Look, keys};
+use typecore_l10n::{Key as MessageKey, Language, Localizer};
 
 const START: Color32 = Color32::from_rgb(0x4F, 0x81, 0xBD);
 const RECENT: [Color32; 2] = [

@@ -5,12 +5,12 @@ mod support;
 
 use egui::Context;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::OpenView;
 use slideglance_viewer::windows::WindowRequest;
 use support::{deck_in, framed, scratch, viewer_in};
+use typecore_l10n::Language;
 
 /// 「새 창」 opens the presentation shown on the slide shown, in the normal view, whatever view
 /// the window it was asked in is in and whatever view the setting opens a presentation in.

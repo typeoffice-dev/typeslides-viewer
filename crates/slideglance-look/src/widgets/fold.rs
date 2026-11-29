@@ -4,7 +4,7 @@
 //! section's id.
 
 use egui::{Align2, CornerRadius, FontFamily, FontId, Id, Role, Sense, Ui, WidgetInfo, pos2, vec2};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::Look;
 use crate::icons::{Icon, IconSize};

@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use slideglance_l10n_build::{FtlFile, Problem, check, constant_name, generate_code};
+use typecore_l10n_build::{FtlFile, Problem, check, constant_name, generate_code};
 
 fn file(lang: &str, name: &str, text: &str) -> FtlFile {
     FtlFile {

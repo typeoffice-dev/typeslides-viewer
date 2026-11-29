@@ -27,7 +27,6 @@ use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
 use slideglance_look::tokens::show::{READING_BAR_HEIGHT, READING_BAR_MARGIN};
 use slideglance_look::tokens::slides::{
@@ -41,6 +40,7 @@ use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
 use slideglance_viewer::{Page, View, Viewer, resources};
 use typecore_doc::Files;
+use typecore_l10n::{Args, Language, Localizer};
 
 /// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in
 /// `language`, its look applied with the app font

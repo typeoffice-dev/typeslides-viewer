@@ -14,7 +14,6 @@ use std::sync::Arc;
 
 use egui::{Key, Ui, vec2};
 use slideglance_canvas::Need;
-use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
@@ -24,6 +23,7 @@ use slideglance_panels::keys::VIEWER_SLIDES_STATE_PENDING;
 use slideglance_panels::{
     FontWaits, Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
 };
+use typecore_l10n::Args;
 
 use crate::commands::{Command, Notation};
 use crate::components::{NumberPlace, SlideTile, thumbnail_height};

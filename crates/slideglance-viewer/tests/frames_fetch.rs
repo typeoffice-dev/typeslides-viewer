@@ -29,7 +29,6 @@ use egui::{Rect, Role, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
@@ -41,6 +40,7 @@ use slideglance_viewer::keys::{
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{common, scratch, touch, viewer_in};
+use typecore_l10n::{Args, Key, Language, Localizer};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

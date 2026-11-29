@@ -20,7 +20,7 @@ use typecore_text::editing::{
 };
 
 use super::{Editing, Intent, linked};
-use slideglance_compose::{Composer, Composition, Ended, Steps, Trigger, trigger_of};
+use typecore_compose::{Composer, Composition, Ended, Steps, Trigger, trigger_of};
 
 /// The words being edited.
 #[derive(Clone, Debug, PartialEq)]

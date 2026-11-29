@@ -11,7 +11,7 @@ use egui::{
     Align, Color32, FontFamily, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo,
     pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::command_bar::ToolbarCommand;
 use super::toolbar::ToolbarButton;

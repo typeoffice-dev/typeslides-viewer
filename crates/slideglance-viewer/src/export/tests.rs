@@ -13,7 +13,7 @@ use std::time::Duration;
 use egui::Context;
 
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 use slideglance_pdf::{PdfError, Undrawn, UndrawnKind};
 
@@ -577,7 +577,7 @@ fn a_part_file_has_a_name_of_its_own_and_is_gone_whatever_the_write_does() {
 
 #[test]
 fn the_bars_of_the_export_fit_their_window_in_every_language() {
-    use slideglance_l10n::Language as L;
+    use typecore_l10n::Language as L;
     pseudo::every_language(|language: L| {
         let size: [f32; 2] = [1280.0, 800.0];
         {

@@ -5,8 +5,8 @@
 //! [`MenuRole`], [`SystemRow`]).
 
 use egui::{Key, Modifiers};
-use slideglance_l10n::Key as TextKey;
 use slideglance_look::Icon;
+use typecore_l10n::Key as TextKey;
 
 use crate::keys::{
     VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,

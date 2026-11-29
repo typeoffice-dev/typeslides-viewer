@@ -78,7 +78,7 @@ sed -e 's|from "env"|from "./env.js"|' "$script" > "$script.page"
 mv -- "$script.page" "$script"
 cp -- "$root/apps/web/env.js" "$out/"
 text="$(python3 -I "$root/scripts/page-text.py" "$root/crates/slideglance-viewer/strings" \
-  "$root/crates/slideglance-l10n/src/lib.rs" viewer-web-loading- viewer-web-startup-)"
+  "$root/crates/typecore-l10n/src/lib.rs" viewer-web-loading- viewer-web-startup-)"
 PAGE_TEXT="$text" MODULE_BYTES="$(size "$module")" python3 -I -c '
 import os, sys
 page = open(sys.argv[1], encoding="utf-8").read()

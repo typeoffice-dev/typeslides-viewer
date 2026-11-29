@@ -7,7 +7,6 @@ mod support;
 use egui::{Pos2, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::form::{InputKind, StatusBarSize};
 use slideglance_look::keys::LOOK_TOOLBAR_MORE;
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
@@ -15,6 +14,7 @@ use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::resources;
 use support::{Framed, KITTEST_MARGIN, deck_in, framed, scratch, settle, status_right, viewer_in};
+use typecore_l10n::{Language, Localizer};
 
 fn l10n() -> Localizer {
     Localizer::new(Language::Korean, &resources())

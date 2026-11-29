@@ -8,7 +8,7 @@
 
 use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
-use slideglance_l10n::Key as TextKey;
+use typecore_l10n::Key as TextKey;
 
 use crate::command_row::{Chord, Input};
 use crate::commands::{Command, Need, Notation, commands, shortcut_text};

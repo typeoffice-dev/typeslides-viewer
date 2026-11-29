@@ -5,10 +5,10 @@ use egui::{
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_canvas::Highlight;
-use slideglance_l10n::ScreenText;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::window::NOTES_INSET;
 use slideglance_look::tokens::{AS_DRAWN, text};
+use typecore_l10n::ScreenText;
 
 /// The notes of the slide shown in the notes pane: the canvas's picture of them at the pane's
 /// width with the find's marks over it, scrolled when taller than the pane, or the line

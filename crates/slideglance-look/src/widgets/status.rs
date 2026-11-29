@@ -1,7 +1,7 @@
 //! The status bar: its frame, and the segments and indicators in it.
 
 use egui::{Align, CornerRadius, Frame, Layout, Response, Role, Sense, Ui, Widget, pos2, vec2};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::menu::why_disabled;
 use super::{line_within, name};

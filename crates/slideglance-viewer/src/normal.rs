@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, SlideSurface, Zoom};
-use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
 use slideglance_look::palette::colors_of;
@@ -22,6 +21,7 @@ use slideglance_look::widgets::{
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
     WindowLayout, context_menu, report_frame, status_group,
 };
+use typecore_l10n::Args;
 use typecore_render::RenderError;
 
 use crate::frameless::DrawnAt;

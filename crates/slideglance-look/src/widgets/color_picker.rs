@@ -17,7 +17,7 @@ use egui::{
     Layout, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, TextureHandle,
     TextureOptions, Ui, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::{Args, Localizer, ScreenText};
+use typecore_l10n::{Args, Localizer, ScreenText};
 
 use super::{Button, Label, Swatches, TextField, line, name, report_frame};
 use crate::Look;
