@@ -6,7 +6,7 @@ use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, InkState,
     PresenterData, Problem, Prompt, Properties, ShowState, StrokeInfo,
 };
-use slideglance_viewer::online_video::OnlineVideo;
+use typecore_app::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 

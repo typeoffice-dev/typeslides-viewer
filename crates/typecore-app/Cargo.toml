@@ -1,0 +1,16 @@
+[package]
+name = "typecore-app"
+description = "What an app built on the shared library holds besides its document: its long jobs, scroll gesture ends and the online videos a page lets play"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+egui.workspace = true
+typecore-apphost.workspace = true
+url.workspace = true

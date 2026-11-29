@@ -11,13 +11,13 @@ use egui::{Context, Ui, vec2};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent, PromptKind, player_name};
 use slideglance_viewer::media::MediaHost;
-use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_media::{Layout, WebMedia};
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{
     coarse_pointer, fine_pointer, fit_canvas, reduced_motion,
 };
 use slideglance_viewer::{AheadLimits, Viewer};
+use typecore_app::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 

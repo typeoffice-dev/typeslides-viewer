@@ -66,10 +66,10 @@ mod web {
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
         fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
     };
-    use slideglance_viewer::wheel::WheelEnds;
     use slideglance_viewer::{
         AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
     };
+    use typecore_app::wheel::WheelEnds;
     use typecore_commands::Chord;
     use typecore_doc::Files;
     use typecore_l10n::{Args, Message};

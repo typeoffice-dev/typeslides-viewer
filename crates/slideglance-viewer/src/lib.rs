@@ -89,8 +89,6 @@ mod hosts;
 mod ink_edit;
 pub use ink_edit::SLIDE_STROKES;
 mod inking;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod jobs;
 mod linked_folder;
 #[cfg(not(target_arch = "wasm32"))]
 mod linked_show;
@@ -98,7 +96,6 @@ mod links;
 pub mod media;
 mod normal;
 mod notes_pane;
-pub mod online_video;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
 mod pdf;
@@ -124,7 +121,6 @@ mod variants;
 pub mod web_media;
 #[cfg(target_arch = "wasm32")]
 pub mod web_page;
-pub mod wheel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
 #[cfg(not(target_arch = "wasm32"))]
@@ -155,6 +151,8 @@ use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_app::jobs::wake_window;
 use typecore_canvas::CanvasError;
 use typecore_canvas::Zoom;
 use typecore_doc::FolderFace;
@@ -258,17 +256,6 @@ pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFont
         return Err(Message::from(keys::VIEWER_FONTS_NO_FACE));
     }
     Ok(Arc::new(set))
-}
-
-/// What a thread calls to ask for a frame of the window `ctx` draws this frame. A thread
-/// outside the frame cannot name the window itself (egui answers the app's first window then),
-/// so the window's viewport is taken while the frame runs; with several windows open, only the
-/// window whose session or job woke is drawn again.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn wake_window(ctx: &Context) -> impl Fn() + Send + Sync + 'static {
-    let viewport = ctx.viewport_id();
-    let ctx = ctx.clone();
-    move || ctx.request_repaint_of(viewport)
 }
 
 /// The screen text the viewer shows: `typecore-l10n`'s (units), `typecore-look`'s (the

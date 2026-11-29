@@ -16,6 +16,7 @@ neutral = [
     "slideglance-svg",
     "slideglance-units",
     "typecore-about-build",
+    "typecore-app",
     "typecore-apphost",
     "typecore-author",
     "typecore-canvas",

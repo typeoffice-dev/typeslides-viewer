@@ -39,7 +39,7 @@ use eframe::egui::{Context, RawInput, Ui, ViewportId};
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::{App, Frame, NativeOptions, Result as RunResult};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_viewer::wheel::WheelEnds;
+use typecore_app::wheel::WheelEnds;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_look::pace;
 #[cfg(target_os = "macos")]
