@@ -180,7 +180,19 @@ pub fn generate_code(dir: &Path) -> Result<String, Vec<IconProblem>> {
         out.push_str(&format!("        Icon::{},\n", variant(&set.name)));
     }
     out.push_str("    ];\n\n");
-    out.push_str("    /// Its Fluent name.\n    #[must_use]\n    pub fn name(self) -> &'static str {\n        match self {\n");
+    let mut by_name: Vec<&str> = sets.iter().map(|set| set.name.as_str()).collect();
+    by_name.sort_unstable();
+    out.push_str("    /// Every icon by its Fluent name, in name order.\n");
+    out.push_str(&format!(
+        "    const BY_NAME: [(&'static str, Icon); {}] = [\n",
+        by_name.len()
+    ));
+    for name in &by_name {
+        out.push_str(&format!("        ({name:?}, Icon::{}),\n", variant(name)));
+    }
+    out.push_str("    ];\n\n");
+    out.push_str("    /// The icon named `name`, `None` when the set has none of that name.\n    #[must_use]\n    pub fn named(name: &str) -> Option<Icon> {\n        Icon::BY_NAME\n            .binary_search_by(|(n, _)| (*n).cmp(name))\n            .ok()\n            .map(|i| Icon::BY_NAME[i].1)\n    }\n\n");
+    out.push_str("    /// Its Fluent name.\n    #[must_use]\n    pub const fn name(self) -> &'static str {\n        match self {\n");
     for set in &sets {
         out.push_str(&format!(
             "            Icon::{} => {:?},\n",

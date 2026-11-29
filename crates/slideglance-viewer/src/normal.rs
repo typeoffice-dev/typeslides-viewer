@@ -386,7 +386,7 @@ impl Viewer {
                     if !spec.on_this_platform() {
                         return None;
                     }
-                    let icon = spec.icon?;
+                    let icon = command.icon()?;
                     let text = l10n.text(label.unwrap_or(spec.label));
                     let button = ToolbarCommand::new(icon, text, Pressed::Command(command))
                         .on(self.checked(command))
@@ -416,7 +416,7 @@ impl Viewer {
                     {
                         return None;
                     }
-                    let icon = spec.icon?;
+                    let icon = command.icon()?;
                     let button =
                         ToolbarCommand::new(icon, l10n.text(spec.label), Pressed::Command(command))
                             .on(self.checked(command))

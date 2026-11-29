@@ -22,7 +22,7 @@ use muda::{
 };
 use slideglance_viewer::Viewer;
 use slideglance_viewer::command_row::{Chord, MenuRole, MenuRow, SystemRow};
-use slideglance_viewer::commands::{Command, MENU_BAR};
+use slideglance_viewer::commands::{Command, MENU_BAR, system_label};
 use typecore_l10n::Localizer;
 
 /// One command row of the bar and what it was last set to.
@@ -290,7 +290,7 @@ fn build(l10n: &Localizer) -> muda::Result<Built> {
 
 /// The row the system supplies for `row`, under its name in `l10n`'s language.
 fn system_row(l10n: &Localizer, row: SystemRow) -> PredefinedMenuItem {
-    let text = l10n.text(row.label());
+    let text = l10n.text(system_label(row));
     let text = Some(text.as_str());
     match row {
         SystemRow::Services => PredefinedMenuItem::services(text),

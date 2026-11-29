@@ -31,6 +31,16 @@ fn every_icon_draws_at_every_size_and_scale() {
     }
 }
 
+/// Every icon is found by its name, and no other name finds one.
+#[test]
+fn every_icon_is_named_back_by_its_name() {
+    for icon in Icon::ALL {
+        assert_eq!(Icon::named(icon.name()), Some(icon), "{}", icon.name());
+    }
+    assert_eq!(Icon::named(""), None);
+    assert_eq!(Icon::named("folder_opened"), None);
+}
+
 #[test]
 fn the_icons_are_the_ones_viewer_md_lists() {
     let doc = viewer_md::viewer_md();

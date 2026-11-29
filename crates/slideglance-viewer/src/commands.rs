@@ -20,7 +20,8 @@ use typecore_l10n::{Args, Key as TextKey, Localizer, ScreenText};
 
 use crate::View;
 use crate::command_row::{
-    CHORD_COPY, Chord, CommandSpec, Input, MenuRole, MenuRow, MenuSpec, Platforms, SystemRow,
+    CHORD_COPY, Chord, CommandSpec, IconName, Input, MenuRole, MenuRow, MenuSpec, Platforms,
+    SystemRow,
 };
 use crate::keys::{
     VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_ANIMATIONS,
@@ -62,7 +63,9 @@ use crate::keys::{
     VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
     VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
     VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
-    VIEWER_MENU_SHOW, VIEWER_MENU_VIEW, VIEWER_MENU_WINDOW, VIEWER_SHORTCUT,
+    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
+    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
+    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
@@ -165,6 +168,13 @@ pub enum Command {
 }
 
 impl Command {
+    /// The look's icon its row names, `None` for a row drawn without one. A lookup is a binary
+    /// search over the icon set's names, a handful of comparisons for each button drawn.
+    #[must_use]
+    pub fn icon(self) -> Option<Icon> {
+        self.spec().icon.and_then(|name| Icon::named(name.0))
+    }
+
     /// The command's row of [`COMMANDS`].
     #[must_use]
     pub fn spec(self) -> &'static ViewerCommandSpec {
@@ -403,6 +413,21 @@ const fn presenting(views: &'static [View]) -> When {
     }
 }
 
+/// The name of a row the system supplies to the menu bar, as the system writes it in the UI
+/// language.
+#[must_use]
+pub fn system_label(row: SystemRow) -> TextKey {
+    match row {
+        SystemRow::Services => VIEWER_MENU_SERVICES,
+        SystemRow::Hide => VIEWER_MENU_HIDE,
+        SystemRow::HideOthers => VIEWER_MENU_HIDE_OTHERS,
+        SystemRow::ShowAll => VIEWER_MENU_SHOW_ALL,
+        SystemRow::Quit => VIEWER_MENU_QUIT,
+        SystemRow::Minimize => VIEWER_MENU_MINIMIZE,
+        SystemRow::Zoom => VIEWER_MENU_ZOOM,
+    }
+}
+
 /// What the viewer adds to a command's row: the group the shortcuts sheet lists it in and the
 /// views and needs it runs under.
 #[derive(Debug)]
@@ -429,7 +454,10 @@ const fn row(
         command,
         id,
         label,
-        icon,
+        icon: match icon {
+            Some(icon) => Some(IconName(icon.name())),
+            None => None,
+        },
         inputs,
         platforms: match desktop_only {
             true => Platforms::DESKTOP,

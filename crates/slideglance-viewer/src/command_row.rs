@@ -1,17 +1,11 @@
 //! The shapes a command table is written in, which the viewer's table and its menus use and
 //! which do not name a command of the viewer: a row ([`CommandSpec`]) over the app's command
-//! type and what the app adds to a row, the inputs that give a command ([`Input`], [`Chord`]),
-//! the platforms that have it ([`Platforms`]), and the menus ([`MenuSpec`], [`MenuRow`],
-//! [`MenuRole`], [`SystemRow`]).
+//! type and what the app adds to a row, the icon it is drawn with ([`IconName`]), the inputs
+//! that give a command ([`Input`], [`Chord`]), the platforms that have it ([`Platforms`]), and
+//! the menus ([`MenuSpec`], [`MenuRow`], [`MenuRole`], [`SystemRow`]).
 
 use egui::{Key, Modifiers};
-use slideglance_look::Icon;
 use typecore_l10n::Key as TextKey;
-
-use crate::keys::{
-    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
-    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_ZOOM,
-};
 
 /// One row of a command table: the command, the identifier a menu row, a setting, a log and
 /// the embed protocol carry, its name and icon, the inputs that give it, the platforms that
@@ -22,13 +16,18 @@ pub struct CommandSpec<C: 'static, X: 'static> {
     pub id: &'static str,
     /// Its name.
     pub label: TextKey,
-    /// The Fluent icon it is drawn with.
-    pub icon: Option<Icon>,
+    /// The icon it is drawn with.
+    pub icon: Option<IconName>,
     /// The inputs that give it, the first the one a menu shows.
     pub inputs: &'static [Input],
     pub platforms: Platforms,
     pub product: X,
 }
+
+/// An icon by its name in the app's icon set (the look's Fluent icons: `folder_open`), which
+/// the look reads back into the icon it draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IconName(pub &'static str);
 
 /// The builds of an app that have a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +144,7 @@ pub(crate) const CHORD_COPY: Chord = Chord {
 };
 
 /// A row the operating system supplies to the macOS menu bar, under its own name and
-/// shortcut.
+/// shortcut; the app names it in the UI language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemRow {
     Services,
@@ -156,22 +155,6 @@ pub enum SystemRow {
     Minimize,
     Zoom,
 }
-impl SystemRow {
-    /// The row's name, as the system writes it in the UI language.
-    #[must_use]
-    pub fn label(self) -> TextKey {
-        match self {
-            SystemRow::Services => VIEWER_MENU_SERVICES,
-            SystemRow::Hide => VIEWER_MENU_HIDE,
-            SystemRow::HideOthers => VIEWER_MENU_HIDE_OTHERS,
-            SystemRow::ShowAll => VIEWER_MENU_SHOW_ALL,
-            SystemRow::Quit => VIEWER_MENU_QUIT,
-            SystemRow::Minimize => VIEWER_MENU_MINIMIZE,
-            SystemRow::Zoom => VIEWER_MENU_ZOOM,
-        }
-    }
-}
-
 /// One row of a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuRow<C> {

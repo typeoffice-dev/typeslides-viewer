@@ -65,7 +65,7 @@ impl Viewer {
             ),
         };
         let open = Command::Open.spec();
-        if let Some(icon) = open.icon {
+        if let Some(icon) = Command::Open.icon() {
             bar = bar.button(
                 ToolbarCommand::new(icon, self.l10n.text(open.label), Command::Open)
                     .enabled(self.enabled(Command::Open)),

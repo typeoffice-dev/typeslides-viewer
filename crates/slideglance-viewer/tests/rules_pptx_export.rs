@@ -21,7 +21,7 @@ use typecore_l10n::{Language, Localizer};
 #[test]
 fn the_command_has_its_icon_its_key_and_its_place_after_the_pdf_in_the_phones_menu() {
     let spec = Command::ExportPptx.spec();
-    assert_eq!(spec.icon, Some(Icon::ArrowExport));
+    assert_eq!(spec.command.icon(), Some(Icon::ArrowExport));
     let [Input::Chord(chord)] = spec.inputs else {
         panic!("the command has one chord");
     };

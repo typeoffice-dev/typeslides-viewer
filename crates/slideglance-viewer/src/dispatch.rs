@@ -616,7 +616,7 @@ impl Viewer {
     ) -> bool {
         let spec = command.spec();
         let text = self.l10n.text(label.unwrap_or(spec.label));
-        let button = CommandButton::new(&self.look, place, spec.icon, text)
+        let button = CommandButton::new(&self.look, place, command.icon(), text)
             .on(self.checked(command))
             .enabled(self.enabled(command))
             .dark(dark)
