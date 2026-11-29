@@ -16,8 +16,8 @@
 use slideglance_draw::{Affine, NodeKey, Rect};
 
 use super::box_of;
-use crate::hit::Answers;
 use typecore_canvas::handle::Side;
+use typecore_canvas::hit::Answers;
 
 /// The slack, in spacings, of a place written back to the source and read again: an edge this
 /// near a line stands on it.

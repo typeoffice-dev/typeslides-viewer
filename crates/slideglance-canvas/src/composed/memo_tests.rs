@@ -25,6 +25,7 @@ use crate::drawn::{DrawnSlide, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
 use crate::slide_layout::slide_layout;
+use typecore_canvas::Answers;
 use typecore_canvas::place::SlideLayout;
 
 /// The keys of composing one Hangul word with the two-set layout.

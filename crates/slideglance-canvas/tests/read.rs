@@ -14,6 +14,7 @@ use harness::{
 };
 use slideglance_canvas::{Editing, Intent, Mode};
 use slideglance_draw::NodeKey;
+use typecore_canvas::Answers;
 use typecore_text::editing::TextPos;
 
 fn note() -> NodeKey {
@@ -64,7 +65,7 @@ fn changes(intents: &[Intent]) -> bool {
 
 fn selected_text(h: &Harness<'static, State>) -> Option<String> {
     let drawn = edit_drawing(h.state());
-    h.state().canvas.edit.selected_text(&drawn)
+    h.state().canvas.edit.selected_text(&*drawn)
 }
 
 #[test]

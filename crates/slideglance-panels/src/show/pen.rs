@@ -54,6 +54,7 @@ use crate::widgets::{
     BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
     show_menu, tool_menu,
 };
+use typecore_canvas::Answers;
 
 /// The names of the pen's colours, in the order of `crate::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [

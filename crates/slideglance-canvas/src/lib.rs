@@ -42,7 +42,6 @@ mod composed;
 mod drawn;
 mod edit;
 mod fonts;
-mod hit;
 mod layer_pixels;
 mod layouts;
 mod linked_marks;
@@ -67,7 +66,6 @@ pub use edit::{
     UnsettledEdits, Words, trigger_of,
 };
 pub use fonts::DeckFonts;
-pub use hit::{Answers, LINE_REACH, Target, hit_rule};
 pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};

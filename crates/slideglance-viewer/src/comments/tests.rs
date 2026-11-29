@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use slideglance_model::schema::p;
 use slideglance_panels::{FLASH_SECONDS, Note, Thread, element_key};
+use typecore_canvas::Answers;
 
 /// The app font set the tests measure text in (`SLIDEGLANCE_FONTS`).
 fn app_fonts() -> Arc<AppFonts> {

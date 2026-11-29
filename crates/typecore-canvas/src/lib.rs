@@ -9,6 +9,7 @@ pub mod error;
 pub mod fonts;
 pub mod handle;
 pub mod highlight;
+pub mod hit;
 pub mod host_pixels;
 pub mod place;
 pub mod pointed;
@@ -22,6 +23,7 @@ pub use error::CanvasError;
 pub use fonts::FontChain;
 pub use handle::{End, Handle, ROTATION_REACH, Side};
 pub use highlight::{Highlight, HighlightArea, MarkSlot};
+pub use hit::{Answers, LINE_REACH, Laid, Target, hit_rule};
 pub use host_pixels::{
     Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
     MAX_PIXELS_SIDE, Pixels,

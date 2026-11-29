@@ -17,6 +17,7 @@ use slideglance_canvas::{
 use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
+use typecore_canvas::Answers;
 use typecore_session::SourcePatch;
 use typecore_text::editing::{TextPos, TextSpan};
 

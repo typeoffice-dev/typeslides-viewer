@@ -40,6 +40,7 @@ use crate::widgets::{
 };
 use crate::{DeckView, Panel, Shown};
 use slideglance_registry::kinds::SLIDE;
+use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
 use typecore_registry::part::PartChanges;
 

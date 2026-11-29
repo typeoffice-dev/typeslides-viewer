@@ -31,6 +31,7 @@ use crate::keys::{
 use crate::widgets::{FindResults, ResultRow, hit_mark};
 use crate::{DeckView, Shown};
 use slideglance_registry::kinds::SLIDE;
+use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
 use typecore_registry::part::PartChanges;
 
