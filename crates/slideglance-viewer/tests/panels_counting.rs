@@ -10,7 +10,6 @@
 //!
 //! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
 
-use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,6 +18,7 @@ use egui::accesskit::Role;
 use egui::{Event, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use slideglance_session::SlidesSession;
 
 use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::read_folder;

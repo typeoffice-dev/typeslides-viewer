@@ -2,7 +2,6 @@
 //! picture with the retouched box laid over it equals, pixel for pixel, the slide of the deck
 //! whose picture holds the corrections the pixels show, built.
 
-use slideglance_session::SlidesSession;
 use std::sync::Arc;
 
 use slideglance_doc::{DeckModel, ENTRY};
@@ -11,6 +10,7 @@ use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_image::corrections::{Corrections, correct_file, encode_png};
 use slideglance_raster::{ImageCache, render_cached};
 use slideglance_render::RenderOptions;
+use slideglance_session::SlidesSession;
 use typecore_doc::Files;
 use typecore_session::Session;
 

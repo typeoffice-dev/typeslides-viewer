@@ -8,9 +8,9 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 
+use slideglance_session::SlidesSession;
 use slideglance_viewer::{View, Viewer};
 use support::live::{DECK_FACE, Live, font_deck};
 use typecore_session::Session;

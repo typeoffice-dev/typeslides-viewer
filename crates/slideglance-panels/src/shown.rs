@@ -17,7 +17,6 @@
 //! Bound: one snapshot and what was made of its build, replaced by the next build's; the faces of
 //! the deck's own fonts as [`DeckFaces`] bounds them.
 
-use slideglance_session::SlidesSnapshotOf;
 use std::sync::Arc;
 
 use slideglance_canvas::DeckFonts;
@@ -26,6 +25,7 @@ use slideglance_doc::{LayoutFailure, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_session::PackageNames;
+use slideglance_session::SlidesSnapshotOf;
 use typecore_doc::{DeckFaces, FolderFace, UnreadFace};
 use typecore_l10n::Message;
 use typecore_model::linked::LinkedSource;

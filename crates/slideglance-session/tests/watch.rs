@@ -3,11 +3,11 @@
 
 mod common;
 
-use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
+use slideglance_session::SlidesSession;
 use typecore_session::Session;
 use typecore_session::WATCH_CAPACITY;
 

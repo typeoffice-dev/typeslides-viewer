@@ -9,7 +9,6 @@
 mod pseudo;
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -23,6 +22,7 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
 use slideglance_look::widgets::focus_shown;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, UsedBy};
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR};
 use slideglance_viewer::settings::Section;

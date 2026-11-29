@@ -11,7 +11,6 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::sleep;
@@ -24,6 +23,7 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_playback::Position;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::{View, Viewer};
 use support::{deck_in, scratch, viewer_in};
 use typecore_doc::Files;

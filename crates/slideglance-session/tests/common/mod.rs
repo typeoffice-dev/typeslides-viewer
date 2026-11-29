@@ -2,11 +2,11 @@
 
 #![allow(dead_code)]
 
-use slideglance_session::SlidesSession;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use slideglance_doc::ENTRY;
+use slideglance_session::SlidesSession;
 use std::time::{Duration, Instant};
 use typecore_doc::Built;
 use typecore_doc::Files;

@@ -5,12 +5,12 @@
 
 mod common;
 
-use slideglance_session::SlidesSession;
 use std::sync::Arc;
 
 use common::{Rng, Step, next_step};
 use slideglance_doc::{DeckModel, ENTRY, changes_between, drawn_changes_between};
 use slideglance_registry::kinds::SLIDE;
+use slideglance_session::SlidesSession;
 use typecore_doc::Built;
 use typecore_doc::Files;
 use typecore_session::Session;

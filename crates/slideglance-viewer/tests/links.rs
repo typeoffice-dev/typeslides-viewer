@@ -1,7 +1,6 @@
 //! Links pressed in the slide show, end to end: the canvas's test deck exported to PPTX with a
 //! linked shape over the whole of its first slide, opened, shown, and pressed with the pointer.
 
-use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -16,6 +15,7 @@ use egui::{
 };
 use slideglance_doc::{ENTRY, read_folder};
 use slideglance_font::AppFonts;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::frameless::FrameEvent;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use typecore_package::deferred::PackageOrigin;

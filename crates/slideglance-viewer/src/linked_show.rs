@@ -24,13 +24,13 @@
 //! Bound: [`slideglance_panels::show::LINKED_DEPTH`] linked shows, each one session thread and
 //! one snapshot; one presentation being read.
 
-use slideglance_session::PPTX;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::Context;
 use slideglance_panels::Shown;
 use slideglance_panels::show::LinkedShow;
+use slideglance_session::PPTX;
 use slideglance_session::{LinkedRead, LinkedReader};
 use typecore_l10n::Message;
 use typecore_package::Unlocking;

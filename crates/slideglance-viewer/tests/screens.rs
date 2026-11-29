@@ -10,7 +10,6 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
-use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -18,6 +17,7 @@ use std::sync::Arc;
 mod pseudo;
 mod support;
 
+use slideglance_session::SlidesSession;
 use support::common;
 
 use egui::accesskit::Role;

@@ -2,7 +2,6 @@
 //! again and changed, while the chain stands (`DeckFonts::edit_options`).
 #![cfg(not(target_arch = "wasm32"))]
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,6 +9,7 @@ use slideglance_canvas::DeckFonts;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_render::{RenderOptions, render_slide};
+use slideglance_session::SlidesSession;
 use typecore_session::Session;
 
 fn font_dir() -> PathBuf {

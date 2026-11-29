@@ -17,7 +17,6 @@
 mod pseudo;
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -26,6 +25,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::ENTRY;
 use slideglance_look::widgets::MessageKind;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{View, Viewer, resources};

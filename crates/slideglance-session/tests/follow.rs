@@ -5,7 +5,6 @@
 mod common;
 
 use slideglance_doc::{DeckError, DeckModel};
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,6 +16,7 @@ use slideglance_doc::export_pptx;
 use slideglance_pptx::PptxError;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::PRESENTATION_FOLDER;
+use slideglance_session::SlidesSession;
 use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_package::Unlocking;

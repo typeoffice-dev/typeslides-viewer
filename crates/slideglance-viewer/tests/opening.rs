@@ -2,18 +2,18 @@
 //! dropped or picked from the recent list; the recent list kept in its file within its bound;
 //! a refusal that leaves the presentation shown as it was.
 
-use slideglance_doc::DeckError;
-use slideglance_session::SlidesSession;
-use slideglance_session::{FOLDER, PPTX};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
+use slideglance_doc::DeckError;
 use slideglance_doc::ENTRY;
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
+use slideglance_session::SlidesSession;
+use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentList};
 use slideglance_viewer::{

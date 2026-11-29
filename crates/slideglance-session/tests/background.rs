@@ -5,8 +5,6 @@
 
 mod common;
 
-use slideglance_session::SlidesSnapshotOf;
-use slideglance_session::SlidesThread;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,6 +12,8 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use slideglance_doc::{Axis, CONFIG, DeckModel, VariantSelection};
 use slideglance_registry::kinds::SLIDE;
+use slideglance_session::SlidesSnapshotOf;
+use slideglance_session::SlidesThread;
 use slideglance_session::{Opening, SlidesEvent};
 use typecore_doc::DocError;
 use typecore_model::assets::DeckFiles;

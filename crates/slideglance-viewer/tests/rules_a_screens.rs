@@ -3,13 +3,13 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use typecore_session::Session;
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::{View, Viewer};
 use support::motion::MotionDeck;
 use support::{framed, scratch, settle};

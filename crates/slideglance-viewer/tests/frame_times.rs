@@ -11,7 +11,6 @@
 //! ```
 #![cfg(not(target_arch = "wasm32"))]
 
-use slideglance_session::SlidesSession;
 use std::path::PathBuf;
 use std::process::Command;
 use std::thread::sleep;
@@ -26,6 +25,7 @@ use egui::{
 };
 use serde_json::Value;
 use slideglance_doc::{DeckModel, ENTRY};
+use slideglance_session::SlidesSession;
 use slideglance_viewer::Viewer;
 use typecore_session::Session;
 

@@ -5,7 +5,6 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,6 +17,7 @@ use slideglance_doc::read_folder;
 use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_look::widgets::BarOutcome;
 use slideglance_registry::kinds::SLIDE;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::{BarCommand, Viewer, keys};

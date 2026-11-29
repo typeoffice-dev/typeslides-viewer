@@ -3,7 +3,6 @@
 
 mod common;
 
-use slideglance_session::SlidesSession;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -11,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_doc::DeckModel;
+use slideglance_session::SlidesSession;
 use typecore_registry::{BuildPhase, BuildProgress};
 use typecore_session::BuildState;
 use typecore_session::Session;

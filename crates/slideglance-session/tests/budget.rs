@@ -3,13 +3,13 @@
 
 mod common;
 
-use slideglance_session::SlidesSession;
 use std::cell::Cell;
 
 use common::{Rng, blue_png, deck_copy, next_step, session};
 use slideglance_doc::DeckModel;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::AppliedCache;
+use slideglance_session::SlidesSession;
 use typecore_doc::Work;
 use typecore_model::assets::AssetError;
 use typecore_session::Session;

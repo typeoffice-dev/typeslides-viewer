@@ -2,7 +2,6 @@
 //! the canvas's test deck, an edit made to its files from outside, and what that one edit cost
 //! the session and the canvas.
 
-use slideglance_session::SlidesSession;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::sleep;
@@ -11,6 +10,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use slideglance_canvas::CacheWork;
 use slideglance_font::AppFonts;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::{View, Viewer};
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Session;

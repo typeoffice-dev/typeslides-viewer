@@ -5,13 +5,13 @@
 
 mod support;
 
-use slideglance_session::SlidesSession;
 use std::path::Path;
 use std::sync::Arc;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
+use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::media::HostCommand;
 use slideglance_viewer::{View, Viewer};

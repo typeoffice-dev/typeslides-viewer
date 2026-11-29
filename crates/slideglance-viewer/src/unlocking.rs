@@ -31,7 +31,6 @@
 //! presentation is chosen. The password typed is held by the dialog alone and is never printed
 //! ([`PasswordForm`]'s `Debug`).
 
-use slideglance_session::PPTX;
 use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -46,6 +45,7 @@ use slideglance_panels::unlocking::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
+use slideglance_session::PPTX;
 use typecore_doc::DocError;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
