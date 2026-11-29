@@ -83,8 +83,12 @@ impl<'a> FoldSection<'a> {
             FontId::new(TITLE_TEXT, FontFamily::Proportional),
             p.ink,
         );
+        // A disclosure header: a button whose expanded state is the body's, as screen readers
+        // announce one, not a toggle.
         let title = self.title.as_str().to_owned();
-        response.widget_info(move || WidgetInfo::selected(Role::Button, true, open, title.clone()));
+        response.widget_info(move || WidgetInfo::labeled(Role::Button, true, title.clone()));
+        ui.ctx()
+            .accesskit_node_builder(response.id, |node| node.set_expanded(open));
         let now = match response.clicked() {
             true => !open,
             false => open,
