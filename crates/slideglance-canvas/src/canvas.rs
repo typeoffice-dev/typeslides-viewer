@@ -23,7 +23,7 @@ use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
-use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache, picture_scale};
+use crate::drawn::{Ahead, DrawnSlide, SlideCache, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::hit::{Answers, Laid};
 use crate::linked_marks::{self, LinkedMark};
@@ -32,6 +32,7 @@ use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::slide_surface::SlideSurface;
 use crate::view_lines::{self, ViewLines};
 use typecore_canvas::drag_tip::{self, TipLabels};
+use typecore_canvas::error::CanvasError;
 use typecore_canvas::handle::Handle;
 use typecore_canvas::handle::handles;
 use typecore_canvas::highlight::{Highlight, MarkSlot};

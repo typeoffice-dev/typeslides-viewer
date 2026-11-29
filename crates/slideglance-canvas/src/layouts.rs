@@ -20,7 +20,9 @@ use typecore_model::assets::AssetId;
 use typecore_model::relationship::{RelTarget, Relationship};
 use typecore_model::schema::a;
 
-use crate::drawn::{CanvasError, picture_scale, pixels};
+use crate::drawn::{picture_scale, pixels};
+use crate::slide_error::SlideError;
+use typecore_canvas::error::CanvasError;
 
 /// What a layout's picture is drawn from: its master's own parts, the layout and the contents
 /// of the files they name (a picture replaced under the same name), as the build held them when
@@ -114,11 +116,11 @@ fn place<'d>(
     let m = deck
         .masters
         .get(master)
-        .ok_or(CanvasError::NoLayout(master, layout))?;
+        .ok_or(SlideError::NoLayout(master, layout))?;
     let l = m
         .layouts
         .get(layout)
-        .ok_or(CanvasError::NoLayout(master, layout))?;
+        .ok_or(SlideError::NoLayout(master, layout))?;
     let (w, h) = slide_size(deck);
     let side = ctx.input(|i| i.max_texture_side) as f64;
     let scale = picture_scale((w, h), width as f64 / w, side);
@@ -191,7 +193,7 @@ impl LayoutPictures {
     ///
     /// # Errors
     ///
-    /// [`CanvasError::NoLayout`] when the master or the layout is not in the deck.
+    /// [`SlideError::NoLayout`] when the master or the layout is not in the deck.
     pub fn kept_picture(
         &mut self,
         ctx: &Context,

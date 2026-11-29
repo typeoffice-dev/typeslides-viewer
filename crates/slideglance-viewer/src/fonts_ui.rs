@@ -12,8 +12,8 @@
 use std::sync::Arc;
 
 use egui::{Context, Rect, Response, Ui};
-use slideglance_canvas::CanvasError;
 use slideglance_font::WaitingGroup;
+use typecore_canvas::CanvasError;
 use typecore_l10n::{Args, Key, Localizer, Message};
 use typecore_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, StatusSegment, StatusState, Tone,

@@ -1,28 +1,23 @@
 //! Slides rastered for a host that draws them itself: the pixels of a slide at a width a host
-//! asked for ([`SlideCache::want_pixels`]), in place of a texture on the screen.
+//! asked for (`SlideCache::want_pixels`), in place of a texture on the screen.
 //!
-//! A request waits until a frame with nothing else to draw ([`SlideCache::pump`]) takes the one
+//! A request waits until a frame with nothing else to draw (`SlideCache::pump`) takes the one
 //! with the lowest priority number, oldest first, draws the slide the way the screens'
-//! pictures are drawn (`crate::ahead::draw_job`, the same raster call and decoded pictures) and
-//! answers every request for that slide at that width. The pixels are kept for the next request
-//! for the same slide at the same width, within [`PICTURE_BUDGET`] together with the pictures
-//! (the one used longest ago goes first), and are dropped with the slide when a build changes
-//! it ([`SlideCache::invalidate`]); a request that waits then is drawn from the new build.
+//! pictures are drawn (the same raster call and decoded pictures) and answers every request for
+//! that slide at that width. The pixels are kept for the next request for the same slide at the
+//! same width, within the picture budget together with the pictures (the one used longest ago
+//! goes first), and are dropped with the slide when a build changes it
+//! (`SlideCache::invalidate`); a request that waits then is drawn from the new build.
 //!
 //! Bound: the requests not yet answered, and the pixels kept, whose bytes count toward the
 //! picture budget.
-//!
-//! [`PICTURE_BUDGET`]: crate::PICTURE_BUDGET
-//! [`SlideCache::want_pixels`]: crate::SlideCache::want_pixels
-//! [`SlideCache::pump`]: crate::SlideCache::pump
-//! [`SlideCache::invalidate`]: crate::SlideCache::invalidate
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::ColorImage;
 
-use crate::drawn::CanvasError;
+use crate::error::CanvasError;
 use typecore_registry::part::{PartChanges, PartKind};
 
 /// The longest side of a raster made for a host, in pixels.
@@ -43,7 +38,7 @@ pub const MAX_PENDING_PIXEL_BYTES: usize = 1 << 30;
 ///
 /// [`CanvasError::BadWidth`] for a width of 0 or past [`MAX_PIXELS_SIDE`];
 /// [`CanvasError::NoSize`] for a slide with no size or one that is not finite.
-pub(crate) fn pixel_size(
+pub fn pixel_size(
     slide_width: f64,
     slide_height: f64,
     width: usize,
@@ -83,7 +78,7 @@ pub struct Pixels {
 impl Pixels {
     /// The pixels of `image`, whose colours the alpha has multiplied.
     #[must_use]
-    pub(crate) fn from_premultiplied(image: &ColorImage) -> Self {
+    pub fn from_premultiplied(image: &ColorImage) -> Self {
         let mut rgba = Vec::with_capacity(image.pixels.len() * 4);
         for pixel in &image.pixels {
             rgba.extend_from_slice(&pixel.to_srgba_unmultiplied());
@@ -107,7 +102,7 @@ pub type Answer = Result<Arc<Pixels>, CanvasError>;
 
 /// A request waiting to be drawn.
 #[derive(Clone, Debug)]
-pub(crate) struct Wanted {
+pub struct Wanted {
     pub token: u64,
     pub key: String,
     pub index: usize,
@@ -120,7 +115,7 @@ pub(crate) struct Wanted {
 }
 
 /// The identity of pixels held: the page's key, its index and the size.
-pub(crate) type HeldKey = (String, usize, [usize; 2]);
+pub type HeldKey = (String, usize, [usize; 2]);
 
 struct Held {
     pixels: Arc<Pixels>,
@@ -129,7 +124,7 @@ struct Held {
 
 /// The requests of a host, and the pixels kept for them.
 #[derive(Default)]
-pub(crate) struct HostPixels {
+pub struct HostPixels {
     requests: Vec<Wanted>,
     ready: Vec<(u64, Answer)>,
     held: BTreeMap<HeldKey, Held>,
@@ -145,7 +140,7 @@ impl HostPixels {
     /// [`CanvasError::Busy`] when the requests that wait and the answers the host has not taken
     /// are [`MAX_PIXEL_REQUESTS`] or the requests that wait would make
     /// [`MAX_PENDING_PIXEL_BYTES`] with this one.
-    pub(crate) fn want(&mut self, mut ask: Wanted, clock: u64) -> Result<(), CanvasError> {
+    pub fn want(&mut self, mut ask: Wanted, clock: u64) -> Result<(), CanvasError> {
         // An answer not taken holds its pixels: a host that asks and takes nothing is told to wait.
         if self.requests.len().saturating_add(self.ready.len()) >= MAX_PIXEL_REQUESTS {
             return Err(CanvasError::Busy);
@@ -171,20 +166,20 @@ impl HostPixels {
     }
 
     /// Drops the request `token` that is not answered yet; whether there was one.
-    pub(crate) fn cancel(&mut self, token: u64) -> bool {
+    pub fn cancel(&mut self, token: u64) -> bool {
         let before = self.requests.len();
         self.requests.retain(|r| r.token != token);
         self.requests.len() != before
     }
 
     /// The answers made since the last call, with the token of the request each answers.
-    pub(crate) fn take(&mut self) -> Vec<(u64, Answer)> {
+    pub fn take(&mut self) -> Vec<(u64, Answer)> {
         std::mem::take(&mut self.ready)
     }
 
     /// The request to draw next: the lowest priority number, the oldest of them, leaving out the
     /// ones `blocked` names.
-    pub(crate) fn next(&self, blocked: impl Fn(&Wanted) -> bool) -> Option<&Wanted> {
+    pub fn next(&self, blocked: impl Fn(&Wanted) -> bool) -> Option<&Wanted> {
         self.requests
             .iter()
             .filter(|r| !blocked(r))
@@ -192,13 +187,13 @@ impl HostPixels {
     }
 
     /// How many requests wait.
-    pub(crate) fn waiting(&self) -> usize {
+    pub fn waiting(&self) -> usize {
         self.requests.len()
     }
 
     /// Answers every request for the slide `key` at `index` and `size` with `answer`, and keeps
     /// the pixels of a good one.
-    pub(crate) fn deliver(
+    pub fn deliver(
         &mut self,
         key: &str,
         index: usize,
@@ -226,7 +221,7 @@ impl HostPixels {
 
     /// Forgets the pixels of the pages `changes` names among the parts of `kind` the pages
     /// are, or of every page.
-    pub(crate) fn forget(&mut self, kind: PartKind, changes: &PartChanges) {
+    pub fn forget(&mut self, kind: PartKind, changes: &PartChanges) {
         match changes.all {
             true => self.held.clear(),
             false => self
@@ -236,17 +231,17 @@ impl HostPixels {
     }
 
     /// The bytes of the pixels kept.
-    pub(crate) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         self.held.values().map(|h| h.pixels.bytes()).sum()
     }
 
     /// How many pixel sets are kept.
-    pub(crate) fn kept(&self) -> usize {
+    pub fn kept(&self) -> usize {
         self.held.len()
     }
 
     /// The pixels used longest ago and when.
-    pub(crate) fn oldest(&self) -> Option<(HeldKey, u64)> {
+    pub fn oldest(&self) -> Option<(HeldKey, u64)> {
         self.held
             .iter()
             .min_by_key(|(_, h)| h.used)
@@ -254,7 +249,7 @@ impl HostPixels {
     }
 
     /// Releases the pixels of `key`; their bytes.
-    pub(crate) fn release(&mut self, key: &HeldKey) -> usize {
+    pub fn release(&mut self, key: &HeldKey) -> usize {
         self.held.remove(key).map_or(0, |h| h.pixels.bytes())
     }
 }
@@ -345,7 +340,7 @@ mod tests {
     #[test]
     fn requests_that_wait_are_bounded_in_number_and_in_bytes() {
         use super::{MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS};
-        use crate::drawn::CanvasError;
+        use crate::error::CanvasError;
         let mut host = HostPixels::default();
         for token in 0..MAX_PIXEL_REQUESTS as u64 {
             host.want(ask(token, "a", token as usize, [10, 5], 0), 1)
@@ -378,7 +373,7 @@ mod tests {
     #[test]
     fn answers_a_host_never_takes_count_against_its_requests_k_times() {
         use super::MAX_PIXEL_REQUESTS;
-        use crate::drawn::CanvasError;
+        use crate::error::CanvasError;
         let mut host = HostPixels::default();
         host.want(ask(0, "a", 0, [10, 5], 0), 1).unwrap();
         host.deliver("a", 0, [10, 5], Ok(pixels()), 2);

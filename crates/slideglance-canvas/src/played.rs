@@ -60,9 +60,11 @@ use slideglance_render::RenderOptions;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
-use crate::drawn::{CanvasError, DrawnSlide};
+use crate::drawn::DrawnSlide;
 use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
+use crate::slide_error::SlideError;
 use slideglance_registry::kinds::SLIDE;
+use typecore_canvas::error::CanvasError;
 use typecore_registry::part::PartChanges;
 
 /// The most places the cache draws played slides in at once: the show's slide on the audience's
@@ -637,8 +639,8 @@ impl PlayedCache {
                     index,
                     options: timeline.drawing(options),
                 };
-                let mut played =
-                    play_redrawn(&rest, timeline, at, &redraw).map_err(CanvasError::Playback)?;
+                let mut played = play_redrawn(&rest, timeline, at, &redraw)
+                    .map_err(|e| CanvasError::from(SlideError::Playback(e)))?;
                 self.next_gif = match gifs {
                     true => self.animated.apply(&mut played.frame.list, self.since),
                     false => None,
@@ -689,7 +691,7 @@ impl PlayedCache {
                         (&outgoing_redraw, &incoming_redraw),
                     )
                 }
-                .map_err(CanvasError::Playback)?;
+                .map_err(|e| CanvasError::from(SlideError::Playback(e)))?;
                 (Scene::Transition(from_key, into.key.clone()), played, None)
             }
         };
@@ -1620,7 +1622,7 @@ fn rect_of(path: &Path) -> Option<SlideRect> {
 /// A picture of `like`'s size filled black: what a show coming from no slide changes from.
 fn black(like: &Frame) -> Result<Frame, CanvasError> {
     let bounds = like.list.bounds();
-    let refused = |e| CanvasError::Playback(PlaybackError::Draw(e));
+    let refused = |e| CanvasError::from(SlideError::Playback(PlaybackError::Draw(e)));
     let mut list = DisplayList::new(bounds.width, bounds.height).map_err(refused)?;
     let path = Path::rect(bounds).map_err(refused)?;
     list.items.push(Item::Path(PathItem::filled(

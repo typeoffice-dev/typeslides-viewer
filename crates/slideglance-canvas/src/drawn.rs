@@ -27,11 +27,9 @@
 //! the first time edit mode asks for the slide.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
-use slideglance_doc::LayoutFailure;
 // The display list's picture item is renamed apart from this module's slide picture.
 use slideglance_draw::Picture as ListPicture;
 use slideglance_draw::{
@@ -39,22 +37,22 @@ use slideglance_draw::{
 };
 use slideglance_font::DrawingFonts;
 use slideglance_model::deck::Deck;
-use slideglance_playback::PlaybackError;
-use slideglance_raster::{ImageCache, RasterError};
-use slideglance_render::merge::{MergeError, put_element};
+use slideglance_raster::ImageCache;
 use slideglance_render::{RenderOptions, Rendered, render_slide, slide_size};
 use typecore_render::RenderError;
 use typecore_render::boxes::edit::ElementGeometry;
 use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_at, element_boxes};
+use typecore_render::merge::put_element;
 use typecore_text::editing::Placed;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ahead::DRAWERS;
 use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
-use crate::host_pixels::{Answer, HostPixels, MAX_PIXELS_SIDE, Pixels, Wanted, pixel_size};
 use crate::layouts::LayoutPictures;
 use slideglance_registry::kinds::SLIDE;
+use typecore_canvas::error::CanvasError;
+use typecore_canvas::host_pixels::{Answer, HostPixels, Pixels, Wanted, pixel_size};
 use typecore_registry::part::PartChanges;
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
@@ -74,79 +72,6 @@ const UPLOAD_PER_FRAME: usize = 40 << 20;
 
 /// The drop marks the canvas keeps for slides it holds nothing of before it lets them go.
 const DROP_MARKS_KEPT: usize = 256;
-
-/// Why the canvas could not draw a slide.
-#[derive(Clone, Debug)]
-pub enum CanvasError {
-    /// The deck has no slide at this index.
-    NoSlide(usize),
-    /// The renderer refused the slide.
-    Render(RenderError),
-    /// A glyph run names this face of the drawing's face table, which the drawing does not
-    /// hold.
-    MissingFace(usize),
-    /// The raster backend refused the drawing.
-    Raster(RasterError),
-    /// A drawing thread could not read the faces of the deck it was given.
-    Faces(LayoutFailure),
-    /// The playback refused a position of the slide.
-    Playback(PlaybackError),
-    /// The drawing stopped part way: the thread drawing it panicked.
-    Stopped,
-    /// A host asked for pixels of a slide at a width of 0 or past [`MAX_PIXELS_SIDE`].
-    BadWidth(usize),
-    /// The slide has no size a raster can be made at (none, or one that is not finite).
-    NoSize,
-    /// The host's requests for pixels fill what a queue holds ([`crate::MAX_PIXEL_REQUESTS`],
-    /// [`crate::MAX_PENDING_PIXEL_BYTES`]).
-    Busy,
-    /// An element drawn with edits not built yet could not be put into its slide's drawing.
-    Merge(MergeError),
-    /// The deck has no slide layout at this index of the master at this index.
-    NoLayout(usize, usize),
-    /// A picture's pixels could not be drawn in place of an element's own
-    /// ([`crate::EditState::retouch`]).
-    Retouch(DrawError),
-    /// The drawing holds as many images as its table can name.
-    ImageTable,
-}
-
-impl fmt::Display for CanvasError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            CanvasError::NoSlide(i) => write!(f, "the deck has no slide {}", i + 1),
-            CanvasError::Render(e) => write!(f, "{e}"),
-            CanvasError::MissingFace(i) => {
-                write!(
-                    f,
-                    "a glyph run names face {i}, which the drawing does not hold"
-                )
-            }
-            CanvasError::Raster(e) => write!(f, "{e}"),
-            CanvasError::Faces(e) => write!(f, "{e}"),
-            CanvasError::Playback(e) => write!(f, "{e}"),
-            CanvasError::Stopped => write!(f, "the drawing stopped part way"),
-            CanvasError::BadWidth(w) => {
-                write!(f, "a width is 1 to {MAX_PIXELS_SIDE} pixels, not {w}")
-            }
-            CanvasError::NoSize => write!(f, "the slide has no size to draw at"),
-            CanvasError::Busy => write!(f, "too many slides wait to be drawn"),
-            CanvasError::Merge(e) => write!(f, "{e}"),
-            CanvasError::Retouch(e) => write!(f, "{e}"),
-            CanvasError::ImageTable => write!(f, "the drawing holds as many images as it can name"),
-            CanvasError::NoLayout(m, l) => {
-                write!(
-                    f,
-                    "the deck has no slide layout {} of master {}",
-                    l + 1,
-                    m + 1
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for CanvasError {}
 
 /// Points every picture of `items` inside the group keyed `key` (all of them when `inside`) at
 /// the image `to` (its id and size), each source rectangle scaled from its image's size in

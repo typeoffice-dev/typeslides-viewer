@@ -4,7 +4,7 @@
 //!
 //! The drawing is the slide's own with each element whose words have such edits drawn again
 //! alone (`slideglance_render::render_composing`) and put where its group stands
-//! (`slideglance_render::merge::put_element`); every answer edit mode reads (the caret, the
+//! (`typecore_render::merge::put_element`); every answer edit mode reads (the caret, the
 //! composition's underline, a press, a move) comes from it. Its picture is the slide's picture
 //! with the pixels of the box those elements reach, before and after the edits, rastered
 //! again from it on the same pixel grid, and laid over the picture: the box holds the
@@ -50,9 +50,10 @@ use slideglance_render::{Composed, Composing, RenderOptions, render_composing};
 use typecore_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
-use crate::drawn::{CanvasError, DrawnSlide};
+use crate::drawn::DrawnSlide;
 use crate::edit::{EditState, Retouched};
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
+use typecore_canvas::error::CanvasError;
 use typecore_canvas::place::SlideLayout;
 
 /// The edits of one element's words drawn before they are built: the element, its table

@@ -166,18 +166,18 @@ fn a_host_that_asks_for_thousands_is_told_to_wait() {
             Err(e) => break e,
         }
         assert!(
-            asked <= slideglance_canvas::MAX_PIXEL_REQUESTS,
+            asked <= typecore_canvas::MAX_PIXEL_REQUESTS,
             "a queue without a bound"
         );
     };
     assert_eq!(refused, ThumbnailError::Busy);
     assert_eq!(refused.code(), "busy");
-    assert_eq!(asked, slideglance_canvas::MAX_PIXEL_REQUESTS);
+    assert_eq!(asked, typecore_canvas::MAX_PIXEL_REQUESTS);
 }
 
 #[test]
 fn answers_a_host_never_takes_count_against_its_requests_k_times() {
-    use slideglance_canvas::MAX_PIXEL_REQUESTS;
+    use typecore_canvas::MAX_PIXEL_REQUESTS;
     let mut h = window("thumbs-untaken");
     viewer(&mut h).request_thumbnail(0, 200, 0).unwrap();
     answers(&mut h, 1);
@@ -219,7 +219,7 @@ fn shaped(name: &str, width: &str, height: &str) -> egui_kittest::Harness<'stati
 
 #[test]
 fn a_slide_of_the_most_extreme_shape_pptx_allows_is_drawn_within_the_limits() {
-    use slideglance_canvas::{MAX_PIXELS_AREA, MAX_PIXELS_SIDE};
+    use typecore_canvas::{MAX_PIXELS_AREA, MAX_PIXELS_SIDE};
     // p:sldSz holds each side between 914400 and 51206400 EMU: 1 inch and 56 inches.
     for (name, width, height) in [("tall", "1in", "56in"), ("wide", "56in", "1in")] {
         let mut h = shaped(&format!("thumbs-{name}"), width, height);

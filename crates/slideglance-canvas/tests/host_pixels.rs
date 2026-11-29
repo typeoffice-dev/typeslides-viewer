@@ -10,11 +10,12 @@ mod common;
 
 use common::app_fonts;
 use egui::{ColorImage, Context};
-use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BUDGET, SlideCache};
+use slideglance_canvas::{DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::SlidesSession;
+use typecore_canvas::{MAX_PIXELS_AREA, MAX_PIXELS_SIDE};
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;
 
@@ -42,7 +43,7 @@ fn answers(
     deck: &Deck,
     fonts: &DeckFonts,
     n: usize,
-) -> Vec<(u64, slideglance_canvas::PixelsAnswer)> {
+) -> Vec<(u64, typecore_canvas::PixelsAnswer)> {
     let mut out = Vec::new();
     for _ in 0..(n * 4 + 8) {
         cache.pump(ctx, deck, &fonts.options(), true);
@@ -204,7 +205,7 @@ fn a_host_cannot_ask_for_a_raster_of_any_size_or_a_slide_that_has_none() {
         assert!(
             matches!(
                 cache.want_pixels(deck, 0, width, 0, 1),
-                Err(slideglance_canvas::CanvasError::BadWidth(w)) if w == width
+                Err(typecore_canvas::CanvasError::BadWidth(w)) if w == width
             ),
             "width {width}"
         );

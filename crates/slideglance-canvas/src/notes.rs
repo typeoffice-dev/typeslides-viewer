@@ -14,8 +14,8 @@ use slideglance_render::{
 };
 use typecore_render::boxes::text::SlideText;
 
-use crate::drawn::CanvasError;
 use slideglance_registry::kinds::SLIDE;
+use typecore_canvas::error::CanvasError;
 use typecore_registry::part::PartChanges;
 
 /// How many slides' notes drawings the cache keeps.
