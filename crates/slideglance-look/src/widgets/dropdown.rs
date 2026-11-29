@@ -7,7 +7,7 @@ use egui::{
     CornerRadius, FontFamily, Popup, PopupCloseBehavior, Response, Role, Sense, Stroke, StrokeKind,
     Ui, WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::line;
 use super::menu::{MenuItem, MenuKind, menu_frame, menu_heading};

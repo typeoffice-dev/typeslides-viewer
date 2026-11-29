@@ -3,7 +3,7 @@
 //! for all of them. `{"schema": 1, "language": "ko"}`; `null` is the system language.
 
 use serde::{Deserialize, Serialize};
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 use crate::app_data::Document;
 

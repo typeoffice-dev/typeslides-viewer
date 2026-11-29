@@ -13,7 +13,7 @@ use egui::emath::Rot2;
 use egui::epaint::TextShape;
 use egui::{FontDefinitions, FullOutput, Pos2, Rect, Shape};
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 /// The UI fonts of the pseudo language, read from the app font set `$SLIDEGLANCE_FONTS`
 /// names: the chain `slideglance-look` makes ([`crate::ui_fonts`]: Selawik, the Noto

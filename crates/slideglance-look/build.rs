@@ -7,7 +7,7 @@ mod icons;
 use std::path::PathBuf;
 
 fn main() {
-    if let Err(e) = slideglance_l10n_build::generate() {
+    if let Err(e) = typecore_l10n_build::generate() {
         panic!("slideglance-look strings: {e}");
     }
     let (Some(manifest), Some(out)) = (

@@ -13,13 +13,13 @@ use std::time::{Duration, Instant};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::{AppFonts, app_font_files, app_font_groups};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{FontReport, UnreadFont, resources};
 use slideglance_viewer::{Page, Viewer};
 use support::{Framed, framed, scratch, viewer_in};
 use typecore_doc::UnreadReason;
+use typecore_l10n::{Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

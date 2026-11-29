@@ -6,7 +6,7 @@ use egui::{
     CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
     pos2, vec2,
 };
-use slideglance_l10n::{Args, Localizer, ScreenText};
+use typecore_l10n::{Args, Localizer, ScreenText};
 
 use super::{Button, name};
 use crate::Look;

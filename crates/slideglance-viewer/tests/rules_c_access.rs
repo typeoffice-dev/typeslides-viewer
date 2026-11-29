@@ -10,13 +10,13 @@ use egui::accesskit::{Role, Toggled};
 use egui::{Key, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::settings::{EraserSize, InkColour, PenWidth};
 use slideglance_viewer::{Page, View, resources};
 use support::show::{key, point, run, show_in, viewer};
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_l10n::{Language, Localizer};
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);
 

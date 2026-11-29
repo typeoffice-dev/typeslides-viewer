@@ -19,7 +19,7 @@ typecore-doc.workspace = true
 slideglance-font.workspace = true
 eframe.workspace = true
 log.workspace = true
-slideglance-l10n.workspace = true
+typecore-l10n.workspace = true
 slideglance-look.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -29,4 +29,4 @@ js-sys.workspace = true
 web-sys = { workspace = true, features = ["Window", "Document", "Node", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "FileList", "File", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "Response", "Navigator", "Performance", "MediaQueryList", "console", "AddEventListenerOptions", "EventTarget", "DragEvent", "DataTransfer", "DataTransferItem", "DataTransferItemList", "FileSystemEntry", "FileSystemFileEntry", "FileSystemDirectoryEntry", "FileSystemDirectoryReader", "DomRect", "TouchEvent", "MouseEvent", "UiEvent", "TouchList", "Touch", "ReadableStream", "ReadableStreamDefaultReader", "VisualViewport", "Cache", "CacheStorage", "Screen", "HtmlMediaElement", "HtmlTrackElement", "CssStyleDeclaration", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack"] }
 
 [build-dependencies]
-slideglance-about-build.workspace = true
+typecore-about-build.workspace = true

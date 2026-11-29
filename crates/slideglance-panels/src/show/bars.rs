@@ -17,9 +17,9 @@
 //! Live editing: the bars draw no slide; a writer's edit leaves them as they are.
 
 use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2, vec2};
-use slideglance_l10n::Key as TextKey;
 use slideglance_look::Icon;
 use slideglance_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
+use typecore_l10n::Key as TextKey;
 use typecore_model::ink::InkEffect;
 
 use super::answers::ShowAnswer;

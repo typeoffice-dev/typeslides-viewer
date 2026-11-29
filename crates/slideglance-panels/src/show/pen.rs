@@ -18,7 +18,6 @@ use egui::{
 };
 use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_draw::Rect as SlideRect;
-use slideglance_l10n::{Args, Key as TextKey};
 use slideglance_look::pace::ask_next_frame;
 use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
 use slideglance_look::tokens::touch;
@@ -26,6 +25,7 @@ use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
+use typecore_l10n::{Args, Key as TextKey};
 use typecore_model::ink::InkEffect;
 
 use super::answers::{SavedInkEdit, ShowAnswer};

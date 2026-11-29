@@ -26,8 +26,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use slideglance_l10n::{Args, Message};
 use slideglance_session::{Event, OpenError, Opening, SessionThread, SlidesEvent};
+use typecore_l10n::{Args, Message};
 use typecore_package::Unlocking;
 use typecore_session::SourceState;
 

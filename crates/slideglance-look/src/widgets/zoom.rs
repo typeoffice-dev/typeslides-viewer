@@ -7,7 +7,7 @@ use egui::{
     Align2, CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
     WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::status::{StatusSegment, StatusState};
 use super::{line, name};

@@ -2,7 +2,7 @@
 //! and about pages of the viewer and the 파일 tab's pages of the editor.
 
 use egui::{Label as EguiLabel, Response, RichText, Ui, Widget};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use crate::fonts::bold;
 use crate::palette::colors;

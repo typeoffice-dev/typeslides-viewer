@@ -12,12 +12,12 @@ use std::sync::Arc;
 use egui::{Rect, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::menu;
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
+use typecore_l10n::{Language, Localizer};
 
 use common::copy;
 

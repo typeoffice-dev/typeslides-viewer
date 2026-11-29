@@ -9,8 +9,8 @@
 
 use std::collections::BTreeMap;
 
-use slideglance_l10n::ScreenText;
 use slideglance_look::Icon;
+use typecore_l10n::ScreenText;
 
 /// A place in the show's bars and menus where a command's button or row stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

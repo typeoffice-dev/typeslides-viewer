@@ -8,7 +8,6 @@ use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::widgets::MessageKind;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
@@ -21,13 +20,14 @@ use support::draw::{WINDOW, drawing, run, traces, until};
 use support::pointer::{button, drag, line};
 use support::show::viewer;
 use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 fn l10n() -> Localizer {
     Localizer::new(Language::Korean, &resources())
 }
 
 /// The name the screen reader gives slide `number` with the tool `key` on and `count` strokes.
-fn area_name(key: slideglance_l10n::Key, number: usize, count: usize) -> String {
+fn area_name(key: typecore_l10n::Key, number: usize, count: usize) -> String {
     l10n()
         .text_with(
             key,
@@ -51,7 +51,7 @@ fn plain_name(number: usize) -> String {
 }
 
 /// The slide area of the window, whatever tool is on, by the name it carries for `number`.
-fn area(h: &Harness<'static, Framed>, key: slideglance_l10n::Key, count: usize) -> Rect {
+fn area(h: &Harness<'static, Framed>, key: typecore_l10n::Key, count: usize) -> Rect {
     h.get_by_label(&area_name(key, 1, count)).rect()
 }
 

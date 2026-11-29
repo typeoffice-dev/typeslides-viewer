@@ -11,10 +11,10 @@ use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
-use slideglance_l10n::Key;
 use slideglance_session::Session;
 use slideglance_viewer::{Viewer, keys};
 use typecore_doc::Files;
+use typecore_l10n::Key;
 
 fn font_dir() -> PathBuf {
     std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(

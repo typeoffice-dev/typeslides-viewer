@@ -14,10 +14,10 @@ use egui::FontId;
 use egui::{FontDefinitions, FontFamily, RawInput};
 use slideglance_look::fonts::{bold, ui_fonts};
 
-use slideglance_l10n::keys::DATE_YESTERDAY;
-use slideglance_l10n::{Args, Key, Language, Localizer, Message, SUPPORTED};
-use slideglance_l10n_build::{FtlFile, check_tree, declared, read_strings, strings_folders};
 use slideglance_viewer::{keys, resources};
+use typecore_l10n::keys::DATE_YESTERDAY;
+use typecore_l10n::{Args, Key, Language, Localizer, Message, SUPPORTED};
+use typecore_l10n_build::{FtlFile, check_tree, declared, read_strings, strings_folders};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 #[allow(dead_code)]
@@ -222,7 +222,7 @@ fn the_workspace_ships_the_viewers_resources_in_every_supported_language() {
         .filter_map(|f| f.parent()?.file_name()?.to_str())
         .collect();
     assert!(owners.contains(&"slideglance-viewer"), "{owners:?}");
-    assert!(owners.contains(&"slideglance-l10n"), "{owners:?}");
+    assert!(owners.contains(&"typecore-l10n"), "{owners:?}");
     let problems = check_tree(&workspace(), &SUPPORTED).unwrap();
     assert!(
         problems.is_empty(),

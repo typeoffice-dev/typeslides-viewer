@@ -1,7 +1,7 @@
 //! What an app's about page tells of the app: its version, the commit it was built from and the
 //! open-source material in it, each with its license. The app's build generates its
 //! [`AboutInfo`] from the app's dependency tree and the `NOTICE` file of its repository
-//! (`slideglance-about-build`); the viewer and the editor draw it with the same widgets
+//! (`typecore-about-build`); the viewer and the editor draw it with the same widgets
 //! ([`crate::widgets::AboutCard`], [`crate::widgets::LicenseTable`]).
 
 /// The app's logo: the SlideGlance mark (`SlideGlance/slideglance` `apps/landing/icon.svg`, MIT,

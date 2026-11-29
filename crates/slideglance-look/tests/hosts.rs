@@ -10,12 +10,12 @@ use egui::{Key as EguiKey, Role, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::{
     Bar, BarOutcome, Checkbox, DialogButton, DialogHost, DialogKind, DialogOutcome, DialogSpec,
     Label, MessageHost, MessageKind,
 };
+use typecore_l10n::{Key, Language, Localizer};
 
 use common::copy;
 

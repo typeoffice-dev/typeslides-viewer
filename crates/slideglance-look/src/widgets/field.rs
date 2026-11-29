@@ -12,7 +12,7 @@ use egui::{
     Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Widget,
     WidgetInfo, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::field_compose::FieldComposition;
 use crate::Look;

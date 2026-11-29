@@ -15,7 +15,7 @@ use egui::{
     Context, Frame, Id, Key as EguiKey, Popup, PopupCloseBehavior, RectAlign, Response, Ui,
     UiBuilder,
 };
-use slideglance_l10n::{Key, Localizer, Message, ScreenText};
+use typecore_l10n::{Key, Localizer, Message, ScreenText};
 
 use super::dialog::{Dialog, DialogButton, DialogKind};
 use super::message::{MessageBar, MessageKind};

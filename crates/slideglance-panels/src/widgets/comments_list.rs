@@ -4,12 +4,12 @@ use egui::{
     Align, Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Key, Label as EguiLabel,
     Layout, Margin, Response, RichText, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, vec2,
 };
-use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::LINE_WIDTH;
 use slideglance_look::widgets::{Button, TextField, ToolbarButton};
 use slideglance_look::{Icon, Look};
+use typecore_l10n::ScreenText;
 
 /// One thread of the comments pane: its comment's author, date and place, its text and its
 /// replies; a resolved thread folded to its header and dimmed.

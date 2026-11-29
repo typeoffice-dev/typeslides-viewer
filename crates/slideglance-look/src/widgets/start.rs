@@ -5,7 +5,7 @@ use egui::{
     CursorIcon, FontFamily, Popup, Rect, Response, Role, Sense, Stroke, Ui, Widget, WidgetInfo,
     pos2, vec2,
 };
-use slideglance_l10n::{Localizer, ScreenText};
+use typecore_l10n::{Localizer, ScreenText};
 
 use super::menu::{MenuItem, MenuKind, menu_frame};
 use super::page::info_page;

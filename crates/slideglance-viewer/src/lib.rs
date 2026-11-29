@@ -149,7 +149,6 @@ use slideglance_doc::folder_faces_changed;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
-use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::form::Form;
 use slideglance_look::gesture::{DoublePressReader, SwipeReader};
@@ -165,6 +164,7 @@ pub use slideglance_pptx::Written;
 use slideglance_session::SessionThread;
 use slideglance_session::{LinkedFolder, Session, Snapshot};
 use typecore_doc::FolderFace;
+use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
 use typecore_render::UiLanguage;
@@ -266,13 +266,13 @@ pub(crate) fn wake_window(ctx: &Context) -> impl Fn() + Send + Sync + 'static {
     move || ctx.request_repaint_of(viewport)
 }
 
-/// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
+/// The screen text the viewer shows: `typecore-l10n`'s (units), `slideglance-look`'s (the
 /// start page, the recent list and the widgets), `slideglance-panels`'s (the shared panels) and
 /// its own.
 #[must_use]
 pub fn resources() -> [&'static Resources; 4] {
     [
-        &slideglance_l10n::RESOURCES,
+        &typecore_l10n::RESOURCES,
         &slideglance_look::RESOURCES,
         &slideglance_panels::RESOURCES,
         &RESOURCES,

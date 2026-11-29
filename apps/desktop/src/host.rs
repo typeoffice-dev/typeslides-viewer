@@ -34,9 +34,6 @@ use eframe::egui::{
     Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, ViewportInfo,
 };
 use slideglance_font::{AppFonts, InstalledFonts};
-use slideglance_l10n::Language;
-#[cfg(target_os = "macos")]
-use slideglance_l10n::Message;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::font_store::FontStore;
 #[cfg(target_os = "macos")]
@@ -46,6 +43,9 @@ use slideglance_viewer::settings::Settings;
 use slideglance_viewer::window_place::{Display, WindowPlaces, WindowTracker, read_places};
 use slideglance_viewer::windows::{OpenIn, OpenWindow, WindowRequest, next_window, open_in};
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
+use typecore_l10n::Language;
+#[cfg(target_os = "macos")]
+use typecore_l10n::Message;
 
 use crate::colour;
 use crate::desktop;

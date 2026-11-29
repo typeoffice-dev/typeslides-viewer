@@ -18,12 +18,12 @@ use egui::{Event, Key, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::import_pptx;
-use slideglance_l10n::Language;
 use slideglance_panels::show::link_target::mounts;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{LinkHost, View};
 use support::link_deck::{link_package, rewrite};
 use support::{Framed, common, encrypted, framed, scratch, settle, viewer_in};
+use typecore_l10n::Language;
 
 /// What the system was asked to open: nothing, for a presentation the show plays.
 #[derive(Default)]

@@ -1,5 +1,5 @@
 [package]
-name = "slideglance-compose"
+name = "typecore-compose"
 description = "How an input method's composition is read from egui's events, wherever words are typed: the canvas's text bodies and the apps' text fields"
 version.workspace = true
 edition.workspace = true

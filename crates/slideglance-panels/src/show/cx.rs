@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use egui::{Pos2, Rect};
 use slideglance_canvas::{AheadLimits, CanvasState};
-use slideglance_l10n::{Localizer, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::form::Form;
 use slideglance_look::gesture::Swipe;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_render::PlacedInk;
+use typecore_l10n::{Localizer, ScreenText};
 
 use super::answers::{ShowAnswer, ShowHost};
 use super::bars::BarDrag;

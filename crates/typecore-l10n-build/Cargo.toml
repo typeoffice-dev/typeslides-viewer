@@ -1,5 +1,5 @@
 [package]
-name = "slideglance-l10n-build"
+name = "typecore-l10n-build"
 description = "Checks the apps' Fluent resources and generates their key constants at build time"
 version.workspace = true
 edition.workspace = true

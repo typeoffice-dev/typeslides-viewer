@@ -8,10 +8,10 @@
 //! queued, and the build it causes is the session's one-slide fast path.
 
 use slideglance_author::edit::{EffectEdit, EffectValue};
-use slideglance_l10n::ScreenText;
 use slideglance_model::effects::EffectStart;
 use slideglance_panels::widgets::{EffectDetail, SIDES};
 use slideglance_panels::{EffectTarget, effect_edit_names, effect_presets_named, effect_target};
+use typecore_l10n::ScreenText;
 
 use crate::components::{EditPane, PaneEdit};
 use crate::{View, Viewer};

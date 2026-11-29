@@ -8,12 +8,12 @@ mod support;
 use egui::{Key, Modifiers, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::InkColour;
 use slideglance_viewer::{View, resources};
 use support::Framed;
 use support::show::{key, point, press, run, show_in, viewer};
+use typecore_l10n::{Language, Localizer};
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);
 

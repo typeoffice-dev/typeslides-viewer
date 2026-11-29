@@ -23,7 +23,6 @@ use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::read_folder;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::form::Form;
 use slideglance_look::widgets::MenuKind;
@@ -44,6 +43,7 @@ use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
 use typecore_doc::Files;
 use typecore_doc::face_parses;
+use typecore_l10n::{Language, Localizer, Message};
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
 

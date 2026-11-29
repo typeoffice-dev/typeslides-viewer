@@ -6,7 +6,7 @@ use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response, RichText,
     Role, Sense, Ui, Widget, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{describe, name};
 use crate::Look;

@@ -36,7 +36,6 @@ use egui_kittest::kittest::Queryable;
 use serde_json::Value;
 use slideglance_doc::{ENTRY, EmbedFonts};
 use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
@@ -45,6 +44,7 @@ use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
 };
 use slideglance_viewer::{Viewer, resources};
+use typecore_l10n::{Language, Localizer};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
@@ -504,7 +504,7 @@ pub fn viewer_in(dir: &Path) -> Viewer {
 /// the apps apply it, and run until it settles.
 pub fn framed(
     viewer: Viewer,
-    language: slideglance_l10n::Language,
+    language: typecore_l10n::Language,
     size: (f32, f32),
 ) -> egui_kittest::Harness<'static, Framed> {
     framed_stepping(viewer, language, size, 0.25)
@@ -513,7 +513,7 @@ pub fn framed(
 /// [`framed`] whose every step moves the clock by `step` seconds.
 pub fn framed_stepping(
     viewer: Viewer,
-    language: slideglance_l10n::Language,
+    language: typecore_l10n::Language,
     size: (f32, f32),
     step: f32,
 ) -> egui_kittest::Harness<'static, Framed> {
@@ -527,7 +527,7 @@ pub fn framed_stepping(
 /// [`framed_stepping`] before any frame ran: the window's first frame is the caller's to step.
 pub fn framed_unrun(
     mut viewer: Viewer,
-    language: slideglance_l10n::Language,
+    language: typecore_l10n::Language,
     size: (f32, f32),
     step: f32,
 ) -> egui_kittest::Harness<'static, Framed> {

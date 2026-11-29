@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 typecore-render.workspace = true
-slideglance-compose.workspace = true
+typecore-compose.workspace = true
 typecore-model.workspace = true
 slideglance-model.workspace = true
 slideglance-doc.workspace = true

@@ -394,11 +394,11 @@ fn a_frameless_viewer_opens_no_web_link_unless_the_host_says_so() {
 /// A press on `package`'s link shows a dialog saying `lines` (resource keys with their arguments
 /// in the viewer's language) and leaves the show on its slide; Escape closes it and the show
 /// stays.
-fn told_and_not_run(package: Vec<u8>, lines: &[slideglance_l10n::Message]) {
+fn told_and_not_run(package: Vec<u8>, lines: &[typecore_l10n::Message]) {
     let (ctx, mut v) = shown_package(package, false, None);
     let out = press(&ctx, &mut v);
     assert_eq!(v.showing(), Some(0), "the press did not step the show");
-    let l10n = slideglance_l10n::Localizer::new(v.language(), &slideglance_viewer::resources());
+    let l10n = typecore_l10n::Localizer::new(v.language(), &slideglance_viewer::resources());
     let words = texts(&out);
     for line in lines {
         let said = l10n.message(line);
@@ -428,8 +428,8 @@ fn told_and_not_run(package: Vec<u8>, lines: &[slideglance_l10n::Message]) {
 /// its own words, and the show stays.
 #[test]
 fn a_program_link_and_an_object_action_link_are_told_and_not_run() {
-    use slideglance_l10n::{Args, Message};
     use slideglance_viewer::keys;
+    use typecore_l10n::{Args, Message};
     let program = link_package(
         r#"r:id="rIdRun" action="ppaction://program""#,
         Some(

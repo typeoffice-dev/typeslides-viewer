@@ -9,11 +9,11 @@
 //! ([`Viewer::set_export_host`]): the web page.
 
 use egui::{Context, Ui};
-use slideglance_l10n::{Args, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::{
     Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, TextField, Tone,
 };
+use typecore_l10n::{Args, Localizer};
 
 use crate::hosts::ViewerDialog;
 use crate::keys::{

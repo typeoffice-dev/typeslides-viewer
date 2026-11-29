@@ -21,7 +21,6 @@ use egui::{Color32, FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Key, Language, Localizer, ScreenText};
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -43,6 +42,7 @@ use slideglance_look::widgets::{
     key_columns, rasterize_logo, scrolled_across,
 };
 use slideglance_look::{Icon, Look, keys, tokens};
+use typecore_l10n::{Args, Key, Language, Localizer, ScreenText};
 
 use common::copy;
 
@@ -754,7 +754,7 @@ fn focus_ring_snapshot() {
         focus_ring(ui.ctx(), false);
     });
     // Tab gives the first button the focus, and the ring is drawn around it. egui's key is
-    // written in full: `Key` here is the copy key of slideglance-l10n.
+    // written in full: `Key` here is the copy key of typecore-l10n.
     h.key_press(egui::Key::Tab);
     h.run();
     assert!(focus_shown(&h.ctx, false));

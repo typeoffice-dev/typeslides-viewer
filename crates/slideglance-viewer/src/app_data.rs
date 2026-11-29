@@ -2,7 +2,7 @@
 //! documents a window reads when the app hands it the app data, and the bars that tell a
 //! document read as its defaults or not saved, in the viewer's words ([`Notified`]).
 
-use slideglance_l10n::Message;
+use typecore_l10n::Message;
 
 use slideglance_session::SLIDEGLANCE;
 pub use typecore_apphost::app_data::{

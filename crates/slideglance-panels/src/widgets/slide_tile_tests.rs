@@ -9,10 +9,10 @@ use egui::{
 };
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::Surface;
 use slideglance_look::{Look, tokens};
+use typecore_l10n::{Language, Localizer};
 
 use super::{NumberPlace, SlideTile};
 use crate::widgets::{test_app_fonts, test_resources};

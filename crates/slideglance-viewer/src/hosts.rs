@@ -12,20 +12,20 @@
 //! `links.rs`).
 
 use egui::{Context, Ui};
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_l10n::{Args, Message};
 use slideglance_look::Icon;
 use slideglance_look::widgets::{
     Bar, BarOutcome, DialogHost, MessageHost, MessageKind, PopoverHost,
 };
 use slideglance_panels::unlocking::PasswordForm;
 #[cfg(not(target_arch = "wasm32"))]
+use typecore_l10n::{Args, Message};
+#[cfg(not(target_arch = "wasm32"))]
 use typecore_session::SourceState;
 
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_l10n::Localizer;
-#[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_l10n::Localizer;
 
 use crate::Viewer;
 use crate::commands::Command;

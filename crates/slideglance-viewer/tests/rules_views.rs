@@ -8,13 +8,13 @@ use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_canvas::Zoom;
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{View, resources};
 use support::link_deck::link_package;
 use support::show::viewer;
 use support::{Framed, framed, scratch, settle, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 const WEB_ADDRESS: &str = "https://example.org/page";
 

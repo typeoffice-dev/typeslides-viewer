@@ -9,7 +9,6 @@ use egui::{
 };
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as SlideRect;
-use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
 use slideglance_look::fonts::bold;
 use slideglance_look::form::Metrics;
@@ -22,6 +21,7 @@ use slideglance_look::tokens::find::{
 use slideglance_look::tokens::{LINE_WIDTH, SELECTION_OPACITY};
 use slideglance_look::widgets::{Surface, rule};
 use slideglance_render::boxes::search::SearchExcerpt;
+use typecore_l10n::ScreenText;
 
 /// One row of the results list: where the hit stands and the words around it.
 #[derive(Clone, Debug, PartialEq)]

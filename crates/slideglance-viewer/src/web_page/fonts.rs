@@ -15,7 +15,7 @@ use js_sys::Uint8Array;
 use slideglance_font::{
     AppFonts, AppStyle, HostedFace, HostedFonts, LAST_RESORT_FAMILIES, app_font_files,
 };
-use slideglance_l10n::{Args, Message};
+use typecore_l10n::{Args, Message};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};

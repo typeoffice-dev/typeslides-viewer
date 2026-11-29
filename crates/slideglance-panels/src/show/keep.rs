@@ -4,8 +4,8 @@
 //! [`super::ShowCx::finish_show`] once it is answered.
 
 use egui::Ui;
-use slideglance_l10n::Localizer;
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
+use typecore_l10n::Localizer;
 
 use crate::keys::{
     VIEWER_SHOW_KEEP_INK, VIEWER_SHOW_KEEP_INK_DETAIL, VIEWER_SHOW_KEEP_INK_NO,

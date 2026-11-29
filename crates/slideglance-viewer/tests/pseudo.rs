@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
-use slideglance_l10n::{Args, Language, Message};
 use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer, keys};
+use typecore_l10n::{Args, Language, Message};
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;

@@ -10,7 +10,6 @@ use egui::{Key, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use image::RgbaImage;
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_ROW;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
@@ -19,6 +18,7 @@ use slideglance_viewer::frameless::{
 };
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, settle, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

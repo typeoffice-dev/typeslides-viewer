@@ -28,7 +28,6 @@ use std::sync::Arc;
 use egui::{Context, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::PresenterLayout;
 use slideglance_panels::keys::{
@@ -42,6 +41,7 @@ use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::settings::ShowDisplay;
 use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, deck_in, framed_stepping, scratch, settle, viewer_in};
+use typecore_l10n::{Key, Language, Localizer};
 
 /// A computer with the displays `names`, the first the main one.
 struct Displays(&'static [&'static str]);

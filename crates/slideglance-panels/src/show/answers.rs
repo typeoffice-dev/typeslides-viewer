@@ -4,9 +4,9 @@
 use egui::{Pos2, Rect, Ui};
 use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_draw::{Link, NodeKey};
-use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{CaptionTrack, MediaSource};
+use typecore_l10n::Message;
 
 use super::ink::select::Dragging;
 use super::media_frame::{Caption, MediaFile};

@@ -6,7 +6,7 @@
 The text is the viewer's own resources (`<strings folder>/<language>/*.ftl`): every message, and
 every attribute of it (`<key>.<attribute>`), whose key starts with one of the prefixes, in every
 language folder. A placeable `{ $name }` is written `{name}` for the page to fill. The fallback
-language is the one `slideglance-l10n` names as `FALLBACK`. A message that does not read as a
+language is the one `typecore-l10n` names as `FALLBACK`. A message that does not read as a
 plain line with placeables (selectors, functions, terms, references, multiline values), or a
 language that lacks one of the fallback's keys, stops the build: the page would show something
 the viewer does not.
@@ -58,7 +58,7 @@ def read(folder, prefixes):
 
 
 def fallback(lib):
-    """The tag of `slideglance-l10n`'s FALLBACK, read from its source."""
+    """The tag of `typecore-l10n`'s FALLBACK, read from its source."""
     source = lib.read_text(encoding="utf-8")
     name = re.search(r"pub const FALLBACK: Language = Language::(\w+);", source)
     if not name:

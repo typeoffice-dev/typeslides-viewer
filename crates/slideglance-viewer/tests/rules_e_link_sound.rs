@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use slideglance_l10n::Language;
 use slideglance_viewer::media::HostCommand;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, rewrite};
 use support::media::Recorder;
 use support::{Framed, KITTEST_MARGIN, framed, scratch, settle, viewer_in};
+use typecore_l10n::Language;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 

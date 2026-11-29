@@ -2,11 +2,11 @@
 //! title and the groups of commands side by side, each row a command's name and its keys.
 
 use egui::Ui;
-use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
 use slideglance_look::tokens::CONTENT_WIDTH;
 use slideglance_look::widgets::page::info_page;
 use slideglance_look::widgets::{Button, KeyRow, key_card, key_columns, scrolled};
+use typecore_l10n::ScreenText;
 
 use super::PageTitle;
 

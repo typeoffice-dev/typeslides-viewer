@@ -397,7 +397,7 @@ fn every_show_frame_fits_in_every_language() {
         pseudo::assert_fits(h.output(), screen, &format!("show tools, {language:?}"));
         let ctx = h.ctx.clone();
         let label = |c: Command| {
-            slideglance_l10n::Localizer::new(language, &slideglance_viewer::resources())
+            typecore_l10n::Localizer::new(language, &slideglance_viewer::resources())
                 .text(c.spec().label)
                 .as_str()
                 .to_owned()

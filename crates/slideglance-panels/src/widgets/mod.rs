@@ -49,7 +49,7 @@ use std::sync::Arc;
 #[cfg(test)]
 use slideglance_font::{AppFonts, DirectorySource};
 #[cfg(test)]
-use slideglance_l10n::{ResourceFile, Resources};
+use typecore_l10n::{ResourceFile, Resources};
 
 pub use animation_parts::{
     AnimationTag, EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectItem,
@@ -209,7 +209,7 @@ pub(crate) fn test_app_fonts() -> Arc<AppFonts> {
 #[cfg(test)]
 pub(crate) fn test_resources() -> [&'static Resources; 4] {
     [
-        &slideglance_l10n::RESOURCES,
+        &typecore_l10n::RESOURCES,
         &slideglance_look::RESOURCES,
         &crate::RESOURCES,
         &GALLERY_COPY,

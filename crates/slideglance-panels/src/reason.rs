@@ -10,9 +10,9 @@
 use slideglance_canvas::CanvasError;
 use slideglance_doc::DeckError;
 use slideglance_doc::{Diagnostic, Severity};
-use slideglance_l10n::{Args, Message};
 use slideglance_pptx::{DisassembleError, MergeError, PptxError};
 use typecore_doc::DocError;
+use typecore_l10n::{Args, Message};
 use typecore_package::{CryptoError, Limit, LimitExceeded};
 use typecore_render::RenderError;
 
@@ -173,7 +173,7 @@ fn limit_exceeded(exceeded: &LimitExceeded) -> Message {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_l10n::{Language, Localizer};
+    use typecore_l10n::{Language, Localizer};
 
     use slideglance_model::resolve::ResolveError;
     use slideglance_render::resolve_failure;

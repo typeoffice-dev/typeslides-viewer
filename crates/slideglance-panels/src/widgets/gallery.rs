@@ -14,12 +14,12 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::Icon;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::Surface;
 use slideglance_look::{Look, tokens};
 use slideglance_render::boxes::search::SearchExcerpt;
+use typecore_l10n::{Args, Key, Language, Localizer};
 
 use slideglance_model::effects::{EffectClass, EffectStart};
 

@@ -6,7 +6,7 @@ use egui::{
     Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, Response, RichText, Role, Sense,
     Stroke, Ui, UiBuilder, pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{Checkbox, describe, name};
 use crate::Look;

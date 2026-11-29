@@ -24,7 +24,6 @@ use egui::{
 use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_session::Session;
 use slideglance_viewer::command_row::{Chord, Input, MenuRow};
 use slideglance_viewer::commands::{
@@ -34,6 +33,7 @@ use slideglance_viewer::commands::{
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};
+use typecore_l10n::{Language, Localizer};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -1455,9 +1455,9 @@ fn a_page_claims_only_the_modified_keys_of_commands_that_run() {
 /// the file (viewer.md 「웹」 PDF), drawn over the view and gone when it is closed.
 #[test]
 fn a_downloaded_pdf_is_told_on_an_information_bar() {
-    use slideglance_l10n::{Args, Message};
     use slideglance_look::widgets::MessageKind;
     use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
+    use typecore_l10n::{Args, Message};
 
     let ctx = Context::default();
     let mut v = viewer();

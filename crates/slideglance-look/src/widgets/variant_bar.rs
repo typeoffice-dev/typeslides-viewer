@@ -3,7 +3,7 @@
 //! and a note at its right end. What is picked changes what the window shows, nothing else.
 
 use egui::{Align, Layout, Role, Sense, Ui};
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{Dropdown, Label, Tone, line_within, name};
 use crate::Look;

@@ -2,7 +2,7 @@
 //! of the texts the composition showed, a commit the composer already made is dropped once, an
 //! empty commit drops what is composing, and every trigger of the ending table keeps the text.
 
-use slideglance_compose::{Composer, Composition, Ended, Steps, Trigger};
+use typecore_compose::{Composer, Composition, Ended, Steps, Trigger};
 
 fn showing(composer: &mut Composer, composition: &mut Option<Composition>, texts: &[&str]) {
     for text in texts {

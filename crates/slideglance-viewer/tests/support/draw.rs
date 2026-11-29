@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use egui::Rect;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
+use typecore_l10n::Language;
 
 use super::{Framed, framed, scratch, viewer_in};
 

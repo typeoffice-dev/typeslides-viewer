@@ -12,7 +12,6 @@ use egui::{
     FontDefinitions, FontFamily, FontId, RawInput, Rect, Theme, ThemePreference, pos2, vec2,
 };
 use slideglance_font::FontStyle;
-use slideglance_l10n::Language;
 use slideglance_look::fonts::{BOLD_FAMILY, SYMBOLS, base_fonts, bold, ui_fonts};
 use slideglance_look::palette::Palette;
 use slideglance_look::tokens::text;
@@ -23,6 +22,7 @@ use slideglance_look::widgets::{
     StartPage, StatusSegment, TextField, ToolbarButton, toolbar_separator,
 };
 use slideglance_look::{Icon, Look, keys};
+use typecore_l10n::Language;
 
 #[test]
 fn the_ui_fonts_follow_viewer_md() {
@@ -212,7 +212,7 @@ fn the_information_page_widths_are_viewer_mds() {
 fn every_widget(
     ui: &mut egui::Ui,
     look: &Look,
-    l10n: &slideglance_l10n::Localizer,
+    l10n: &typecore_l10n::Localizer,
     text: &mut String,
 ) {
     let t = |k| l10n.text(k);

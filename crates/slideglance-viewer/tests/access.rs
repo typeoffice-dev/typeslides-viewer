@@ -21,7 +21,6 @@ use egui_kittest::kittest::{AccessKitNode, NodeT, Queryable};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
-use slideglance_l10n::Language;
 use slideglance_look::widgets::focus_shown;
 use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, UsedBy};
@@ -30,6 +29,7 @@ use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer};
 use support::{common, scratch};
 use typecore_doc::Files;
+use typecore_l10n::Language;
 
 /// The recent list the start page shows: a folder and a PPTX file that are not on disk.
 const RECENT: &str = r#"{"schema": 1, "entries": [

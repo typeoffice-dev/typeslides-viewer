@@ -318,13 +318,13 @@ use egui::accesskit::Role;
 /// The slide area of the window with the pen on, by the name it carries (the tool and how many
 /// strokes the slide holds).
 fn slide_area(h: &Harness<'static, Framed>) -> Rect {
-    let name = slideglance_l10n::Localizer::new(
-        slideglance_l10n::Language::Korean,
+    let name = typecore_l10n::Localizer::new(
+        typecore_l10n::Language::Korean,
         &slideglance_viewer::resources(),
     )
     .text_with(
         slideglance_viewer::keys::VIEWER_DRAW_AREA_PEN,
-        &slideglance_l10n::Args::new()
+        &typecore_l10n::Args::new()
             .number("number", 1.0)
             .number("count", 0.0),
     )

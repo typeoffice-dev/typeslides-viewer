@@ -16,8 +16,6 @@ use egui::Context;
 use slideglance_doc::ENTRY;
 use slideglance_doc::{DeckModel, export_pptx, read_folder};
 use slideglance_font::AppFonts;
-use slideglance_l10n::Key;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_session::{Session, SlidesError};
 use slideglance_viewer::commands::Command;
@@ -25,6 +23,8 @@ use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
 };
 use typecore_doc::Files;
+use typecore_l10n::Key;
+use typecore_l10n::{Language, Localizer};
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;
 

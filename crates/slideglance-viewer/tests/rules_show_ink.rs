@@ -7,13 +7,13 @@ mod support;
 
 use egui::{Event, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use slideglance_l10n::Language;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::LaserColour;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, with_presentation_properties};
 use support::pointer::{drag, line};
 use support::{Framed, KITTEST_MARGIN, framed, scratch, settle, viewer_in};
+use typecore_l10n::Language;
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 

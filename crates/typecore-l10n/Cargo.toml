@@ -1,5 +1,5 @@
 [package]
-name = "slideglance-l10n"
+name = "typecore-l10n"
 description = "The apps' screen text: Fluent resources, the UI language, fallback and formatters"
 version.workspace = true
 edition.workspace = true
@@ -22,7 +22,7 @@ icu_calendar.workspace = true
 fixed_decimal.workspace = true
 egui = { workspace = true, optional = true }
 intl-memoizer.workspace = true
-slideglance-l10n-build.workspace = true
+typecore-l10n-build.workspace = true
 
 [build-dependencies]
-slideglance-l10n-build.workspace = true
+typecore-l10n-build.workspace = true

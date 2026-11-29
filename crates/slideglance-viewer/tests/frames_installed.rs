@@ -21,12 +21,12 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_STATUS_FONTS_INSTALLED};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, StatusPopover, Viewer, resources};
 use support::{common, fonts_with, installed_in, scratch, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];

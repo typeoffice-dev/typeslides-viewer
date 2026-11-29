@@ -3,7 +3,7 @@
 //! the product's (`slideglance-session`); the sentences that tell a list read as empty or not
 //! saved are the viewer's.
 
-use slideglance_l10n::Message;
+use typecore_l10n::Message;
 
 pub use typecore_apphost::names::{file_stem, shown, shown_name};
 pub use typecore_apphost::recent::*;

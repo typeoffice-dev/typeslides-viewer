@@ -4,7 +4,7 @@ use egui::{
     Color32, CornerRadius, FontFamily, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget,
     pos2, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::{line, name};
 use crate::Look;

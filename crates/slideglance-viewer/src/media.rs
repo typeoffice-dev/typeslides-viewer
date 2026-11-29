@@ -13,12 +13,12 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
-use slideglance_l10n::{Args, Message};
 use slideglance_model::deck::Deck;
 pub use slideglance_panels::show::{
     Caption, HostCommand, MediaFile, MediaHost, MediaKind, MediaState, PlayerId,
 };
 use slideglance_playback::{CaptionTrack, MediaSource};
+use typecore_l10n::{Args, Message};
 
 pub use crate::web_address::{WebAddress, WebAddressError};
 

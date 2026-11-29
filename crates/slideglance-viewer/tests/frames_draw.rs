@@ -27,7 +27,6 @@ mod support;
 use egui::{Event, Key, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_panels::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
 use slideglance_viewer::commands::Command;
@@ -35,6 +34,7 @@ use slideglance_viewer::{SLIDE_STROKES, View, Viewer, resources};
 use support::draw::{WINDOW, drawing, opened, red_in, run, traces, until};
 use support::pointer::{button, drag, line};
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_l10n::{Language, Localizer};
 
 #[test]
 fn a_stroke_drawn_in_the_normal_view_is_written_into_the_file_at_its_end() {

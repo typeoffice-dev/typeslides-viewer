@@ -5,7 +5,7 @@ use egui::{
     Align, Align2, Context, CornerRadius, Frame, Id, Layout, Margin, Modal, Rect, RichText, Sense,
     Stroke, Ui, Vec2, Widget, accesskit, vec2,
 };
-use slideglance_l10n::ScreenText;
+use typecore_l10n::ScreenText;
 
 use super::Button;
 use crate::Look;

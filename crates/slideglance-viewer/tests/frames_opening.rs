@@ -30,13 +30,13 @@ use std::path::Path;
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_look::form::Metrics;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
+use typecore_l10n::Language;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

@@ -88,8 +88,8 @@ mod repair {
 
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
-    use slideglance_l10n::{Language, Localizer};
     use slideglance_viewer::{keys, resources};
+    use typecore_l10n::{Language, Localizer};
 
     use super::support::{self, Framed, damaged_pptx_in, framed, scratch, viewer_in};
 
@@ -104,7 +104,7 @@ mod repair {
         (framed(viewer, Language::Korean, WINDOW), file)
     }
 
-    fn press(h: &mut Harness<'static, Framed>, key: slideglance_l10n::Key) {
+    fn press(h: &mut Harness<'static, Framed>, key: typecore_l10n::Key) {
         let label = Localizer::new(Language::Korean, &resources()).text(key);
         h.query_all_by_label(label.as_str())
             .last()

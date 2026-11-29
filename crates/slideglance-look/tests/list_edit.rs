@@ -12,12 +12,12 @@ use egui::{Event, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::widgets::{
     ContextRow, HeaderMenu, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
     SectionedList,
 };
+use typecore_l10n::{Language, ScreenText};
 
 const ROW: f32 = 40.0;
 

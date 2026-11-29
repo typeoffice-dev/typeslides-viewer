@@ -13,13 +13,13 @@ use egui::{
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_model::schema::p;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{View, Viewer};
 use support::draw::{WINDOW, drawing, opened, run, traces, until};
 use support::pointer::{button, drag, line};
 use support::{Framed, KITTEST_MARGIN, framed};
+use typecore_l10n::Language;
 
 /// The presentation's first slide in a window, nothing drawn yet.
 fn window(name: &str) -> (Harness<'static, Framed>, PathBuf) {

@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
 use slideglance_viewer::{View, Viewer};
 use support::motion::MotionDeck;
 use support::{framed, scratch, settle};
+use typecore_l10n::Language;
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {

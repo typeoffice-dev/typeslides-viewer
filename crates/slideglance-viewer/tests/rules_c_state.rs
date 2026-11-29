@@ -13,8 +13,8 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::DeckModel;
-use slideglance_l10n::Language;
 use support::Framed;
+use typecore_l10n::Language;
 
 use slideglance_canvas::Zoom;
 use slideglance_viewer::{View, Viewer};

@@ -10,11 +10,11 @@
 
 use std::fmt;
 
-use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::pptx_file_name;
 use slideglance_session::{Session, SlidesError};
+use typecore_l10n::{Args, Message};
 use typecore_session::SessionError;
 
 use crate::Viewer;

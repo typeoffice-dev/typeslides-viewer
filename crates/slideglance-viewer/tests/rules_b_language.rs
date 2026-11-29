@@ -6,8 +6,8 @@
 mod common;
 
 use slideglance_doc::ENTRY;
-use slideglance_l10n::Language;
 use slideglance_viewer::Viewer;
+use typecore_l10n::Language;
 
 fn package() -> Vec<u8> {
     let folder =

@@ -11,7 +11,7 @@
 //! beyond the open state of its two popups, which egui keeps.
 
 use egui::{Id, Key, Popup, PopupCloseBehavior, Rect, Response, Ui};
-use slideglance_l10n::{Localizer, ScreenText};
+use typecore_l10n::{Localizer, ScreenText};
 
 use super::field::{TextField, shortcut_galley};
 use super::menu::{MenuItem, MenuKind, menu_frame, menu_separator};

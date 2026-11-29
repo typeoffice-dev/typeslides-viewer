@@ -9,13 +9,13 @@ mod support;
 use std::path::Path;
 
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, Theme, pos2, vec2};
-use slideglance_l10n::Language;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};
 use slideglance_viewer::{Page, Viewer};
 use support::{deck_in, scratch, viewer_in};
+use typecore_l10n::Language;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

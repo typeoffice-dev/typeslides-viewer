@@ -7,7 +7,7 @@
 //! the recent list the editor's 「파일」 tab shows alike.
 //!
 //! **Screen text only.** A widget takes the text it shows as a
-//! [`ScreenText`](slideglance_l10n::ScreenText), which only a localizer makes, never a `&str`.
+//! [`ScreenText`](typecore_l10n::ScreenText), which only a localizer makes, never a `&str`.
 //! What the look shows of its own (the start page, the recent list's headings, a message
 //! bar's close button) is a key of its `strings/<language>/look.ftl` ([`RESOURCES`]), which an
 //! app adds to its localizer. Names a user wrote (a presentation's name, its folder) are shown
@@ -60,7 +60,7 @@ use egui::{
     Theme, Ui, pos2, vec2,
 };
 use slideglance_font::AppFonts;
-use slideglance_l10n::Language;
+use typecore_l10n::Language;
 
 pub use fonts::{UiFonts, ui_fonts};
 pub use icons::{Icon, IconError, IconMask, IconSize, Scale, rasterize};

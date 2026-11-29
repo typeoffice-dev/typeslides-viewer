@@ -8,12 +8,12 @@ use egui::accesskit::Role;
 use egui::{Key, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{View, resources};
 use support::Framed;
 use support::settle;
 use support::show::{key, long_show, point, press, run, show_in, viewer};
+use typecore_l10n::{Language, Localizer};
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);
 

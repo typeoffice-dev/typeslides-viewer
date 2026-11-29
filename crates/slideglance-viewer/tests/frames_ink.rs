@@ -38,13 +38,13 @@ use std::time::{Duration, Instant};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::Edge;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_l10n::{Args, Language, Localizer};
 
 /// The reference display the show frames draw, with the margin kittest leaves.
 const WINDOW: (f32, f32) = (2576.0, 1456.0);
