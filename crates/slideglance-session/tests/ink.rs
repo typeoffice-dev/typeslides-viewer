@@ -17,7 +17,6 @@ use common::deck_files;
 use slideglance_doc::{DeckModel, ENTRY, InkEdit, InkEditError, import_pptx};
 use slideglance_doc::{build, export_pptx};
 use slideglance_model::schema::p;
-use slideglance_pptx::PackageOrigin;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::{
     Event, Opening, Saved, Session, SessionThread, SlidesError, SlidesEvent,
@@ -27,6 +26,7 @@ use typecore_doc::DocError;
 use typecore_doc::Files;
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
+use typecore_package::deferred::PackageOrigin;
 use typecore_session::SessionError;
 
 /// The test deck imported from the package it exports: modules carrying the import marker,

@@ -19,7 +19,6 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::Key;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
-use slideglance_pptx::PackageOrigin;
 use slideglance_session::{Session, SlidesError};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{
@@ -27,6 +26,7 @@ use slideglance_viewer::{
 };
 use typecore_doc::Files;
 use typecore_package::ReadLimits;
+use typecore_package::deferred::PackageOrigin;
 
 fn app() -> Arc<AppFonts> {
     common::app_fonts()

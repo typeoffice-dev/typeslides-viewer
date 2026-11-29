@@ -21,13 +21,13 @@ use std::sync::Arc;
 use slideglance_doc::steps::step;
 use slideglance_doc::{BuildProgress, Memo};
 use slideglance_font::AppFonts;
-use slideglance_pptx::PackageOrigin;
 use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
 use typecore_doc::{Files, Sources};
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
+use typecore_package::deferred::PackageOrigin;
 use typecore_registry::part::PartChanges;
 
 use super::{PackageNames, Session, Use, held_of, import_pptx};

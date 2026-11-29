@@ -5,9 +5,9 @@ mod common;
 
 use common::deck_files;
 use slideglance_doc::ENTRY;
-use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
 use typecore_package::ReadLimits;
+use typecore_package::deferred::PackageOrigin;
 
 #[test]
 fn a_viewed_pptx_inflates_its_picture_from_the_package_and_releases_it_past_the_budget() {

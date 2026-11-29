@@ -16,9 +16,9 @@ use std::time::Instant;
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, ViewportId, pos2, vec2};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_playback::Position;
-use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
 use slideglance_viewer::{READ_LIMITS, View, Viewer};
+use typecore_package::deferred::PackageOrigin;
 
 fn arg(name: &str, default: f64) -> f64 {
     let all: Vec<String> = std::env::args().collect();

@@ -15,10 +15,10 @@ use egui::{
 };
 use slideglance_doc::{ENTRY, read_folder};
 use slideglance_font::AppFonts;
-use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
 use slideglance_viewer::frameless::FrameEvent;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
+use typecore_package::deferred::PackageOrigin;
 
 fn app() -> Arc<AppFonts> {
     support::common::app_fonts()
