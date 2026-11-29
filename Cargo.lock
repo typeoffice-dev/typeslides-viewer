@@ -5225,6 +5225,7 @@ dependencies = [
  "slideglance-text",
  "slideglance-units",
  "sysinfo",
+ "typecore-canvas",
  "typecore-compose",
  "typecore-doc",
  "typecore-model",
@@ -5480,6 +5481,7 @@ dependencies = [
  "slideglance-registry",
  "slideglance-render",
  "slideglance-session",
+ "typecore-canvas",
  "typecore-doc",
  "typecore-l10n",
  "typecore-l10n-build",
@@ -5724,6 +5726,7 @@ dependencies = [
  "slideglance-render",
  "slideglance-session",
  "typecore-apphost",
+ "typecore-canvas",
  "typecore-commands",
  "typecore-doc",
  "typecore-l10n",
@@ -6356,6 +6359,23 @@ dependencies = [
  "serde",
  "serde_json",
  "typecore-registry",
+]
+
+[[package]]
+name = "typecore-canvas"
+version = "0.1.0-preview.23"
+dependencies = [
+ "egui",
+ "libm",
+ "slideglance-draw",
+ "slideglance-font",
+ "slideglance-layout",
+ "slideglance-units",
+ "typecore-doc",
+ "typecore-model",
+ "typecore-registry",
+ "typecore-render",
+ "typecore-text",
 ]
 
 [[package]]
