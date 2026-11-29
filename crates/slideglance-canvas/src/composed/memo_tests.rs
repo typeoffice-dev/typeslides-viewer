@@ -25,6 +25,7 @@ use crate::drawn::{DrawnSlide, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
 use crate::place::SlideLayout;
+use crate::slide_layout::slide_layout;
 
 /// The keys of composing one Hangul word with the two-set layout.
 const KEYS: [&str; 6] = ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"];
@@ -116,7 +117,7 @@ fn composing_through_the_memo_draws_what_composing_without_it_draws() {
     let plain = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let mut elements = 0;
     for index in 0..deck.slides.len() {
-        let layout = SlideLayout::of(built, index);
+        let layout = slide_layout(built, index);
         let with = edit(fonts.edit_options());
         let without = edit(plain.options());
         assert!(with.text_memo.is_some() && without.text_memo.is_none());
@@ -168,7 +169,7 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
     let deck_model = DeckModel::of(built);
     let deck = Arc::clone(&deck_model.deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
-    let layout = SlideLayout::of(built, 0);
+    let layout = slide_layout(built, 0);
     let key = NodeKey::new("bodies/0").unwrap();
     let at = TextPos::new(0, 5);
     let mut composed = ComposedSlide::default();
@@ -235,7 +236,7 @@ fn the_memo_holds_the_same_over_many_keys() {
     let deck = Arc::clone(&deck_model.deck);
     let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
     let index = 1;
-    let layout = SlideLayout::of(built, index);
+    let layout = slide_layout(built, index);
     let options = edit(fonts.edit_options());
     let base = Arc::new(draw_slide(&deck, index, &options).unwrap());
     let key = NodeKey::new("long/0").unwrap();
@@ -279,7 +280,7 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
     let images = ImageCache::new(1 << 24);
     let (mut redrawn, mut whole) = (0, 0);
     for index in 0..deck.slides.len() {
-        let layout = SlideLayout::of(built, index);
+        let layout = slide_layout(built, index);
         let options = edit(fonts.edit_options());
         let base = Arc::new(draw_slide(&deck, index, &options).unwrap());
         let (w, h) = base.size();

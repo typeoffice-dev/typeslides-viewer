@@ -24,7 +24,7 @@ use super::{ComposedSlide, device_box, intersect, raster_box, wanted};
 use crate::drawn::{DrawnSlide, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
-use crate::place::SlideLayout;
+use crate::slide_layout::slide_layout;
 use slideglance_doc::read_folder;
 
 const FILE: &str = "slides/bodies.tsx";
@@ -104,7 +104,7 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
         ..fonts.options()
     };
     let base = drawn_of(&deck, &fonts);
-    let layout = SlideLayout::of(session.built().unwrap(), 0);
+    let layout = slide_layout(session.built().unwrap(), 0);
     let mut edit = EditState::default();
     let key = NodeKey::new(case.key).unwrap();
     let end = case.to.map_or(

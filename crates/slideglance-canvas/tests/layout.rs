@@ -15,7 +15,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
     Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, Place, PlanKey,
-    SlideCache, SlideLayout, SlideSurface, SlideTransform,
+    SlideCache, SlideLayout, SlideSurface, SlideTransform, slide_layout,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
@@ -60,7 +60,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
     let built = session.built().unwrap();
     let deck_model = DeckModel::of(built);
     let fonts = DeckFonts::new(&deck_model.deck, session.files(), session.fonts()).unwrap();
-    let layout = SlideLayout::of(built, laid).unwrap();
+    let layout = slide_layout(built, laid).unwrap();
     let state = State {
         index,
         session,
@@ -586,7 +586,7 @@ fn a_drop_in_a_layout_is_one_edit_that_rebuilds_and_redraws_one_slide() {
     let changes = state.session.take_drawn_changes();
     assert_eq!(changes.keys(SLIDE_UNIT).count(), 1);
     state.canvas.invalidate(&changes);
-    state.layout = SlideLayout::of(state.session.built().unwrap(), 0).unwrap();
+    state.layout = slide_layout(state.session.built().unwrap(), 0).unwrap();
     let drawn = state.canvas.cache().work();
     h.run();
     let s = h.state();
@@ -637,7 +637,7 @@ export default function Second() {
     files.insert("slides/second.tsx".into(), slide.as_bytes().to_vec());
     let session = Session::from_files(files, ENTRY, Some(app_fonts()));
     assert!(session.problem().is_none(), "{:?}", session.problem());
-    let layout = SlideLayout::of(session.built().unwrap(), 1).unwrap();
+    let layout = slide_layout(session.built().unwrap(), 1).unwrap();
     let refits = |key: &str| layout.refits(&NodeKey::new(key).unwrap());
     // A box with one item draws the item in its place.
     assert!(refits("second/0"), "the layout item");

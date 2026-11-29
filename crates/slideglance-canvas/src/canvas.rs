@@ -36,7 +36,6 @@ use crate::notes::NotesCache;
 use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::pointed::{Pointed, lands};
-use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
 use crate::surface::{SlideSurface, Surface};
 use crate::transform::{Arrangement, SlideTransform, Zoom};
@@ -687,7 +686,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     }
 
     /// With [`Canvas::label`] and `on`, publishes under the slide's node the words and
-    /// alternative text of its elements in reading order ([`slide_reading`]), a node each.
+    /// alternative text of its elements in reading order ([`Surface::reading`]), a node each.
     #[must_use]
     pub fn reading(mut self, on: bool) -> Self {
         self.reading = on;
@@ -703,7 +702,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         self
     }
 
-    /// The slide's laid-out tree from the build `deck` came from ([`SlideLayout::of`]), which
+    /// The slide's laid-out tree from the build `deck` came from ([`crate::slide_layout`]), which
     /// edit mode reads drops in a layout from and the elements whose composed words it fits
     /// again as the build will ([`SlideLayout::refits`]); without it every drag is a free move
     /// and composed words are drawn at their stated fit. A layout of another slide is not read.
@@ -789,16 +788,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// Draws the slide in all the space `ui` has left and takes this frame's input.
     pub fn show(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
         let label = self.label.clone();
-        let reading = self
-            .reading
-            .then(|| {
-                self.surface
-                    .deck()
-                    .slides
-                    .get(self.index)
-                    .map(|s| slide_reading(s))
-            })
-            .flatten();
+        let reading = self.reading.then(|| self.surface.reading(self.index));
         let out = self.show_slide(ui, state);
         // The slide's node stands where the slide is drawn, not over the space around it.
         if let (Some(_), Some(r)) = (label, out.slide) {

@@ -55,6 +55,8 @@ mod place;
 mod played;
 mod pointed;
 mod reading;
+mod slide_layout;
+mod slide_reading;
 mod style;
 mod surface;
 mod transform;
@@ -90,7 +92,9 @@ pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
 };
-pub use reading::{Reading, slide_reading};
+pub use reading::Reading;
+pub use slide_layout::slide_layout;
+pub use slide_reading::slide_reading;
 pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;
 pub use style::{HandleShape, OverlayStyle};
