@@ -231,16 +231,6 @@ impl SessionProduct for SlidesProduct {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn integrity_refused(&self, problem: &DocError) -> bool {
-        matches!(
-            problem.product::<DeckError>(),
-            Some(DeckError::Read(PptxError::Encryption(
-                CryptoError::Integrity
-            )))
-        )
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     fn unverified(&self, file: PathBuf, unlocking: Unlocking) -> Box<dyn Any + Send> {
         Box::new(SlidesEvent::Unverified { file, unlocking })
     }
