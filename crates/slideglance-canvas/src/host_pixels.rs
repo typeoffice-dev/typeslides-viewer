@@ -23,8 +23,7 @@ use std::sync::Arc;
 use egui::ColorImage;
 
 use crate::drawn::CanvasError;
-use slideglance_registry::kinds::SLIDE;
-use typecore_registry::part::PartChanges;
+use typecore_registry::part::{PartChanges, PartKind};
 
 /// The longest side of a raster made for a host, in pixels.
 pub const MAX_PIXELS_SIDE: usize = 4096;
@@ -120,7 +119,7 @@ pub(crate) struct Wanted {
     pub order: u64,
 }
 
-/// The identity of pixels held: the slide's key, its index and the size.
+/// The identity of pixels held: the page's key, its index and the size.
 pub(crate) type HeldKey = (String, usize, [usize; 2]);
 
 struct Held {
@@ -225,13 +224,14 @@ impl HostPixels {
         }
     }
 
-    /// Forgets the pixels of the slides `changes` names, or of every slide.
-    pub(crate) fn forget(&mut self, changes: &PartChanges) {
+    /// Forgets the pixels of the pages `changes` names among the parts of `kind` the pages
+    /// are, or of every page.
+    pub(crate) fn forget(&mut self, kind: PartKind, changes: &PartChanges) {
         match changes.all {
             true => self.held.clear(),
             false => self
                 .held
-                .retain(|(key, _, _), _| !changes.contains(SLIDE, key)),
+                .retain(|(key, _, _), _| !changes.contains(kind, key)),
         }
     }
 
@@ -264,10 +264,12 @@ mod tests {
     use std::sync::Arc;
 
     use egui::{Color32, ColorImage};
-    use slideglance_registry::kinds::SLIDE;
-    use typecore_registry::part::PartChanges;
+    use typecore_registry::part::{PartChanges, PartKind};
 
     use super::{HostPixels, Pixels, Wanted};
+
+    /// The kind of part the pages of these tests are.
+    const PAGE: PartKind = PartKind("page");
 
     fn ask(token: u64, key: &str, index: usize, size: [usize; 2], priority: i32) -> Wanted {
         Wanted {
@@ -456,7 +458,7 @@ mod tests {
         host.deliver("a", 0, [10, 5], Ok(pixels()), 2);
         host.take();
         host.want(ask(2, "b", 1, [10, 5], 0), 3).unwrap();
-        host.forget(&PartChanges::of(SLIDE, ["a"]));
+        host.forget(PAGE, &PartChanges::of(PAGE, ["a"]));
         assert_eq!(host.kept(), 0);
         host.want(ask(3, "a", 0, [10, 5], 0), 4).unwrap();
         assert_eq!(host.waiting(), 2, "asked again, drawn again");

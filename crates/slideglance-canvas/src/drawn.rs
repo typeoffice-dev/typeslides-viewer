@@ -648,7 +648,7 @@ impl SlideCache {
     /// ([`SlideCache::picture_ahead`]); none of them is shown as drawn again.
     pub fn invalidate(&mut self, changes: &PartChanges) {
         self.drops += 1;
-        self.host.forget(changes);
+        self.host.forget(SLIDE, changes);
         if changes.all {
             self.drawn.clear();
             self.sizes.clear();
