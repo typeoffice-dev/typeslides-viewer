@@ -412,7 +412,7 @@ fn a_thread_answers_where_the_ink_was_kept_and_builds_it() {
     match thread.wait_event(patience) {
         Some(Event::Built(snapshot)) => {
             let snapshot: slideglance_session::Snapshot<String> = snapshot;
-            let deck = snapshot.deck.unwrap();
+            let deck = snapshot.deck().cloned().unwrap();
             assert_eq!(content_parts(&deck.slides[1].slide), 1);
         }
         _ => panic!("no build"),
@@ -892,7 +892,7 @@ fn a_thread_says_which_ink_the_file_could_not_take() {
             },
             Some(Event::Built(snapshot)) => {
                 let snapshot: slideglance_session::Snapshot<String> = snapshot;
-                last_parts = Some(content_parts(&snapshot.deck.unwrap().slides[1].slide));
+                last_parts = Some(content_parts(&snapshot.deck().unwrap().slides[1].slide));
             }
             _ => panic!("an event the test does not expect"),
         }

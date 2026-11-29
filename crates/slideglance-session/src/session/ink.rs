@@ -96,7 +96,7 @@ struct Unwritten {
 /// The ink edits of a session that writes a PPTX file's ink in the background.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
-pub(super) struct InkWrites {
+pub(crate) struct InkWrites {
     /// What the writer calls after each write; none while the writes are made where the edit
     /// is answered.
     done: Option<Waker>,

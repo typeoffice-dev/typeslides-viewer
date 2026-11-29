@@ -337,7 +337,7 @@ fn a_thread_answers_where_the_change_was_kept_and_builds_it_and_its_own_write_is
         Some(Event::Built(snapshot)) => snapshot,
         _ => panic!("no build"),
     };
-    let deck = built.deck.unwrap();
+    let deck = built.deck().cloned().unwrap();
     assert!(deck.slides.iter().all(|s| s.slide.show == Some(false)));
     let end = Instant::now() + Duration::from_millis(1500);
     while let Some(left) = end.checked_duration_since(Instant::now()) {

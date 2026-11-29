@@ -97,7 +97,11 @@ impl Shown {
     /// Reads what the panels need of the snapshot just taken.
     fn adopt(&mut self) {
         let before = self.built.take();
-        self.built = self.snapshot.deck.clone().map(|deck| ShownBuilt { deck });
+        self.built = self
+            .snapshot
+            .deck()
+            .cloned()
+            .map(|deck| ShownBuilt { deck });
         self.errors = build_errors(&self.snapshot.placed);
         let language = self.ui_language;
         let (files, app, linked) = (
@@ -116,7 +120,7 @@ impl Shown {
         let Some(built) = &self.built else {
             return;
         };
-        let keys = &self.snapshot.slide_keys;
+        let keys = self.snapshot.slide_keys();
         let same_keys = self
             .runs_keys
             .as_ref()
@@ -265,7 +269,7 @@ impl Shown {
     /// The slide key index of the build shown.
     #[must_use]
     pub fn slide_keys(&self) -> &Arc<SlideKeys> {
-        &self.snapshot.slide_keys
+        self.snapshot.slide_keys()
     }
 
     /// The slides whose drawing changed since the snapshot before, taken.

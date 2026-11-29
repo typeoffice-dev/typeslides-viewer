@@ -34,7 +34,8 @@ use typecore_registry::part::PartChanges;
 use typecore_registry::steps::step;
 use typecore_session::SessionProduct;
 
-use super::{PackageNames, Session, Use, held_of, import_pptx};
+use super::slides::held_of;
+use super::{PackageNames, Session, Use, import_pptx};
 use slideglance_doc::ENTRY;
 
 /// Holds the memo a build runs on and gives it back where it was put when the build ends or is

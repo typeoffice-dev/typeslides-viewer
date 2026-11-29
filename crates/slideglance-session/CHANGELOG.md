@@ -7,6 +7,13 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed
 
+- `Snapshot::deck` and `Snapshot::slide_keys` are methods that read the presentation's part of the
+  snapshot (`SlidesSnapshot`, which holds them as fields); `slide_keys()` is empty for a snapshot
+  another product made.
+- `Session::bakes` is `Option<&Bakes>`: `None` for a product that corrects no picture.
+- The session is built for its product (`typecore_session::SessionProduct`), and keeps what the
+  product keeps of it as `Box<dyn Any + Send>`, read with `Session::product_state` and
+  `product_state_mut`.
 - `SlideKeys` and `ChangeWork` are `slideglance_doc`'s, and the slides two builds differ in are found
   beside the build that made them (`slideglance_doc::changes_between`, `drawn_changes_between`).
   The session holds and reports them as before.
