@@ -360,7 +360,7 @@ impl Viewer {
             Some(ShowRow {
                 id: command,
                 label: self.l10n.text(label.unwrap_or(spec.label)),
-                icon: spec.icon,
+                icon: command.icon(),
                 keys: shortcut_text(&self.l10n, command, notation),
                 enabled: self.enabled(command),
                 checked: self.checked(command),

@@ -29,6 +29,7 @@ use slideglance_viewer::command_row::{Chord, Input, MenuRow};
 use slideglance_viewer::commands::{
     COMMANDS, Command, MENU_BAR, Need, Notation, PRESENTER_TOP, STATUS_BAR, Slot, TOOLBAR,
     TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,
+    system_label,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
@@ -795,7 +796,7 @@ fn the_table_text_is_there_in_every_language() {
                         }
                     }
                     MenuRow::System(system) => {
-                        let _ = l10n.text(system.label());
+                        let _ = l10n.text(system_label(*system));
                     }
                     MenuRow::Separator | MenuRow::Windows => {}
                 }
@@ -1503,4 +1504,21 @@ fn export_pptx_runs_from_its_key_in_a_presentation_opened_from_memory() {
     frame(&ctx, &mut folder);
     press(&ctx, &mut folder, chord);
     assert!(folder.take_pptx().is_none());
+}
+
+/// Every icon a row names is one of the look's, so no button is drawn without the icon its
+/// row names.
+#[test]
+fn every_icon_a_row_names_is_one_of_the_look() {
+    for spec in COMMANDS {
+        if let Some(name) = spec.icon {
+            assert!(
+                slideglance_look::Icon::named(name.0).is_some(),
+                "{}: {}",
+                spec.id,
+                name.0
+            );
+            assert_eq!(spec.command.icon().map(|i| i.name()), Some(name.0));
+        }
+    }
 }
