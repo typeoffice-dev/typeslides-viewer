@@ -1,7 +1,7 @@
 //! Hiding slides from the slide show (viewer.md 「슬라이드 숨기기」): 「슬라이드 숨기기」 and
 //! 「숨기기 취소」 act on the slides picked in the slide list or in 「여러 슬라이드」, else on the
 //! slide shown, and the session writes the change where the presentation lives
-//! ([`typecore_session::Session::set_slides_hidden`]): the build that comes back draws the
+//! ([`SlidesSession::set_slides_hidden`]): the build that comes back draws the
 //! slides faded or not, and the show plays them or not.
 //!
 //! Picking: a press picks one slide and shows it; ⌘ (Ctrl) with a press adds a slide to the

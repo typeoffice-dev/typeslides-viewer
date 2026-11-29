@@ -99,7 +99,7 @@ impl From<PatchError> for SessionError {
 /// Why a session's value source query (`Session::value_source`) gives no answer.
 #[derive(Debug)]
 pub enum ValueSourceError {
-    /// No tree stands for the files held: the deck was never built, or its files fail before
+    /// No tree stands for the files held: the document was never built, or its files fail before
     /// evaluation, or the rest of a first build after its preview is still being made.
     Unevaluated,
     /// The session builds in a document variant other than the default, whose tree carries
@@ -113,7 +113,7 @@ impl fmt::Display for ValueSourceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ValueSourceError::Unevaluated => {
-                f.write_str("no evaluated tree stands for the deck's current sources")
+                f.write_str("no evaluated tree stands for the document's current sources")
             }
             ValueSourceError::Variant => {
                 f.write_str("values are found in the default document variant only")

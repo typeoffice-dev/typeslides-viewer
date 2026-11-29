@@ -9,12 +9,12 @@
 //! correction that is no longer written is never computed. A failed build adds to the queue.
 //! The queue runs on the apps' runner of long jobs (`typecore_apphost::jobs::JobRunner`), one
 //! computation at a time ([`BAKE_THREADS`]); a computation is one `PendingBake::run`, which
-//! reads the original through the deck's asset store and touches nothing of the session.
+//! reads the original through the document's asset store and touches nothing of the session.
 //!
 //! **What lands.** A computation that ends calls the waker the owner gave
 //! ([`Session::set_bake_waker`]); the owner then calls [`Session::poll_bakes`], which builds once
 //! with no file changed when any ended. That build takes a computed picture without computing it
-//! and names the slide that shows it among the drawn changes; a computation that failed, its
+//! and names the part that shows it among the drawn changes; a computation that failed, its
 //! original unreadable or its picture not corrected, is that build's diagnostic, and the builds
 //! after it report it without putting the picture off again until a file changes (the builder
 //! remembers the failure), so nothing is run again in a loop.
@@ -26,12 +26,12 @@
 //! running ends after its one `PendingBake::run`, and its thread with it.
 //!
 //! **The browser.** No thread runs there, and one computation takes seconds, so the web build
-//! runs none while the deck is edited: the provisional picture (the original corrected at most
-//! `typecore_registry::PREVIEW_SIZE`) is drawn, and a writer completes its copy of the deck
+//! runs none while the document is edited: the provisional picture (the original corrected at most
+//! `typecore_registry::PREVIEW_SIZE`) is drawn, and a writer completes its copy of the document
 //! (`typecore_registry::complete_bakes`) before it writes.
 //!
 //! Bound: the queue holds at most one computation for each corrected picture the last build put
-//! off, each a handle on the deck's asset store and no bytes of its own; one computation runs.
+//! off, each a handle on the document's asset store and no bytes of its own; one computation runs.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, PoisonError};
@@ -49,7 +49,7 @@ use super::Session;
 /// 150 MB while it is computed and takes every core it is given.
 pub const BAKE_THREADS: usize = 1;
 
-/// A computation by what it makes: its original's deck path and the corrections.
+/// A computation by what it makes: its original's document path and the corrections.
 #[cfg(not(target_arch = "wasm32"))]
 type Key = (String, Corrections);
 
@@ -121,18 +121,16 @@ impl Host {
                     wake();
                 }
             });
-            let started = self
-                .runner
-                .start(wake, "slideglance-bake", 1, move |control| {
-                    if control.cancelled() {
-                        return Ok(());
-                    }
-                    job.run()
-                });
+            let started = self.runner.start(wake, "document-bake", 1, move |control| {
+                if control.cancelled() {
+                    return Ok(());
+                }
+                job.run()
+            });
             match started {
                 Ok(id) => self.running = Some((id, key)),
                 // The system gave no thread: the picture stays provisional until a writer
-                // completes the deck.
+                // completes the document.
                 Err(e) => log::warn!("a corrected picture is not computed now: {e:?}"),
             }
         }
@@ -200,7 +198,7 @@ impl Session {
 
     /// Reads the computations of corrected pictures that ended: when one did, builds once with
     /// no file changed, which takes each computed picture (or reports why it failed) and names
-    /// the slides that show it among the drawn changes, and starts the next. `true` when it
+    /// the parts that show it among the drawn changes, and starts the next. `true` when it
     /// built. Nothing ends in the browser, where none runs.
     pub fn poll_bakes(&mut self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
@@ -212,7 +210,7 @@ impl Session {
         false
     }
 
-    /// Whether the corrected picture of the deck file `original` with `corrections` waits to be
+    /// Whether the corrected picture of the document file `original` with `corrections` waits to be
     /// computed or is being computed: the build shows its provisional picture meanwhile. Never in
     /// the browser, where the provisional picture stays.
     #[must_use]
@@ -239,7 +237,7 @@ impl Session {
     }
 
     /// The corrected pictures the session's builds computed and put off, for a writer that
-    /// completes its copy of the deck (`typecore_registry::complete_bakes`) on its own thread;
+    /// completes its copy of the document (`typecore_registry::complete_bakes`) on its own thread;
     /// `None` where the product corrects no picture.
     #[must_use]
     pub fn bakes(&self) -> Option<&Bakes> {

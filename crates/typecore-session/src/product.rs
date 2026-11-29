@@ -20,7 +20,7 @@ use crate::Waker;
 use crate::{DocumentFolder, Session};
 
 /// A package imported into a document's files, with what the product keeps of the import
-/// (TypeSlides: each slide's identifier in the package's slide list).
+/// (TypeSlides: each part's identifier in the package's part list).
 pub struct PackageImport {
     pub files: Sources,
     pub product: Box<dyn Any + Send>,
@@ -47,7 +47,7 @@ pub trait SessionProduct: Send + Sync + 'static {
     /// none or does not read.
     fn variant_choices(&self, files: &Sources) -> VariantChoices;
 
-    /// How many parts the screens count of `built` (TypeSlides: its slides).
+    /// How many parts the screens count of `built` (TypeSlides: its parts).
     fn part_count(&self, built: &Built) -> usize;
 
     /// Whether `shown` and `kept` are the same build, so the parts the memo names fresh

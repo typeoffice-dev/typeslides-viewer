@@ -1,16 +1,16 @@
-//! A session that lives on a thread of its own, for a window that must never wait for a deck:
+//! A session that lives on a thread of its own, for a window that must never wait for a document:
 //! the thread opens the document its product names (a folder or a package file), builds it, follows the changes made to it
 //! from outside and builds again, and hands the window a [`Snapshot`] of each build. The window
 //! keeps drawing the snapshot it holds while the thread works.
 //!
 //! A [`Session`] cannot leave the thread that made it (its build holds the script runtime and the
 //! layout plan, neither of which may cross threads), so the thread makes it and keeps it; what
-//! crosses is the snapshot, whose parts are shared, not copied, except the deck's module sources.
+//! crosses is the snapshot, whose parts are shared, not copied, except the document's module sources.
 //!
 //! **Changes from outside.** The watch wakes the thread at each change. The thread drains the
-//! watch and builds once the deck has been quiet for [`QUIET`], so a burst of writes is one
+//! watch and builds once the document has been quiet for [`QUIET`], so a burst of writes is one
 //! build. One build runs at a time: a change written while it runs waits in the watch and is
-//! taken by exactly one more build once the deck is quiet again, on the files as they are then;
+//! taken by exactly one more build once the document is quiet again, on the files as they are then;
 //! the build that ran is kept, since a build cannot stop half way through the fast path without
 //! leaving it inconsistent. A build that fails keeps the last one that succeeded
 //! ([`Snapshot::problem`]) and is not tried again until something changes.
@@ -183,7 +183,7 @@ impl<P: Send + 'static> SessionThread<P> {
         let _ = self.commands.send(Command::Run { id, job });
     }
 
-    /// Builds the deck in `selection` from now on ([`Session::set_variant`]); the thread answers
+    /// Builds the document in `selection` from now on ([`Session::set_variant`]); the thread answers
     /// [`Event::Variant`] and the snapshot of the build ([`Event::Built`]).
     pub fn set_variant(&self, selection: VariantSelection) {
         let _ = self.commands.send(Command::SetVariant(selection));
@@ -194,7 +194,7 @@ impl<P> Drop for SessionThread<P> {
     fn drop(&mut self) {
         // The thread ends at the stop; a build it runs finishes first, and the window does not
         // wait for it (the handle is let go, not joined). A write is the exception: closing the
-        // window or opening another presentation waits for the writes asked and not yet done and
+        // window or opening another document waits for the writes asked and not yet done and
         // for the ink answered and not yet in the file.
         let _ = self.commands.send(Command::Stop);
         let thread = self.thread.take();
@@ -271,7 +271,7 @@ impl<P> Worker<P> {
         let mut held = false;
         let mut told = false;
         // When the last change came, while one waits to be built.
-        // A change that reads as held (files written as the deck was read) is none.
+        // A change that reads as held (files written as the document was read) is none.
         let waiting = session.needs_drain() && session.outside_change().unwrap_or(true);
         let mut last: Option<Instant> = waiting.then(Instant::now);
         loop {
@@ -297,7 +297,7 @@ impl<P> Worker<P> {
             };
             match command {
                 Ok(Command::Changed) => {
-                    // The session's own write (slides hidden) is no change to take.
+                    // The session's own write (parts hidden) is no change to take.
                     match session.outside_change() {
                         Ok(true) => {}
                         Ok(false) => continue,
@@ -409,7 +409,7 @@ impl<P> Worker<P> {
                             }
                         }
                         // Back: followed again and read whole at once, held or not, as it was
-                        // opened (viewer.md 「폴더가 없어짐」, 「PPTX 파일이 없어짐」).
+                        // opened (viewer.md 「폴더가 없어짐」, 「package 파일이 없어짐」).
                         Some(false) => {
                             last = None;
                             if !self.take(session) {
@@ -443,7 +443,7 @@ impl<P> Worker<P> {
     /// Drains the watch and builds what it reported; says whether the window still listens.
     fn take(&self, session: &mut Session) -> bool {
         match session.poll() {
-            // A drain that changed nothing the deck builds from (the write lock, a gone
+            // A drain that changed nothing the document builds from (the write lock, a gone
             // folder) still changes what the screens show of the session.
             Ok(_) => {
                 let product = Arc::clone(session.product());

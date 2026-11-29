@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::sleep;
 use std::time::Duration;
+use typecore_session::Session;
 
 use egui::Context;
 
@@ -246,7 +247,7 @@ fn dropping_a_running_export_stops_it_at_its_next_slide() {
 
     let (_answers, cancel) = running(&mut v, 0, 2);
     let files = slideglance_doc::read_folder(&deck()).unwrap();
-    v.open(typecore_session::Session::view_files(
+    v.open(Session::view_files(
         files,
         slideglance_doc::ENTRY,
         Some(common::app_fonts()),
@@ -403,7 +404,7 @@ fn a_page_that_cannot_be_written_is_named_by_its_slide_in_the_deck_not_by_its_pa
         "the deck's slide order is what this test moves"
     );
     std::fs::write(root.join("deck.tsx"), moved).unwrap();
-    let v = Viewer::new(typecore_session::Session::view(&root, Some(common::app_fonts())).unwrap());
+    let v = Viewer::new(Session::view(&root, Some(common::app_fonts())).unwrap());
     let snapshot = v.pdf_snapshot(false).unwrap();
     assert_eq!(snapshot.page_count(), 2);
     let link = PdfExportError::Pdf(PdfError::UnsafeLink {
@@ -658,7 +659,7 @@ fn a_presentation_opened_from_a_path_names_the_export_and_one_handed_over_takes_
     );
     // A session handed over has no path: the host's defaults, never the last path's.
     let files = slideglance_doc::read_folder(&deck()).unwrap();
-    v.open(typecore_session::Session::view_files(
+    v.open(Session::view_files(
         files,
         slideglance_doc::ENTRY,
         Some(common::app_fonts()),

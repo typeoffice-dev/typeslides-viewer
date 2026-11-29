@@ -28,15 +28,15 @@ use typecore_model::assets::AssetError;
 use super::Place;
 use super::Session;
 
-/// Where a change of the slides' hidden state was kept.
+/// Where a change of the parts' hidden state was kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Saved {
-    /// Written into the deck folder or the PPTX file the session reads.
+    /// Written into the document folder or the package file the session reads.
     File,
-    /// Written into the PPTX file the session reads, which carried a digital signature over a
-    /// part the change rewrote: the signature was dropped, as PowerPoint drops it.
+    /// Written into the package file the session reads, which carried a digital signature over a
+    /// part the change rewrote: the signature was dropped, as the product's application drops it.
     FileSignatureDropped,
-    /// Held in memory only: the session reads its deck from no file, and the change is gone
+    /// Held in memory only: the session reads its document from no file, and the change is gone
     /// when it closes.
     Memory,
 }
@@ -60,7 +60,7 @@ impl Stamp {
     }
 }
 
-/// The PPTX file as the session last wrote it, shared with the thread that writes its ink. The
+/// The package file as the session last wrote it, shared with the thread that writes its ink. The
 /// thread holds the lock from the rename on until the stamp of the file it renamed into place
 /// is set, so a look at the file under the lock finds the stamp of the last write finished.
 #[cfg(not(target_arch = "wasm32"))]
@@ -91,8 +91,8 @@ impl Session {
     /// Whether what the watch holds is a change made from outside, for a window that waits
     /// for one before it takes the changes: drains the watch and keeps what it reports for the
     /// next drain, unless all it reports is the session's own write (files that read as held,
-    /// the PPTX file as the session wrote it, the write lock taken and let go), which is let
-    /// go. A deck gone, or nothing followed, answers `true`: the next drain finds out.
+    /// the package file as the session wrote it, the write lock taken and let go), which is let
+    /// go. A document gone, or nothing followed, answers `true`: the next drain finds out.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn outside_change(&mut self) -> Result<bool, SessionError> {
         let Some(followed) = &self.followed else {
@@ -121,8 +121,8 @@ impl Session {
         Ok(self.stashed.is_some())
     }
 
-    /// `report` without the session's own write: the paths of a deck folder whose files read
-    /// as held, and for a PPTX file, a file whose length and time are those it wrote.
+    /// `report` without the session's own write: the paths of a document folder whose files read
+    /// as held, and for a package file, a file whose length and time are those it wrote.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn without_own(&self, mut report: Report) -> Result<Report, SessionError> {
         match self.followed.as_ref().map(|f| &f.place) {

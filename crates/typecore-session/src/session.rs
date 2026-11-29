@@ -1,4 +1,4 @@
-//! The session: the one owner of an open deck's sources and the build made from them.
+//! The session: the one owner of an open document's sources and the build made from them.
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,20 +84,20 @@ pub enum FollowedPlace<'a> {
     },
 }
 
-/// A deck folder a session reads, and writes to unless it only views it.
+/// A document folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
 struct Folder {
     root: PathBuf,
     /// What the product keeps in and beside the folder.
     kept: &'static DocumentFolder,
-    // Held for as long as the session; dropping it releases the deck. `None` for a session
-    // that only views the deck.
+    // Held for as long as the session; dropping it releases the document. `None` for a session
+    // that only views the document.
     _lock: Option<WriteLock>,
-    /// The program holding the write lock, for a session that only views the deck.
+    /// The program holding the write lock, for a session that only views the document.
     writer: Option<Holder>,
 }
 
-/// A PPTX file a session views, imported again when it changes.
+/// A package file a session views, imported again when it changes.
 #[cfg(not(target_arch = "wasm32"))]
 struct Package {
     file: PathBuf,
@@ -110,12 +110,12 @@ struct Package {
     /// again waives the check only while the file still has them; a file that changed is
     /// checked, and refused as the first open was when it fails.
     waived: Option<FileDigest>,
-    /// The file as the session last wrote it ([`Session::set_slides_hidden`], the ink): a change the
+    /// The file as the session last wrote it (a change of the product's own): a change the
     /// watch reports of the file still so is the session's own and is not imported again.
     own: Own,
 }
 
-/// Where a session's deck lives on disk, with the watch on it.
+/// Where a session's document lives on disk, with the watch on it.
 #[cfg(not(target_arch = "wasm32"))]
 struct Followed {
     place: Place,
@@ -152,16 +152,16 @@ impl Followed {
     }
 }
 
-/// An open deck: its files, the last build, the history of changes, and for a deck opened
+/// An open document: its files, the last build, the history of changes, and for a document opened
 /// from a folder, the write lock and the watch on it.
 ///
 /// Every change goes through the session: an edit applies its source patches, writes the
-/// files it changed when the deck has a folder, records how to undo it and builds the deck
+/// files it changed when the document has a folder, records how to undo it and builds the document
 /// again through the fast path.
 ///
 /// Bound: the module sources whole, and of every other file its bytes up to the asset budget
 /// in one store the session's files, the memo's build and the session's build share
-/// ([`Sources`]); released after every build, for a deck opened from a folder or a package.
+/// ([`Sources`]); released after every build, for a document opened from a folder or a package.
 pub struct Session {
     files: Sources,
     entry: String,
@@ -173,8 +173,8 @@ pub struct Session {
     built: Option<Built>,
     /// Why the current files do not build, when they do not.
     problem: Option<DocError>,
-    /// Why the PPTX file the session views could not be imported again when it last changed;
-    /// the deck as imported before stays.
+    /// Why the package file the session views could not be imported again when it last changed;
+    /// the document as imported before stays.
     reimport: Option<DocError>,
     /// Whether `reimport` is a problem the last import again found and nobody took yet
     /// ([`Session::take_reimport_problem`]).
@@ -182,25 +182,25 @@ pub struct Session {
     history: History,
     /// The files changed since the last build.
     changed: Changed,
-    /// The slides whose applied values the builds since the last [`Session::take_changes`]
+    /// The parts whose applied values the builds since the last [`Session::take_changes`]
     /// changed.
     part_changes: PartChanges,
-    /// The slides whose drawing the builds since the last [`Session::take_drawn_changes`]
+    /// The parts whose drawing the builds since the last [`Session::take_drawn_changes`]
     /// changed.
     drawn_changes: PartChanges,
     /// The font files of the last build that succeeded ([`Session::font_files`]).
     font_files: Arc<FontFiles>,
     /// Whether a font file changed since `font_files` was read.
     fonts_stale: bool,
-    /// Whether the session only views the deck: it takes changes made from outside and
+    /// Whether the session only views the document: it takes changes made from outside and
     /// refuses every change of its own.
     viewing: bool,
     /// The document variant the session builds in (viewer.md 「문서 변형」): the default of every
     /// axis until a window chooses another.
     variant: VariantSelection,
-    /// The deck's variant settings as its config last read; none for a deck without them.
+    /// The document's variant settings as its config last read; none for a document without them.
     variants: Arc<VariantChoices>,
-    /// Where the files the deck's pictures link are read from ([`Session::linked`]).
+    /// Where the files the document's pictures link are read from ([`Session::linked`]).
     linked: Option<Arc<dyn LinkedSource>>,
     #[cfg(not(target_arch = "wasm32"))]
     followed: Option<Followed>,
@@ -230,7 +230,7 @@ pub struct Session {
 /// What a session is opened for, fixed before its first build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Use {
-    /// To write the deck: its builds put off computing corrected pictures.
+    /// To write the document: its builds put off computing corrected pictures.
     Write,
     /// To view it: its builds compute them.
     View,
@@ -253,7 +253,7 @@ impl Session {
     }
 
     /// A session over `files` that nothing is built of yet, for `using`: a session that writes
-    /// its deck has its builds put off computing corrected pictures (`Bakes::set_deferred`), one
+    /// its document has its builds put off computing corrected pictures (`Bakes::set_deferred`), one
     /// that views it computes them in its builds.
     pub fn unbuilt(
         product: Arc<dyn SessionProduct>,
@@ -304,7 +304,7 @@ impl Session {
 
     /// [`Session::with_sources`] whose first build runs in steps
     /// ([`slideglance_doc::Memo::build_stepping`]): it yields after the evaluation, after each
-    /// slide built and as the layout starts, so an owner with no thread to spare (the browser)
+    /// part built and as the layout starts, so an owner with no thread to spare (the browser)
     /// runs it between its frames. Run to its end it makes what the build at once makes.
     pub async fn with_sources_stepping(
         product: Arc<dyn SessionProduct>,
@@ -513,18 +513,18 @@ impl Session {
         Ok(session)
     }
 
-    /// Where the files the deck's pictures link (`a:blip@r:link`, `asvg:svgBlip@r:link`)
-    /// are read from, for the renderer's `RenderOptions::linked`: the deck folder, or the
-    /// folder of the PPTX file, each file read when a drawn picture first needs it, as
-    /// PowerPoint 16.114 loads a reachable linked picture without asking. Made again when a
-    /// viewed PPTX file is imported again, so a linked file changed meanwhile is read again;
-    /// an edit keeps it, since no edit makes a link. `None` for a deck held in memory and in
+    /// Where the files the document's pictures link (`a:blip@r:link`, `asvg:svgBlip@r:link`)
+    /// are read from, for the renderer's `RenderOptions::linked`: the document folder, or the
+    /// folder of the package file, each file read when a drawn picture first needs it, as
+    /// the product's application loads a reachable linked picture without asking. Made again when a
+    /// viewed package file is imported again, so a linked file changed meanwhile is read again;
+    /// an edit keeps it, since no edit makes a link. `None` for a document held in memory and in
     /// the browser, which reach no file.
     pub fn linked(&self) -> Option<&Arc<dyn LinkedSource>> {
         self.linked.as_ref()
     }
 
-    /// Makes the reader of the deck's linked files for where the deck lives.
+    /// Makes the reader of the document's linked files for where the document lives.
     #[cfg(not(target_arch = "wasm32"))]
     fn read_linked(&mut self) {
         let Some(followed) = &self.followed else {
@@ -537,7 +537,7 @@ impl Session {
         self.linked = reader.map(|reader| Arc::new(reader) as Arc<dyn LinkedSource>);
     }
 
-    /// The states of the deck the screens draw: where its builds stand, the program writing
+    /// The states of the document the screens draw: where its builds stand, the program writing
     /// it, and whether it is still where it was opened from.
     pub fn state(&self) -> State<'_> {
         let build = match (&self.built, &self.problem) {
@@ -581,7 +581,7 @@ impl Session {
         SourceState::Fixed
     }
 
-    /// Reads again who holds the write lock, for a session that only views a deck folder.
+    /// Reads again who holds the write lock, for a session that only views a document folder.
     #[cfg(not(target_arch = "wasm32"))]
     fn read_writer(&mut self) {
         if !self.viewing {
@@ -614,7 +614,7 @@ impl Session {
     }
 
     /// Where the session's document lives on disk, for a product that writes its own change
-    /// there (a viewing session's hidden slides and ink); `None` for a document in memory.
+    /// there (a viewing session's hidden parts and ink); `None` for a document in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn followed_place(&self) -> Option<FollowedPlace<'_>> {
         Some(match &self.followed.as_ref()?.place {
@@ -653,17 +653,17 @@ impl Session {
         self.build();
     }
 
-    /// Whether the session only views its deck ([`Session::view`]).
+    /// Whether the session only views its document ([`Session::view`]).
     pub fn is_viewing(&self) -> bool {
         self.viewing
     }
 
-    /// The deck's files, by deck path.
+    /// The document's files, by document path.
     pub fn files(&self) -> &Sources {
         &self.files
     }
 
-    /// The app font set the deck is measured in, which its drawing takes too.
+    /// The app font set the document is measured in, which its drawing takes too.
     pub fn fonts(&self) -> Option<&Arc<AppFonts>> {
         self.fonts.as_ref()
     }
@@ -676,8 +676,8 @@ impl Session {
     /// The tree the last build evaluated from the files held, with the selection of the
     /// variant viewed applied, by borrow: it is the tree the memo keeps for its next build, so
     /// reading it evaluates and copies nothing, and an edit replaces it with its own build's
-    /// tree, per edit and not per deck. `None` when no tree stands for the files held: the
-    /// deck was never built, or the files fail before evaluation (a module that does not
+    /// tree, per edit and not per document. `None` when no tree stands for the files held: the
+    /// document was never built, or the files fail before evaluation (a module that does not
     /// transform or does not run) and the memo's tree is an older files' tree. A build that
     /// evaluated and failed after it (a model error) leaves its tree, so an editor still finds
     /// where the diagnostics stand.
@@ -698,10 +698,10 @@ impl Session {
         self.problem.as_ref()
     }
 
-    /// The diagnostics of [`Session::problem`], each with the slide and the element it stands
+    /// The diagnostics of [`Session::problem`], each with the part and the element it stands
     /// on as a reader finds them ([`place_diagnostics`]); empty while the files build. Only an
     /// evaluation that ran on the files held places them: what failed before it (a module that
-    /// does not transform or does not run) stands on no slide, since the tree kept is an older
+    /// does not transform or does not run) stands on no part, since the tree kept is an older
     /// files' tree.
     #[must_use]
     pub fn placed_problems(&self) -> Vec<PlacedDiagnostic> {
@@ -725,14 +725,14 @@ impl Session {
         }
     }
 
-    /// Why the PPTX file viewed could not be imported again when it last changed; `None` once
-    /// an import of it succeeds. The deck as imported before stays, built as it was: the
-    /// screens show it as they did (viewer.md, the PPTX row of 「열기」).
+    /// Why the package file viewed could not be imported again when it last changed; `None` once
+    /// an import of it succeeds. The document as imported before stays, built as it was: the
+    /// screens show it as they did (viewer.md, the package row of 「열기」).
     pub fn reimport_problem(&self) -> Option<&DocError> {
         self.reimport.as_ref()
     }
 
-    /// The problem the last import again of the PPTX file viewed found, once: `None` when it
+    /// The problem the last import again of the package file viewed found, once: `None` when it
     /// was taken already or no import failed since. The viewer asks the integrity question
     /// again of a file that changed and fails its check.
     pub fn take_reimport_problem(&mut self) -> Option<&DocError> {
@@ -743,9 +743,9 @@ impl Session {
         }
     }
 
-    /// The file of the PPTX package viewed and how it is unlocked: its password, and never an
-    /// integrity answer, which is bound to the bytes it was given for. `None` for a deck that
-    /// is no PPTX file.
+    /// The file of the package viewed and how it is unlocked: its password, and never an
+    /// integrity answer, which is bound to the bytes it was given for. `None` for a document that
+    /// is no package file.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn package_file(&self) -> Option<(PathBuf, Unlocking)> {
         match &self.followed.as_ref()?.place {
@@ -770,7 +770,7 @@ impl Session {
         self.memo.held()
     }
 
-    /// Sets the bytes of the files that are not modules a deck opened from a folder or a
+    /// Sets the bytes of the files that are not modules a document opened from a folder or a
     /// package holds, with its builds, after building ([`ASSET_BUDGET`] by default), releasing
     /// past it now. A session over files in memory has nothing to read them again from and
     /// releases nothing.
@@ -789,14 +789,14 @@ impl Session {
         self.history.set_limit(limit);
     }
 
-    /// The slides whose applied values changed since the last call, for an
+    /// The parts whose applied values changed since the last call, for an
     /// [`AppliedCache`](crate::AppliedCache) to drop.
     pub fn take_changes(&mut self) -> PartChanges {
         std::mem::take(&mut self.part_changes)
     }
 
-    /// The slides whose drawing changed since the last call, for a canvas to draw again:
-    /// what [`Session::take_changes`] reports, and the slides whose pictures, charts or
+    /// The parts whose drawing changed since the last call, for a canvas to draw again:
+    /// what [`Session::take_changes`] reports, and the parts whose pictures, charts or
     /// diagrams changed ([`drawn_changes_between`]).
     pub fn take_drawn_changes(&mut self) -> PartChanges {
         std::mem::take(&mut self.drawn_changes)
@@ -804,16 +804,16 @@ impl Session {
 
     /// Builds again with no file changed, after faces the app font set was waiting for
     /// arrived ([`AppFonts::generation`]): the build measures with them, laying out again what
-    /// the faces that stood in for them laid out, and the slides it changed are drawn again.
-    /// No other slide is: a slide whose text asked for a face that had not arrived was not
-    /// drawn (it waits, viewer.md D11), so nothing of it is kept, and a slide that was drawn
+    /// the faces that stood in for them laid out, and the parts it changed are drawn again.
+    /// No other part is: a part whose text asked for a face that had not arrived was not
+    /// drawn (it waits, viewer.md D11), so nothing of it is kept, and a part that was drawn
     /// used only faces that had arrived and draws the same.
     pub fn faces_arrived(&mut self) {
         self.build();
     }
 
-    /// The deck's document variants: each axis's options as its config names them, none for a
-    /// deck without them (an imported PPTX file has no config).
+    /// The document's variants: each axis's options as its config names them, none for a
+    /// document without them (an imported package file has no config).
     pub fn variants(&self) -> &Arc<VariantChoices> {
         &self.variants
     }
@@ -823,10 +823,10 @@ impl Session {
         &self.variant
     }
 
-    /// Builds the deck in `selection` from now on (viewer.md 「문서 변형」): the whole deck is
+    /// Builds the document in `selection` from now on (viewer.md 「문서 변형」): the whole document is
     /// built again once, and every build after it, an edit's included, is made in it. An option
-    /// the deck does not have is its axis's default. Changes nothing of the deck's files, so a
-    /// session that only views its deck takes it too.
+    /// the document does not have is its axis's default. Changes nothing of the document's files, so a
+    /// session that only views its document takes it too.
     pub fn set_variant(&mut self, selection: VariantSelection) {
         let selection = known_selection(&self.variants, selection);
         if selection == self.variant {
@@ -849,11 +849,11 @@ impl Session {
     /// file an earlier change of the same call created, and builds once.
     ///
     /// All or nothing: a change that does not apply (a patch outside its file, a path that
-    /// leaves the deck, a file that cannot be written to the deck folder) leaves the files
-    /// held, the deck folder, the history and the build as they were. One undo takes the whole
+    /// leaves the document, a file that cannot be written to the document folder) leaves the files
+    /// held, the document folder, the history and the build as they were. One undo takes the whole
     /// step back and one redo applies it again. The build is the fast path's, and rebuilds the
-    /// slides whose modules (and the modules importing them) the changes touch; a file that is
-    /// no module (a picture, a font, a preserved part) builds the deck again, as any edit to
+    /// parts whose modules (and the modules importing them) the changes touch; a file that is
+    /// no module (a picture, a font, a preserved part) builds the document again, as any edit to
     /// one does.
     pub fn edit_changes(&mut self, changes: &[Change]) -> Result<(), SessionError> {
         self.writable()?;
@@ -1038,7 +1038,7 @@ impl Session {
     ///
     /// The changes are built before anything is written: `judge` reads the session with them
     /// built (its build, problem and evaluated tree) and refuses them by returning its reason.
-    /// A refused change is taken back from the files held and built again, and leaves the deck
+    /// A refused change is taken back from the files held and built again, and leaves the document
     /// folder and the history as they were; the reason is returned. A kept change is written
     /// and recorded, and `Ok(None)` returned. The builds are the fast path's: the changes'
     /// modules, and those importing them, once forward and, when refused, once back.
@@ -1046,7 +1046,7 @@ impl Session {
     /// # Errors
     ///
     /// [`SessionError::Viewing`] for a session that only views; [`SessionError::BadPath`] for a
-    /// write that leaves the deck; [`SessionError::Part`] for a part naming no change; what a
+    /// write that leaves the document; [`SessionError::Part`] for a part naming no change; what a
     /// change that does not apply or a write that fails refuses. The files held, the folder
     /// and the history are then as they were.
     pub fn agent_changes<R>(
@@ -1145,7 +1145,7 @@ impl Session {
         Ok(true)
     }
 
-    /// Takes changes made to the deck folder from outside: reads each of `paths` again and
+    /// Takes changes made to the document folder from outside: reads each of `paths` again and
     /// records what differs from the files held as one step of the history. Returns whether
     /// anything differed.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1183,8 +1183,8 @@ impl Session {
             };
             changes.extend(Change::between(path, held.as_deref(), now.as_deref()));
         }
-        // Files missing because the whole folder went are not removed from the deck: the
-        // next drain finds it gone and keeps the deck as it was.
+        // Files missing because the whole folder went are not removed from the document: the
+        // next drain finds it gone and keeps the document as it was.
         if missing && !root.is_dir() {
             return Ok(false);
         }
@@ -1194,9 +1194,9 @@ impl Session {
         self.take_outside_changes(changes, lost)
     }
 
-    /// Takes a change made to the deck's files from outside: each file at a path of `files` now
+    /// Takes a change made to the document's files from outside: each file at a path of `files` now
     /// holds those bytes, `None` for one taken out. Enters the history as one step
-    /// ([`Origin::External`]) for a session that writes its deck, and builds again; answers
+    /// ([`Origin::External`]) for a session that writes its document, and builds again; answers
     /// whether anything differed from what the session holds. A file whose released bytes
     /// cannot be read again is taken whole, and the history before it is dropped.
     pub fn take_outside(
@@ -1226,9 +1226,9 @@ impl Session {
         self.take_outside_changes(changes, lost)
     }
 
-    /// Takes back what the deck's folder holds at the paths of `folder` after writes that did
+    /// Takes back what the document's folder holds at the paths of `folder` after writes that did
     /// not reach it, so the session holds what the folder does: the edit that made them is
-    /// refused. The history is dropped, as its steps no longer follow from the files; the deck
+    /// refused. The history is dropped, as its steps no longer follow from the files; the document
     /// is built again.
     pub fn refuse_writes(
         &mut self,
@@ -1276,7 +1276,7 @@ impl Session {
             mark: None,
         }
         .apply(&mut self.files)?;
-        // A session that only views its deck never undoes, so it keeps no history.
+        // A session that only views its document never undoes, so it keeps no history.
         if !self.viewing {
             self.history.record(back);
         }
@@ -1288,11 +1288,11 @@ impl Session {
     /// Takes the changes the watch reported since the last call, without waiting. A canvas
     /// showing the session calls it every [`DRAIN_INTERVAL`](crate::DRAIN_INTERVAL).
     ///
-    /// A deck folder or a PPTX file that is no longer where it was opened from changes
+    /// A document folder or a package file that is no longer where it was opened from changes
     /// nothing: the files and the last build stay as they were and [`Session::state`] reports
-    /// it gone. When it is back, it is watched again and read whole. A view of a deck folder
+    /// it gone. When it is back, it is watched again and read whole. A view of a document folder
     /// reads the write lock's holder again when the lock file changes. Returns whether the
-    /// deck was built again.
+    /// document was built again.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn poll(&mut self) -> Result<bool, SessionError> {
         self.follow(None)
@@ -1305,7 +1305,7 @@ impl Session {
         self.follow(Some(timeout))
     }
 
-    /// Calls `waker` whenever the watch on the deck takes a change, from the watcher's thread:
+    /// Calls `waker` whenever the watch on the document takes a change, from the watcher's thread:
     /// a window asks for a frame there and drains then ([`Session::needs_drain`]), so it asks
     /// for none while nothing changes.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1320,7 +1320,7 @@ impl Session {
 
     /// Whether the folder or the file went from where it was opened, `Some(true)`, or came
     /// back there, `Some(false)`, since the session last looked; `None` while it stays as it
-    /// was and for a deck nothing follows. One look at the file system.
+    /// was and for a document nothing follows. One look at the file system.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn place_moved(&self) -> Option<bool> {
         let followed = self.followed.as_ref()?;
@@ -1332,8 +1332,8 @@ impl Session {
         }
     }
 
-    /// Whether a drain has something to take: the watch holds a change, or the deck is gone and
-    /// a drain looks for it again; `false` for a deck nothing follows.
+    /// Whether a drain has something to take: the watch holds a change, or the document is gone and
+    /// a drain looks for it again; `false` for a document nothing follows.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn needs_drain(&self) -> bool {
         self.followed
@@ -1342,7 +1342,7 @@ impl Session {
     }
 
     /// The changed paths the watch holds until the next drain, at most
-    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY), 0 while the deck is gone; `None` for a deck
+    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY), 0 while the document is gone; `None` for a document
     /// nothing follows.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn watch_pending(&self) -> Option<usize> {
@@ -1351,7 +1351,7 @@ impl Session {
     }
 
     /// Drains the watch, or waits up to `wait` for its first report, and takes what it
-    /// reports; follows the deck gone and back.
+    /// reports; follows the document gone and back.
     #[cfg(not(target_arch = "wasm32"))]
     fn follow(&mut self, wait: Option<Duration>) -> Result<bool, SessionError> {
         // The file is imported as the ink written later makes it.
@@ -1375,7 +1375,7 @@ impl Session {
             Some(timeout) => watch.wait(timeout),
             None => watch.drain(),
         };
-        // Read after the drain: what a removal reported is left untaken once the deck is gone.
+        // Read after the drain: what a removal reported is left untaken once the document is gone.
         if !followed.here() {
             followed.watch = None;
             self.read_writer();
@@ -1389,7 +1389,7 @@ impl Session {
         if report.lock {
             self.read_writer();
         }
-        // A deck folder's own writes read as held, which its sync finds; a PPTX file is known
+        // A document folder's own writes read as held, which its sync finds; a package file is known
         // by how it was written, before it is imported again.
         let report = match &self.followed {
             Some(Followed {
@@ -1401,7 +1401,7 @@ impl Session {
         self.take_report(report)
     }
 
-    /// The deck folder's root, for a deck opened from one.
+    /// The document folder's root, for a document opened from one.
     #[cfg(not(target_arch = "wasm32"))]
     fn root(&self) -> Option<&Path> {
         match &self.followed.as_ref()?.place {
@@ -1410,8 +1410,8 @@ impl Session {
         }
     }
 
-    /// Syncs what a drain reported: its paths, or every file of the deck on disk and held
-    /// when more changed than the watch holds; for a PPTX file, imports it again.
+    /// Syncs what a drain reported: its paths, or every file of the document on disk and held
+    /// when more changed than the watch holds; for a package file, imports it again.
     #[cfg(not(target_arch = "wasm32"))]
     fn take_report(&mut self, report: Report) -> Result<bool, SessionError> {
         if report.paths.is_empty() && !report.everything {
@@ -1426,8 +1426,8 @@ impl Session {
         }
     }
 
-    /// Takes the deck whole from where it lives: every file of the deck folder on disk and
-    /// held, or the PPTX file imported again.
+    /// Takes the document whole from where it lives: every file of the document folder on disk and
+    /// held, or the package file imported again.
     #[cfg(not(target_arch = "wasm32"))]
     fn take_whole(&mut self) -> Result<bool, SessionError> {
         let Some(followed) = &self.followed else {
@@ -1459,9 +1459,9 @@ impl Session {
                         Ok(changed)
                     }
                     Err(e) => {
-                        // The deck as last imported stays shown, with no bar; the next change
+                        // The document as last imported stays shown, with no bar; the next change
                         // imports it again.
-                        log::warn!("the viewed PPTX file could not be imported again: {e}");
+                        log::warn!("the viewed package file could not be imported again: {e}");
                         self.reimport = Some(e);
                         self.reimport_fresh = true;
                         Ok(false)
@@ -1472,7 +1472,7 @@ impl Session {
         }
     }
 
-    /// Takes the files a PPTX file was imported again into in place of those held, marking
+    /// Takes the files a package file was imported again into in place of those held, marking
     /// as changed the files whose content differs, and builds again. Returns whether any did.
     #[cfg(not(target_arch = "wasm32"))]
     fn take_import(&mut self, files: Sources) -> bool {
@@ -1492,7 +1492,7 @@ impl Session {
         true
     }
 
-    /// Refuses a change of the session's own when it only views its deck.
+    /// Refuses a change of the session's own when it only views its document.
     fn writable(&self) -> Result<(), SessionError> {
         match self.viewing {
             true => Err(SessionError::Viewing),
@@ -1537,8 +1537,8 @@ impl Session {
         written
     }
 
-    /// Writes `paths` from the files held into the deck folder, if the deck has one, never
-    /// through a link that leads out of the deck folder. Stops at the first path that fails.
+    /// Writes `paths` from the files held into the document folder, if the document has one, never
+    /// through a link that leads out of the document folder. Stops at the first path that fails.
     #[cfg(not(target_arch = "wasm32"))]
     fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
         let Some(root) = self.root() else {
@@ -1555,7 +1555,7 @@ impl Session {
         if let Some(root) = self.root() {
             for path in paths {
                 if let Err(refused) = self.write_one(root, path) {
-                    log::warn!("the deck folder keeps a file it could not put back: {refused}");
+                    log::warn!("the document folder keeps a file it could not put back: {refused}");
                 }
             }
         }
@@ -1582,7 +1582,7 @@ impl Session {
     fn write_back(&self, _paths: &BTreeSet<String>) {}
 
     /// Notes `paths` for the host to write into the browser folder
-    /// ([`Session::take_writes`]); a deck in memory has nowhere to write them.
+    /// ([`Session::take_writes`]); a document in memory has nowhere to write them.
     #[cfg(target_arch = "wasm32")]
     fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
         if let Some(place) = &self.browser {
@@ -1597,9 +1597,9 @@ impl Session {
         }
     }
 
-    /// Takes `built` as the session's build: the slides it changed, read from its `fresh`
-    /// slides ([`Memo::fresh_slides`]) when they are known against the session's build and no
-    /// key names two slides, from every slide otherwise; its slide key index; and the font
+    /// Takes `built` as the session's build: the parts it changed, read from its `fresh`
+    /// parts ([`Memo::fresh_slides`]) when they are known against the session's build and no
+    /// key names two parts, from every part otherwise; its part key index; and the font
     /// files it was made with where one changed since they were read.
     pub(crate) fn take_built(&mut self, built: Built, fresh: Option<&[usize]>) {
         let (changes, drawn) =
@@ -1614,7 +1614,7 @@ impl Session {
         }
     }
 
-    /// The deck's own font files as the last build that succeeded read them: the files under
+    /// The document's own font files as the last build that succeeded read them: the files under
     /// its `fonts/` folder, shared until a build reads a changed one.
     pub fn font_files(&self) -> &Arc<FontFiles> {
         &self.font_files
@@ -1636,7 +1636,7 @@ impl Session {
         if config_read {
             self.read_variants();
         }
-        // The memo names the slides its build made fresh against the build it keeps: read
+        // The memo names the parts its build made fresh against the build it keeps: read
         // against the session's build when that is the very build.
         let fresh_known = self
             .built
@@ -1677,7 +1677,7 @@ impl Session {
 
 impl Session {
     /// Reads the variant settings from the config, keeping of the viewed variant only the
-    /// options the deck still has. A config that does not read gives no variants; the build
+    /// options the document still has. A config that does not read gives no variants; the build
     /// reports why.
     fn read_variants(&mut self) {
         let settings = self.product.variant_choices(&self.files);
@@ -1688,7 +1688,7 @@ impl Session {
     }
 }
 
-/// Whether `path` names a file inside the deck: relative, with no empty, `.` or `..` part.
+/// Whether `path` names a file inside the document: relative, with no empty, `.` or `..` part.
 fn inside_deck(path: &str) -> bool {
     path.split('/')
         .all(|part| !part.is_empty() && part != "." && part != "..")
