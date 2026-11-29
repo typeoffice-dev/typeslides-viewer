@@ -19,6 +19,7 @@ use super::{ComposedSlide, device_box, raster_box};
 use crate::edit::Retouched;
 use crate::fonts::DeckFonts;
 use crate::slide_drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
+use typecore_canvas::page::PageDrawing;
 
 const FILE: &str = "slides/bodies.tsx";
 
@@ -150,7 +151,14 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
     assert_eq!(size, want_size);
     let reach = composed.made.as_ref().and_then(|m| m.reach).unwrap();
     let target = device_box(reach, scale, size).unwrap();
-    let patch = raster_box(made.list(), &made, scale, target, &ImageCache::new(1 << 24)).unwrap();
+    let patch = raster_box(
+        made.list(),
+        &*made,
+        scale,
+        target,
+        &ImageCache::new(1 << 24),
+    )
+    .unwrap();
     let width = target[2] - target[0];
     for y in target[1]..target[3] {
         for x in target[0]..target[2] {
@@ -203,7 +211,7 @@ fn a_retouchs_crop_is_scaled_to_its_pixels() {
         Arc::from(vec![200_u8; 48 * 32 * 4]),
     )
     .unwrap();
-    let made = DrawnSlide::with_image(&base, key.as_str(), &half).unwrap();
+    let made = base.with_image(key.as_str(), &half).unwrap();
     let own = source_of(&base.list().items, key.as_str(), false).expect("the crop is a source");
     let scaled = source_of(&made.list().items, key.as_str(), false).unwrap();
     assert!((scaled.x - own.x / 2.0).abs() < 1e-9, "{own:?} {scaled:?}");

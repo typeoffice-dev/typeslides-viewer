@@ -25,7 +25,7 @@
 //!
 //! A picture retouched by its owner ([`EditState::retouch`]: the pixels a drag of its
 //! corrections shows) is drawn the same way: the slide's drawing with that element's pictures
-//! drawn from the owner's pixels ([`DrawnSlide::with_image`]), and the box the element reaches
+//! drawn from the owner's pixels ([`PageDrawing::with_image`]), and the box the element reaches
 //! rastered again and laid over the picture. One drag value: one copy of the shown slide's
 //! drawing, one raster of that box, one texture upload; the deck and the session are not
 //! touched. The box is rastered with an image cache of its own ([`RETOUCH_IMAGE_BYTES`]), so
@@ -51,10 +51,9 @@ use typecore_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
 use crate::edit::{EditState, Retouched};
-use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
-use crate::slide_drawn::DrawnSlide;
+use crate::reach::{PixelBox, box_bytes, items_reaching, reach_of_key};
 use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::{DrawnFor, PageDrawer};
+use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing};
 use typecore_canvas::place::SlideLayout;
 
 /// The edits of one element's words drawn before they are built: the element, its table
@@ -81,12 +80,21 @@ pub struct ComposeWork {
 pub const RETOUCH_IMAGE_BYTES: usize = 64 << 20;
 
 /// The slide shown drawn with its edits not built yet, and its picture.
-#[derive(Default)]
-pub(crate) struct ComposedSlide {
-    made: Option<Made>,
+pub(crate) struct ComposedSlide<D> {
+    made: Option<Made<D>>,
     work: ComposeWork,
     /// The images the box of a retouched picture was rastered with, while one is retouched.
     retouch_images: Option<ImageCache>,
+}
+
+impl<D> Default for ComposedSlide<D> {
+    fn default() -> Self {
+        ComposedSlide {
+            made: None,
+            work: ComposeWork::default(),
+            retouch_images: None,
+        }
+    }
 }
 
 /// Lets go of `images`, the decoded pictures of a retouch that ended: freed off the frame on the
@@ -116,24 +124,24 @@ fn same_retouch(a: Option<&Retouched>, b: Option<&Retouched>) -> bool {
 }
 
 /// One drawing made, with what it was made from.
-struct Made {
-    base: Arc<DrawnSlide>,
+struct Made<D> {
+    base: Arc<D>,
     wanted: Vec<Wanted>,
     retouch: Option<Retouched>,
-    drawn: Arc<DrawnSlide>,
+    drawn: Arc<D>,
     /// The box, in slide px, the redrawn elements reach before and after their edits.
     reach: Option<SlideRect>,
-    picture: Option<Laid>,
+    picture: Option<Laid<D>>,
 }
 
 /// The pixels of the box laid over the slide's picture.
-struct Laid {
+struct Laid<D> {
     scale: f64,
     size: [usize; 2],
     target: PixelBox,
     texture: TextureHandle,
     /// The drawing whose pixels the texture holds.
-    of: Arc<DrawnSlide>,
+    of: Arc<D>,
 }
 
 /// The edits `edit` draws over the slide: those handed out and not settled, then the
@@ -188,7 +196,7 @@ pub(crate) fn composition_range(
     (range, active)
 }
 
-impl ComposedSlide {
+impl<D: PageDrawing> ComposedSlide<D> {
     /// What has been done since the canvas was made.
     pub(crate) fn work(&self) -> ComposeWork {
         self.work
@@ -200,14 +208,14 @@ impl ComposedSlide {
     /// now; `base` itself for no edits. An element whose text the build fits (`layout`, the
     /// slide's layout from the same build, [`SlideLayout::refits`]) has its text fitted again
     /// as the build fits it.
-    pub(crate) fn drawn<D: PageDrawer<Drawing = DrawnSlide>>(
+    pub(crate) fn drawn<P: PageDrawer<Drawing = D>>(
         &mut self,
-        drawer: &D,
+        drawer: &P,
         index: usize,
-        base: &Arc<DrawnSlide>,
+        base: &Arc<D>,
         asked: DrawnFor,
         (wanted, layout, retouch): (Vec<Wanted>, Option<&SlideLayout>, Option<&Retouched>),
-    ) -> Result<Arc<DrawnSlide>, CanvasError> {
+    ) -> Result<Arc<D>, CanvasError> {
         if retouch.is_none()
             && let Some(images) = self.retouch_images.take()
         {
@@ -245,9 +253,9 @@ impl ComposedSlide {
                 redrawn.push((w.key.as_str().to_owned(), drawn));
             }
         }
-        let mut drawn = DrawnSlide::with_elements(base, &redrawn)?;
+        let mut drawn = base.with_elements(&redrawn)?;
         if let Some(r) = retouch {
-            drawn = DrawnSlide::with_image(&drawn, r.key.as_str(), &r.image)?;
+            drawn = drawn.with_image(r.key.as_str(), &r.image)?;
         }
         let drawn = Arc::new(drawn);
         let retouched = retouch.map(|r| r.key.as_str().to_owned());
@@ -335,7 +343,7 @@ impl ComposedSlide {
                     // The target rastered runs from the box's top to the last row changed.
                     let (start, end) = (rows.start, rows.end);
                     let image =
-                        raster_rows(made.drawn.list(), &made.drawn, scale, target, rows, images)?;
+                        raster_rows(made.drawn.list(), &*made.drawn, scale, target, rows, images)?;
                     self.work.rastered += 1;
                     self.work.pixels += ((target[2] - target[0]) * end) as u64;
                     p.texture
@@ -345,10 +353,10 @@ impl ComposedSlide {
                 p.texture.clone()
             }
             _ => {
-                let image = raster_box(made.drawn.list(), &made.drawn, scale, target, images)?;
+                let image = raster_box(made.drawn.list(), &*made.drawn, scale, target, images)?;
                 self.work.rastered += 1;
                 self.work.pixels += (box_bytes(target) / 4) as u64;
-                let name = format!("composed {} {:?}", made.drawn.key, target);
+                let name = format!("composed {} {:?}", made.drawn.key(), target);
                 let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
                 made.picture = Some(Laid {
                     scale,
@@ -393,7 +401,7 @@ fn device_rows(r: SlideRect, scale: f64, target: PixelBox) -> Option<Range<usize
 /// in those rows ([`items_within`]).
 fn raster_rows(
     list: &DisplayList,
-    drawn: &DrawnSlide,
+    drawn: &impl PageDrawing,
     scale: f64,
     target: PixelBox,
     rows: Range<usize>,
@@ -411,7 +419,7 @@ fn raster_rows(
     let items = items_within(&list.items, inside);
     let raster = slideglance_raster::render_items_cached(
         list,
-        drawn.rendered.faces.as_slice(),
+        drawn.faces(),
         &items,
         at,
         u32::try_from(w).unwrap_or(u32::MAX),
@@ -430,7 +438,7 @@ fn raster_rows(
 /// `list` (the drawing's own, with its faces), on the picture's pixel grid.
 fn raster_box(
     list: &DisplayList,
-    drawn: &DrawnSlide,
+    drawn: &impl PageDrawing,
     scale: f64,
     target: PixelBox,
     images: &ImageCache,
@@ -448,7 +456,7 @@ fn raster_box(
     let items = items_reaching(&list.items, inside);
     let raster = slideglance_raster::render_items_cached(
         list,
-        drawn.rendered.faces.as_slice(),
+        drawn.faces(),
         &items,
         at,
         u32::try_from(w).unwrap_or(u32::MAX),

@@ -320,9 +320,9 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
                             "slide {index} {key:?} {cell:?} at {offset}, {text:?} at {scale}"
                         );
                         let expected =
-                            raster_box(now.list(), &now, scale, target, &images).unwrap();
+                            raster_box(now.list(), &*now, scale, target, &images).unwrap();
                         let mut laid =
-                            raster_box(before.list(), &before, scale, target, &images).unwrap();
+                            raster_box(before.list(), &*before, scale, target, &images).unwrap();
                         match changed(before.list(), now.list()) {
                             Change::Same => {}
                             Change::Anywhere => {
@@ -336,7 +336,7 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
                                 redrawn += 1;
                                 let band = raster_rows(
                                     now.list(),
-                                    &now,
+                                    &*now,
                                     scale,
                                     target,
                                     rows.clone(),

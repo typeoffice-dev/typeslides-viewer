@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use slideglance_draw::DisplayList;
+use slideglance_draw::{DisplayList, ImageData};
 use slideglance_font::{DrawingFonts, FontFace};
 
 use typecore_registry::part::PartKind;
@@ -58,6 +58,8 @@ impl DrawnFor {
 pub trait PageDrawing: Answers + Send + Sync {
     /// The kind of the part a page is, whose changes drop the page's drawing.
     const KIND: PartKind;
+    /// The key of the page's `PageId`.
+    fn key(&self) -> &str;
     /// The page's index in the surface it was drawn from.
     fn index(&self) -> usize;
     /// What the drawing records.
@@ -70,12 +72,34 @@ pub trait PageDrawing: Answers + Send + Sync {
     fn faces(&self) -> &[Arc<FontFace>];
     /// What the page's text was drawn in: the families a face of another family drew.
     fn fonts(&self) -> &DrawingFonts;
+
+    /// This drawing with each element of `redrawn` as its own drawing draws it
+    /// ([`PageDrawer::compose`]), keyed as the element: its items put where its group stands,
+    /// and what is answered of it read off its own drawing. What edit mode shows of words not
+    /// built yet.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when an element's drawing cannot be put in.
+    fn with_elements(&self, redrawn: &[(String, Rendered)]) -> Result<Self, CanvasError>
+    where
+        Self: Sized;
+
+    /// This drawing with every picture the element `key` draws drawn from `image` instead,
+    /// everything else and every answer kept. What edit mode shows of a picture being retouched.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when the picture cannot be drawn from `image`.
+    fn with_image(&self, key: &str, image: &ImageData) -> Result<Self, CanvasError>
+    where
+        Self: Sized;
 }
 
 /// What draws a product's pages for the canvas's picture cache.
 pub trait PageDrawer {
     /// The drawing a product makes of its pages.
-    type Drawing: PageDrawing;
+    type Drawing: PageDrawing + 'static;
     /// The key of `page`'s `PageId`, borrowed; `None` past the last page.
     fn page_key(&self, page: usize) -> Option<&str>;
     /// Draws `page` now, recording what `asked` asks.

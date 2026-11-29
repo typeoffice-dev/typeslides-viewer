@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
-use slideglance_canvas::{Canvas, Mode, PlayedScene, Playing, SlideSurface};
+use slideglance_canvas::{Canvas, Mode, PlayedScene, Playing, SlideDrawer};
 use slideglance_panels::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
 use slideglance_panels::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use typecore_canvas::CanvasError;
@@ -1009,7 +1009,7 @@ impl Viewer {
         // A slide whose ink is replayed is drawn without it.
         let deck_now = replayed_deck(self.replay.as_ref(), &built.deck, self.deck_view.slide);
         let playing = self.preview_drawn();
-        let canvas = Canvas::new(SlideSurface::new(&deck_now), self.deck_view.slide, &options)
+        let canvas = Canvas::new(SlideDrawer::new(&deck_now, &options), self.deck_view.slide)
             .mode(Mode::Read)
             .label(label.as_str())
             .reading(self.settings.announce)

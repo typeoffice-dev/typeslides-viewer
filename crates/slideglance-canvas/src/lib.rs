@@ -47,6 +47,7 @@ mod layouts;
 mod linked_marks;
 mod notes;
 mod played;
+mod reach;
 mod scene;
 mod slide_cache;
 mod slide_drawn;
@@ -58,11 +59,9 @@ mod slide_surface;
 mod view_lines;
 
 pub use ahead::{DRAWERS, IMAGE_BUDGET};
-pub use canvas::{
-    AheadLimits, Canvas, CanvasOutput, Ghost, HANDLE_REACH, Mode, Overlay, PageState,
-};
+pub use canvas::{AheadLimits, CanvasOutput, Ghost, HANDLE_REACH, Mode, Overlay};
 pub use composed::ComposeWork;
-pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, PICTURE_BUDGET, PageCache};
+pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, PICTURE_BUDGET, PageCache, PageStore};
 pub use edit::{
     Asked, Attach, Composer, Composition, Drag, Dragged, EditState, Editing, Ended, Ending, Flip,
     GUIDE_REACH, Grid, Intent, LinkKind, LinkedText, Retouched, SCALE_STEP, SITE_REACH,
@@ -74,11 +73,11 @@ pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use played::{
-    MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing, Prepared,
+    MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing,
 };
-pub use scene::Scene;
+pub use scene::{Prepared, Scene};
 pub use slide_cache::SlideCache;
-pub use slide_drawn::{DrawSource, DrawnSlide};
+pub use slide_drawn::{DrawSource, DrawnSlide, SlideDrawer};
 pub use slide_error::SlideError;
 pub use slide_layout::slide_layout;
 pub use slide_reading::slide_reading;
@@ -88,3 +87,10 @@ pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;
 pub use typecore_registry::layout::PlanKey;
 pub use view_lines::{Guide, MIN_GAP, ViewLines, gridline_step};
+
+/// The slide widget over a deck's slides drawn with a build's options ([`SlideDrawer`]), its
+/// drawings kept in the [`SlideCache`].
+pub type Canvas<'a> = canvas::Canvas<'a, SlideDrawer<'a>, SlideCache>;
+
+/// The canvas's own state over the [`SlideCache`].
+pub type PageState = canvas::PageState<SlideCache>;

@@ -591,7 +591,7 @@ fn drawer<D: PageDrawing>(
 mod tests {
     use std::time::{Duration, Instant};
 
-    use slideglance_draw::{DisplayList, NodeKey};
+    use slideglance_draw::{DisplayList, ImageData, NodeKey};
     use slideglance_font::{DrawingFonts, FontFace};
     use typecore_canvas::hit::Answers;
     use typecore_canvas::page::DrawnFor;
@@ -599,6 +599,7 @@ mod tests {
     use typecore_render::boxes::ElementBox;
     use typecore_render::boxes::edit::ElementGeometry;
     use typecore_render::boxes::text::SlideText;
+    use typecore_render::renderer::Rendered;
     use typecore_text::editing::Placed;
 
     use super::*;
@@ -683,6 +684,9 @@ mod tests {
 
     impl PageDrawing for NoPage {
         const KIND: PartKind = PartKind("none");
+        fn key(&self) -> &str {
+            match *self {}
+        }
         fn index(&self) -> usize {
             match *self {}
         }
@@ -699,6 +703,12 @@ mod tests {
             match *self {}
         }
         fn fonts(&self) -> &DrawingFonts {
+            match *self {}
+        }
+        fn with_elements(&self, _: &[(String, Rendered)]) -> Result<Self, CanvasError> {
+            match *self {}
+        }
+        fn with_image(&self, _: &str, _: &ImageData) -> Result<Self, CanvasError> {
             match *self {}
         }
     }

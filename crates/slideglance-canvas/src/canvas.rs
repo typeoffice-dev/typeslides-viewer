@@ -17,26 +17,21 @@ use egui::{
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_raster::ImageCache;
-use slideglance_render::RenderOptions;
 
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
+use crate::drawn::PageStore;
 use crate::drawn::{Ahead, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::linked_marks::{self, LinkedMark};
-use crate::played::Prepared;
-use crate::scene::Scene;
-use crate::slide_cache::SlideCache;
-use crate::slide_drawn::SlideDrawer;
-use crate::slide_surface::SlideSurface;
+use crate::scene::{Prepared, Scene};
 use crate::view_lines::{self, ViewLines};
-use slideglance_model::deck::Deck;
 use typecore_canvas::drag_tip::{self, TipLabels};
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::handle::Handle;
 use typecore_canvas::handle::handles;
 use typecore_canvas::highlight::{Highlight, MarkSlot};
 use typecore_canvas::hit::{Answers, Laid};
-use typecore_canvas::page::{DrawnFor, Need};
+use typecore_canvas::page::{DrawnFor, Need, PageDrawer, PageDrawing};
 use typecore_canvas::place::{Mark, SlideLayout};
 use typecore_canvas::pointed::{Pointed, lands};
 use typecore_canvas::style::{HandleShape, OverlayStyle};
@@ -77,8 +72,7 @@ const ZOOM_FIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key
 /// What the canvas keeps between frames: the zoom and how far a zoomed slide is scrolled,
 /// edit mode's state, the boxes the caller highlights and the slides drawn. A product keeps it
 /// inside its own state, beside what its own panes and shows keep (`crate::PageState`).
-#[derive(Default)]
-pub struct PageState {
+pub struct PageState<C: PageStore> {
     pub zoom: Zoom,
     /// How far a slide larger than its space is scrolled, in screen points from its top left.
     pub pan: Vec2,
@@ -92,9 +86,9 @@ pub struct PageState {
     /// The words of the tip a move, a resize or a turn shows beside the pointer, which the
     /// owner names; no tip without them.
     pub tip_labels: Option<TipLabels>,
-    pub(crate) cache: SlideCache,
+    pub(crate) cache: C,
     /// The slide shown drawn with the edits of words not built yet.
-    composed: ComposedSlide,
+    composed: ComposedSlide<C::Drawing>,
     /// When and where read mode's last primary press was, to tell a double click where the
     /// host gives no click counts.
     last_press: Option<(f64, Pos2)>,
@@ -105,7 +99,26 @@ pub struct PageState {
     ime_rect: Option<Rect>,
 }
 
-impl PageState {
+impl<C: PageStore> Default for PageState<C> {
+    fn default() -> Self {
+        PageState {
+            zoom: Zoom::default(),
+            pan: Vec2::default(),
+            edit: EditState::default(),
+            highlights: Vec::new(),
+            overlay_style: OverlayStyle::default(),
+            view_lines: ViewLines::default(),
+            tip_labels: None,
+            cache: C::default(),
+            composed: ComposedSlide::default(),
+            last_press: None,
+            click_counts: VecDeque::new(),
+            ime_rect: None,
+        }
+    }
+}
+
+impl<C: PageStore> PageState<C> {
     /// Drops what the canvas keeps of the pages a build changed, or of every page.
     pub fn invalidate(&mut self, changes: &PartChanges) {
         self.cache.invalidate(changes);
@@ -137,19 +150,19 @@ impl PageState {
 
     /// The drawings and pictures kept.
     #[must_use]
-    pub fn cache(&self) -> &SlideCache {
+    pub fn cache(&self) -> &C {
         &self.cache
     }
 
     /// Decodes every picture from now on into `images`, which the app's other windows share
-    /// ([`SlideCache::share_images`]).
+    /// ([`crate::PageCache::share_images`]).
     pub fn share_images(&mut self, images: Arc<ImageCache>) {
         self.cache.share_images(images);
     }
 
     /// The drawings and pictures kept, for a caller that draws slides of its own (a slide
     /// list) through the same bound.
-    pub fn cache_mut(&mut self) -> &mut SlideCache {
+    pub fn cache_mut(&mut self) -> &mut C {
         &mut self.cache
     }
 }
@@ -615,11 +628,15 @@ pub struct AheadLimits {
     pub pixels: Option<usize>,
 }
 
-/// The slide widget.
-pub struct Canvas<'a, 'o> {
-    surface: SlideSurface<'a>,
+/// The slide widget, over the pages `P` a product draws and lays out and the store `C` it
+/// keeps their drawings in.
+pub struct Canvas<'a, P, C>
+where
+    P: PageDrawer + Surface + Copy,
+    C: PageStore<Drawing = P::Drawing>,
+{
+    pages: P,
     index: usize,
-    options: &'a RenderOptions<'o>,
     mode: Mode,
     zoom: Option<Zoom>,
     zoom_keys: bool,
@@ -628,19 +645,22 @@ pub struct Canvas<'a, 'o> {
     fit_margin: f32,
     shadow: Option<Shadow>,
     layout: Option<&'a SlideLayout>,
-    scene: Option<&'a dyn Scene>,
+    scene: Option<&'a dyn Scene<P, C>>,
     label: Option<String>,
     reading: bool,
 }
 
-impl<'a, 'o> Canvas<'a, 'o> {
-    /// The slide at `index` of `deck`, drawn with `options`, in view mode.
+impl<'a, P, C> Canvas<'a, P, C>
+where
+    P: PageDrawer + Surface + Copy,
+    C: PageStore<Drawing = P::Drawing>,
+{
+    /// The page at `index` of `pages`, drawn as `pages` draws it, in view mode.
     #[must_use]
-    pub fn new(surface: SlideSurface<'a>, index: usize, options: &'a RenderOptions<'o>) -> Self {
+    pub fn new(pages: P, index: usize) -> Self {
         Canvas {
-            surface,
+            pages,
             index,
-            options,
             mode: Mode::View,
             zoom: None,
             zoom_keys: true,
@@ -674,7 +694,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// Draws the slide at a position `scene` plays instead of at rest: a slide show's slide
     /// ([`crate::PlayedScene`]), drawn as the scene draws it.
     #[must_use]
-    pub fn scene(mut self, scene: &'a dyn Scene) -> Self {
+    pub fn scene(mut self, scene: &'a dyn Scene<P, C>) -> Self {
         self.scene = Some(scene);
         self
     }
@@ -682,7 +702,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// This canvas showing `scene` in place of its own, the label left off: a frame of the
     /// scene's span drawn ahead.
     #[must_use]
-    pub fn sampled(&self, scene: &'a dyn Scene) -> Self {
+    pub fn sampled(&self, scene: &'a dyn Scene<P, C>) -> Self {
         Canvas {
             scene: Some(scene),
             label: None,
@@ -690,10 +710,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
     }
 
-    /// The deck the slide is drawn from.
+    /// The pages the page shown is drawn from.
     #[must_use]
-    pub fn deck(&self) -> &'a Deck {
-        self.surface.deck()
+    pub fn pages(&self) -> &P {
+        &self.pages
     }
 
     /// The index of the slide shown.
@@ -750,15 +770,15 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// drawing threads run ([`SlideCache::set_source`]). A position that moves is drawn in the
     /// frame from its layers; without threads (wasm32) a show draws in the frame as well, so
     /// it never shows a slide missing while a still frame draws it.
-    fn rest_drawn_ahead(&self, state: &PageState) -> bool {
+    fn rest_drawn_ahead(&self, state: &PageState<C>) -> bool {
         let Some(scene) = self.scene else {
             return true;
         };
-        let Some(slide) = self.surface.deck().slides.get(self.index) else {
+        let Some(key) = Surface::page_key(&self.pages, self.index) else {
             return false;
         };
-        let drawn = state.cache.kept(&slide.key, self.index);
-        state.cache.source().is_some() && scene.rests(&slide.key, drawn)
+        let drawn = state.cache.kept(key, self.index);
+        state.cache.source().is_some() && scene.rests(key, drawn)
     }
 
     /// Leaves `margin` points of the space around a fitted slide ([`Zoom::Fit`]); a slide at
@@ -786,9 +806,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
     }
 
     /// Draws the slide in all the space `ui` has left and takes this frame's input.
-    pub fn show(self, ui: &mut Ui, state: &mut PageState) -> CanvasOutput {
+    pub fn show(self, ui: &mut Ui, state: &mut PageState<C>) -> CanvasOutput {
         let label = self.label.clone();
-        let reading = self.reading.then(|| self.surface.reading(self.index));
+        let reading = self.reading.then(|| self.pages.reading(self.index));
         let out = self.show_slide(ui, state);
         // The slide's node stands where the slide is drawn, not over the space around it.
         if let (Some(_), Some(r)) = (label, out.slide) {
@@ -818,7 +838,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out
     }
 
-    fn show_slide(self, ui: &mut Ui, state: &mut PageState) -> CanvasOutput {
+    fn show_slide(self, ui: &mut Ui, state: &mut PageState<C>) -> CanvasOutput {
         let sense = match (self.mode, self.touch_pan) {
             (Mode::View, false) => Sense::hover(),
             (Mode::View, true) => Sense::drag(),
@@ -860,8 +880,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             units: self.scene.is_some_and(|s| s.drawn_for().units),
             parts: self.scene.is_some_and(|s| s.drawn_for().parts),
         };
-        let drawer = SlideDrawer::new(self.surface.deck(), self.options);
-        let options = drawer.options(asked);
+        let drawer = self.pages;
         let drawn = match state.cache.drawn_by(&drawer, self.index, asked) {
             Ok(d) => d,
             Err(e) => {
@@ -899,7 +918,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let mut played = false;
         if let Some(scene) = self.scene {
             let id = out.response.id;
-            match scene.paint(&self, ui, &painter, id, state, &drawn, &options, &t, scale) {
+            match scene.paint(&self, ui, &painter, id, state, &drawn, asked, &t, scale) {
                 Ok(drawn) => {
                     played = drawn;
                 }
@@ -952,7 +971,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return out;
         }
         let base = drawn;
-        let composed = |state: &mut PageState| {
+        let composed = |state: &mut PageState<C>| {
             let wanted = wanted(&state.edit);
             state.composed.drawn(
                 &drawer,
@@ -979,7 +998,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             &state.edit,
             &Laid {
                 drawn: &*drawn,
-                key: &drawn.key,
+                key: drawn.key(),
                 layout: self.layout,
             },
             &t,
@@ -1011,7 +1030,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let target = drawn.target(x, y, zoomed);
             let slide = Laid {
                 drawn: &*drawn,
-                key: &drawn.key,
+                key: drawn.key(),
                 layout: self.layout,
             };
             out.intents
@@ -1024,14 +1043,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let target = drawn.target(x, y, zoomed);
             let slide = Laid {
                 drawn: &*drawn,
-                key: &drawn.key,
+                key: drawn.key(),
                 layout: self.layout,
             };
             out.intents
                 .extend(state.edit.press(&slide, target, (x, y), handle, modifiers));
         }
         // Each event reads the words as the events before it left them.
-        let recompose = |state: &mut PageState, out: &mut CanvasOutput| match composed(state) {
+        let recompose = |state: &mut PageState<C>, out: &mut CanvasOutput| match composed(state) {
             Ok(d) => Some(d),
             Err(e) => {
                 out.error = Some(e);
@@ -1044,7 +1063,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         drawn = now;
         let laid = Laid {
             drawn: &*drawn,
-            key: &drawn.key,
+            key: drawn.key(),
             layout: self.layout,
         };
         let slide: &dyn Answers = &laid;
@@ -1099,7 +1118,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 };
                 let slide = Laid {
                     drawn: &*now,
-                    key: &now.key,
+                    key: now.key(),
                     layout: self.layout,
                 };
                 out.intents
@@ -1116,7 +1135,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         };
         let slide = Laid {
             drawn: &*drawn,
-            key: &drawn.key,
+            key: drawn.key(),
             layout: self.layout,
         };
         if let (Some(slot), Some(pixels)) = (composed_slot, picture_size) {
@@ -1238,7 +1257,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut PageState,
+        state: &mut PageState<C>,
         ahead: AheadLimits,
     ) -> Result<bool, CanvasError> {
         Ok(self.prepare_scene(ctx, rect, state, ahead)? != Prepared::More)
@@ -1254,7 +1273,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut PageState,
+        state: &mut PageState<C>,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         self.prepare_scene(ctx, rect, state, ahead)
@@ -1273,7 +1292,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut PageState,
+        state: &mut PageState<C>,
     ) -> Result<bool, CanvasError> {
         if state.cache.source().is_none() || !self.scene.is_some_and(|s| s.is_change()) {
             return Ok(true);
@@ -1298,7 +1317,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut PageState,
+        state: &mut PageState<C>,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         match self.scene {
@@ -1316,7 +1335,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut PageState,
+        state: &mut PageState<C>,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         let asked = DrawnFor {
@@ -1325,12 +1344,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
             units: self.scene.is_some_and(|s| s.drawn_for().units),
             parts: self.scene.is_some_and(|s| s.drawn_for().parts),
         };
-        let drawer = SlideDrawer::new(self.surface.deck(), self.options);
-        let options = drawer.options(asked);
+        let drawer = self.pages;
         // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
         // be shown at, off this frame; its picture lands for the frame that shows it.
         if self.ahead && self.scene.is_some() && self.rest_drawn_ahead(state) {
-            let size = state.cache.size_ahead(self.surface.deck(), self.index);
+            let size = self.size_ahead(state);
             let space =
                 SlideTransform::space(rect, self.zoom.unwrap_or(state.zoom), self.fit_margin);
             let t = SlideTransform::place(
@@ -1344,7 +1362,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             // Asked for, it is done here: the thread that draws it wakes the window.
             return match state.cache.picture_ahead_by(
                 ctx,
-                &self.surface,
+                &self.pages,
                 self.index,
                 scale,
                 Need::Ahead,
@@ -1356,8 +1374,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 Ahead::Standing(_) | Ahead::Waiting => Ok(Prepared::Waiting),
             };
         }
-        let laid_out = |state: &PageState, index: usize| {
-            ahead.lay_out || state.cache.holds_by(&self.surface, index, asked)
+        let laid_out = |state: &PageState<C>, index: usize| {
+            ahead.lay_out || state.cache.holds_by(&self.pages, index, asked)
         };
         if !laid_out(state, self.index) {
             return Ok(Prepared::Ready);
@@ -1383,13 +1401,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             }
             return Ok(Prepared::Ready);
         };
-        match scene.prepare_played(self, ctx, state, &drawn, &options, scale, ahead)? {
+        match scene.prepare_played(self, ctx, state, &drawn, asked, scale, ahead)? {
             Some(prepared) => Ok(prepared),
             None => {
                 if picture_fits {
                     state
                         .cache
-                        .picture(ctx, self.surface.deck(), self.index, &options, scale)?;
+                        .picture_by(ctx, &drawer, self.index, asked, scale)?;
                 }
                 Ok(Prepared::Ready)
             }
@@ -1399,8 +1417,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// View mode drawn ahead: the slide placed by the size kept or the deck's, its picture
     /// as far as it is drawn, the hits marked, and the element under the pointer read from
     /// its drawing once that is kept.
-    fn show_ahead(&self, ui: &Ui, state: &mut PageState, rect: Rect, out: &mut CanvasOutput) {
-        let size = state.cache.size_ahead(self.surface.deck(), self.index);
+    fn show_ahead(&self, ui: &Ui, state: &mut PageState<C>, rect: Rect, out: &mut CanvasOutput) {
+        let size = self.size_ahead(state);
         if self.zoom.is_none() {
             self.zoom_input(ui, &out.response, state, size, rect);
         }
@@ -1424,7 +1442,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let shown = state.cache.picture_ahead_by(
             ui.ctx(),
-            &self.surface,
+            &self.pages,
             self.index,
             scale,
             Need::Shown,
@@ -1437,10 +1455,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if matches!(shown, Ahead::Drawn(_)) && self.scene.is_none() {
             let neighbours = [self.index.checked_add(1), self.index.checked_sub(1)];
             for index in neighbours.into_iter().flatten() {
-                if index < self.surface.page_count() {
+                if index < self.pages.page_count() {
                     let _ = state.cache.picture_ahead_by(
                         ui.ctx(),
-                        &self.surface,
+                        &self.pages,
                         index,
                         scale,
                         Need::Ahead,
@@ -1464,7 +1482,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         for h in &state.highlights {
             h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
         }
-        let key = self.surface.page_key(self.index);
+        let key = Surface::page_key(&self.pages, self.index);
         out.hovered = out.response.hover_pos().and_then(|p| {
             let drawn = state.cache.kept(key?, self.index)?;
             let (x, y) = t.to_slide(p);
@@ -1476,7 +1494,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// drawn over it. The slide's drawing with its edit geometry is taken from the cache
     /// only once a press lands or while something is selected, so a slide only looked at
     /// draws nothing more than view mode.
-    fn read_input(&self, ui: &Ui, state: &mut PageState, out: &mut CanvasOutput, rect: Rect) {
+    fn read_input(&self, ui: &Ui, state: &mut PageState<C>, out: &mut CanvasOutput, rect: Rect) {
         let Some(t) = out.transform else {
             return;
         };
@@ -1498,9 +1516,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
             edit: true,
             ranges: false,
             units: false,
-            parts: self.options.graphic_parts,
+            parts: false,
         };
-        let drawer = SlideDrawer::new(self.surface.deck(), self.options);
+        let drawer = self.pages;
         let drawn = match state.cache.drawn_by(&drawer, self.index, asked) {
             Ok(d) => d,
             Err(e) => {
@@ -1605,7 +1623,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ui: &Ui,
         response: &Response,
-        state: &mut PageState,
+        state: &mut PageState<C>,
         size: (f64, f64),
         rect: Rect,
     ) {
@@ -1627,10 +1645,19 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
     }
 
+    /// The size in page px of the page shown as the cache keeps it, else as the pages state it;
+    /// none past the last page.
+    fn size_ahead(&self, state: &PageState<C>) -> (f64, f64) {
+        state
+            .cache
+            .size_ahead_by(&self.pages, self.index)
+            .unwrap_or_default()
+    }
+
     /// Places the slide of this canvas, which has no drawing, in `rect` by the size the cache
     /// knows or the deck's, as [`Canvas::show`] places a slide it drew.
-    fn place_undrawn(&self, state: &PageState, rect: Rect, out: &mut CanvasOutput) {
-        let size = state.cache.size_ahead(self.surface.deck(), self.index);
+    fn place_undrawn(&self, state: &PageState<C>, rect: Rect, out: &mut CanvasOutput) {
+        let size = self.size_ahead(state);
         let zoom = self.zoom.unwrap_or(state.zoom);
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
         let t = SlideTransform::place(&[size.into()], Arrangement::Single, space, zoom, Vec2::ZERO);
@@ -1646,7 +1673,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ui: &Ui,
         response: &Response,
-        state: &mut PageState,
+        state: &mut PageState<C>,
         size: (f64, f64),
         rect: Rect,
     ) {

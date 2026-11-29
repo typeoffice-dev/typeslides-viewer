@@ -12,7 +12,7 @@
 
 use slideglance_draw::{Affine, DisplayList, Group, Item, Rect as SlideRect};
 
-use crate::layer_pixels::item_reach;
+use crate::reach::item_reach;
 
 /// How two drawings of a slide differ.
 #[derive(Clone, Copy, Debug, PartialEq)]
