@@ -40,13 +40,14 @@ use egui::{Context, Ui};
 pub use info::{Problem, Properties};
 pub use ink::{InkState, InkTarget, StrokeInfo};
 pub use prompts::{Prompt, PromptKind, PromptReason};
-use slideglance_canvas::{Ahead, Need};
+use slideglance_canvas::Ahead;
 pub use state::{
     FindState, FrameMode, FrameState, PresenterData, ShowMedia, ShowScreen, ShowState, ZoomState,
     player_name,
 };
 pub use thumbnails::{MAX_THUMBNAIL_WIDTH, Thumbnail, ThumbnailError};
 use typecore_canvas::CanvasError;
+use typecore_canvas::Need;
 use typecore_look::pace::ask_next_frame;
 use typecore_render::RenderError;
 

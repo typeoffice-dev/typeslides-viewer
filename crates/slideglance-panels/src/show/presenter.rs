@@ -31,9 +31,10 @@ use egui::{
     Align, Context, Id, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId,
     vec2,
 };
-use slideglance_canvas::{Ahead, Need};
+use slideglance_canvas::Ahead;
 use slideglance_draw::NodeKey;
 use slideglance_playback::{Input, Position};
+use typecore_canvas::Need;
 use typecore_l10n::Args;
 use typecore_look::widgets::{Surface, WindowLayout, scrolled, scrolled_across};
 

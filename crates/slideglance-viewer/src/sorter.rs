@@ -13,12 +13,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use egui::{Key, Ui, vec2};
-use slideglance_canvas::Need;
 use slideglance_panels::keys::VIEWER_SLIDES_STATE_PENDING;
 use slideglance_panels::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
 use slideglance_panels::{
     Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
 };
+use typecore_canvas::Need;
 use typecore_l10n::Args;
 use typecore_look::Icon;
 use typecore_look::tokens::list::{SECTION_HEIGHT, SECTION_INSET};

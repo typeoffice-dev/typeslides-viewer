@@ -35,7 +35,7 @@ use slideglance_draw::Picture as ListPicture;
 use slideglance_draw::{
     Affine, DisplayList, DrawError, ImageData, ImageId, Item, NodeKey, Point, Rect,
 };
-use slideglance_font::DrawingFonts;
+use slideglance_font::{DrawingFonts, FontFace};
 use slideglance_model::deck::Deck;
 use slideglance_raster::ImageCache;
 use slideglance_render::{RenderOptions, Rendered, render_slide, slide_size};
@@ -48,12 +48,15 @@ use typecore_text::editing::Placed;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ahead::DRAWERS;
-use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
+use crate::ahead::{DrawSource, Drawers, Job, Landed, Request, draw_job};
 use crate::layouts::LayoutPictures;
 use slideglance_registry::kinds::SLIDE;
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::hit::Answers;
 use typecore_canvas::host_pixels::{Answer, HostPixels, Pixels, Wanted, pixel_size};
+use typecore_canvas::page::Need;
+use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing};
+use typecore_canvas::surface::PageId;
 use typecore_registry::part::PartChanges;
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
@@ -273,6 +276,76 @@ impl Answers for DrawnSlide {
     }
 }
 
+impl PageDrawing for DrawnSlide {
+    fn index(&self) -> usize {
+        self.index
+    }
+
+    fn drawn_for(&self) -> DrawnFor {
+        DrawnFor {
+            edit: self.edit,
+            ranges: self.ranges,
+            units: self.units,
+            parts: self.parts,
+        }
+    }
+
+    fn size(&self) -> (f64, f64) {
+        DrawnSlide::size(self)
+    }
+
+    fn list(&self) -> &DisplayList {
+        DrawnSlide::list(self)
+    }
+
+    fn faces(&self) -> &[Arc<FontFace>] {
+        self.rendered.faces.as_slice()
+    }
+
+    fn fonts(&self) -> &DrawingFonts {
+        &self.fonts
+    }
+}
+
+/// What `options` ask a slide's drawing to record.
+pub(crate) fn drawn_for(options: &RenderOptions<'_>) -> DrawnFor {
+    DrawnFor {
+        edit: options.edit_geometry,
+        ranges: options.text_ranges,
+        units: options.text_units,
+        parts: options.graphic_parts,
+    }
+}
+
+/// The slides of a deck as the canvas's cache draws them, each with `options`.
+pub struct SlideDrawer<'a> {
+    deck: &'a Deck,
+    options: &'a RenderOptions<'a>,
+}
+
+impl<'a> SlideDrawer<'a> {
+    #[must_use]
+    pub fn new(deck: &'a Deck, options: &'a RenderOptions<'a>) -> Self {
+        SlideDrawer { deck, options }
+    }
+}
+
+impl PageDrawer for SlideDrawer<'_> {
+    type Drawing = DrawnSlide;
+
+    fn page_key(&self, page: usize) -> Option<&str> {
+        self.deck.slides.get(page).map(|s| s.key.as_str())
+    }
+
+    fn drawn_for(&self) -> DrawnFor {
+        drawn_for(self.options)
+    }
+
+    fn draw(&self, page: usize) -> Result<DrawnSlide, CanvasError> {
+        draw_slide(self.deck, page, self.options)
+    }
+}
+
 /// A picture of a slide uploaded to the screen.
 struct Picture {
     texture: TextureHandle,
@@ -307,12 +380,12 @@ struct Kept {
 /// The drawings and pictures of the slides the canvas shows.
 #[derive(Default)]
 pub struct SlideCache {
-    drawn: BTreeMap<String, Kept>,
+    drawn: BTreeMap<PageId, Kept>,
     /// Each slide's size in slide px, with the index it was drawn at.
-    sizes: BTreeMap<String, (usize, (f64, f64))>,
+    sizes: BTreeMap<PageId, (usize, (f64, f64))>,
     /// What each slide drawn since it last changed had its text drawn in, with the index it
     /// was drawn at.
-    fonts: BTreeMap<String, (usize, DrawingFonts)>,
+    fonts: BTreeMap<PageId, (usize, DrawingFonts)>,
     /// Counts the changes to `fonts`, so a reader folds them again only when it moved.
     fonts_changes: u64,
     pictures: BTreeMap<(String, usize, [usize; 2]), Picture>,
@@ -366,24 +439,36 @@ impl SlideCache {
         index: usize,
         options: &RenderOptions<'_>,
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
-        let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
+        self.drawn_by(&SlideDrawer::new(deck, options), index)
+    }
+
+    /// The drawing of page `index` that `drawer` makes: the kept one when it was drawn at that
+    /// index for at least what `drawer` records ([`DrawnFor::covers`]), or drawn now.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when the page cannot be drawn.
+    pub fn drawn_by<D: PageDrawer<Drawing = DrawnSlide>>(
+        &mut self,
+        drawer: &D,
+        index: usize,
+    ) -> Result<Arc<DrawnSlide>, CanvasError> {
+        let key = drawer.page_key(index).ok_or(CanvasError::NoSlide(index))?;
         self.clock += 1;
-        if let Some(kept) = self.drawn.get_mut(&slide.key)
-            && kept.drawn.index == index
-            && (kept.drawn.edit || !options.edit_geometry)
-            && (kept.drawn.ranges || !options.text_ranges)
-            && (kept.drawn.units || !options.text_units)
-            && (kept.drawn.parts || !options.graphic_parts)
+        if let Some(kept) = self.drawn.get_mut(key)
+            && kept.drawn.index() == index
+            && kept.drawn.drawn_for().covers(drawer.drawn_for())
         {
             kept.used = self.clock;
             return Ok(Arc::clone(&kept.drawn));
         }
-        let drawn = Arc::new(draw_slide(deck, index, options)?);
+        let drawn = Arc::new(drawer.draw(index)?);
         self.work.drawn += 1;
-        self.sizes.insert(slide.key.clone(), (index, drawn.size()));
-        self.note_fonts(&slide.key, index, &drawn.fonts);
+        let id = PageId::from(key);
+        self.sizes.insert(id.clone(), (index, drawn.size()));
+        self.note_fonts(key, index, &drawn.fonts);
         self.drawn.insert(
-            slide.key.clone(),
+            id,
             Kept {
                 drawn: Arc::clone(&drawn),
                 used: self.clock,
@@ -407,7 +492,7 @@ impl SlideCache {
         let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
         let known = self
             .sizes
-            .get(&slide.key)
+            .get(slide.key.as_str())
             .filter(|(at, _)| *at == index)
             .map(|(_, size)| *size);
         match known {
@@ -559,10 +644,10 @@ impl SlideCache {
                 p.stale = true;
             }
         } else {
-            self.drawn.retain(|key, _| !changes.contains(SLIDE, key));
-            self.sizes.retain(|key, _| !changes.contains(SLIDE, key));
+            self.drawn.retain(|key, _| !changes.contains(SLIDE, &key.0));
+            self.sizes.retain(|key, _| !changes.contains(SLIDE, &key.0));
             let before = self.fonts.len();
-            self.fonts.retain(|key, _| !changes.contains(SLIDE, key));
+            self.fonts.retain(|key, _| !changes.contains(SLIDE, &key.0));
             if self.fonts.len() != before {
                 self.fonts_changes += 1;
             }
@@ -598,7 +683,7 @@ impl SlideCache {
         let held: BTreeSet<&str> = self
             .drawn
             .keys()
-            .map(String::as_str)
+            .map(|key| &*key.0)
             .chain(self.pictures.keys().map(|(key, _, _)| key.as_str()))
             .chain(self.failed.keys().map(|(key, _)| key.as_str()))
             .chain(self.ahead.in_flight.iter().map(|job| job.key.as_str()))
@@ -644,7 +729,7 @@ impl SlideCache {
     pub fn size_ahead(&self, deck: &Deck, index: usize) -> (f64, f64) {
         deck.slides
             .get(index)
-            .and_then(|slide| self.sizes.get(&slide.key))
+            .and_then(|slide| self.sizes.get(slide.key.as_str()))
             .filter(|(at, _)| *at == index)
             .map_or_else(|| slide_size(deck), |(_, size)| *size)
     }
@@ -788,12 +873,12 @@ impl SlideCache {
             self.work.drawn += 1;
         }
         self.sizes
-            .insert(job.key.clone(), (job.index, drawing.size()));
+            .insert(PageId::from(job.key.as_str()), (job.index, drawing.size()));
         self.note_fonts(&job.key, job.index, &drawing.fonts);
         self.clock += 1;
         if job.keep {
             self.drawn.insert(
-                job.key.clone(),
+                PageId::from(job.key.as_str()),
                 Kept {
                     drawn: Arc::clone(&drawing),
                     used: self.clock,
@@ -831,7 +916,7 @@ impl SlideCache {
             .get(key)
             .is_some_and(|(at, kept)| *at == index && kept == fonts);
         if !same {
-            self.fonts.insert(key.to_owned(), (index, fonts.clone()));
+            self.fonts.insert(PageId::from(key), (index, fonts.clone()));
             self.fonts_changes += 1;
         }
     }
@@ -843,7 +928,7 @@ impl SlideCache {
         self.fonts.iter().filter_map(|(key, (index, fonts))| {
             deck.slides
                 .get(*index)
-                .filter(|slide| slide.key == *key)
+                .filter(|slide| slide.key == *key.0)
                 .map(|_| (*index, fonts))
         })
     }
@@ -865,7 +950,7 @@ impl SlideCache {
                 .filter(|(_, (_, fonts))| {
                     fonts.installed.touches(families) || fonts.installed.names_any(families)
                 })
-                .map(|(key, _)| key.as_str()),
+                .map(|(key, _)| &*key.0),
         );
         if !touched.is_empty() {
             self.invalidate(&touched);
@@ -919,12 +1004,8 @@ impl SlideCache {
         let Some(slide) = deck.slides.get(index) else {
             return false;
         };
-        self.drawn.get(&slide.key).is_some_and(|kept| {
-            kept.drawn.index == index
-                && (kept.drawn.edit || !options.edit_geometry)
-                && (kept.drawn.ranges || !options.text_ranges)
-                && (kept.drawn.units || !options.text_units)
-                && (kept.drawn.parts || !options.graphic_parts)
+        self.drawn.get(slide.key.as_str()).is_some_and(|kept| {
+            kept.drawn.index() == index && kept.drawn.drawn_for().covers(drawn_for(options))
         })
     }
 
@@ -1071,7 +1152,7 @@ impl SlideCache {
         }
         let kept = self
             .drawn
-            .get(&next.key)
+            .get(next.key.as_str())
             .filter(|k| k.drawn.index == next.index)
             .map(|k| Arc::clone(&k.drawn));
         let drew = kept.is_none();
@@ -1090,7 +1171,7 @@ impl SlideCache {
                 self.work.drawn += 1;
             }
             self.sizes
-                .insert(job.key.clone(), (job.index, drawing.size()));
+                .insert(PageId::from(job.key.as_str()), (job.index, drawing.size()));
             self.note_fonts(&job.key, job.index, &drawing.fonts);
             let (_, image) = pictures.pop().ok_or(CanvasError::Stopped)?;
             self.work.rastered += 1;

@@ -53,7 +53,7 @@ mod slide_reading;
 mod slide_surface;
 mod view_lines;
 
-pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
+pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET};
 pub use canvas::{
     AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
 };
