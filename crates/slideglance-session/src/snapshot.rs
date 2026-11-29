@@ -23,7 +23,7 @@ use typecore_doc::{FolderFace, UnreadFace};
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
 use typecore_registry::sites::Sites;
-use typecore_registry::variants::VariantSettings;
+use typecore_registry::variants::VariantChoices;
 
 use crate::Session;
 use crate::event::ForeignProduct;
@@ -75,7 +75,7 @@ pub struct Snapshot<P> {
     /// the slide count or the key or slide layout at an index.
     pub slide_keys: Arc<SlideKeys>,
     /// The deck's document variants ([`Session::variants`]).
-    pub variants: Arc<VariantSettings>,
+    pub variants: Arc<VariantChoices>,
     /// The document variant the deck was built in ([`Session::variant`]).
     pub variant: VariantSelection,
     /// What the product adds to a snapshot (a presentation's: [`SlidesSnapshot`]), read with

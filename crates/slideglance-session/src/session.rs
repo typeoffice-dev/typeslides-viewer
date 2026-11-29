@@ -33,7 +33,7 @@ use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
 use typecore_registry::part::PartChanges;
-use typecore_registry::variants::VariantSettings;
+use typecore_registry::variants::VariantChoices;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
@@ -197,7 +197,7 @@ pub struct Session {
     /// axis until a window chooses another.
     variant: VariantSelection,
     /// The deck's variant settings as its config last read; none for a deck without them.
-    variants: Arc<VariantSettings>,
+    variants: Arc<VariantChoices>,
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
     package: Option<Arc<PackageNames>>,
     /// Where the files the deck's pictures link are read from ([`Session::linked`]).
@@ -953,7 +953,7 @@ impl Session {
 
     /// The deck's document variants: each axis's options as its config names them, none for a
     /// deck without them (an imported PPTX file has no config).
-    pub fn variants(&self) -> &Arc<VariantSettings> {
+    pub fn variants(&self) -> &Arc<VariantChoices> {
         &self.variants
     }
 
@@ -1872,6 +1872,7 @@ impl Session {
                     config.variants.as_ref(),
                 )
                 .ok()
+                .map(|settings| settings.choices())
             })
             .unwrap_or_default();
         if *self.variants != settings {
@@ -1889,10 +1890,7 @@ fn inside_deck(path: &str) -> bool {
 }
 
 /// `selection` with each option `settings` does not name set back to its axis's default.
-fn known_selection(
-    settings: &VariantSettings,
-    mut selection: VariantSelection,
-) -> VariantSelection {
+fn known_selection(settings: &VariantChoices, mut selection: VariantSelection) -> VariantSelection {
     for axis in Axis::ALL {
         if let Some(id) = selection.get(axis)
             && !settings.has(axis, id)
