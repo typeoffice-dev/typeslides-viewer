@@ -5,4 +5,5 @@
 # file | category
 link_target.rs | files
 link_target/local_fs.rs | files
+platform.rs | clock
 stepping.rs | threads

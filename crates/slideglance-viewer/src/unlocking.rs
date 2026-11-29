@@ -18,7 +18,7 @@
 //! package opened so says on a bar that it was repaired.
 //!
 //! The questions, the state of the package that waits for an answer and what each answer opens
-//! it with are the shared panels' ([`slideglance_panels::unlocking`]), which the editor asks as
+//! it with are the shared panels' ([`typecore_panels::unlocking`]), which the editor asks as
 //! well; this module reads the package again the viewer's ways. The same flow serves each way a package is opened: a file on the desktop, opened on a session
 //! thread ([`Viewer::open_path`]), and a package read from memory, opened in place on the desktop
 //! and in steps between frames in the browser ([`Viewer::open_bytes`]). The password reaches the
@@ -39,17 +39,19 @@ use std::sync::Arc;
 use egui::Context;
 use slideglance_font::AppFonts;
 use slideglance_look::widgets::{DialogOutcome, MessageKind};
-use slideglance_panels::unlocking::{
-    Answer, Locked as Waiting, PasswordForm, Question, password_body, password_spec, repair_body,
-    repair_spec, repaired, unverified_body, unverified_spec,
-};
+use slideglance_panels::unlocking::UNLOCKING_TEXTS;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
 use slideglance_session::PPTX;
 use typecore_doc::DocError;
+use typecore_package::Question;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
+use typecore_panels::unlocking::{
+    Answer, Locked as Waiting, PasswordForm, password_body, password_spec, repair_body,
+    repair_spec, repaired, unverified_body, unverified_spec,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;
@@ -103,7 +105,7 @@ impl Viewer {
     ) {
         self.reading = None;
         let name = locked_name(&from);
-        let question = Question::of(error);
+        let question = error.question();
         // A linked presentation that cannot be read is told by a link dialog over the show; the
         // presentation shown is not touched. A wrong password is such a failure there.
         #[cfg(not(target_arch = "wasm32"))]
@@ -250,7 +252,7 @@ impl Viewer {
             |_| password_spec(l10n),
             |dialog, ui| {
                 if let ViewerDialog::Password(form) = dialog {
-                    password_body(ui, look, l10n, form);
+                    password_body(ui, look, l10n, &UNLOCKING_TEXTS, form);
                 }
             },
         );
@@ -310,10 +312,10 @@ impl Viewer {
         let outcome = self.hosts.dialogs.show(
             ctx,
             look,
-            |_| repair_spec(l10n),
+            |_| repair_spec(l10n, &UNLOCKING_TEXTS),
             |dialog, ui| {
                 if let ViewerDialog::Repair(name) = dialog {
-                    repair_body(ui, l10n, name);
+                    repair_body(ui, l10n, &UNLOCKING_TEXTS, name);
                 }
             },
         );

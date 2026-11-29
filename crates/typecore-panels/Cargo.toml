@@ -13,9 +13,14 @@ workspace = true
 [dependencies]
 egui.workspace = true
 slideglance-look.workspace = true
-typecore-l10n.workspace = true
+typecore-l10n = { workspace = true, features = ["egui"] }
+typecore-model.workspace = true
+typecore-package.workspace = true
 typecore-registry.workspace = true
 url.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jiff.workspace = true
 
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
 rustix.workspace = true
@@ -25,3 +30,6 @@ libc.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-time.workspace = true
+
+[build-dependencies]
+typecore-l10n-build.workspace = true
