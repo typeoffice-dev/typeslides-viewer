@@ -41,7 +41,7 @@ use typecore_package::ReadLimits;
 #[cfg(not(target_arch = "wasm32"))]
 use super::Place;
 #[cfg(not(target_arch = "wasm32"))]
-use super::hidden::Stamp;
+use super::kept::Stamp;
 #[cfg(not(target_arch = "wasm32"))]
 use super::writer::{Outcome, PackageWriter, Pending};
 use super::{Saved, Session};
