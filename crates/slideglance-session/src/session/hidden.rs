@@ -19,6 +19,7 @@
 //! folder then read as held, which changes nothing; a PPTX file written is known by its length
 //! and time ([`Stamp`]) and not imported again.
 
+use crate::product::SlidesOf;
 use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io;
@@ -169,7 +170,7 @@ impl Session {
             back.apply(&mut self.files)?;
             return Err(e);
         }
-        if let Some(held) = &mut self.slides.held {
+        if let Some(held) = &mut self.slides_mut().held {
             held.record_hidden(&before, hidden);
         }
         self.mark(touched);

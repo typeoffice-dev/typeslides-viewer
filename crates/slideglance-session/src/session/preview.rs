@@ -11,6 +11,7 @@
 //! ([`Session::jump`]): the rest is dropped between two steps, a preview of the slides wanted
 //! so far is made, and the rest starts again.
 
+use crate::product::SlidesOf;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -137,8 +138,8 @@ impl Session {
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
         let (mut session, completion) =
             Session::with_sources_preview(files, ENTRY, fonts, progress, start, Use::View).await;
-        session.slides.held = held;
-        session.slides.package = Some(Arc::new(PackageNames {
+        session.slides_mut().held = held;
+        session.slides_mut().package = Some(Arc::new(PackageNames {
             file: String::new(),
             slide_ids,
         }));
