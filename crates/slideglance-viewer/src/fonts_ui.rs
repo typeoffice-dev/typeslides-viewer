@@ -18,8 +18,8 @@ use slideglance_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, StatusSegment, StatusState, Tone,
 };
 use slideglance_look::{Icon, Look};
-use slideglance_panels::keys::VIEWER_REASON_SLIDE_WAITING;
 use typecore_l10n::{Args, Key, Localizer, Message};
+use typecore_panels::keys::VIEWER_REASON_SLIDE_WAITING;
 use typecore_render::RenderError;
 
 use crate::Viewer;
