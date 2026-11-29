@@ -19,7 +19,7 @@ use std::path::Path;
 
 use egui::{Color32, FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, Theme, Ui, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Language, Localizer, ScreenText};
 use slideglance_look::form::{Form, InputKind};
@@ -1698,6 +1698,35 @@ fn start_page_snapshot() {
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
     finish(&mut h, "start_page");
+}
+
+/// A fold's header is a button whose expanded state is its body's: closed at first unless told
+/// otherwise, open after a press, with no toggled state of a check button.
+#[test]
+fn a_fold_header_says_whether_its_body_is_expanded() {
+    let mut h = harness(800.0, 400.0, 1.0, move |ui, s| {
+        FoldSection::new(
+            &s.look,
+            ui.scope_id().with("fold"),
+            copy(&s.l10n, "w-fold-section"),
+        )
+        .show(ui, |ui| {
+            ui.add(Label::new(copy(&s.l10n, "w-find-hit")));
+        });
+    });
+    h.run();
+    let l10n = common::localizer(language());
+    let title = copy(&l10n, "w-fold-section");
+    let header = |h: &Harness<'_, _>| {
+        let node = h.get_by_role_and_label(Role::Button, title.as_str());
+        let node = node.accesskit_node();
+        (node.data().is_expanded(), node.toggled())
+    };
+    assert_eq!(header(&h), (Some(false), None), "closed at first");
+    h.get_by_role_and_label(Role::Button, title.as_str())
+        .click();
+    h.run();
+    assert_eq!(header(&h), (Some(true), None), "open after a press");
 }
 
 /// An app's 「홈」 page: its own title, the new presentation button before 「찾아보기…」 with
