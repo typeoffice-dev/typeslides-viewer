@@ -1102,6 +1102,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             };
             ui.memory_mut(|m| m.set_focus_lock_filter(out.response.id, filter));
             state.edit.nudge.at(zoomed, ui.input(|i| i.time));
+            state.edit.scale = zoomed;
             for event in ui.input(|i| i.filtered_events(&filter)) {
                 let Some(now) = recompose(state, &mut out) else {
                     return out;

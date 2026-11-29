@@ -6,6 +6,7 @@ use typecore_text::editing::{Cursor, Placed, TextPos};
 
 use super::*;
 use crate::hit::Target;
+use crate::view_lines::Guide;
 
 /// A slide of boxes alone: no edit geometry and no words, what a unit test can build. The
 /// press lands on the smallest box around the point.
@@ -696,6 +697,37 @@ fn on_the_grid_the_pressed_element_snaps_and_the_others_follow() {
             keys: keys(&["t", "p"]),
             dx: 10.0,
             dy: 10.0
+        })
+    );
+}
+
+#[test]
+fn a_press_on_a_guide_where_no_element_is_drags_the_guide() {
+    let boxes = boxes();
+    let mut s = EditState {
+        guides: vec![Guide {
+            horizontal: true,
+            at: 300.0,
+        }],
+        scale: 1.0,
+        ..EditState::default()
+    };
+    // Three px from the line, within the reach, on no element.
+    press(&mut s, &boxes, (500.0, 303.0), Modifiers::NONE);
+    assert_eq!(
+        release(&mut s, &boxes, (500.0, 340.0)),
+        Some(Intent::MoveGuide {
+            index: 0,
+            at: 340.0
+        })
+    );
+    // Ten px away, the press is the slide's.
+    press(&mut s, &boxes, (500.0, 310.0), Modifiers::NONE);
+    assert_ne!(
+        release(&mut s, &boxes, (500.0, 340.0)),
+        Some(Intent::MoveGuide {
+            index: 0,
+            at: 340.0
         })
     );
 }
