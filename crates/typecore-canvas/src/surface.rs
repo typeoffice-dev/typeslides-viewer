@@ -3,6 +3,7 @@
 //! a page's size and key); what it draws a page with is the product's (a presentation's deck,
 //! which the slide cache draws).
 
+use std::borrow::Borrow;
 use std::sync::Arc;
 
 use crate::reading::Reading;
@@ -12,6 +13,18 @@ use crate::transform::{Arrangement, PageBox};
 /// slide's key.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PageId(pub Arc<str>);
+
+impl Borrow<str> for PageId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for PageId {
+    fn from(key: &str) -> Self {
+        PageId(Arc::from(key))
+    }
+}
 
 /// What a product lays out for the canvas.
 pub trait Surface {

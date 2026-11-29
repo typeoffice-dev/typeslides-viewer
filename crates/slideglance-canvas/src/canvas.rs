@@ -21,7 +21,6 @@ use slideglance_playback::{Skipped, TransitionKind};
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
-use crate::ahead::Need;
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
 use crate::drawn::{Ahead, DrawnSlide, SlideCache, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
@@ -36,6 +35,7 @@ use typecore_canvas::handle::Handle;
 use typecore_canvas::handle::handles;
 use typecore_canvas::highlight::{Highlight, MarkSlot};
 use typecore_canvas::hit::{Answers, Laid};
+use typecore_canvas::page::Need;
 use typecore_canvas::place::{Mark, SlideLayout};
 use typecore_canvas::pointed::{Pointed, lands};
 use typecore_canvas::style::{HandleShape, OverlayStyle};

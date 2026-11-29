@@ -1,0 +1,83 @@
+//! What a product draws a page with for the canvas's picture cache ([`PageDrawer`]), what one
+//! drawing of a page holds ([`PageDrawing`]) and what it was drawn for ([`DrawnFor`]).
+//!
+//! The cache keeps a page's drawing by its [`PageId`](crate::PageId) and its index, and draws it
+//! again only when the page changed, moved, or is asked for more than its drawing holds: a
+//! drawing made for edit mode serves a view, never the other way round.
+
+use std::sync::Arc;
+
+use slideglance_draw::DisplayList;
+use slideglance_font::{DrawingFonts, FontFace};
+
+use crate::error::CanvasError;
+use crate::hit::Answers;
+
+/// How soon a screen needs a picture: the ones it shows now go before the ones it will
+/// scroll to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Need {
+    /// On the screen now.
+    Shown,
+    /// Next to what is on the screen, drawn while nothing on the screen waits.
+    Ahead,
+}
+
+/// What a drawing records beyond its pixels, each a question a caller may ask of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DrawnFor {
+    /// Edit mode's geometry: each element's turned frame, outline, handles and sites, and where
+    /// each body's words are placed.
+    pub edit: bool,
+    /// Each paragraph of a body in a group of its own.
+    pub ranges: bool,
+    /// Each word and letter in a group of its own, inside the paragraphs' groups.
+    pub units: bool,
+    /// Each part of a chart in a group of its own.
+    pub parts: bool,
+}
+
+impl DrawnFor {
+    /// Whether a drawing made for `self` answers everything `asked` asks.
+    #[must_use]
+    pub fn covers(self, asked: DrawnFor) -> bool {
+        (self.edit || !asked.edit)
+            && (self.ranges || !asked.ranges)
+            && (self.units || !asked.units)
+            && (self.parts || !asked.parts)
+    }
+}
+
+/// One drawing of a page: the display list and the faces its glyph runs name, what its words
+/// were drawn in, what it answers, and the index and the requests it was drawn at.
+pub trait PageDrawing: Answers + Send + Sync {
+    /// The page's index in the surface it was drawn from.
+    fn index(&self) -> usize;
+    /// What the drawing records.
+    fn drawn_for(&self) -> DrawnFor;
+    /// The page's size in page px.
+    fn size(&self) -> (f64, f64);
+    /// The display list.
+    fn list(&self) -> &DisplayList;
+    /// The faces the list's glyph runs are drawn in, index for index with its face table.
+    fn faces(&self) -> &[Arc<FontFace>];
+    /// What the page's text was drawn in: the families a face of another family drew.
+    fn fonts(&self) -> &DrawingFonts;
+}
+
+/// What draws a product's pages for the canvas's picture cache, with what every drawing it
+/// makes records.
+pub trait PageDrawer {
+    /// The drawing a product makes of its pages.
+    type Drawing: PageDrawing;
+    /// The key of `page`'s `PageId`, borrowed; `None` past the last page.
+    fn page_key(&self, page: usize) -> Option<&str>;
+    /// What every drawing of this drawer records.
+    fn drawn_for(&self) -> DrawnFor;
+    /// Draws `page` now.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when the page cannot be drawn.
+    fn draw(&self, page: usize) -> Result<Self::Drawing, CanvasError>;
+}

@@ -38,6 +38,7 @@ use crate::layer_pixels::{PixelBox, Pixels};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::layer_pixels::{draw, image_of};
 use typecore_canvas::error::CanvasError;
+use typecore_canvas::page::Need;
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
 /// large slide that takes long and three for the list's small ones beside it. The raster
@@ -147,16 +148,6 @@ impl DrawSource {
     pub fn deck(&self) -> &Deck {
         &self.deck
     }
-}
-
-/// How soon a screen needs a picture: the ones it shows now go before the ones it will
-/// scroll to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Need {
-    /// On the screen now.
-    Shown,
-    /// Next to what is on the screen, drawn while nothing on the screen waits.
-    Ahead,
 }
 
 /// A picture asked for: the slide, the size it is drawn at and the drops of the slide it was

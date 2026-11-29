@@ -24,12 +24,12 @@ use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use harness::{State, state};
 use slideglance_canvas::{
-    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache,
-    SlideSurface,
+    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, PICTURE_BUDGET, SlideCache, SlideSurface,
 };
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
+use typecore_canvas::Need;
 use typecore_canvas::Zoom;
 use typecore_registry::part::PartChanges;
 

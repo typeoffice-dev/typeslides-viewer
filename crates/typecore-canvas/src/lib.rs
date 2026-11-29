@@ -11,6 +11,7 @@ pub mod handle;
 pub mod highlight;
 pub mod hit;
 pub mod host_pixels;
+pub mod page;
 pub mod place;
 pub mod pointed;
 pub mod reading;
@@ -28,6 +29,7 @@ pub use host_pixels::{
     Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
     MAX_PIXELS_SIDE, Pixels,
 };
+pub use page::{DrawnFor, Need, PageDrawer, PageDrawing};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use reading::Reading;
 pub use style::{HandleShape, OverlayStyle};

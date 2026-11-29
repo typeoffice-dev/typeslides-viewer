@@ -17,11 +17,12 @@ use egui::{
     Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, Order, PointerButton, Popup, Pos2,
     Rect, Response, Sense, Ui, Vec2, pos2, vec2,
 };
-use slideglance_canvas::{Ahead, Need, SlideCache};
+use slideglance_canvas::{Ahead, SlideCache};
 use slideglance_draw::Rect as SlideRect;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
+use typecore_canvas::Need;
 use typecore_l10n::{Args, Key as TextKey};
 use typecore_look::pace::ask_next_frame;
 use typecore_look::tokens::touch;
