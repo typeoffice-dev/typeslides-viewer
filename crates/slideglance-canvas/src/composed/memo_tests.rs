@@ -21,9 +21,9 @@ use slideglance_raster::ImageCache;
 
 use super::band::{Change, changed};
 use super::{ComposedSlide, device_box, device_rows, intersect, raster_box, raster_rows, wanted};
-use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
+use crate::slide_drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::slide_layout::slide_layout;
 use typecore_canvas::Answers;
 use typecore_canvas::place::SlideLayout;

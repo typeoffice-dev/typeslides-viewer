@@ -48,6 +48,8 @@ mod linked_marks;
 mod notes;
 mod played;
 mod scene;
+mod slide_cache;
+mod slide_drawn;
 mod slide_error;
 mod slide_layout;
 mod slide_reading;
@@ -55,12 +57,12 @@ mod slide_state;
 mod slide_surface;
 mod view_lines;
 
-pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET};
+pub use ahead::{DRAWERS, IMAGE_BUDGET};
 pub use canvas::{
     AheadLimits, Canvas, CanvasOutput, Ghost, HANDLE_REACH, Mode, Overlay, PageState,
 };
 pub use composed::ComposeWork;
-pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
+pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, PICTURE_BUDGET, PageCache};
 pub use edit::{
     Asked, Attach, Composer, Composition, Drag, Dragged, EditState, Editing, Ended, Ending, Flip,
     GUIDE_REACH, Grid, Intent, LinkKind, LinkedText, Retouched, SCALE_STEP, SITE_REACH,
@@ -75,6 +77,8 @@ pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing, Prepared,
 };
 pub use scene::Scene;
+pub use slide_cache::SlideCache;
+pub use slide_drawn::{DrawSource, DrawnSlide};
 pub use slide_error::SlideError;
 pub use slide_layout::slide_layout;
 pub use slide_reading::slide_reading;

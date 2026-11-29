@@ -20,11 +20,13 @@ use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
-use crate::drawn::{Ahead, SlideCache, SlideDrawer, drawn_for, picture_scale};
+use crate::drawn::{Ahead, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::linked_marks::{self, LinkedMark};
 use crate::played::Prepared;
 use crate::scene::Scene;
+use crate::slide_cache::SlideCache;
+use crate::slide_drawn::SlideDrawer;
 use crate::slide_surface::SlideSurface;
 use crate::view_lines::{self, ViewLines};
 use slideglance_model::deck::Deck;
@@ -34,7 +36,7 @@ use typecore_canvas::handle::Handle;
 use typecore_canvas::handle::handles;
 use typecore_canvas::highlight::{Highlight, MarkSlot};
 use typecore_canvas::hit::{Answers, Laid};
-use typecore_canvas::page::Need;
+use typecore_canvas::page::{DrawnFor, Need};
 use typecore_canvas::place::{Mark, SlideLayout};
 use typecore_canvas::pointed::{Pointed, lands};
 use typecore_canvas::style::{HandleShape, OverlayStyle};
@@ -852,14 +854,15 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         // Edit mode draws the slide with each element's edit geometry; the picture is the
         // same either way.
-        let options = RenderOptions {
-            edit_geometry: self.mode != Mode::View,
-            text_ranges: self.scene.is_some_and(|s| s.drawn_for().ranges),
-            text_units: self.scene.is_some_and(|s| s.drawn_for().units),
-            graphic_parts: self.scene.is_some_and(|s| s.drawn_for().parts),
-            ..*self.options
+        let asked = DrawnFor {
+            edit: self.mode != Mode::View,
+            ranges: self.scene.is_some_and(|s| s.drawn_for().ranges),
+            units: self.scene.is_some_and(|s| s.drawn_for().units),
+            parts: self.scene.is_some_and(|s| s.drawn_for().parts),
         };
-        let drawn = match state.cache.drawn(self.surface.deck(), self.index, &options) {
+        let drawer = SlideDrawer::new(self.surface.deck(), self.options);
+        let options = drawer.options(asked);
+        let drawn = match state.cache.drawn_by(&drawer, self.index, asked) {
             Ok(d) => d,
             Err(e) => {
                 // A show's slide that cannot be drawn, or waits for faces, is placed as it
@@ -911,13 +914,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let mut picture_size = None;
         let picture = match played {
             true => None,
-            false => match state.cache.picture(
-                ui.ctx(),
-                self.surface.deck(),
-                self.index,
-                &options,
-                scale,
-            ) {
+            false => match state
+                .cache
+                .picture_by(ui.ctx(), &drawer, self.index, asked, scale)
+            {
                 Ok((texture, pixels)) => {
                     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                     painter.image(texture, t.slide_rect(size.into()), uv, Color32::WHITE);
@@ -955,10 +955,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let composed = |state: &mut PageState| {
             let wanted = wanted(&state.edit);
             state.composed.drawn(
-                &SlideDrawer::new(self.surface.deck(), &options),
+                &drawer,
                 self.index,
                 &base,
-                drawn_for(&options),
+                asked,
                 (wanted, self.layout, state.edit.retouched.as_ref()),
             )
         };
@@ -1319,13 +1319,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
         state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
-        let options = RenderOptions {
-            edit_geometry: self.mode == Mode::Edit,
-            text_ranges: self.scene.is_some_and(|s| s.drawn_for().ranges),
-            text_units: self.scene.is_some_and(|s| s.drawn_for().units),
-            graphic_parts: self.scene.is_some_and(|s| s.drawn_for().parts),
-            ..*self.options
+        let asked = DrawnFor {
+            edit: self.mode == Mode::Edit,
+            ranges: self.scene.is_some_and(|s| s.drawn_for().ranges),
+            units: self.scene.is_some_and(|s| s.drawn_for().units),
+            parts: self.scene.is_some_and(|s| s.drawn_for().parts),
         };
+        let drawer = SlideDrawer::new(self.surface.deck(), self.options);
+        let options = drawer.options(asked);
         // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
         // be shown at, off this frame; its picture lands for the frame that shows it.
         if self.ahead && self.scene.is_some() && self.rest_drawn_ahead(state) {
@@ -1341,9 +1342,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
             );
             let scale = f64::from(t.scale * ctx.pixels_per_point());
             // Asked for, it is done here: the thread that draws it wakes the window.
-            return match state.cache.picture_ahead(
+            return match state.cache.picture_ahead_by(
                 ctx,
-                self.surface.deck(),
+                &self.surface,
                 self.index,
                 scale,
                 Need::Ahead,
@@ -1356,14 +1357,12 @@ impl<'a, 'o> Canvas<'a, 'o> {
             };
         }
         let laid_out = |state: &PageState, index: usize| {
-            ahead.lay_out || state.cache.holds(self.surface.deck(), index, &options)
+            ahead.lay_out || state.cache.holds_by(&self.surface, index, asked)
         };
         if !laid_out(state, self.index) {
             return Ok(Prepared::Ready);
         }
-        let drawn = state
-            .cache
-            .drawn(self.surface.deck(), self.index, &options)?;
+        let drawn = state.cache.drawn_by(&drawer, self.index, asked)?;
         let size = drawn.size();
         let zoom = self.zoom.unwrap_or(state.zoom);
         let pan = match self.zoom {
@@ -1380,7 +1379,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             if picture_fits {
                 state
                     .cache
-                    .picture(ctx, self.surface.deck(), self.index, &options, scale)?;
+                    .picture_by(ctx, &drawer, self.index, asked, scale)?;
             }
             return Ok(Prepared::Ready);
         };
@@ -1423,9 +1422,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
             painter.add(shadow.as_shape(t.slide_rect(size.into()), 0));
         }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
-        let shown = state.cache.picture_ahead(
+        let shown = state.cache.picture_ahead_by(
             ui.ctx(),
-            self.surface.deck(),
+            &self.surface,
             self.index,
             scale,
             Need::Shown,
@@ -1439,9 +1438,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let neighbours = [self.index.checked_add(1), self.index.checked_sub(1)];
             for index in neighbours.into_iter().flatten() {
                 if index < self.surface.page_count() {
-                    let _ = state.cache.picture_ahead(
+                    let _ = state.cache.picture_ahead_by(
                         ui.ctx(),
-                        self.surface.deck(),
+                        &self.surface,
                         index,
                         scale,
                         Need::Ahead,
@@ -1495,13 +1494,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if !pressed && state.edit.selected.is_empty() {
             return;
         }
-        let options = RenderOptions {
-            edit_geometry: true,
-            text_ranges: false,
-            text_units: false,
-            ..*self.options
+        let asked = DrawnFor {
+            edit: true,
+            ranges: false,
+            units: false,
+            parts: self.options.graphic_parts,
         };
-        let drawn = match state.cache.drawn(self.surface.deck(), self.index, &options) {
+        let drawer = SlideDrawer::new(self.surface.deck(), self.options);
+        let drawn = match state.cache.drawn_by(&drawer, self.index, asked) {
             Ok(d) => d,
             Err(e) => {
                 out.error = Some(e);

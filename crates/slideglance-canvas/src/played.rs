@@ -24,16 +24,17 @@
 //! redraws their slide ([`PlayedCache::invalidate`]).
 //!
 //! Drawn ahead where drawing threads run, a scene's layers are rasterised on them
-//! ([`crate::ahead::LayerJob`]) and only uploaded in a frame: a scene whose layers are all
+//! ([`LayerJob`], a task of the drawing threads) and only uploaded in a frame: a scene whose layers are all
 //! drawn is ready ([`Prepared::Ready`]), and a show waits for that before it plays it, so no
 //! frame of a change between slides rasterises one. Without threads (wasm32) they are
-//! rasterised in the frame as before. At most [`crate::ahead::LAYERS_IN_FLIGHT`] layers wait
+//! rasterised in the frame as before. At most [`crate::ahead::TASKS_IN_FLIGHT`] layers wait
 //! on the threads, drawn or landed, each counted against the budget at its raster target
 //! (twice where its pixels are kept) until it is uploaded; the ones of a scene no place holds any more are let go.
 //!
 //! Live editing: an edit drops the places of the slides it changed and the layers waiting for
 //! them; what lands for them after is thrown away. Nothing of another slide is redrawn.
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -60,11 +61,13 @@ use slideglance_render::RenderOptions;
 #[cfg(not(target_arch = "wasm32"))]
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
-use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
+use crate::ahead::{Drawers, TASKS_IN_FLIGHT, Task};
 use crate::canvas::{AheadLimits, Canvas, PageState};
-use crate::drawn::DrawnSlide;
-use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
+use crate::layer_pixels::{
+    PixelBox, Pixels, box_bytes, draw, image_of, over, reach, upload, upload_image,
+};
 use crate::scene::Scene as CanvasScene;
+use crate::slide_drawn::DrawnSlide;
 use crate::slide_error::SlideError;
 use slideglance_playback::TransitionKind;
 use slideglance_playback::transition::Transition;
@@ -405,8 +408,83 @@ pub enum Prepared {
 
 /// The drawing threads a scene drawn ahead rasterises on, and its frame shared with them.
 pub(crate) struct Pool<'a> {
-    pub drawers: &'a mut Drawers,
+    pub drawers: &'a mut Drawers<DrawnSlide>,
     pub frame: Arc<Frame>,
+}
+
+/// One layer of a played scene: the items `items` of `frame`'s list rasterised at `scale`
+/// into the box `target`, a task of the drawing threads.
+struct LayerJob {
+    frame: Arc<Frame>,
+    items: Vec<Item>,
+    scale: f64,
+    target: PixelBox,
+    /// Whether the pixels are kept beside their picture, for an element folded onto them;
+    /// else only where they stand is answered with the picture.
+    keep: bool,
+}
+
+/// A layer's pixels with their picture as a texture takes it, `None` when they cover nothing.
+/// Pixels not kept hold no data.
+type LayerPixels = Result<Option<(Pixels, ColorImage)>, CanvasError>;
+
+/// A layer drawn: its task's id and its pixels.
+struct LayerLanded {
+    id: u64,
+    pixels: LayerPixels,
+}
+
+impl LayerJob {
+    /// The layer as the task `id` of the drawing threads, a large drawing by its target.
+    fn task(self, id: u64) -> Task {
+        let [left, top, right, bottom] = self.target;
+        let bytes = right
+            .saturating_sub(left)
+            .saturating_mul(bottom.saturating_sub(top))
+            .saturating_mul(4);
+        Task {
+            id,
+            bytes,
+            run: Box::new(move || -> Box<dyn Any + Send> { Box::new(self.draw()) }),
+        }
+    }
+
+    /// Draws the layer.
+    fn draw(&self) -> LayerPixels {
+        let drawn = draw(
+            &self.frame.list,
+            &self.frame.faces,
+            &self.items,
+            self.scale,
+            self.target,
+        );
+        // The picture is made here too, a copy of every pixel the window's thread is spared.
+        drawn.map(|p| {
+            p.map(|mut p| {
+                let image = image_of(&p);
+                if !self.keep {
+                    p.data = Vec::new();
+                }
+                (p, image)
+            })
+        })
+    }
+}
+
+/// The layers the drawing threads drew since the last call.
+fn take_layers(drawers: &mut Drawers<DrawnSlide>) -> Vec<LayerLanded> {
+    drawers
+        .take_tasks()
+        .into_iter()
+        .map(|landed| LayerLanded {
+            id: landed.id,
+            pixels: landed.done.and_then(|done| {
+                // Every task the played cache sends answers a layer's pixels.
+                done.downcast::<LayerPixels>()
+                    .map_or(Err(CanvasError::Stopped), |pixels| *pixels)
+            }),
+        })
+        .collect()
 }
 
 /// A slide's picture at rest, as the playback reads it, with the drawing it was made from.
@@ -894,7 +972,7 @@ impl PlayedCache {
         scale: f64,
         budget: usize,
         pixels: Option<usize>,
-        mut drawers: Option<&mut Drawers>,
+        mut drawers: Option<&mut Drawers<DrawnSlide>>,
     ) -> Result<Prepared, CanvasError> {
         let Played {
             scene, frame, rest, ..
@@ -902,14 +980,14 @@ impl PlayedCache {
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
         if let Some(d) = drawers.as_deref_mut() {
-            for landed in d.take_layers() {
+            for landed in take_layers(d) {
                 if let Some(p) = self.pending.iter_mut().find(|p| p.id == landed.id) {
                     p.landed = Some(landed.pixels);
                 }
             }
             // A layer whose threads ended before it landed is asked for again.
             self.pending
-                .retain(|p| p.landed.is_some() || d.layers_in_flight.contains(&p.id));
+                .retain(|p| p.landed.is_some() || d.tasks_in_flight.contains(&p.id));
         }
         if self.refused.contains(&(scene.clone(), size)) {
             return Ok(Prepared::Refused);
@@ -1236,7 +1314,7 @@ impl PlayedCache {
                     (Some(target), None) if big(Some(target)) => continue,
                     // Past the layers waited for at once, drawn or landed, it is sent when one
                     // is uploaded.
-                    (Some(_), None) if pending.len() >= LAYERS_IN_FLIGHT => {
+                    (Some(_), None) if pending.len() >= TASKS_IN_FLIGHT => {
                         slot.waiting = true;
                         continue;
                     }
@@ -1255,7 +1333,6 @@ impl PlayedCache {
                         }
                         *next_job += 1;
                         let job = LayerJob {
-                            id: *next_job,
                             frame: Arc::clone(&pool.frame),
                             items: content.clone(),
                             scale,
@@ -1263,7 +1340,7 @@ impl PlayedCache {
                             keep,
                         };
                         // A layer no thread takes is drawn below, in this frame.
-                        if pool.drawers.send_layer(ctx, job).is_ok() {
+                        if pool.drawers.send_task(ctx, job.task(*next_job)).is_ok() {
                             pending.push(Pending {
                                 id: *next_job,
                                 scene: slot.scene.clone(),
@@ -2219,7 +2296,7 @@ mod tests {
                 held + waiting <= PLAYED_BUDGET,
                 "{held} bytes held and {waiting} waited for"
             );
-            assert!(cache.pending.len() <= LAYERS_IN_FLIGHT);
+            assert!(cache.pending.len() <= TASKS_IN_FLIGHT);
             if answer != Prepared::Waiting {
                 break;
             }

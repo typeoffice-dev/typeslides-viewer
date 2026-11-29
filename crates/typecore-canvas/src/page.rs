@@ -1,5 +1,6 @@
-//! What a product draws a page with for the canvas's picture cache ([`PageDrawer`]), what one
-//! drawing of a page holds ([`PageDrawing`]) and what it was drawn for ([`DrawnFor`]).
+//! What a product draws a page with for the canvas's picture cache ([`PageDrawer`]) and for the
+//! drawing threads ([`PageSource`]), what one drawing of a page holds ([`PageDrawing`]) and what
+//! it was drawn for ([`DrawnFor`]).
 //!
 //! The cache keeps a page's drawing by its [`PageId`](crate::PageId) and its index, and draws it
 //! again only when the page changed, moved, or is asked for more than its drawing holds: a
@@ -10,6 +11,7 @@ use std::sync::Arc;
 use slideglance_draw::DisplayList;
 use slideglance_font::{DrawingFonts, FontFace};
 
+use typecore_registry::part::PartKind;
 use typecore_render::element_style::Composing;
 use typecore_render::renderer::Rendered;
 
@@ -54,6 +56,8 @@ impl DrawnFor {
 /// One drawing of a page: the display list and the faces its glyph runs name, what its words
 /// were drawn in, what it answers, and the index and the requests it was drawn at.
 pub trait PageDrawing: Answers + Send + Sync {
+    /// The kind of the part a page is, whose changes drop the page's drawing.
+    const KIND: PartKind;
     /// The page's index in the surface it was drawn from.
     fn index(&self) -> usize;
     /// What the drawing records.
@@ -74,9 +78,6 @@ pub trait PageDrawer {
     type Drawing: PageDrawing;
     /// The key of `page`'s `PageId`, borrowed; `None` past the last page.
     fn page_key(&self, page: usize) -> Option<&str>;
-    /// The size of `page` in page px as the document states it, before it is drawn; `None`
-    /// past the last page.
-    fn page_size(&self, page: usize) -> Option<(f64, f64)>;
     /// Draws `page` now, recording what `asked` asks.
     ///
     /// # Errors
@@ -98,4 +99,18 @@ pub trait PageDrawer {
         composing: &Composing<'_>,
         asked: DrawnFor,
     ) -> Result<Option<Rendered>, CanvasError>;
+}
+
+/// What the drawing threads draw a product's pages from: one build's pages, shared with the
+/// screen that shows the build, so handing it to a thread copies nothing. Each job draws with
+/// what the source holds, recording what the source's own drawings record.
+pub trait PageSource: Send + Sync {
+    /// The drawing a product makes of its pages.
+    type Drawing: PageDrawing;
+    /// Draws `page` now.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when the page cannot be drawn.
+    fn draw(&self, page: usize) -> Result<Self::Drawing, CanvasError>;
 }
