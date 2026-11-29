@@ -169,7 +169,11 @@ impl Session {
     /// Takes what the build just made put off: queued and started on the desktop, dropped in
     /// the browser, where no thread computes it (the module's 「The browser」).
     pub(super) fn take_bakes(&mut self, succeeded: bool) {
-        let jobs = self.memo.bakes().take_pending();
+        let jobs = self
+            .memo
+            .bakes()
+            .map(|bakes| bakes.take_pending())
+            .unwrap_or_default();
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.baking.host.take(jobs, succeeded);
@@ -235,9 +239,10 @@ impl Session {
     }
 
     /// The corrected pictures the session's builds computed and put off, for a writer that
-    /// completes its copy of the deck (`typecore_registry::complete_bakes`) on its own thread.
+    /// completes its copy of the deck (`typecore_registry::complete_bakes`) on its own thread;
+    /// `None` where the product corrects no picture.
     #[must_use]
-    pub fn bakes(&self) -> &Bakes {
+    pub fn bakes(&self) -> Option<&Bakes> {
         self.memo.bakes()
     }
 }

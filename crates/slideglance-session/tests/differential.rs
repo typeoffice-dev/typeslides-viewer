@@ -147,7 +147,11 @@ fn put_off_corrected_pictures_equal_the_full_path_once_landed_and_completed() {
         let full = slideglance_doc::build(s.files(), ENTRY, None).unwrap();
         let full_model = DeckModel::of(&full);
         let mut deck = (*DeckModel::of(s.built().unwrap()).deck).clone();
-        complete_bakes(&mut deck.assets, s.bakes()).unwrap();
+        complete_bakes(
+            &mut deck.assets,
+            s.bakes().expect("a presentation corrects pictures"),
+        )
+        .unwrap();
         assert!(deck == *full_model.deck, "step {step}: the completed copy");
         while !s.bakes_idle() {
             assert!(landed(&mut s), "step {step}: a computation lands");

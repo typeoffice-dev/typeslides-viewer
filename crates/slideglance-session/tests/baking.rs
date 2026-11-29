@@ -155,7 +155,7 @@ fn closing_a_session_stops_its_computations_and_leaks_no_thread() {
     let mut s = Session::from_files(deck("20%", Some("10%")), ENTRY, None);
     let waker: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
     s.set_bake_waker(Arc::clone(&waker));
-    let bakes = s.bakes().clone();
+    let bakes = s.bakes().expect("a presentation corrects pictures").clone();
     assert!(!s.bakes_idle());
     drop(s);
     let until = Instant::now() + BOUND;
