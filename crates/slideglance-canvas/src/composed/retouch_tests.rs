@@ -16,7 +16,7 @@ use typecore_session::Session;
 
 use super::tests::{deck_files, font_dir};
 use super::{ComposedSlide, device_box, raster_box};
-use crate::drawn::{DrawnSlide, draw_slide};
+use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide};
 use crate::edit::Retouched;
 use crate::fonts::DeckFonts;
 
@@ -130,10 +130,9 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
     let mut composed = ComposedSlide::default();
     let made = composed
         .drawn(
-            &deck,
+            &SlideDrawer::new(&deck, &options),
             0,
             &base,
-            &options,
             (Vec::new(), None, Some(&retouched)),
         )
         .unwrap();
@@ -169,16 +168,20 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
     // The same retouch is the drawing made before; ending it gives the build's own.
     let again = composed
         .drawn(
-            &deck,
+            &SlideDrawer::new(&deck, &options),
             0,
             &base,
-            &options,
             (Vec::new(), None, Some(&retouched)),
         )
         .unwrap();
     assert!(Arc::ptr_eq(&again, &made));
     let ended = composed
-        .drawn(&deck, 0, &base, &options, (Vec::new(), None, None))
+        .drawn(
+            &SlideDrawer::new(&deck, &options),
+            0,
+            &base,
+            (Vec::new(), None, None),
+        )
         .unwrap();
     assert!(Arc::ptr_eq(&ended, &base));
 }
@@ -244,10 +247,9 @@ fn each_step_of_a_retouch_rasters_its_box_again() {
         };
         composed
             .drawn(
-                &deck,
+                &SlideDrawer::new(&deck, &options),
                 0,
                 &base,
-                &options,
                 (Vec::new(), None, Some(&retouched)),
             )
             .unwrap();

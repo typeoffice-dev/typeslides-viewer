@@ -38,11 +38,12 @@ use slideglance_draw::{
 use slideglance_font::{DrawingFonts, FontFace};
 use slideglance_model::deck::Deck;
 use slideglance_raster::ImageCache;
-use slideglance_render::{RenderOptions, Rendered, render_slide, slide_size};
+use slideglance_render::{RenderOptions, Rendered, render_composing, render_slide, slide_size};
 use typecore_render::RenderError;
 use typecore_render::boxes::edit::ElementGeometry;
 use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_boxes};
+use typecore_render::element_style::Composing;
 use typecore_render::merge::put_element;
 use typecore_text::editing::Placed;
 
@@ -343,6 +344,18 @@ impl PageDrawer for SlideDrawer<'_> {
 
     fn draw(&self, page: usize) -> Result<DrawnSlide, CanvasError> {
         draw_slide(self.deck, page, self.options)
+    }
+
+    fn compose(
+        &self,
+        page: usize,
+        composing: &Composing<'_>,
+    ) -> Result<Option<Rendered>, CanvasError> {
+        let options = RenderOptions {
+            text_geometry: true,
+            ..*self.options
+        };
+        render_composing(self.deck, page, composing, &options).map_err(CanvasError::Render)
     }
 }
 

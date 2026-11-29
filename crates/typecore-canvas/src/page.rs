@@ -10,6 +10,9 @@ use std::sync::Arc;
 use slideglance_draw::DisplayList;
 use slideglance_font::{DrawingFonts, FontFace};
 
+use typecore_render::element_style::Composing;
+use typecore_render::renderer::Rendered;
+
 use crate::error::CanvasError;
 use crate::hit::Answers;
 
@@ -80,4 +83,17 @@ pub trait PageDrawer {
     ///
     /// [`CanvasError`] when the page cannot be drawn.
     fn draw(&self, page: usize) -> Result<Self::Drawing, CanvasError>;
+
+    /// The element `composing` names on `page` drawn alone with the edits of its words not
+    /// built yet, with where every character of them stands; `None` when the page draws no
+    /// such element. What edit mode puts into the page's drawing while a build is on its way.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when the element cannot be drawn.
+    fn compose(
+        &self,
+        page: usize,
+        composing: &Composing<'_>,
+    ) -> Result<Option<Rendered>, CanvasError>;
 }
