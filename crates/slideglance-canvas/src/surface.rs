@@ -8,6 +8,8 @@ use std::sync::Arc;
 use slideglance_model::deck::Deck;
 use slideglance_render::slide_size;
 
+use crate::reading::Reading;
+use crate::slide_reading::slide_reading;
 use crate::transform::{Arrangement, PageBox};
 
 /// A page's identity across builds, for the canvas's picture cache: a presentation gives the
@@ -25,6 +27,9 @@ pub trait Surface {
     fn page_key(&self, page: usize) -> Option<&str>;
     /// How the pages are arranged.
     fn arrangement(&self) -> Arrangement;
+    /// What a screen reader reads of `page`, an entry for each element read in the order the
+    /// product walks the page's elements; empty past the last page.
+    fn reading(&self, page: usize) -> Vec<Reading>;
 
     /// The identity of `page`.
     fn page_id(&self, page: usize) -> Option<PageId> {
@@ -65,5 +70,13 @@ impl Surface for SlideSurface<'_> {
 
     fn arrangement(&self) -> Arrangement {
         Arrangement::Single
+    }
+
+    fn reading(&self, page: usize) -> Vec<Reading> {
+        self.deck
+            .slides
+            .get(page)
+            .map(|s| slide_reading(s))
+            .unwrap_or_default()
     }
 }

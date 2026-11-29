@@ -11,14 +11,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_doc::{DeckModel, autofit_placed};
 use slideglance_draw::{NodeKey, Point, Rect};
-use slideglance_layout::{Arrangement, Axis, Frame, Laid, NodeKind};
-use slideglance_registry::kinds::SLIDE;
-use slideglance_registry::layout::PartRef;
+use slideglance_layout::{Arrangement, Axis, Frame, Laid};
 use slideglance_units::{DEFAULT_DPI, EMU_PER_INCH};
-use typecore_doc::Built;
-use typecore_registry::layout::{Element, PlanKey};
+use typecore_registry::layout::PlanKey;
 
 /// EMU in a slide px.
 const EMU_PER_PX: f64 = EMU_PER_INCH as f64 / DEFAULT_DPI as f64;
@@ -77,50 +73,29 @@ pub struct SlideLayout {
     /// group.
     plans: BTreeMap<NodeKey, PlanKey>,
     elements: BTreeMap<PlanKey, NodeKey>,
-    /// The drawn elements whose text the build fits ([`autofit_placed`]).
+    /// The drawn elements whose text the build fits.
     refits: BTreeSet<NodeKey>,
 }
 
 impl SlideLayout {
-    /// The layout of the slide at `index` of `built`; `None` when the build laid out no such
-    /// slide.
+    /// The laid-out tree `laid` of the page `page` (its key), with the layout node each drawn
+    /// element was laid out as (`plans`) and the drawn elements whose text the build fits
+    /// (`refits`): what the product's build placed on the page.
     #[must_use]
-    pub fn of(built: &Built, index: usize) -> Option<Self> {
-        let part = PartRef::Slide(index);
-        let deck_model = DeckModel::of(built);
-        let slide = deck_model.deck.slides.get(index)?.key.clone();
-        let info = deck_model.layout.parts.iter().find(|p| p.part == part)?;
-        let plan = built.plan.part(built.parts.order(), SLIDE, &slide)?;
-        let key_at = |location: &[usize]| {
-            let place: Vec<String> = location.iter().map(usize::to_string).collect();
-            NodeKey::new(format!("{slide}/{}", place.join(".")).as_str()).ok()
-        };
-        let mut plans = BTreeMap::new();
-        let mut stack = vec![&plan.root];
-        while let Some(node) = stack.pop() {
-            let location = match &node.kind {
-                NodeKind::Leaf(Element { location, .. }) => Some(location),
-                NodeKind::Container(children) => {
-                    stack.extend(children);
-                    plan.groups.get(&node.key)
-                }
-            };
-            if let Some(key) = location.and_then(|l| key_at(l)) {
-                plans.insert(key, node.key.clone());
-            }
-        }
+    pub fn new(
+        page: String,
+        laid: Laid<PlanKey>,
+        plans: BTreeMap<NodeKey, PlanKey>,
+        refits: BTreeSet<NodeKey>,
+    ) -> Self {
         let elements = plans.iter().map(|(k, p)| (p.clone(), k.clone())).collect();
-        let refits = autofit_placed(built, index)
-            .iter()
-            .filter_map(|l| key_at(l))
-            .collect();
-        Some(SlideLayout {
-            slide,
-            laid: info.laid.clone(),
+        SlideLayout {
+            slide: page,
+            laid,
             plans,
             elements,
             refits,
-        })
+        }
     }
 
     /// The layout node the drawn element `key` was laid out as.
