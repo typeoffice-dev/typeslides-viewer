@@ -41,12 +41,12 @@ use slideglance_font::DrawingFonts;
 use slideglance_model::deck::Deck;
 use slideglance_playback::PlaybackError;
 use slideglance_raster::{ImageCache, RasterError};
-use slideglance_render::boxes::edit::ElementGeometry;
-use slideglance_render::boxes::text::SlideText;
-use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
 use slideglance_render::merge::{MergeError, put_element};
 use slideglance_render::{RenderOptions, Rendered, render_slide, slide_size};
 use typecore_render::RenderError;
+use typecore_render::boxes::edit::ElementGeometry;
+use typecore_render::boxes::text::SlideText;
+use typecore_render::boxes::{ElementBox, element_at, element_boxes};
 use typecore_text::editing::Placed;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -299,7 +299,7 @@ impl DrawnSlide {
     }
 
     /// The key of the element at the slide point `(x, y)`
-    /// (`slideglance_render::boxes::element_at`).
+    /// (`typecore_render::boxes::element_at`).
     #[must_use]
     pub fn element_at(&self, x: f64, y: f64) -> Option<&NodeKey> {
         element_at(&self.boxes, x, y)

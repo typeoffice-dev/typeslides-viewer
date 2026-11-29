@@ -1,7 +1,7 @@
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::{Affine, NodeKey, Rect};
-use slideglance_render::boxes::edit::{ElementGeometry, PlacedSite};
-use slideglance_render::boxes::{ElementBox, element_at};
+use typecore_render::boxes::edit::{ElementGeometry, PlacedSite};
+use typecore_render::boxes::{ElementBox, element_at};
 use typecore_text::editing::{Cursor, Placed, TextPos};
 
 use super::*;

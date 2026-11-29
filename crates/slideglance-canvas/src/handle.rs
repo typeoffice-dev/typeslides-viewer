@@ -3,7 +3,7 @@
 //! connector's two ends.
 //!
 //! Where each handle stands is read off the element's edit geometry
-//! (`slideglance_render::boxes::edit::ElementGeometry`): its corners, its rotation handle, its
+//! (`typecore_render::boxes::edit::ElementGeometry`): its corners, its rotation handle, its
 //! adjust handles and its box's map to the slide. A drag adds the pointer's movement to those
 //! answers: a side moves in the box's own axes, so a turned box keeps its opposite side where
 //! it is; a turn is the angle the pointer swept about the box's centre, in the space the frame
@@ -19,8 +19,8 @@
 use std::collections::BTreeMap;
 
 use slideglance_draw::{Affine, Point, Rect};
-use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry};
 use typecore_model::element::ElementKind;
+use typecore_render::boxes::edit::{ElementFrame, ElementGeometry};
 
 /// How far above the top of a selected box its rotation handle stands, in screen points.
 pub const ROTATION_REACH: f64 = 20.0;

@@ -16,7 +16,7 @@
 //! around it ask for their pictures and the ones next to them, which threads draw off the UI
 //! frame ([`SlideCache::pump`], [`DrawSource`]) while the screen shows a picture of the slide
 //! at another size or nothing. Every answer is read off the drawing: boxes and edit geometry
-//! through `slideglance_render::boxes`, words through `typecore_text::editing`, drops in
+//! through `typecore_render::boxes`, words through `typecore_text::editing`, drops in
 //! a layout through `slideglance_layout::Laid`; the canvas
 //! measures nothing a second way. The widget has no panels, menus or toolbars: the viewer
 //! wraps view mode in its UI and the editor wraps edit mode in its own.
