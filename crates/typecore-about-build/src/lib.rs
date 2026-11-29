@@ -60,7 +60,7 @@ impl Display for AboutBuildError {
 
 impl std::error::Error for AboutBuildError {}
 
-/// What a piece of NOTICE material is used for: the names of the viewer's `Use`.
+/// What a piece of NOTICE material is used for: the names of the look's `Use`.
 const USES: [(&str, &str); 4] = [
     ("icons", "Icons"),
     ("ui-font", "UiFont"),
@@ -74,7 +74,7 @@ pub struct NoticeEntry {
     pub name: String,
     pub version: String,
     pub license: String,
-    /// The viewer's `Use` variant, by name.
+    /// The look's `Use` variant, by name.
     pub used_for: &'static str,
     /// What the block says besides its fields: sources, copyright and the license text.
     pub text: String,
@@ -945,7 +945,7 @@ mod tests {
         assert!(render(LOOK, "1.0.0", None, &[library("a")], &[], &twice).is_err());
     }
 
-    /// Every use the repository's groups name has its name in each language the viewer ships.
+    /// Every use the repository's groups name has its name in each language the apps ship.
     #[test]
     fn every_use_of_the_repositorys_groups_has_its_name_in_both_languages() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
