@@ -27,8 +27,8 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 use slideglance_l10n::{Args, Message};
-use slideglance_pptx::Unlocking;
 use slideglance_session::{Event, OpenError, Opening, SessionThread, SlidesEvent};
+use typecore_package::Unlocking;
 use typecore_session::SourceState;
 
 use crate::recent::{RecentKind, presentation_name};

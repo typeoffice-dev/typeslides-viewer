@@ -22,8 +22,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use slideglance_font::AppFonts;
-use slideglance_pptx::{PackageOrigin, Unlocking};
+use slideglance_pptx::PackageOrigin;
 use typecore_doc::DocError;
+use typecore_package::Unlocking;
 
 use crate::session::Session;
 use crate::snapshot::Snapshot;

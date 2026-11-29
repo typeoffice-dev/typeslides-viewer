@@ -159,13 +159,13 @@ use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{LinkedShows, Replay, web_address};
 use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_pptx::Unlocking;
 pub use slideglance_pptx::Written;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
 use slideglance_session::{LinkedFolder, Session, Snapshot};
 use typecore_doc::FolderFace;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_package::Unlocking;
 use typecore_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::DRAIN_INTERVAL;
