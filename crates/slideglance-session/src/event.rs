@@ -8,8 +8,8 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
-use slideglance_doc::VariantSelection;
 use typecore_doc::DocError;
+use typecore_registry::variants::VariantSelection;
 
 use crate::Session;
 use crate::snapshot::Snapshot;

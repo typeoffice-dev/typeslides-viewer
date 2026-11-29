@@ -413,4 +413,28 @@ impl Session {
         }));
         Ok((session, completion))
     }
+
+    /// [`Session::view_files_stepping`] that shows the slide at `start` before the rest of the
+    /// deck is built: the session holds the preview, and the completion, when there is one
+    /// (a preview that does not build is followed by the build of the whole at once, which
+    /// reports what keeps the deck from building), makes the rest. A `start` past the last
+    /// slide is the last slide.
+    pub async fn view_files_preview(
+        files: Files,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+        start: usize,
+    ) -> (Self, Option<Completion>) {
+        Session::with_sources_preview(
+            slides_product(),
+            Sources::from_files(files),
+            entry,
+            fonts,
+            progress,
+            start,
+            Use::View,
+        )
+        .await
+    }
 }
