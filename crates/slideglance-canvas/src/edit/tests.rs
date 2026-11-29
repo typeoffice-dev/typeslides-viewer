@@ -679,3 +679,23 @@ fn on_the_grid_an_arrow_takes_the_leading_edge_to_the_next_line() {
     assert_eq!(step(&mut s, Key::ArrowLeft), Some((-3.0, 0.0)));
     assert_eq!(step(&mut s, Key::ArrowDown), Some((0.0, 1.0)));
 }
+
+#[test]
+fn on_the_grid_the_pressed_element_snaps_and_the_others_follow() {
+    let boxes = boxes();
+    let mut s = EditState {
+        grid: Some(ten()),
+        selected: keys(&["t", "p"]),
+        ..EditState::default()
+    };
+    // The press on p, the second selected: p's corner (200, 0) + (7, 13) goes to (210, 10).
+    press(&mut s, &boxes, (210.0, 10.0), Modifiers::NONE);
+    assert_eq!(
+        release(&mut s, &boxes, (217.0, 23.0)),
+        Some(Intent::Move {
+            keys: keys(&["t", "p"]),
+            dx: 10.0,
+            dy: 10.0
+        })
+    );
+}
