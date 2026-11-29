@@ -2453,7 +2453,7 @@ const GALLERY: &[(&str, &[&str])] = &[
         ],
     ),
     ("dialog_host", &["DialogHost", "Checkbox", "Label"]),
-    ("viewer_failed_slide", &["FailedSlide"]),
+    ("viewer_failed_slide", &["FailedPage"]),
     ("viewer_build_failure", &["BuildFailure"]),
     ("viewer_end_screen", &["EndScreen"]),
     ("viewer_trigger_spot", &["TriggerSpot"]),

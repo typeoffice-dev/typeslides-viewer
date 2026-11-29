@@ -29,7 +29,7 @@ pub(crate) use slideglance_look::widgets::{
 };
 pub use slideglance_look::widgets::{
     BarMetrics, BuildFailure, CaptionLine, ClickHighlight, CommandButton, EndScreen, ErrorRow,
-    FailedSlide, MediaBar, MediaBarNames, MediaBarPress, NextEnd, Place, PresenterButton,
+    FailedPage, MediaBar, MediaBarNames, MediaBarPress, NextEnd, Place, PresenterButton,
     PresenterLine, PresenterProgress, PresenterText, PresenterTool, ShowToolButton, ShowTools,
     StripTile, TriggerSpot, allocate_item, named_extra,
 };

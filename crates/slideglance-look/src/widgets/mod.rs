@@ -64,7 +64,7 @@ pub use command_bar::{
 pub use command_button::{CommandButton, Place};
 pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use dropdown::Dropdown;
-pub use failure::{BuildFailure, ErrorRow, FailedSlide};
+pub use failure::{BuildFailure, ErrorRow, FailedPage};
 pub use field::TextField;
 pub use focus::{focus_ring, focus_shown};
 pub use fold::FoldSection;

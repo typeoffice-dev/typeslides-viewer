@@ -1142,8 +1142,8 @@ pub mod slides {
     /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
     /// · 미리 보기).
     pub const CHOSEN_WIDTH: f32 = 3.0;
-    /// A preview whose picture is still being drawn: stripes of the palette's `slide_pending`
-    /// and `slide_pending_stripe`, each 8 points across, at 135 degrees (viewer.md 「상태와 문구」
+    /// A preview whose picture is still being drawn: stripes of the palette's `page_pending`
+    /// and `page_pending_stripe`, each 8 points across, at 135 degrees (viewer.md 「상태와 문구」
     /// 빌드하는 중).
     pub const PENDING_WIDTH: f32 = 8.0;
     /// The space a slide fitted to the normal view's slide area (「창에 맞춤」) leaves on every

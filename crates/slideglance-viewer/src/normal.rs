@@ -33,7 +33,7 @@ use crate::commands::{
     TOOLBAR_PHONE_WIDE, left_out_of_menus, pinned, shortcut_text,
 };
 use crate::components::{
-    BuildFailure, ErrorRow, FailedSlide, NumberPlace, PendingSlide, Place, SlideScrollBars,
+    BuildFailure, ErrorRow, FailedPage, NumberPlace, PendingSlide, Place, SlideScrollBars,
     SlideTile,
 };
 use crate::hiding::slide_menu_rows;
@@ -1003,7 +1003,7 @@ impl Viewer {
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
         // slide a swipe moves to (viewer.md 「터치 제스처」). A press selects an element and
         // its words to copy them (viewer.md 「텍스트 선택과 복사」).
-        let label = self.slide_label();
+        let label = self.page_label();
         // A slide whose ink is replayed is drawn without it.
         let deck_now = replayed_deck(self.replay.as_ref(), &built.deck, self.deck_view.slide);
         let playing = self.preview_drawn();
@@ -1065,7 +1065,7 @@ impl Viewer {
                 &Args::new().number("number", self.deck_view.slide as f64 + 1.0),
             );
             let reason = self.l10n.message(&reason::canvas_error(error));
-            ui.add(FailedSlide::new(
+            ui.add(FailedPage::new(
                 &self.look,
                 title,
                 reason,

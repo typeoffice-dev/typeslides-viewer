@@ -115,7 +115,7 @@ impl Viewer {
 
     /// The name the screen reader gives the slide: 「슬라이드 n」, with a drawing tool on 「슬라이드 n,
     /// 펜」 and how many strokes the slide holds.
-    pub(crate) fn slide_label(&self) -> ScreenText {
+    pub(crate) fn page_label(&self) -> ScreenText {
         let number = (self.deck_view.slide + 1) as f64;
         let key = match self.tool_command() {
             None => {

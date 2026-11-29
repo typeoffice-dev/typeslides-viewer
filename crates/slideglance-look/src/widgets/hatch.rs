@@ -14,11 +14,11 @@ pub fn hatch(painter: &Painter, rect: Rect) {
     painter.rect_filled(
         rect,
         CornerRadius::ZERO,
-        colors_of(painter.ctx()).slide_pending,
+        colors_of(painter.ctx()).page_pending,
     );
     let stroke = Stroke::new(
         slides::PENDING_WIDTH,
-        colors_of(painter.ctx()).slide_pending_stripe,
+        colors_of(painter.ctx()).page_pending_stripe,
     );
     for line in pending_stripes(rect) {
         painter.line_segment(line, stroke);

@@ -323,7 +323,7 @@ impl<'a> SectionedList<'a> {
                 let galley = ui.painter().layout_no_wrap(
                     name.as_str().to_owned(),
                     FontId::new(SECTION_TEXT, FontFamily::Proportional),
-                    colors(ui).slide_label,
+                    colors(ui).page_label,
                 );
                 SECTION_INSET * 4.0 + f32::from(IconSize::S12.points()) + galley.size().x
             }
@@ -720,19 +720,19 @@ impl<'a> SectionedList<'a> {
             chevron,
             IconSize::S12,
             pos2(rect.left() + SECTION_INSET, middle - side / 2.0),
-            colors(ui).slide_label,
+            colors(ui).page_label,
             true,
         );
         let galley = ui.painter().layout_no_wrap(
             section_name.as_str().to_owned(),
             FontId::new(SECTION_TEXT, FontFamily::Proportional),
-            colors(ui).slide_label,
+            colors(ui).page_label,
         );
         let x = rect.left() + SECTION_INSET + side + SECTION_INSET;
         ui.painter().galley(
             pos2(x, middle - galley.size().y / 2.0),
             galley,
-            colors(ui).slide_label,
+            colors(ui).page_label,
         );
         let label = section_name.as_str().to_owned();
         let expanded = !collapsed;
