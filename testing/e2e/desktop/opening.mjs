@@ -422,8 +422,11 @@ export const openingScenarios = [
       const cases = [
         ["recent.json", "{ not json", "viewer-recent-unread", "뷰어 · 최근 목록을 읽을 수 없음"],
         ["recent.json", JSON.stringify({ schema: 99, entries: [] }), "viewer-recent-newer", "뷰어 · 새 버전의 최근 목록"],
-        ["settings.json", "{ not json", "viewer-settings-reset-message", "뷰어 · 설정을 읽을 수 없음"],
-        ["settings.json", JSON.stringify({ schema: 99 }), "viewer-settings-reset-version-message", "뷰어 · 새 버전의 설정"],
+        // A settings file that does not read is answered with the defaults, which follow the
+        // system's appearance: the window is as dark as the system, so these two are checked by
+        // their bars alone and held to no (light) frame.
+        ["settings.json", "{ not json", "viewer-settings-reset-message", null],
+        ["settings.json", JSON.stringify({ schema: 99 }), "viewer-settings-reset-version-message", null],
       ];
       for (const [file, body, key, frame] of cases) {
         const home = ctx.folder("home-data");
@@ -434,7 +437,7 @@ export const openingScenarios = [
           await app.waitFor({ role: "AXStaticText", contains: ctx.t(key) }, `「${ctx.t(key)}」`);
           await settle();
           const shot = await app.capture(join(ctx.evidence, `desktop-data-${key}.png`));
-          await ctx.compare(ctx.rec, shot, frame, { reason: TEXT_REASON });
+          if (frame) await ctx.compare(ctx.rec, shot, frame, { reason: TEXT_REASON });
         });
       }
       // An app data folder that cannot be written: the recent list is not saved.
