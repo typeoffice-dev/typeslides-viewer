@@ -62,6 +62,7 @@ mod baking;
 mod draft;
 mod held;
 mod hidden;
+mod kept;
 mod preview;
 mod source_index;
 pub use baking::BAKE_THREADS;
@@ -74,12 +75,13 @@ mod waiver;
 #[cfg(not(target_arch = "wasm32"))]
 mod writer;
 
-#[cfg(not(target_arch = "wasm32"))]
-use hidden::Own;
-pub use hidden::Saved;
 pub use ink::InkSaved;
 #[cfg(not(target_arch = "wasm32"))]
 pub use ink::{InkLost, UNWRITTEN_LIMIT};
+#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(target_arch = "wasm32"))]
+use kept::Own;
+pub use kept::Saved;
 use slideglance_doc::ENTRY;
 #[cfg(not(target_arch = "wasm32"))]
 use waiver::{FileDigest, Imported, Waiver, import_file};
