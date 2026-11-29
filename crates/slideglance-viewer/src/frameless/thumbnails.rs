@@ -13,12 +13,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use slideglance_canvas::{CanvasError, MAX_PIXEL_REQUESTS, MAX_PIXELS_SIDE, Pixels};
+use typecore_canvas::{CanvasError, MAX_PIXEL_REQUESTS, MAX_PIXELS_SIDE, Pixels};
 
 use crate::Viewer;
 
 /// The widest a thumbnail is asked for, in pixels: the canvas's longest side of a raster for a
-/// host. The raster is also kept within the canvas's area ([`slideglance_canvas::MAX_PIXELS_AREA`]),
+/// host. The raster is also kept within the canvas's area ([`typecore_canvas::MAX_PIXELS_AREA`]),
 /// so a slide of an extreme ratio is drawn smaller, its ratio kept.
 pub const MAX_THUMBNAIL_WIDTH: usize = MAX_PIXELS_SIDE;
 

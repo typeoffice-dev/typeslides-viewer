@@ -10,7 +10,7 @@ use slideglance_draw::{Affine, DisplayList, Item, Rect as SlideRect};
 use slideglance_font::FontFace;
 use std::sync::Arc;
 
-use crate::drawn::CanvasError;
+use typecore_canvas::error::CanvasError;
 
 /// Pixels of a place's target, premultiplied RGBA: the box of `size` pixels whose top left
 /// corner stands `at` pixels into the target.

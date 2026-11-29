@@ -20,7 +20,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use slideglance_session::SlidesSession;
 
-use slideglance_canvas::{CanvasError, Skipped};
+use slideglance_canvas::Skipped;
 use slideglance_doc::read_folder;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource};
@@ -36,6 +36,7 @@ use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
+use typecore_canvas::CanvasError;
 use typecore_doc::Files;
 use typecore_doc::face_parses;
 use typecore_l10n::{Language, Localizer, Message};

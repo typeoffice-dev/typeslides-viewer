@@ -43,12 +43,12 @@ mod drawn;
 mod edit;
 mod fonts;
 mod hit;
-mod host_pixels;
 mod layer_pixels;
 mod layouts;
 mod linked_marks;
 mod notes;
 mod played;
+mod slide_error;
 mod slide_layout;
 mod slide_reading;
 mod slide_surface;
@@ -59,9 +59,7 @@ pub use canvas::{
     AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
 };
 pub use composed::ComposeWork;
-pub use drawn::{
-    Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
-};
+pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
 pub use edit::{
     Asked, Attach, Composer, Composition, Drag, Dragged, EditState, Editing, Ended, Ending, Flip,
     GUIDE_REACH, Grid, Intent, LinkKind, LinkedText, Retouched, SCALE_STEP, SITE_REACH,
@@ -70,16 +68,13 @@ pub use edit::{
 };
 pub use fonts::DeckFonts;
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
-pub use host_pixels::{
-    Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
-    MAX_PIXELS_SIDE, Pixels,
-};
 pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
 };
+pub use slide_error::SlideError;
 pub use slide_layout::slide_layout;
 pub use slide_reading::slide_reading;
 pub use slide_surface::SlideSurface;

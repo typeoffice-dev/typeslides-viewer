@@ -8,9 +8,9 @@
 //! The matches name every variant of the canvas's, the deck's and the package's error types, so
 //! a kind added there fails to compile here until it has a sentence.
 
-use slideglance_canvas::CanvasError;
 use slideglance_doc::DeckError;
 use slideglance_pptx::{DisassembleError, MergeError, PptxError};
+use typecore_canvas::CanvasError;
 use typecore_doc::DocError;
 use typecore_l10n::Message;
 // The shared module holds functions of the same names, which these give the presentation's words.
@@ -65,8 +65,6 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         CanvasError::NoSlide(_)
         | CanvasError::MissingFace(_)
         | CanvasError::Raster(_)
-        | CanvasError::Faces(_)
-        | CanvasError::Playback(_)
         | CanvasError::Stopped
         // Only edit mode's words drawn before they are built fail so.
         | CanvasError::Merge(_)
@@ -77,8 +75,9 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         | CanvasError::BadWidth(_)
         | CanvasError::NoSize
         | CanvasError::Busy
-        // Only a layout gallery asks for a layout's picture.
-        | CanvasError::NoLayout(_, _) => Message::from(keys::VIEWER_REASON_SLIDE),
+        // The presentation's own refusals: a position of the show, a layout only a layout
+        // gallery asks for.
+        | CanvasError::Product(_) => Message::from(keys::VIEWER_REASON_SLIDE),
     }
 }
 

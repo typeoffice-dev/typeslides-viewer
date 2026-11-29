@@ -32,11 +32,12 @@ use slideglance_playback::Frame;
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
-use crate::drawn::{CanvasError, DrawnSlide, draw_slide};
+use crate::drawn::{DrawnSlide, draw_slide};
 use crate::fonts::DeckFonts;
 use crate::layer_pixels::{PixelBox, Pixels};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::layer_pixels::{draw, image_of};
+use typecore_canvas::error::CanvasError;
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
 /// large slide that takes long and three for the list's small ones beside it. The raster

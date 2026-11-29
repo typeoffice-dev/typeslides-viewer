@@ -11,10 +11,11 @@ mod common;
 
 use common::app_fonts;
 use image::{ImageFormat, Rgb, RgbImage};
-use slideglance_canvas::{CanvasError, DeckFonts, LAYOUT_SIZES_KEPT, SlideCache};
+use slideglance_canvas::{DeckFonts, LAYOUT_SIZES_KEPT, SlideCache, SlideError};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
 use slideglance_session::SlidesSession;
+use typecore_canvas::CanvasError;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 
@@ -171,7 +172,11 @@ fn every_layout_is_drawn_once_per_size_and_released_with_the_galleries() {
     .unwrap();
     let missing = cache.layout_picture(&ctx, &deck(&s), 0, 9, WIDTH, &fonts.options());
     assert!(
-        matches!(missing, Err(CanvasError::NoLayout(0, 9))),
+        matches!(
+            &missing,
+            Err(CanvasError::Product(e))
+                if matches!(e.downcast_ref::<SlideError>(), Some(SlideError::NoLayout(0, 9)))
+        ),
         "{missing:?}"
     );
 }
