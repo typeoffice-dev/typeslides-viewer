@@ -3,22 +3,29 @@
 //! read against the build before it.
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use slideglance_doc::{
-    CONFIG, DeckModel, Fresh, Memo as DeckMemo, PRESENTATION_VARIANTS, SlideKeys, SlidesMemo,
-    changes_between_counting, deck_config, drawn_changes_between,
+    CONFIG, DeckError, DeckModel, Fresh, Memo as DeckMemo, PRESENTATION_VARIANTS, SlideKeys,
+    SlidesMemo, changes_between_counting, deck_config, drawn_changes_between,
 };
 use slideglance_lang::SLIDES_LANG;
+use slideglance_pptx::PptxError;
 use typecore_doc::variants::variant_settings;
-use typecore_doc::{Built, Changed, Memo, Sources};
+use typecore_doc::{Built, Changed, DocError, Memo, Sources};
 use typecore_lang::ProductLang;
+use typecore_package::deferred::PackageOrigin;
+use typecore_package::{CryptoError, ReadLimits, Unlocking};
 use typecore_registry::part::PartChanges;
 use typecore_registry::variants::VariantChoices;
-use typecore_session::{DocumentFolder, SessionProduct};
+use typecore_session::{DocumentFolder, PackageImport, SessionProduct};
 
 use crate::PRESENTATION_FOLDER;
-use crate::session::SlidesState;
+use crate::session::{SlidesState, import_pptx};
+
+/// Each slide's identifier in an imported package's slide list, by the slide's key.
+pub(crate) struct SlideIds(pub(crate) BTreeMap<String, u32>);
 
 /// The presentation's part of a session.
 pub struct SlidesProduct;
@@ -124,5 +131,39 @@ impl SessionProduct for SlidesProduct {
 
     fn fresh_parts<'m>(&self, memo: &'m Memo) -> &'m [usize] {
         Self::slides_memo(memo).fresh_slides()
+    }
+
+    fn import_package(
+        &self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        unlocking: &Unlocking,
+    ) -> Result<PackageImport, DocError> {
+        let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
+        Ok(PackageImport {
+            files,
+            product: Box::new(SlideIds(slide_ids)),
+        })
+    }
+
+    fn take_import(&self, state: &mut (dyn Any + Send), import: Box<dyn Any + Send>) {
+        let (Some(state), Ok(ids)) = (
+            state.downcast_mut::<SlidesState>(),
+            import.downcast::<SlideIds>(),
+        ) else {
+            return;
+        };
+        state.forget_names();
+        if let Some(names) = &mut state.package
+            && names.slide_ids != ids.0
+        {
+            Arc::make_mut(names).slide_ids = ids.0;
+        }
+    }
+
+    fn integrity_failed(&self) -> DocError {
+        DocError::from(DeckError::Read(PptxError::Encryption(
+            CryptoError::Integrity,
+        )))
     }
 }

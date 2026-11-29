@@ -35,7 +35,7 @@ pub use history::{
 pub use lock::WriteLock;
 pub use lock::{HOLDER_BYTES, Holder};
 pub use patch::{PatchError, SourcePatch};
-pub use product::SessionProduct;
+pub use product::{PackageImport, SessionProduct};
 pub use read_limits::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]

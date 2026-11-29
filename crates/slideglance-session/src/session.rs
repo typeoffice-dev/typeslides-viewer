@@ -53,6 +53,8 @@ use typecore_session::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 use typecore_session::{PatchError, SessionProduct, SourcePatch};
 
 use crate::SlidesProduct;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::product::SlideIds;
 
 mod baking;
 mod draft;
@@ -107,10 +109,6 @@ struct Package {
     /// The file as the session last wrote it ([`Session::set_slides_hidden`], the ink): a change the
     /// watch reports of the file still so is the session's own and is not imported again.
     own: Own,
-    /// The part names the file holds once the ink edits answered are written, which an ink
-    /// part added must not take; read from the file at the first edit, then kept by the
-    /// edits, and read again after the file was imported again or an edit was rolled back.
-    names: Option<BTreeSet<String>>,
 }
 
 /// Where a session's deck lives on disk, with the watch on it.
@@ -234,13 +232,29 @@ pub(crate) struct SlidesState {
     /// What reading the builds' changes cost ([`Session::change_work`]).
     pub(crate) change_work: ChangeWork,
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
-    package: Option<Arc<PackageNames>>,
+    pub(crate) package: Option<Arc<PackageNames>>,
     /// The PPTX package the session views from memory, with the changes it holds for it
     /// ([`Session::export_package`]).
     held: Option<held::Held>,
     /// The ink edits written into a PPTX file in the background.
     #[cfg(not(target_arch = "wasm32"))]
     inks: ink::InkWrites,
+    /// The part names the PPTX file viewed holds once the ink edits answered are written,
+    /// which an ink part added must not take; read from the file at the first edit, then kept
+    /// by the edits, and read again after the file was imported again or an edit was rolled
+    /// back.
+    #[cfg(not(target_arch = "wasm32"))]
+    names: Option<BTreeSet<String>>,
+}
+
+impl SlidesState {
+    /// Reads the part names of the PPTX file viewed again at the next ink edit.
+    pub(crate) fn forget_names(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.names = None;
+        }
+    }
 }
 
 /// What a session is opened for, fixed before its first build.
@@ -582,7 +596,6 @@ impl Session {
                     },
                     waived: None,
                     own: Own::default(),
-                    names: None,
                 }),
             }),
             PackageOrigin::Memory(_) => None,
@@ -604,8 +617,13 @@ impl Session {
                 } else {
                     Waiver::Off
                 };
-                let imported = import_file(path, limits, unlocking, waiver)?;
-                (imported.files, imported.slide_ids, imported.waived)
+                let imported = import_file(&SlidesProduct, path, limits, unlocking, waiver)?;
+                let slide_ids = imported
+                    .product
+                    .downcast::<SlideIds>()
+                    .map(|ids| ids.0)
+                    .unwrap_or_default();
+                (imported.files, slide_ids, imported.waived)
             }
             PackageOrigin::Memory(_) => {
                 let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
@@ -1590,18 +1608,17 @@ impl Session {
             }
             (Place::Package(package), Some(_)) => {
                 let waiver = package.waived.map_or(Waiver::Off, Waiver::Bytes);
-                match import_file(&package.file, &package.limits, &package.unlocking, waiver) {
-                    Ok(Imported {
-                        files, slide_ids, ..
-                    }) => {
+                match import_file(
+                    &*self.product,
+                    &package.file,
+                    &package.limits,
+                    &package.unlocking,
+                    waiver,
+                ) {
+                    Ok(Imported { files, product, .. }) => {
                         self.reimport = None;
-                        self.forget_package_names();
                         self.reimport_fresh = false;
-                        if let Some(names) = &mut self.slides.package
-                            && names.slide_ids != slide_ids
-                        {
-                            Arc::make_mut(names).slide_ids = slide_ids;
-                        }
+                        self.product.take_import(&mut self.slides, product);
                         let changed = self.take_import(files);
                         if changed {
                             self.read_linked();
@@ -1871,7 +1888,7 @@ fn known_selection(settings: &VariantChoices, mut selection: VariantSelection) -
 /// Imports the PPTX package at `origin` in the literal form within `limits`, its binary files
 /// left in the package ([`import_pptx_deferred`]) and released past [`ASSET_BUDGET`].
 /// Returns the files with each slide's identifier in the package's slide list by its key.
-fn import_pptx(
+pub(crate) fn import_pptx(
     origin: PackageOrigin,
     limits: &ReadLimits,
     unlocking: &Unlocking,
