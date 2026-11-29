@@ -5313,6 +5313,7 @@ dependencies = [
  "js-sys",
  "slideglance-font",
  "slideglance-viewer",
+ "typecore-app",
  "typecore-commands",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -5725,6 +5726,7 @@ dependencies = [
  "slideglance-registry",
  "slideglance-render",
  "slideglance-session",
+ "typecore-app",
  "typecore-apphost",
  "typecore-canvas",
  "typecore-commands",
@@ -5769,6 +5771,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "typecore-about-build",
+ "typecore-app",
  "typecore-commands",
  "typecore-l10n",
  "typecore-look",
@@ -5788,6 +5791,7 @@ dependencies = [
  "slideglance-session",
  "slideglance-viewer",
  "typecore-about-build",
+ "typecore-app",
  "typecore-commands",
  "typecore-doc",
  "typecore-l10n",
@@ -6332,6 +6336,15 @@ version = "0.1.0-preview.23"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "typecore-app"
+version = "0.1.0-preview.23"
+dependencies = [
+ "egui",
+ "typecore-apphost",
+ "url",
 ]
 
 [[package]]
