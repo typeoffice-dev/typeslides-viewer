@@ -19,11 +19,11 @@
 //! Bound: one group fetched at a time, the queue at most every group of the lock once, a file
 //! read up to the size the lock states.
 
-use slideglance_panels::FontWaits;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use typecore_panels::FontWaits;
 
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]

@@ -41,7 +41,6 @@ pub mod play;
 pub mod prefs;
 pub mod strokes;
 pub mod tools;
-pub mod web_address;
 
 mod answers;
 mod bars;

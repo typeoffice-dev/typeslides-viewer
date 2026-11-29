@@ -15,7 +15,7 @@ use slideglance_canvas::DrawnSlide;
 use slideglance_draw::{Jump, Link, Run};
 use slideglance_render::boxes::links::{LinkArea, link_areas};
 
-use super::web_address::WebAddress;
+use typecore_panels::web_address::WebAddress;
 
 /// The links of the slide shown and the link pressed this frame.
 ///

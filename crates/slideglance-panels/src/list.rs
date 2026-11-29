@@ -28,6 +28,7 @@ use slideglance_look::widgets::{
 };
 use slideglance_model::deck::Deck;
 use typecore_l10n::{Args, ScreenText};
+use typecore_panels::PanelEnv;
 use typecore_render::RenderError;
 
 use crate::keys::{
@@ -36,7 +37,7 @@ use crate::keys::{
 };
 use crate::sections::SlideRun;
 use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
-use crate::{DeckView, Panel, PanelEnv, Shown};
+use crate::{DeckView, Panel, Shown};
 
 /// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
 /// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.

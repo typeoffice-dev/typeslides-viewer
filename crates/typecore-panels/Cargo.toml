@@ -1,0 +1,27 @@
+[package]
+name = "typecore-panels"
+description = "The panels every document app places: what an app hands them each frame, a build stepped between frames, and the checks a file link or a web address passes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+egui.workspace = true
+slideglance-look.workspace = true
+typecore-l10n.workspace = true
+typecore-registry.workspace = true
+url.workspace = true
+
+[target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time.workspace = true

@@ -1,7 +1,7 @@
 //! The deck panels the viewer and the editor both place (viewer.md 「공용 패널」). Each app holds
 //! its own session; what the two share is here: the build a window shows ([`Shown`]), the view
 //! state its panels read together ([`DeckView`]), what the app hands them besides
-//! ([`PanelEnv`]), and the panels, which draw from those three and return answers the app applies
+//! ([`typecore_panels::PanelEnv`]), and the panels, which draw from those three and return answers the app applies
 //! to its own session. A panel changes on its own only the view state no app reacts to (scroll,
 //! a folded section, a pane's size); everything else is an answer.
 //!
@@ -28,7 +28,6 @@ mod animations;
 mod build_errors;
 mod changed;
 mod comments;
-mod env;
 mod find;
 mod list;
 mod notes;
@@ -37,7 +36,6 @@ mod sections;
 pub mod show;
 mod shown;
 mod status;
-pub mod stepping;
 pub mod unlocking;
 mod view;
 pub mod widgets;
@@ -57,7 +55,6 @@ pub use comments::{
     CommentDraft, CommentWriter, CommentsPane, FLASH_SECONDS, Note, Thread, comments_body,
     comments_pane, element_found, element_key, has_comments, threads,
 };
-pub use env::{FontWaits, PanelEnv};
 pub use find::{Find, FindAnswer, Hit, HitPlace, SearchFailure, find_results};
 pub use l10n::{RESOURCES, keys};
 pub use list::{

@@ -13,7 +13,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use egui::Context;
-use slideglance_doc::steps::step;
+use typecore_registry::steps::step;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 

@@ -37,8 +37,9 @@ use crate::keys::{
 use crate::widgets::{
     CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard, element_mark,
 };
-use crate::{DeckView, Panel, PanelEnv, Shown};
+use crate::{DeckView, Panel, Shown};
 use slideglance_registry::kinds::SLIDE;
+use typecore_panels::PanelEnv;
 use typecore_registry::part::PartChanges;
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in

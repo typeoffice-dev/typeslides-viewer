@@ -3,17 +3,19 @@
 //! 프레젠테이션」): a browser page's folder, or a folder of files an app holds in memory. Such an
 //! app holds only the files it was given, so a link plays a presentation only when it names a
 //! `pptx` or `ppsx` among the files of the folder shown, by a path inside that folder
-//! ([`super::link_target::in_folder`]), read beside the linked presentation that holds the link.
+//! ([`typecore_panels::link_target::in_folder`]), read beside the linked presentation that holds the link.
 //! The app reads that file's bytes from the presentation's own files and builds it with the
 //! session's reader (`slideglance_session::LinkedFolder`) between its frames
-//! ([`crate::stepping`]).
+//! ([`typecore_panels::stepping`]).
 //!
 //! Bound: nothing is kept; each call reads the link.
 
 use std::path::Path;
 
+use typecore_panels::link_target::in_folder;
+
 use super::LinkRequest;
-use super::link_target::{in_folder, plays, slide_named};
+use super::link_target::{plays, slide_named};
 
 /// The folder below the folder shown that a path below it stands in.
 fn folder_of(path: &str) -> &str {

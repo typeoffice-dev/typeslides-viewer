@@ -155,7 +155,7 @@ use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
 use slideglance_panels::show::ink::path::PointerPath;
-use slideglance_panels::show::{LinkedShows, Replay, web_address};
+use slideglance_panels::show::{LinkedShows, Replay};
 use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
@@ -164,6 +164,7 @@ use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
+use typecore_panels::web_address;
 use typecore_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::DRAIN_INTERVAL;

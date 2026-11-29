@@ -28,8 +28,9 @@ use crate::keys::{
     VIEWER_FIND_RESULTS_TITLE,
 };
 use crate::widgets::{FindResults, ResultRow, hit_mark};
-use crate::{DeckView, PanelEnv, Shown};
+use crate::{DeckView, Shown};
 use slideglance_registry::kinds::SLIDE;
+use typecore_panels::PanelEnv;
 use typecore_registry::part::PartChanges;
 
 /// Both places a search looks.
