@@ -312,16 +312,17 @@ fn general() {
     h.snapshot("settings_general");
 }
 
-/// The 「일반」 page in the dark theme, its theme row reading 「어둡게」.
+/// The 「일반」 page in the dark theme the system draws, 「어둡게 모드 끄기」 off.
 #[test]
 fn general_dark() {
     let dir = scratch("frame-settings-general-dark");
     let mut v = viewer_with_about(&dir, &[]);
-    v.change_settings(|s| s.appearance = Appearance::Dark);
     v.open_page(Page::Settings(Section::General));
     let mut h = framed(v, Language::Korean, WINDOW);
+    h.input_mut().system_theme = Some(Theme::Dark);
+    h.run();
     assert_eq!(h.ctx.theme(), Theme::Dark);
-    h.get_by_label("테마: 어둡게");
+    h.get_by_label("어둡게 모드 끄기");
     h.snapshot("settings_general_dark");
 }
 
@@ -548,13 +549,15 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     h.run();
     assert_eq!(h.state().viewer.settings().recent_count, 20);
 
-    // 「일반 › 모양」: the theme, drawn from the next frame on.
-    h.get_by_label("테마: 시스템 설정 따르기").click();
+    // 「일반 › 개인 설정」: 「어둡게 모드 끄기」 holds the light theme over the system's dark one,
+    // drawn from the next frame on.
+    h.input_mut().system_theme = Some(Theme::Dark);
     h.run();
-    h.get_by_label("어둡게").click();
-    h.run();
-    assert_eq!(h.state().viewer.settings().appearance, Appearance::Dark);
     assert_eq!(h.ctx.theme(), Theme::Dark);
+    h.get_by_label("어둡게 모드 끄기").click();
+    h.run();
+    assert_eq!(h.state().viewer.settings().appearance, Appearance::Light);
+    assert_eq!(h.ctx.theme(), Theme::Light);
 
     // 「PDF 내보내기」.
     h.get_by_label("PDF 내보내기").click();
@@ -594,7 +597,7 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     // Everything the page changed is in the file the next start reads.
     let next = viewer_with_about(&dir, &[]);
     assert_eq!(next.settings(), h.state().viewer.settings());
-    assert_eq!(next.settings().appearance, Appearance::Dark);
+    assert_eq!(next.settings().appearance, Appearance::Light);
 
     // 「돌아가기」 goes back to the screen the page covered.
     h.get_by_label("돌아가기").click();

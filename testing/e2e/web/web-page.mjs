@@ -298,13 +298,14 @@ export function pageScenarios() {
             reason: `${TEXT_REASON}; the page below the page bar`,
           });
         });
-        const storage = { "SlideGlance/settings.json": JSON.stringify({ schema: 1, appearance: "dark" }) };
-        await usingPage(await WebPage.open(ctx, { storage }), async (web) => {
+        // 「어둡게 모드 끄기」 stored on holds the light theme under the browser's dark scheme.
+        const storage = { "SlideGlance/settings.json": JSON.stringify({ schema: 1, appearance: "light" }) };
+        await usingPage(await WebPage.open(ctx, { storage, device: { colorScheme: "dark" } }), async (web) => {
           await web.page.evaluate(SETTLED);
           await sleep(500);
           const body = await colourAt(web, VIEWPORT.width / 2, VIEWPORT.height / 2);
-          ctx.rec.notes.push(`with the dark theme stored the page's middle is ${body.map(Math.round)}`);
-          check(Math.max(...body) < 90, "the page did not read the theme from the browser's storage");
+          ctx.rec.notes.push(`with 「어둡게 모드 끄기」 stored under the dark scheme the page's middle is ${body.map(Math.round)}`);
+          check(Math.min(...body) > 180, "the page did not read 「어둡게 모드 끄기」 from the browser's storage");
           const keys = await web.page.evaluate(() => Object.keys(localStorage));
           check(keys.every((k) => k.startsWith("SlideGlance/")), `the page keeps ${JSON.stringify(keys)}`);
         });

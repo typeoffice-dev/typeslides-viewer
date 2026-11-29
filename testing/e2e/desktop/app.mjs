@@ -192,7 +192,7 @@ export class App {
   static async start({ lane, home, args = [], env = {} }) {
     mkdirSync(home, { recursive: true });
     // The mockup frames are light and the system stays dark: the app draws light by its own
-    // setting (「테마」 › 「밝게」) unless the scenario wrote its own settings first.
+    // setting (「어둡게 모드 끄기」 on) unless the scenario wrote its own settings first.
     const data = join(home, "Library", "Application Support", lane.identity.appData);
     if (!existsSync(join(data, "settings.json"))) {
       mkdirSync(data, { recursive: true });

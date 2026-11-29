@@ -210,9 +210,9 @@ fn a_language_chosen_while_running_says_the_dialogs_follow_at_the_next_launch() 
     assert!(v.bar().is_none());
 }
 
-/// The window follows the system's appearance while 「시스템 설정 따르기」 is chosen, frame by
-/// frame as the system changes, and 「밝게」 or 「어둡게」 holds whatever the system draws (viewer.md
-/// 「색」 테마). The system's theme is this test's input, as egui reads it from the window.
+/// The window follows the system's appearance, frame by frame as the system changes, until
+/// 「어둡게 모드 끄기」 is turned on, which holds the light theme whatever the system draws
+/// (viewer.md 「색」 테마). The system's theme is this test's input, as egui reads it from the window.
 #[test]
 fn the_theme_follows_the_systems_until_one_is_chosen() {
     let dir = scratch("settings-theme");
@@ -242,14 +242,9 @@ fn the_theme_follows_the_systems_until_one_is_chosen() {
     assert_eq!(
         drawn(&ctx, &mut v, Theme::Dark),
         Theme::Light,
-        "「밝게」 holds"
+        "「어둡게 모드 끄기」 holds the light theme"
     );
-    v.change_settings(|s| s.appearance = Appearance::Dark);
-    assert_eq!(
-        drawn(&ctx, &mut v, Theme::Light),
-        Theme::Dark,
-        "「어둡게」 holds"
-    );
+    assert_eq!(json(&stored(&dir, "settings.json"))["appearance"], "light");
     v.change_settings(|s| s.appearance = Appearance::System);
     assert_eq!(drawn(&ctx, &mut v, Theme::Light), Theme::Light);
     assert_eq!(json(&stored(&dir, "settings.json"))["appearance"], "system");

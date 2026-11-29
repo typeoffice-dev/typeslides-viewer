@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { seedMockupRecents } from "./opening.mjs";
 import { TITLE } from "../lib/select.mjs";
-import { DECK_NAME, KEY_CODES, SIDE_MENU, check, label, menu, settle, start, using, waitData, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, SIDE_MENU, check, label, menu, settle, start, systemDark, using, waitData, waitPosition } from "./helpers.mjs";
 
 export const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -157,23 +157,29 @@ export const settingsScenarios = [
     },
   },
   {
-    // viewer.md 「색」 테마: the setting 「테마」 draws the window in the theme chosen, kept in
-    // settings.json and at the next start. The system's appearance is never changed here: the rule
-    // that 「시스템 설정 따르기」 follows it is the kittest the_theme_follows_the_systems_until_one_is_chosen.
+    // viewer.md 「색」 테마: the window follows the system's appearance until 「어둡게 모드 끄기」 is
+    // turned on, which draws it light; the choice is kept in settings.json and at the next start.
+    // The system's appearance is never changed here: the machine that runs the lane keeps it
+    // dark, which draws the dark frames; that the window follows the system as it changes is the
+    // kittest the_theme_follows_the_systems_until_one_is_chosen.
     id: "desktop/settings-theme",
     async run(ctx) {
+      check(systemDark(), "the system's appearance is not dark: the dark frames cannot be drawn without changing it");
       const home = ctx.folder("home-theme");
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
       const shot = (name) => join(ctx.evidence, `desktop-theme-${name}.png`);
-      // The dark frames are drawn by the app's own 「어둡게」.
       const data = join(home, "Library", "Application Support", "SlideGlance");
       mkdirSync(data, { recursive: true });
-      writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "dark" }));
+      writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "system" }));
+      const toggle = async (app, what) => {
+        const box = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("look-dark-mode-off") }, "the checkbox 「어둡게 모드 끄기」");
+        await app.press({ role: "AXCheckBox", name: box.title }, 0, what);
+      };
       const { names } = seedMockupRecents(ctx, home);
       await using(await start(ctx, { home }), async (app) => {
         for (const n of names) await app.waitFor({ role: "AXButton", name: n }, `the recent row 「${n}」`);
         await settle();
-        const s = await waitTheme(app, shot("start-dark"), "dark", "the start page in 「어둡게」");
+        const s = await waitTheme(app, shot("start-dark"), "dark", "the start page in the system's dark theme");
         // As 「뷰어 · 프레젠테이션 없음」 is held (desktop/recent-list).
         await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 프레젠테이션 없음", {
           mask: [[880, 360, 480, 140]],
@@ -182,7 +188,7 @@ export const settingsScenarios = [
       });
       await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
-        let s = await waitTheme(app, shot("normal-dark"), "dark", "the normal view in 「어둡게」");
+        let s = await waitTheme(app, shot("normal-dark"), "dark", "the normal view in the system's dark theme");
         // As 「뷰어 · 기본」 is held (desktop/open-folder): the title bar, the toolbar and the
         // status bar, the body being V10's.
         await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 기본", {
@@ -195,30 +201,30 @@ export const settingsScenarios = [
           tolerance: 0.1,
           reason: `${TEXT_REASON}; only the title bar, the toolbar and the status bar are compared, the slide list, the slide area and the notes pane being V10's`,
         });
-        // 「밝게」 chosen draws the window light at once.
+        // 「어둡게 모드 끄기」 turned on draws the window light at once.
         await openSettings(ctx, app);
-        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-light"));
+        await toggle(app, "「어둡게 모드 끄기」 on");
         await waitData(app, "settings.json", (v) => v.appearance === "light", "settings.json to hold the light theme");
-        await waitTheme(app, shot("forced-light"), "light", "「밝게」 chosen");
-        // 「어둡게」 chosen draws it dark again.
-        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-dark"));
-        await waitData(app, "settings.json", (v) => v.appearance === "dark", "settings.json to hold the dark theme");
+        await waitTheme(app, shot("forced-light"), "light", "「어둡게 모드 끄기」 on");
+        // Turned off, the window follows the system's dark appearance again.
+        await toggle(app, "「어둡게 모드 끄기」 off");
+        await waitData(app, "settings.json", (v) => v.appearance === "system", "settings.json to follow the system");
         await settle();
-        s = await waitTheme(app, shot("settings-dark"), "dark", "「어둡게」 chosen");
+        s = await waitTheme(app, shot("settings-dark"), "dark", "「어둡게 모드 끄기」 off");
         await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 설정 · 일반", {
           reason: `${TEXT_REASON}; the side menu is left out as in 「뷰어 · 설정 · 일반」`,
           mask: [SIDE_MENU],
         });
-        // 「밝게」 again, kept for the restart below.
-        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-light"));
+        // On again, kept for the restart below.
+        await toggle(app, "「어둡게 모드 끄기」 on again");
         await waitData(app, "settings.json", (v) => v.appearance === "light", "settings.json to hold the light theme again");
       });
-      // The theme chosen is kept: a restart starts light.
+      // The choice is kept: a restart starts light.
       await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
-        await waitTheme(app, shot("restart-light"), "light", "the kept 「밝게」 after a restart");
+        await waitTheme(app, shot("restart-light"), "light", "the kept 「어둡게 모드 끄기」 after a restart");
         await openSettings(ctx, app);
-        await pick(app, ctx.t("viewer-settings-appearance"), ctx.t("viewer-settings-appearance-system"));
+        await toggle(app, "「어둡게 모드 끄기」 off after the restart");
         await waitData(app, "settings.json", (v) => v.appearance === "system", "settings.json to follow the system again");
       });
     },

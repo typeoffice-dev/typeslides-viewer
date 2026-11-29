@@ -34,3 +34,9 @@ look-picker-blue = 파랑
 look-picker-recent = 최근에 사용한 색
 look-picker-ok = 확인
 look-picker-cancel = 취소
+
+## Settings
+
+look-group-personal = 개인 설정
+look-dark-mode-off = 어둡게 모드 끄기
+    .description = 켜면 시스템이 어둡게 모드여도 앱 화면을 밝게 그립니다. 슬라이드와 슬라이드 쇼의 색은 바뀌지 않습니다.

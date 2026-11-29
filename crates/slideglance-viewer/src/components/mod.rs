@@ -36,7 +36,7 @@ pub use slideglance_panels::widgets::{
     ShowToolButton, ShowTools, StripTile, TriggerSpot, allocate_item, named_extra,
 };
 pub(crate) use typecore_look::widgets::{
-    AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
+    AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
 };
 pub use typecore_look::widgets::{BuildFailure, CommandButton, ErrorRow, FailedPage, Place};
 

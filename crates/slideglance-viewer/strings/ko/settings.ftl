@@ -13,12 +13,6 @@ viewer-settings-section-about = 정보
 
 ## General
 viewer-settings-group-language = 언어
-viewer-settings-group-appearance = 모양
-viewer-settings-appearance = 테마
-    .description = 앱 화면의 색입니다. 슬라이드와 슬라이드 쇼의 색은 바뀌지 않습니다.
-viewer-settings-appearance-system = 시스템 설정 따르기
-viewer-settings-appearance-light = 밝게
-viewer-settings-appearance-dark = 어둡게
 viewer-settings-group-start = 시작
 viewer-settings-language = 표시 언어
     .description = 메뉴, 단추, 메시지에 쓰는 언어입니다. 슬라이드 내용과 내보낸 PDF는 바뀌지 않습니다.

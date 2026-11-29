@@ -6,12 +6,14 @@ use egui::{
     Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, Response, RichText, Role, Sense,
     Stroke, Ui, UiBuilder, pos2, vec2,
 };
-use typecore_l10n::ScreenText;
+use typecore_apphost::appearance::Appearance;
+use typecore_l10n::{Localizer, ScreenText};
 
 use super::{Checkbox, describe, name};
 use crate::Look;
 use crate::fonts::bold;
 use crate::form::Form;
+use crate::keys::{LOOK_DARK_MODE_OFF, LOOK_DARK_MODE_OFF__DESCRIPTION, LOOK_GROUP_PERSONAL};
 use crate::palette::colors;
 use crate::tokens::settings::*;
 use crate::tokens::{LINE_WIDTH, PROSE_WIDTH, text};
@@ -235,5 +237,40 @@ impl SettingGroup {
         let inner = rows(ui);
         ui.add_space(GROUP_GAP);
         inner
+    }
+}
+
+/// 「개인 설정」 and its one row 「어둡게 모드 끄기」, as the viewer's settings and the editor's
+/// options both draw it: a checkbox, off at first so the screens follow the system's appearance,
+/// on to draw them light whatever the system draws (PowerPoint 16.114's 환경설정 › 일반 › 개인 설정,
+/// measured). Each app keeps its own value.
+#[derive(Debug)]
+pub struct AppearanceGroup<'a> {
+    look: &'a Look,
+    l10n: &'a Localizer,
+    appearance: Appearance,
+}
+
+impl<'a> AppearanceGroup<'a> {
+    /// The group showing `appearance`.
+    #[must_use]
+    pub fn new(look: &'a Look, l10n: &'a Localizer, appearance: Appearance) -> Self {
+        AppearanceGroup {
+            look,
+            l10n,
+            appearance,
+        }
+    }
+
+    /// Draws the group; the appearance chosen when the checkbox was pressed this frame.
+    pub fn show(self, ui: &mut Ui) -> Option<Appearance> {
+        let (look, l10n) = (self.look, self.l10n);
+        SettingGroup::titled(l10n.text(LOOK_GROUP_PERSONAL)).show(ui, |ui| {
+            let mut on = self.appearance.is_dark_mode_off();
+            let toggled = SettingRow::new(l10n.text(LOOK_DARK_MODE_OFF))
+                .description(l10n.text(LOOK_DARK_MODE_OFF__DESCRIPTION))
+                .checkbox(ui, look, &mut on);
+            toggled.changed().then(|| Appearance::dark_mode_off(on))
+        })
     }
 }

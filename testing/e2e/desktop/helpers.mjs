@@ -260,3 +260,12 @@ export async function settle(ms = 400) {
   await sleep(ms);
 }
 
+/** Whether the system's appearance is dark, read and never changed: the machine that runs the
+ * lane keeps it dark, and the app's dark theme is the system's. */
+export function systemDark() {
+  try {
+    return execFileSync("defaults", ["read", "-g", "AppleInterfaceStyle"], { encoding: "utf8" }).trim() === "Dark";
+  } catch {
+    return false;
+  }
+}

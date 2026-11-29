@@ -30,7 +30,6 @@ use std::path::Path;
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
 use typecore_l10n::Language;
@@ -232,12 +231,12 @@ fn no_presentation() {
     h.snapshot("opening_no_presentation");
 }
 
-/// The start page in the dark theme.
+/// The start page in the dark theme the system draws.
 #[test]
 fn no_presentation_dark() {
-    let mut v = no_presentation_state(&scratch("frame-no-presentation-dark"));
-    v.change_settings(|s| s.appearance = Appearance::Dark);
+    let v = no_presentation_state(&scratch("frame-no-presentation-dark"));
     let mut h = harness(v);
+    h.input_mut().system_theme = Some(Theme::Dark);
     support::settle(&mut h, |s| &s.viewer);
     assert_eq!(h.ctx.theme(), Theme::Dark);
     h.snapshot("opening_no_presentation_dark");
