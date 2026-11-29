@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_doc::AssetError;
+use typecore_model::assets::AssetError;
 
 use super::Session;
 use typecore_session::PatchError;

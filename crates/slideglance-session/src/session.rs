@@ -7,8 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::read_sources;
 use slideglance_font::AppFonts;
 use typecore_doc::Built;
 use typecore_doc::Changed;
@@ -36,7 +34,7 @@ use typecore_registry::variants::{Axis, VariantSelection};
 use typecore_script::Evaluated;
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::PRESENTATION_FOLDER;
+use typecore_session::DocumentFolder;
 use typecore_session::FontFiles;
 use typecore_session::Holder;
 use typecore_session::SessionError;
@@ -70,8 +68,6 @@ pub use kept::Saved;
 #[cfg(not(target_arch = "wasm32"))]
 pub use kept::Stamp;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::ENTRY;
-#[cfg(not(target_arch = "wasm32"))]
 use waiver::{FileDigest, Imported, Waiver, import_file};
 
 /// Where a session's document lives on disk ([`Session::followed_place`]).
@@ -92,6 +88,8 @@ pub enum FollowedPlace<'a> {
 #[cfg(not(target_arch = "wasm32"))]
 struct Folder {
     root: PathBuf,
+    /// What the product keeps in and beside the folder.
+    kept: &'static DocumentFolder,
     // Held for as long as the session; dropping it releases the deck. `None` for a session
     // that only views the deck.
     _lock: Option<WriteLock>,
@@ -146,7 +144,7 @@ impl Followed {
 
     fn watch_again(&self) -> Result<FolderWatch, SessionError> {
         let watch = match &self.place {
-            Place::Folder(f) => FolderWatch::new(&f.root, &PRESENTATION_FOLDER),
+            Place::Folder(f) => FolderWatch::new(&f.root, f.kept),
             Place::Package(p) => FolderWatch::file(&p.file),
         }?;
         watch.set_waker(self.waker.clone());
@@ -486,19 +484,24 @@ impl Session {
         lock: Option<WriteLock>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
-        let watch = FolderWatch::new(root, &PRESENTATION_FOLDER)?;
-        let files = read_sources(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
-            path: root.to_path_buf(),
-            error,
+        let kept = product.folder();
+        let watch = FolderWatch::new(root, kept)?;
+        let files = Sources::read_folder(root, kept.kept, ASSET_BUDGET).map_err(|error| {
+            SessionError::Io {
+                path: root.to_path_buf(),
+                error,
+            }
         })?;
         let using = match lock {
             Some(_) => Use::Write,
             None => Use::View,
         };
-        let mut session = Session::with_sources(product, files, ENTRY, fonts, progress, using);
+        let entry = product.entry();
+        let mut session = Session::with_sources(product, files, entry, fonts, progress, using);
         session.followed = Some(Followed {
             place: Place::Folder(Folder {
                 root: root.to_path_buf(),
+                kept,
                 _lock: lock,
                 writer: None,
             }),
@@ -590,9 +593,7 @@ impl Session {
             ..
         }) = &mut self.followed
         {
-            f.writer = watch
-                .as_ref()
-                .and_then(|_| Holder::of(&f.root, &PRESENTATION_FOLDER));
+            f.writer = watch.as_ref().and_then(|_| Holder::of(&f.root, f.kept));
         }
     }
 

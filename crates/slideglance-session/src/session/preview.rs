@@ -11,7 +11,6 @@
 //! ([`Session::jump`]): the rest is dropped between two steps, a preview of the slides wanted
 //! so far is made, and the rest starts again.
 
-use crate::product::slides_product;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -24,10 +23,10 @@ use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
 use typecore_doc::Memo;
-use typecore_doc::{Files, Sources};
+use typecore_doc::Sources;
 use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
-use typecore_registry::steps::step;
+use typecore_registry::steps::{block_on, step};
 use typecore_session::SessionProduct;
 
 use super::{Session, Use};
@@ -94,30 +93,6 @@ impl Completion {
 }
 
 impl Session {
-    /// [`Session::view_files_stepping`] that shows the slide at `start` before the rest of the
-    /// deck is built: the session holds the preview, and the completion, when there is one
-    /// (a preview that does not build is followed by the build of the whole at once, which
-    /// reports what keeps the deck from building), makes the rest. A `start` past the last
-    /// slide is the last slide.
-    pub async fn view_files_preview(
-        files: Files,
-        entry: &str,
-        fonts: Option<Arc<AppFonts>>,
-        progress: Option<Arc<BuildProgress>>,
-        start: usize,
-    ) -> (Self, Option<Completion>) {
-        Session::with_sources_preview(
-            slides_product(),
-            Sources::from_files(files),
-            entry,
-            fonts,
-            progress,
-            start,
-            Use::View,
-        )
-        .await
-    }
-
     /// A session over `files` that builds the part at `start` first, with the completion that
     /// builds the rest ([`Session::view_files_preview`]).
     pub async fn with_sources_preview(
@@ -210,9 +185,9 @@ impl Session {
         let stand_ins = !completion.started && completion.stand_ins;
         let memo = completion.cancel()?;
         self.memo = memo;
-        let made = slideglance_doc::steps::block_on(self.preview_and_completion(wanted, stand_ins));
+        let made = block_on(self.preview_and_completion(wanted, stand_ins));
         if made.is_none() {
-            slideglance_doc::steps::block_on(self.build_stepping());
+            block_on(self.build_stepping());
             self.memo.set_progress(None);
         }
         made
