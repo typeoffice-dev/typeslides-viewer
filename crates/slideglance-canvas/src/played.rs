@@ -63,11 +63,11 @@ use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use crate::ahead::{Drawers, TASKS_IN_FLIGHT, Task};
 use crate::canvas::{AheadLimits, Canvas, PageState};
-use crate::layer_pixels::{
-    PixelBox, Pixels, box_bytes, draw, image_of, over, reach, upload, upload_image,
-};
-use crate::scene::Scene as CanvasScene;
-use crate::slide_drawn::DrawnSlide;
+use crate::layer_pixels::{Pixels, draw, image_of, over, upload, upload_image};
+use crate::reach::{PixelBox, box_bytes, reach};
+use crate::scene::{Prepared, Scene as CanvasScene};
+use crate::slide_cache::SlideCache;
+use crate::slide_drawn::{DrawnSlide, SlideDrawer};
 use crate::slide_error::SlideError;
 use slideglance_playback::TransitionKind;
 use slideglance_playback::transition::Transition;
@@ -389,21 +389,6 @@ struct Pending {
     /// its raster target, twice for a layer whose pixels are kept beside their picture.
     reserved: usize,
     landed: Option<Result<Option<(Pixels, ColorImage)>, CanvasError>>,
-}
-
-/// How far a scene drawn ahead is ([`PlayedCache::prepare`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Prepared {
-    /// Every layer is drawn: a frame that shows the scene only composes them.
-    Ready,
-    /// Layers are left for later frames to draw.
-    More,
-    /// Layers are drawn by the drawing threads, whose landing wakes the window.
-    Waiting,
-    /// The scene does not fit in the budget beside what the places hold: the frame
-    /// that shows it draws it, and it is drawn ahead again once a place lets go of what it
-    /// holds.
-    Refused,
 }
 
 /// The drawing threads a scene drawn ahead rasterises on, and its frame shared with them.
@@ -1899,16 +1884,16 @@ impl<'a> PlayedScene<'a> {
     /// change starts from black, as a show that comes from no slide does, and this slide shows
     /// no error.
     fn outgoing(
-        canvas: &Canvas<'_, '_>,
-        state: &mut PageState,
+        canvas: &Canvas<'_, SlideDrawer<'_>, SlideCache>,
+        state: &mut PageState<SlideCache>,
         from: Option<usize>,
         options: &RenderOptions<'_>,
     ) -> Option<Arc<DrawnSlide>> {
-        from.and_then(|from| state.cache.drawn(canvas.deck(), from, options).ok())
+        from.and_then(|from| state.cache.drawn(canvas.pages().deck(), from, options).ok())
     }
 }
 
-impl CanvasScene for PlayedScene<'_> {
+impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
     fn drawn_for(&self) -> DrawnFor {
         DrawnFor {
             edit: false,
@@ -1934,16 +1919,17 @@ impl CanvasScene for PlayedScene<'_> {
 
     fn paint(
         &self,
-        canvas: &Canvas<'_, '_>,
+        canvas: &Canvas<'_, SlideDrawer<'_>, SlideCache>,
         ui: &Ui,
         painter: &Painter,
         id: Id,
-        state: &mut PageState,
+        state: &mut PageState<SlideCache>,
         drawn: &Arc<DrawnSlide>,
-        options: &RenderOptions<'_>,
+        asked: DrawnFor,
         t: &SlideTransform,
         scale: f64,
     ) -> Result<bool, CanvasError> {
+        let options = &canvas.pages().options(asked);
         // The screen takes no texture with a side past its limit.
         let (w, h) = drawn.size();
         let side = ui.ctx().input(|i| i.max_texture_side) as f64;
@@ -1955,7 +1941,7 @@ impl CanvasScene for PlayedScene<'_> {
             Playing::Step { .. } => None,
         };
         let Some(mut played) = cache.played(
-            canvas.deck(),
+            canvas.pages().deck(),
             canvas.index(),
             drawn,
             from.as_ref(),
@@ -1984,10 +1970,10 @@ impl CanvasScene for PlayedScene<'_> {
 
     fn prepare(
         &self,
-        canvas: &Canvas<'_, '_>,
+        canvas: &Canvas<'_, SlideDrawer<'_>, SlideCache>,
         ctx: &Context,
         rect: Rect,
-        state: &mut PageState,
+        state: &mut PageState<SlideCache>,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         let Playing::Transition {
@@ -2000,6 +1986,7 @@ impl CanvasScene for PlayedScene<'_> {
             return canvas.prepare_frame(ctx, rect, state, ahead);
         };
         let change = canvas
+            .pages()
             .deck()
             .slides
             .get(canvas.index())
@@ -2041,14 +2028,15 @@ impl CanvasScene for PlayedScene<'_> {
 
     fn prepare_played(
         &self,
-        canvas: &Canvas<'_, '_>,
+        canvas: &Canvas<'_, SlideDrawer<'_>, SlideCache>,
         ctx: &Context,
-        state: &mut PageState,
+        state: &mut PageState<SlideCache>,
         drawn: &Arc<DrawnSlide>,
-        options: &RenderOptions<'_>,
+        asked: DrawnFor,
         scale: f64,
         ahead: AheadLimits,
     ) -> Result<Option<Prepared>, CanvasError> {
+        let options = &canvas.pages().options(asked);
         let size = drawn.size();
         let (w, h) = size;
         let side = ctx.input(|i| i.max_texture_side) as f64;
@@ -2058,14 +2046,14 @@ impl CanvasScene for PlayedScene<'_> {
         let from = match self.playing.get() {
             Playing::Transition {
                 from: Some(from), ..
-            } if !(ahead.lay_out || state.cache.holds(canvas.deck(), from, options)) => {
+            } if !(ahead.lay_out || state.cache.holds(canvas.pages().deck(), from, options)) => {
                 return Ok(Some(Prepared::Ready));
             }
             Playing::Transition { from, .. } => Self::outgoing(canvas, state, from, options),
             Playing::Step { .. } => None,
         };
         let Some(played) = cache.played(
-            canvas.deck(),
+            canvas.pages().deck(),
             canvas.index(),
             drawn,
             from.as_ref(),

@@ -16,6 +16,9 @@ use slideglance_render::{RenderOptions, Rendered, render_composing, render_slide
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::hit::Answers;
 use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing, PageSource};
+use typecore_canvas::reading::Reading;
+use typecore_canvas::surface::Surface;
+use typecore_canvas::transform::{Arrangement, PageBox};
 use typecore_registry::part::PartKind;
 use typecore_render::boxes::edit::ElementGeometry;
 use typecore_render::boxes::text::SlideText;
@@ -25,6 +28,7 @@ use typecore_render::merge::put_element;
 use typecore_text::editing::Placed;
 
 use crate::fonts::DeckFonts;
+use crate::slide_surface::SlideSurface;
 
 /// Points every picture of `items` inside the group keyed `key` (all of them when `inside`) at
 /// the image `to` (its id and size), each source rectangle scaled from its image's size in
@@ -95,74 +99,6 @@ pub struct DrawnSlide {
 }
 
 impl DrawnSlide {
-    /// `base` with each element of `redrawn` as its own drawing draws it
-    /// (`slideglance_render::render_composing`), keyed as the element: its items put where its
-    /// group stands, and what is answered of it (its box, its edit geometry, where its words
-    /// stand) read off its own drawing.
-    pub(crate) fn with_elements(
-        base: &DrawnSlide,
-        redrawn: &[(String, Rendered)],
-    ) -> Result<DrawnSlide, CanvasError> {
-        let mut rendered = base.rendered.clone();
-        let mut boxes = base.boxes.clone();
-        for (key, drawn) in redrawn {
-            put_element(&mut rendered, drawn, key).map_err(CanvasError::Merge)?;
-            let alone = element_boxes(&drawn.list, drawn.faces.as_slice())
-                .map_err(|e| CanvasError::MissingFace(e.0))?;
-            put_boxes(&mut boxes, alone, key);
-        }
-        let bodies = bodies_of(&rendered, base.edit);
-        Ok(DrawnSlide {
-            key: base.key.clone(),
-            index: base.index,
-            rendered,
-            fonts: base.fonts.clone(),
-            boxes,
-            edit: base.edit,
-            ranges: base.ranges,
-            units: base.units,
-            parts: base.parts,
-            bodies,
-        })
-    }
-
-    /// `base` with every picture the element `key` draws (its body, and the copies its shadow,
-    /// reflection or other effects draw of it) drawn from `image` instead: each picture's
-    /// source rectangle scaled from its own image's pixels to `image`'s, its place, clip, opacity
-    /// and effects kept. Nothing else of the drawing changes, so every answer read off it is
-    /// `base`'s.
-    pub(crate) fn with_image(
-        base: &DrawnSlide,
-        key: &str,
-        image: &ImageData,
-    ) -> Result<DrawnSlide, CanvasError> {
-        let mut rendered = base.rendered.clone();
-        let sizes: Vec<(f64, f64)> = rendered
-            .list
-            .images()
-            .iter()
-            .map(|i| (f64::from(i.width), f64::from(i.height)))
-            .collect();
-        let id = rendered
-            .list
-            .add_image(image.clone())
-            .ok_or(CanvasError::ImageTable)?;
-        let to = (f64::from(image.width), f64::from(image.height));
-        retarget(&mut rendered.list.items, key, false, &sizes, (id, to))?;
-        Ok(DrawnSlide {
-            key: base.key.clone(),
-            index: base.index,
-            rendered,
-            fonts: base.fonts.clone(),
-            boxes: base.boxes.clone(),
-            edit: base.edit,
-            ranges: base.ranges,
-            units: base.units,
-            parts: base.parts,
-            bodies: base.bodies.clone(),
-        })
-    }
-
     /// The slide's size in slide px.
     #[must_use]
     pub fn size(&self) -> (f64, f64) {
@@ -228,6 +164,10 @@ impl Answers for DrawnSlide {
 impl PageDrawing for DrawnSlide {
     const KIND: PartKind = SLIDE;
 
+    fn key(&self) -> &str {
+        &self.key
+    }
+
     fn index(&self) -> usize {
         self.index
     }
@@ -256,6 +196,69 @@ impl PageDrawing for DrawnSlide {
     fn fonts(&self) -> &DrawingFonts {
         &self.fonts
     }
+
+    /// `base` with each element of `redrawn` as its own drawing draws it
+    /// (`slideglance_render::render_composing`), keyed as the element: its items put where its
+    /// group stands, and what is answered of it (its box, its edit geometry, where its words
+    /// stand) read off its own drawing.
+    fn with_elements(&self, redrawn: &[(String, Rendered)]) -> Result<DrawnSlide, CanvasError> {
+        let base = self;
+        let mut rendered = base.rendered.clone();
+        let mut boxes = base.boxes.clone();
+        for (key, drawn) in redrawn {
+            put_element(&mut rendered, drawn, key).map_err(CanvasError::Merge)?;
+            let alone = element_boxes(&drawn.list, drawn.faces.as_slice())
+                .map_err(|e| CanvasError::MissingFace(e.0))?;
+            put_boxes(&mut boxes, alone, key);
+        }
+        let bodies = bodies_of(&rendered, base.edit);
+        Ok(DrawnSlide {
+            key: base.key.clone(),
+            index: base.index,
+            rendered,
+            fonts: base.fonts.clone(),
+            boxes,
+            edit: base.edit,
+            ranges: base.ranges,
+            units: base.units,
+            parts: base.parts,
+            bodies,
+        })
+    }
+
+    /// `base` with every picture the element `key` draws (its body, and the copies its shadow,
+    /// reflection or other effects draw of it) drawn from `image` instead: each picture's
+    /// source rectangle scaled from its own image's pixels to `image`'s, its place, clip, opacity
+    /// and effects kept. Nothing else of the drawing changes, so every answer read off it is
+    /// `base`'s.
+    fn with_image(&self, key: &str, image: &ImageData) -> Result<DrawnSlide, CanvasError> {
+        let base = self;
+        let mut rendered = base.rendered.clone();
+        let sizes: Vec<(f64, f64)> = rendered
+            .list
+            .images()
+            .iter()
+            .map(|i| (f64::from(i.width), f64::from(i.height)))
+            .collect();
+        let id = rendered
+            .list
+            .add_image(image.clone())
+            .ok_or(CanvasError::ImageTable)?;
+        let to = (f64::from(image.width), f64::from(image.height));
+        retarget(&mut rendered.list.items, key, false, &sizes, (id, to))?;
+        Ok(DrawnSlide {
+            key: base.key.clone(),
+            index: base.index,
+            rendered,
+            fonts: base.fonts.clone(),
+            boxes: base.boxes.clone(),
+            edit: base.edit,
+            ranges: base.ranges,
+            units: base.units,
+            parts: base.parts,
+            bodies: base.bodies.clone(),
+        })
+    }
 }
 
 /// What `options` ask a slide's drawing to record.
@@ -282,6 +285,12 @@ impl<'a> SlideDrawer<'a> {
         SlideDrawer { deck, options }
     }
 
+    /// The deck the slides are drawn from.
+    #[must_use]
+    pub fn deck(&self) -> &'a Deck {
+        self.deck
+    }
+
     /// The options a slide is drawn with when it records what `asked` asks.
     #[must_use]
     pub fn options(&self, asked: DrawnFor) -> RenderOptions<'a> {
@@ -292,6 +301,28 @@ impl<'a> SlideDrawer<'a> {
             graphic_parts: asked.parts,
             ..*self.options
         }
+    }
+}
+
+impl Surface for SlideDrawer<'_> {
+    fn page_count(&self) -> usize {
+        SlideSurface::new(self.deck).page_count()
+    }
+
+    fn page_box(&self, page: usize) -> Option<PageBox> {
+        SlideSurface::new(self.deck).page_box(page)
+    }
+
+    fn page_key(&self, page: usize) -> Option<&str> {
+        self.deck.slides.get(page).map(|s| s.key.as_str())
+    }
+
+    fn arrangement(&self) -> Arrangement {
+        SlideSurface::new(self.deck).arrangement()
+    }
+
+    fn reading(&self, page: usize) -> Vec<Reading> {
+        SlideSurface::new(self.deck).reading(page)
     }
 }
 

@@ -11,7 +11,7 @@ use egui::Rect as ScreenRect;
 use egui::{Area, Event, Id, Modifiers, Order, PointerButton, Pos2, Sense, Shape, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
-    Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache, SlideSurface,
+    Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache, SlideDrawer,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Rect};
@@ -111,7 +111,7 @@ fn harness_built(
                     Mode::Edit => s.fonts.edit_options(),
                     _ => s.fonts.options(),
                 };
-                let out = Canvas::new(SlideSurface::new(deck), s.index, &options)
+                let out = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(s.mode)
                     .show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);

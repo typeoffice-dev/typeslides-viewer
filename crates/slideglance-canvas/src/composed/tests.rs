@@ -138,7 +138,7 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
     let target = device_box(intersect(reach, shown).unwrap(), scale, size).unwrap();
     let patch = raster_box(
         drawn.list(),
-        &drawn,
+        &*drawn,
         scale,
         target,
         &ImageCache::new(1 << 24),
@@ -187,7 +187,7 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
     };
     let committed_box = raster_box(
         after.list(),
-        &after,
+        &*after,
         scale,
         target,
         &ImageCache::new(1 << 24),

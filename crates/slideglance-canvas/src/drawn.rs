@@ -30,6 +30,7 @@
 //! answers without drawing (a page's key and size).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::DerefMut;
 use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
@@ -141,6 +142,13 @@ impl<D> Default for PageCache<D> {
             host: HostPixels::default(),
         }
     }
+}
+
+/// What a product keeps its pages' drawings in: the canvas's picture cache, read through
+/// `Deref`, with whatever the product keeps beside it (a presentation's slide layout pictures).
+pub trait PageStore: Default + DerefMut<Target = PageCache<Self::Drawing>> {
+    /// The drawing a product makes of its pages.
+    type Drawing: PageDrawing + 'static;
 }
 
 /// What a [`PageCache`] has done since it was made, counted rather than timed: the pages it

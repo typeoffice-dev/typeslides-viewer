@@ -9,12 +9,13 @@ use typecore_registry::part::PartChanges;
 use crate::canvas::PageState;
 use crate::notes::NotesCache;
 use crate::played::PlayedCache;
+use crate::slide_cache::SlideCache;
 
 /// The canvas's state with the notes and the show's played slides a presentation keeps beside
 /// it. It reads as the canvas's state ([`PageState`]) through `Deref`.
 #[derive(Default)]
 pub struct CanvasState {
-    page: PageState,
+    page: PageState<SlideCache>,
     /// The notes of the slides as the notes pane shows them.
     pub notes: NotesCache,
     played: PlayedCache,
@@ -50,21 +51,21 @@ impl CanvasState {
 
     /// The canvas's state and the show's played slides apart: a show's canvas draws through
     /// the one with a scene over the other ([`crate::PlayedScene::new`]).
-    pub fn split(&mut self) -> (&mut PageState, &mut PlayedCache) {
+    pub fn split(&mut self) -> (&mut PageState<SlideCache>, &mut PlayedCache) {
         (&mut self.page, &mut self.played)
     }
 }
 
 impl Deref for CanvasState {
-    type Target = PageState;
+    type Target = PageState<SlideCache>;
 
-    fn deref(&self) -> &PageState {
+    fn deref(&self) -> &PageState<SlideCache> {
         &self.page
     }
 }
 
 impl DerefMut for CanvasState {
-    fn deref_mut(&mut self) -> &mut PageState {
+    fn deref_mut(&mut self) -> &mut PageState<SlideCache> {
         &mut self.page
     }
 }

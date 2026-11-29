@@ -43,6 +43,12 @@ breaking change to it. Versions follow the workspace's.
   reads as it through `Deref`; its methods that take a deck and options stay. `SlideCache::source`
   answers the drawing threads' `PageSource` (`DrawSource` implements it), so a caller tests it with
   `is_some` or `is_none`.
+- `Canvas::new(pages, index)` takes the slides it draws as a `SlideDrawer`
+  (`SlideDrawer::new(deck, options)`) in place of a `SlideSurface` and the options;
+  `Canvas::deck()` is `canvas.pages().deck()`. `Canvas` and `PageState` name the generic canvas
+  over `SlideDrawer` and `SlideCache`. `Scene` takes the canvas's pages and store as its type
+  arguments, and its `paint` and `prepare_played` receive what the drawing records (`DrawnFor`)
+  in place of the options. `Prepared` is defined beside `Scene`.
 - The items every document canvas shares live in the crate `typecore-canvas` and are imported from
   there, not from `slideglance_canvas`: `Surface`, `PageId`, `PageBox`, `Arrangement`, `Zoom`,
   `ZOOM_STEPS`, `SlideTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,

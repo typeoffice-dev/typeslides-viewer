@@ -19,7 +19,7 @@ use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
     ViewportCommand, WidgetInfo, vec2,
 };
-use slideglance_canvas::{Canvas, PlayedScene, Prepared, SlideSurface};
+use slideglance_canvas::{Canvas, PlayedScene, Prepared, SlideDrawer};
 use slideglance_draw::{Jump, Link, NodeKey};
 use slideglance_playback::{
     Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
@@ -918,7 +918,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let (_, playing) = playing_of(&drawn)?;
         let (page, played) = self.canvas.split();
         let scene = PlayedScene::new(playing, played);
-        let ready = Canvas::new(SlideSurface::new(&deck), index, &options)
+        let ready = Canvas::new(SlideDrawer::new(&deck, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
             .ahead()
@@ -1008,7 +1008,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             };
             let (page, played) = self.canvas.split();
             let scene = PlayedScene::new(playing, played);
-            let prepared = Canvas::new(SlideSurface::new(&deck), index, &options)
+            let prepared = Canvas::new(SlideDrawer::new(&deck, &options), index)
                 .zoom(Zoom::Fit)
                 .scene(&scene)
                 .ahead()
@@ -1100,7 +1100,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         };
         let (page, played) = self.canvas.split();
         let scene = PlayedScene::new(playing, played);
-        let canvas = Canvas::new(SlideSurface::new(&deck), index, &options)
+        let canvas = Canvas::new(SlideDrawer::new(&deck, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
             .ahead();

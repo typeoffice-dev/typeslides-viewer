@@ -15,7 +15,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
     Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, PlanKey, SlideCache,
-    SlideSurface, slide_layout,
+    SlideDrawer, slide_layout,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
@@ -79,7 +79,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
             |ui, s: &mut State| {
                 let deck = &DeckModel::of(s.session.built().unwrap()).deck;
                 let options = s.fonts.options();
-                let out = Canvas::new(SlideSurface::new(deck), s.index, &options)
+                let out = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(Mode::Edit)
                     .layout(&s.layout)
                     .show(ui, &mut s.canvas);

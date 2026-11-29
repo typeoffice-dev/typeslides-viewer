@@ -13,7 +13,7 @@ use slideglance_render::{RenderOptions, slide_size};
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::{Need, PageSource};
 
-use crate::drawn::{Ahead, PageCache};
+use crate::drawn::{Ahead, PageCache, PageStore};
 use crate::layouts::LayoutPictures;
 use crate::slide_drawn::{DrawSource, DrawnSlide, SlideDrawer, drawn_for};
 use crate::slide_surface::SlideSurface;
@@ -230,6 +230,10 @@ impl SlideCache {
         self.pages
             .want_pixels_by(&SlideSurface::new(deck), index, width, priority, token)
     }
+}
+
+impl PageStore for SlideCache {
+    type Drawing = DrawnSlide;
 }
 
 impl Deref for SlideCache {
