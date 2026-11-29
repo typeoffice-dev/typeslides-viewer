@@ -21,9 +21,9 @@ use typecore_session::SourcePatch;
 use typecore_text::editing::TextPos;
 
 use super::{ComposedSlide, device_box, intersect, raster_box, wanted};
-use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
+use crate::slide_drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::slide_layout::slide_layout;
 use slideglance_doc::read_folder;
 

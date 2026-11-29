@@ -39,6 +39,10 @@ breaking change to it. Versions follow the workspace's.
   played page.
 - `Need` is imported from `typecore_canvas`. `SlideCache::drawn_by` draws through a `PageDrawer`
   (`SlideDrawer` for a deck with its options), and `DrawnSlide` implements `PageDrawing`.
+- `SlideCache` holds a `PageCache<DrawnSlide>`, the cache over any product's page drawings, and
+  reads as it through `Deref`; its methods that take a deck and options stay. `SlideCache::source`
+  answers the drawing threads' `PageSource` (`DrawSource` implements it), so a caller tests it with
+  `is_some` or `is_none`.
 - The items every document canvas shares live in the crate `typecore-canvas` and are imported from
   there, not from `slideglance_canvas`: `Surface`, `PageId`, `PageBox`, `Arrangement`, `Zoom`,
   `ZOOM_STEPS`, `SlideTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,

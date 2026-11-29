@@ -50,9 +50,9 @@ use typecore_render::text::Composed;
 use typecore_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
-use crate::drawn::DrawnSlide;
 use crate::edit::{EditState, Retouched};
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
+use crate::slide_drawn::DrawnSlide;
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::{DrawnFor, PageDrawer};
 use typecore_canvas::place::SlideLayout;

@@ -1,18 +1,18 @@
-//! Slides drawn off the UI thread: the pictures a screen asks for and the ones it will scroll
-//! to next, drawn by [`DRAWERS`] threads from a build's deck shared with them
-//! ([`DrawSource`]), while the screen shows what it has in their place. A target without
+//! Pages drawn off the UI thread: the pictures a screen asks for and the ones it will scroll
+//! to next, drawn by [`DRAWERS`] threads from a build's pages shared with them
+//! ([`PageSource`]), while the screen shows what it has in their place. A target without
 //! threads (wasm32) draws one asked picture in a frame the host says is still.
 //!
-//! Bound: at most [`DRAWERS`] slides in flight, each answered once with its pictures, and the
+//! Bound: at most [`DRAWERS`] pages in flight, each answered once with its pictures, and the
 //! requests a frame asks for, dropped when the frame ends. A thread drawing when its source is
-//! replaced keeps that source (the build's deck and faces, shared) until the picture it draws
+//! replaced keeps that source (the build's pages and faces, shared) until the picture it draws
 //! is done; a thread ends after the job it draws when the cache is dropped.
 //!
-//! The same threads draw the layers of a show's played scene drawn ahead ([`LayerJob`]): one
-//! run of a scene's display list into its box of pixels, answered once. At most
-//! [`LAYERS_IN_FLIGHT`] are in flight; their answers wait in the queue until the played cache
-//! takes them.
+//! The same threads run a product's own work ([`Task`]), such as the layers of a show's played
+//! scene drawn ahead: each answered once. At most [`TASKS_IN_FLIGHT`] are in flight; their
+//! answers wait in the queue until the product takes them.
 
+use std::any::Any;
 #[cfg(not(target_arch = "wasm32"))]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -26,35 +26,25 @@ use std::thread::JoinHandle;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::ViewportId;
 use egui::{ColorImage, Context};
-use slideglance_draw::Item;
-use slideglance_model::deck::Deck;
-use slideglance_playback::Frame;
 use slideglance_raster::ImageCache;
-use slideglance_render::RenderOptions;
-
-use crate::drawn::{DrawnSlide, draw_slide};
-use crate::fonts::DeckFonts;
-use crate::layer_pixels::{PixelBox, Pixels};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::layer_pixels::{draw, image_of};
 use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::Need;
+use typecore_canvas::page::{Need, PageDrawing, PageSource};
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
-/// large slide that takes long and three for the list's small ones beside it. The raster
-/// backend draws a large slide and its filters on threads of its own, so the large one does
+/// large page that takes long and three for the list's small ones beside it. The raster
+/// backend draws a large page and its filters on threads of its own, so the large one does
 /// not hold the list back.
 pub const DRAWERS: usize = 4;
 
 /// The most bytes of decoded pictures the drawing threads keep between rasters: beside
-/// [`DRAWERS`] slides in flight and the screen's picture budget, modest on a 16 GB machine.
+/// [`DRAWERS`] pages in flight and the screen's picture budget, modest on a 16 GB machine.
 pub const IMAGE_BUDGET: usize = 256 << 20;
 
-/// The most layers of played scenes the threads draw at once: a scene drawn ahead asks for
-/// the layers it lacks together, the change between two slides two of them.
-pub const LAYERS_IN_FLIGHT: usize = 16;
+/// The most of a product's own tasks the threads run at once: a show's scene drawn ahead asks
+/// for the layers it lacks together, the change between two slides two of them.
+pub const TASKS_IN_FLIGHT: usize = 16;
 
-/// A drawing whose target takes at least this many bytes is a large one: a slide at a show's
+/// A drawing whose target takes at least this many bytes is a large one: a page at a show's
 /// size, not a preview of the list. The raster backend's filters work on planes of four 32-bit
 /// floats a pixel (16 bytes against the target's 4), so a large drawing with a shadow or a glow
 /// holds several hundred MB while it runs.
@@ -121,36 +111,7 @@ impl Drop for Place {
     }
 }
 
-/// What the drawing threads draw from: one build's deck and the faces its words are drawn
-/// in, both shared with the screen that shows the build, so making one copies nothing.
-#[derive(Clone)]
-pub struct DrawSource {
-    deck: Arc<Deck>,
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(
-            dead_code,
-            reason = "only drawing threads read the faces, and wasm32 has none"
-        )
-    )]
-    fonts: DeckFonts,
-}
-
-impl DrawSource {
-    /// The deck `deck` of a build drawn in `fonts`.
-    #[must_use]
-    pub fn new(deck: Arc<Deck>, fonts: DeckFonts) -> Self {
-        DrawSource { deck, fonts }
-    }
-
-    /// The deck the threads draw.
-    #[must_use]
-    pub fn deck(&self) -> &Deck {
-        &self.deck
-    }
-}
-
-/// A picture asked for: the slide, the size it is drawn at and the drops of the slide it was
+/// A picture asked for: the page, the size it is drawn at and the drops of the page it was
 /// asked after.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Request {
@@ -159,33 +120,45 @@ pub(crate) struct Request {
     pub size: [usize; 2],
     pub scale: f64,
     pub epoch: u64,
-    /// Whether the drawing is kept beside the picture: the slide a canvas shows, whose boxes
+    /// Whether the drawing is kept beside the picture: the page a canvas shows, whose boxes
     /// answer the pointer.
     pub keep: bool,
     pub need: Need,
 }
 
-/// What one drawing thread does at once: one slide, drawn once and pictured at every size
+/// What one drawing thread does at once: one page, drawn once and pictured at every size
 /// asked for it.
-#[derive(Clone, Debug)]
-pub(crate) struct Job {
+pub(crate) struct Job<D> {
     pub key: String,
     pub index: usize,
     pub epoch: u64,
     pub keep: bool,
     /// The sizes asked for, each with its scale.
     pub sizes: Vec<([usize; 2], f64)>,
-    /// The slide's drawing when the cache keeps it: only its pictures are made.
-    pub drawn: Option<Arc<DrawnSlide>>,
+    /// The page's drawing when the cache keeps it: only its pictures are made.
+    pub drawn: Option<Arc<D>>,
 }
 
-/// A slide's pictures, each with the size it was asked at.
+impl<D> Clone for Job<D> {
+    fn clone(&self) -> Self {
+        Job {
+            key: self.key.clone(),
+            index: self.index,
+            epoch: self.epoch,
+            keep: self.keep,
+            sizes: self.sizes.clone(),
+            drawn: self.drawn.clone(),
+        }
+    }
+}
+
+/// A page's pictures, each with the size it was asked at.
 pub(crate) type Pictures = Vec<([usize; 2], ColorImage)>;
 
-/// A job done: the slide's drawing and its pictures.
-pub(crate) struct Landed {
-    pub job: Job,
-    pub drawn: Result<(Arc<DrawnSlide>, Pictures), CanvasError>,
+/// A job done: the page's drawing and its pictures.
+pub(crate) struct Landed<D> {
+    pub job: Job<D>,
+    pub drawn: Result<(Arc<D>, Pictures), CanvasError>,
 }
 
 /// How many of the first of `sizes` (bytes each) fit `budget` together; the first always does,
@@ -205,7 +178,7 @@ fn within_budget(sizes: impl Iterator<Item = usize>, budget: usize) -> usize {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Landed {
+impl<D> Landed<D> {
     /// The bytes of the pictures that uploading this takes.
     pub(crate) fn upload_bytes(&self) -> usize {
         match &self.drawn {
@@ -218,90 +191,61 @@ impl Landed {
     }
 }
 
-/// One layer of a played scene: the items `items` of `frame`'s list rasterised at `scale`
-/// into the box `target`, told from others by `id`.
+/// A product's own work the drawing threads run beside its pages (a show's played layers):
+/// `run` once, told from others by `id`, a large drawing when its target takes `bytes`.
 #[cfg_attr(
     target_arch = "wasm32",
     expect(
         dead_code,
-        reason = "only drawing threads draw a layer, and wasm32 has none"
+        reason = "only drawing threads run a task, and wasm32 has none"
     )
 )]
-pub(crate) struct LayerJob {
+pub(crate) struct Task {
     pub id: u64,
-    pub frame: Arc<Frame>,
-    pub items: Vec<Item>,
-    pub scale: f64,
-    pub target: PixelBox,
-    /// Whether the pixels are kept beside their picture, for an element folded onto them;
-    /// else only where they stand is answered with the picture.
-    pub keep: bool,
+    pub bytes: usize,
+    pub run: Box<dyn FnOnce() -> Box<dyn Any + Send> + Send>,
 }
 
-/// A layer drawn: its job's id and its pixels with their picture as a texture takes it,
-/// `None` when they cover nothing. Pixels not kept hold no data.
-pub(crate) struct LayerLanded {
+/// A task done: its id and what it answered, [`CanvasError::Stopped`] when it panicked.
+pub(crate) struct TaskLanded {
     pub id: u64,
-    pub pixels: Result<Option<(Pixels, ColorImage)>, CanvasError>,
+    pub done: Result<Box<dyn Any + Send>, CanvasError>,
 }
 
-/// Draws `job`.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn draw_layer(job: &LayerJob) -> LayerLanded {
-    let drawn = draw(
-        &job.frame.list,
-        &job.frame.faces,
-        &job.items,
-        job.scale,
-        job.target,
-    );
-    // The picture is made here too, a copy of every pixel the window's thread is spared.
-    LayerLanded {
-        id: job.id,
-        pixels: drawn.map(|p| {
-            p.map(|mut p| {
-                let image = image_of(&p);
-                if !job.keep {
-                    p.data = Vec::new();
-                }
-                (p, image)
-            })
-        }),
-    }
-}
+/// The pages a source draws, shared with the drawing threads.
+pub(crate) type Source<D> = Arc<dyn PageSource<Drawing = D>>;
 
 /// What a drawing thread is handed.
 #[cfg(not(target_arch = "wasm32"))]
-enum Work {
-    Slide(Arc<DrawSource>, Job),
-    Layer(LayerJob),
+enum Work<D> {
+    Page(Source<D>, Job<D>),
+    Task(Task),
 }
 
 /// What a drawing thread answers.
 #[cfg(not(target_arch = "wasm32"))]
-enum Answer {
-    Slide(Landed),
-    Layer(LayerLanded),
+enum Answer<D> {
+    Page(Landed<D>),
+    Task(TaskLanded),
 }
 
-/// Does `job` from `deck` with `options`: draws the slide unless the job holds its drawing,
-/// and makes its pictures.
-pub(crate) fn draw_job(
-    deck: &Deck,
-    options: &RenderOptions<'_>,
+/// Does `job`: draws the page with `draw` unless the job holds its drawing, and makes its
+/// pictures.
+pub(crate) fn draw_job<D: PageDrawing>(
+    draw: impl FnOnce(usize) -> Result<D, CanvasError>,
     images: &ImageCache,
-    mut job: Job,
-) -> Landed {
+    mut job: Job<D>,
+) -> Landed<D> {
     let drawn = match job.drawn.take() {
         Some(drawn) => Ok(drawn),
-        None => draw_slide(deck, job.index, options).map(Arc::new),
+        None => draw(job.index).map(Arc::new),
     };
     let drawn = drawn.and_then(|drawn| {
         let mut pictures = Vec::with_capacity(job.sizes.len());
         for (size, scale) in &job.sizes {
             let raster = slideglance_raster::render_cached(
-                &drawn.rendered.list,
-                drawn.rendered.faces.as_slice(),
+                drawn.list(),
+                drawn.faces(),
                 *scale,
                 Some(images),
             )
@@ -316,30 +260,30 @@ pub(crate) fn draw_job(
 }
 
 /// The drawing threads and what is in flight.
-pub(crate) struct Drawers {
-    /// The source requests are drawn from, set by the deck's owner.
-    pub source: Option<Arc<DrawSource>>,
+pub(crate) struct Drawers<D> {
+    /// The source requests are drawn from, set by the document's owner.
+    pub source: Option<Source<D>>,
     /// What this frame asked for, most needed first once sorted.
     pub wanted: Vec<Request>,
     /// What the threads draw now.
-    pub in_flight: Vec<Job>,
-    /// How many slides the last frame asked for that were neither drawn nor in flight.
+    pub in_flight: Vec<Job<D>>,
+    /// How many pages the last frame asked for that were neither drawn nor in flight.
     pub asked: usize,
     /// Decoded pictures shared by every raster the cache makes, so a photo is decoded once
     /// across edits and sizes; a changed picture has a new key.
     pub images: Arc<ImageCache>,
-    /// The ids of the layers the threads draw now.
-    pub layers_in_flight: Vec<u64>,
-    /// The layers drawn and not yet taken ([`Drawers::take_layers`]).
-    layers_landed: Vec<LayerLanded>,
-    /// The slides drawn and not yet taken ([`Drawers::landed`]).
+    /// The ids of the tasks the threads run now.
+    pub tasks_in_flight: Vec<u64>,
+    /// The tasks done and not yet taken ([`Drawers::take_tasks`]).
+    tasks_landed: Vec<TaskLanded>,
+    /// The pages drawn and not yet taken ([`Drawers::landed`]).
     #[cfg(not(target_arch = "wasm32"))]
-    slides_landed: Vec<Landed>,
+    pages_landed: Vec<Landed<D>>,
     #[cfg(not(target_arch = "wasm32"))]
-    threads: Option<Threads>,
+    threads: Option<Threads<D>>,
 }
 
-impl Default for Drawers {
+impl<D> Default for Drawers<D> {
     fn default() -> Self {
         Self {
             source: None,
@@ -347,10 +291,10 @@ impl Default for Drawers {
             in_flight: Vec::new(),
             asked: 0,
             images: Arc::new(ImageCache::new(IMAGE_BUDGET)),
-            layers_in_flight: Vec::new(),
-            layers_landed: Vec::new(),
+            tasks_in_flight: Vec::new(),
+            tasks_landed: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
-            slides_landed: Vec::new(),
+            pages_landed: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             threads: None,
         }
@@ -358,17 +302,17 @@ impl Default for Drawers {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-struct Threads {
-    send: Sender<Work>,
-    landed: Receiver<Answer>,
+struct Threads<D> {
+    send: Sender<Work<D>>,
+    landed: Receiver<Answer<D>>,
     /// The threads, whose ending before the queue is dropped says one has died.
     handles: Vec<JoinHandle<()>>,
 }
 
-impl Drawers {
-    /// Asks for `request` this frame, unless it is in flight or asked already. A slide in
+impl<D: PageDrawing + 'static> Drawers<D> {
+    /// Asks for `request` this frame, unless it is in flight or asked already. A page in
     /// flight at another size is asked for again once it lands, whose landing wakes the
-    /// window: the job then takes the drawing kept, and the slide is laid out once.
+    /// window: the job then takes the drawing kept, and the page is laid out once.
     pub fn want(&mut self, request: Request) {
         if self
             .in_flight
@@ -389,14 +333,14 @@ impl Drawers {
         }
     }
 
-    /// The jobs this frame asked for, most needed first, every size asked for a slide in the
+    /// The jobs this frame asked for, most needed first, every size asked for a page in the
     /// job of its first request; the requests are cleared for the next frame. `kept` gives
-    /// the drawing the cache keeps of a slide.
-    pub fn take_jobs(&mut self, kept: impl Fn(&str, usize) -> Option<Arc<DrawnSlide>>) -> Vec<Job> {
+    /// the drawing the cache keeps of a page.
+    pub fn take_jobs(&mut self, kept: impl Fn(&str, usize) -> Option<Arc<D>>) -> Vec<Job<D>> {
         let mut wanted = std::mem::take(&mut self.wanted);
         // A stable sort keeps the order a screen asked in within each need.
         wanted.sort_by_key(|r| r.need);
-        let mut jobs: Vec<Job> = Vec::new();
+        let mut jobs: Vec<Job<D>> = Vec::new();
         for r in wanted {
             match jobs
                 .iter_mut()
@@ -429,7 +373,7 @@ impl Drawers {
             self.threads = None;
         }
         self.in_flight.clear();
-        self.layers_in_flight.clear();
+        self.tasks_in_flight.clear();
     }
 
     /// Hands `job` to a drawing thread, starting the threads on first use; gives the job
@@ -439,7 +383,7 @@ impl Drawers {
     ///
     /// The job, when no drawing thread could be started or every one has ended.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn send(&mut self, ctx: &Context, source: Arc<DrawSource>, job: Job) -> Result<(), Job> {
+    pub fn send(&mut self, ctx: &Context, source: Source<D>, job: Job<D>) -> Result<(), Job<D>> {
         if self.threads.is_none() {
             self.threads = Threads::start(ctx, &self.images);
         }
@@ -451,10 +395,10 @@ impl Drawers {
             drawn: None,
             ..job.clone()
         };
-        if let Err(mpsc::SendError(work)) = threads.send.send(Work::Slide(source, job)) {
+        if let Err(mpsc::SendError(work)) = threads.send.send(Work::Page(source, job)) {
             self.threads = None;
-            let Work::Slide(_, job) = work else {
-                unreachable!("the work sent is a slide's");
+            let Work::Page(_, job) = work else {
+                unreachable!("the work sent is a page's");
             };
             return Err(job);
         }
@@ -462,51 +406,51 @@ impl Drawers {
         Ok(())
     }
 
-    /// Hands the layer `job` to a drawing thread, starting the threads on first use; gives it
-    /// back when no thread runs. The caller keeps to [`LAYERS_IN_FLIGHT`].
+    /// Hands `task` to a drawing thread, starting the threads on first use; gives it back
+    /// when no thread runs. The caller keeps to [`TASKS_IN_FLIGHT`].
     ///
     /// # Errors
     ///
-    /// The job, when no drawing thread could be started or every one has ended.
+    /// The task, when no drawing thread could be started or every one has ended.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn send_layer(&mut self, ctx: &Context, job: LayerJob) -> Result<(), LayerJob> {
+    pub fn send_task(&mut self, ctx: &Context, task: Task) -> Result<(), Task> {
         if self.threads.is_none() {
             self.threads = Threads::start(ctx, &self.images);
         }
         let Some(threads) = &self.threads else {
-            return Err(job);
+            return Err(task);
         };
-        let id = job.id;
-        if let Err(mpsc::SendError(work)) = threads.send.send(Work::Layer(job)) {
+        let id = task.id;
+        if let Err(mpsc::SendError(work)) = threads.send.send(Work::Task(task)) {
             self.threads = None;
-            let Work::Layer(job) = work else {
-                unreachable!("the work sent is a layer's");
+            let Work::Task(task) = work else {
+                unreachable!("the work sent is a task");
             };
-            return Err(job);
+            return Err(task);
         }
-        self.layers_in_flight.push(id);
+        self.tasks_in_flight.push(id);
         Ok(())
     }
 
-    /// No layer is handed to a thread where none runs.
+    /// No task is handed to a thread where none runs.
     #[cfg(target_arch = "wasm32")]
     #[expect(
         clippy::unused_self,
         reason = "the same call as the targets with threads"
     )]
-    pub fn send_layer(&mut self, _ctx: &Context, job: LayerJob) -> Result<(), LayerJob> {
-        Err(job)
+    pub fn send_task(&mut self, _ctx: &Context, task: Task) -> Result<(), Task> {
+        Err(task)
     }
 
-    /// The layers drawn since the last call.
-    pub fn take_layers(&mut self) -> Vec<LayerLanded> {
+    /// The tasks done since the last call.
+    pub fn take_tasks(&mut self) -> Vec<TaskLanded> {
         #[cfg(not(target_arch = "wasm32"))]
         self.receive();
-        std::mem::take(&mut self.layers_landed)
+        std::mem::take(&mut self.tasks_landed)
     }
 
-    /// Takes what the threads answered, the slides kept for [`Drawers::landed`] and the
-    /// layers for [`Drawers::take_layers`].
+    /// Takes what the threads answered, the pages kept for [`Drawers::landed`] and the
+    /// tasks for [`Drawers::take_tasks`].
     #[cfg(not(target_arch = "wasm32"))]
     fn receive(&mut self) {
         let Some(threads) = &self.threads else {
@@ -514,10 +458,10 @@ impl Drawers {
         };
         for answer in threads.landed.try_iter() {
             match answer {
-                Answer::Slide(l) => self.slides_landed.push(l),
-                Answer::Layer(l) => {
-                    self.layers_in_flight.retain(|id| *id != l.id);
-                    self.layers_landed.push(l);
+                Answer::Page(l) => self.pages_landed.push(l),
+                Answer::Task(l) => {
+                    self.tasks_in_flight.retain(|id| *id != l.id);
+                    self.tasks_landed.push(l);
                 }
             }
         }
@@ -526,14 +470,14 @@ impl Drawers {
         if threads.handles.iter().any(JoinHandle::is_finished) {
             self.threads = None;
             self.in_flight.clear();
-            self.layers_in_flight.clear();
+            self.tasks_in_flight.clear();
         }
     }
 
-    /// Whether drawn slides wait for a frame to upload them ([`Drawers::landed`]).
+    /// Whether drawn pages wait for a frame to upload them ([`Drawers::landed`]).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn waiting_to_land(&self) -> bool {
-        !self.slides_landed.is_empty()
+        !self.pages_landed.is_empty()
     }
 
     /// The jobs done and not yet taken, in the order they landed, as many as upload `budget`
@@ -541,10 +485,10 @@ impl Drawers {
     /// the next call, so a burst of large pictures reaches the screen's memory one frame at a
     /// time, not all in one frame.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn landed(&mut self, budget: usize) -> Vec<Landed> {
+    pub fn landed(&mut self, budget: usize) -> Vec<Landed<D>> {
         self.receive();
-        let count = within_budget(self.slides_landed.iter().map(Landed::upload_bytes), budget);
-        let landed: Vec<Landed> = self.slides_landed.drain(..count).collect();
+        let count = within_budget(self.pages_landed.iter().map(Landed::upload_bytes), budget);
+        let landed: Vec<Landed<D>> = self.pages_landed.drain(..count).collect();
         for l in &landed {
             if let Some(at) = self.in_flight.iter().position(|j| {
                 j.key == l.job.key
@@ -560,13 +504,13 @@ impl Drawers {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Threads {
+impl<D: PageDrawing + 'static> Threads<D> {
     /// [`DRAWERS`] threads taking jobs from one queue; each asks `ctx` for a frame of the
     /// viewport this frame draws (the window of this cache, among the app's windows) when a
     /// job is done. `None` when the system gives no thread.
-    fn start(ctx: &Context, images: &Arc<ImageCache>) -> Option<Threads> {
+    fn start(ctx: &Context, images: &Arc<ImageCache>) -> Option<Threads<D>> {
         let viewport = ctx.viewport_id();
-        let (send, jobs) = mpsc::channel::<Work>();
+        let (send, jobs) = mpsc::channel::<Work<D>>();
         let (answer, landed) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
         let mut handles = Vec::with_capacity(DRAWERS);
@@ -574,7 +518,7 @@ impl Threads {
             let (jobs, answer, ctx) = (Arc::clone(&jobs), answer.clone(), ctx.clone());
             let images = Arc::clone(images);
             let spawned = std::thread::Builder::new()
-                .name(format!("slide drawer {n}"))
+                .name(format!("page drawer {n}"))
                 .spawn(move || drawer(&jobs, &answer, &ctx, viewport, &images));
             if let Ok(handle) = spawned {
                 handles.push(handle);
@@ -591,9 +535,9 @@ impl Threads {
 /// One drawing thread: takes jobs until the cache drops its queue, drawing each from its
 /// source.
 #[cfg(not(target_arch = "wasm32"))]
-fn drawer(
-    jobs: &Mutex<Receiver<Work>>,
-    answer: &Sender<Answer>,
+fn drawer<D: PageDrawing>(
+    jobs: &Mutex<Receiver<Work<D>>>,
+    answer: &Sender<Answer<D>>,
     ctx: &Context,
     viewport: ViewportId,
     images: &ImageCache,
@@ -610,7 +554,7 @@ fn drawer(
         // A drawing that panics is answered as stopped, so the screen never waits for it and
         // the thread draws on.
         let landed = match work {
-            Work::Slide(source, job) => {
+            Work::Page(source, job) => {
                 let asked = Job {
                     drawn: None,
                     ..job.clone()
@@ -623,25 +567,17 @@ fn drawer(
                     .unwrap_or(0);
                 let _place = Place::take(bytes);
                 let drawn = catch_unwind(AssertUnwindSafe(|| {
-                    draw_job(&source.deck, &source.fonts.options(), images, job)
+                    draw_job(|index| source.draw(index), images, job)
                 }));
-                Answer::Slide(drawn.unwrap_or_else(|_| Landed {
+                Answer::Page(drawn.unwrap_or_else(|_| Landed {
                     job: asked,
                     drawn: Err(CanvasError::Stopped),
                 }))
             }
-            Work::Layer(job) => {
-                let [left, top, right, bottom] = job.target;
-                let bytes = right
-                    .saturating_sub(left)
-                    .saturating_mul(bottom.saturating_sub(top))
-                    .saturating_mul(4);
+            Work::Task(Task { id, bytes, run }) => {
                 let _place = Place::take(bytes);
-                let drawn = catch_unwind(AssertUnwindSafe(|| draw_layer(&job)));
-                Answer::Layer(drawn.unwrap_or(LayerLanded {
-                    id: job.id,
-                    pixels: Err(CanvasError::Stopped),
-                }))
+                let done = catch_unwind(AssertUnwindSafe(run)).map_err(|_| CanvasError::Stopped);
+                Answer::Task(TaskLanded { id, done })
             }
         };
         if answer.send(landed).is_err() {
@@ -655,8 +591,15 @@ fn drawer(
 mod tests {
     use std::time::{Duration, Instant};
 
-    use slideglance_color::{ResolvedColor, Rgb};
-    use slideglance_draw::{DisplayList, Fill, FillRule, Paint, Path, PathItem, Rect};
+    use slideglance_draw::{DisplayList, NodeKey};
+    use slideglance_font::{DrawingFonts, FontFace};
+    use typecore_canvas::hit::Answers;
+    use typecore_canvas::page::DrawnFor;
+    use typecore_registry::part::PartKind;
+    use typecore_render::boxes::ElementBox;
+    use typecore_render::boxes::edit::ElementGeometry;
+    use typecore_render::boxes::text::SlideText;
+    use typecore_text::editing::Placed;
 
     use super::*;
 
@@ -711,73 +654,100 @@ mod tests {
         assert_eq!(within_budget(std::iter::empty(), budget), 0);
     }
 
-    /// A frame of one 64 px square.
-    fn square() -> Arc<Frame> {
-        let mut list = DisplayList::new(64.0, 64.0).unwrap();
-        list.items.push(Item::Path(PathItem::filled(
-            Path::rect(Rect::new(0.0, 0.0, 64.0, 64.0)).unwrap(),
-            Fill {
-                paint: Paint::Solid(ResolvedColor::opaque(Rgb::new(0, 0, 255))),
-                rule: FillRule::NonZero,
-            },
-        )));
-        Arc::new(Frame {
-            list,
-            faces: Vec::new(),
-            text_ranges: Vec::new(),
-            graphic_parts: Vec::new(),
-        })
+    /// Threads that run tasks only, over a page drawing no task draws.
+    type TaskDrawers = Drawers<NoPage>;
+
+    /// A page drawing the task threads never make.
+    enum NoPage {}
+
+    impl Answers for NoPage {
+        fn boxes(&self) -> &[ElementBox] {
+            match *self {}
+        }
+        fn elements(&self) -> &[ElementGeometry] {
+            match *self {}
+        }
+        fn body(&self, _: &NodeKey, _: Option<(usize, usize)>) -> Option<Placed<'_>> {
+            match *self {}
+        }
+        fn on_glyph(&self, _: &NodeKey, _: Option<(usize, usize)>, _: f64, _: f64) -> bool {
+            match *self {}
+        }
+        fn holds_text(&self, _: &NodeKey) -> bool {
+            match *self {}
+        }
+        fn text(&self) -> SlideText<'_> {
+            match *self {}
+        }
     }
 
-    /// The layers landed within a minute, until `count` have.
-    fn landed(drawers: &mut Drawers, count: usize) -> Vec<LayerLanded> {
+    impl PageDrawing for NoPage {
+        const KIND: PartKind = PartKind("none");
+        fn index(&self) -> usize {
+            match *self {}
+        }
+        fn drawn_for(&self) -> DrawnFor {
+            match *self {}
+        }
+        fn size(&self) -> (f64, f64) {
+            match *self {}
+        }
+        fn list(&self) -> &DisplayList {
+            match *self {}
+        }
+        fn faces(&self) -> &[Arc<FontFace>] {
+            match *self {}
+        }
+        fn fonts(&self) -> &DrawingFonts {
+            match *self {}
+        }
+    }
+
+    /// The tasks landed within a minute, until `count` have.
+    fn landed(drawers: &mut TaskDrawers, count: usize) -> Vec<TaskLanded> {
         let end = Instant::now() + Duration::from_secs(60);
         let mut all = Vec::new();
         while all.len() < count && Instant::now() < end {
-            all.extend(drawers.take_layers());
+            all.extend(drawers.take_tasks());
             std::thread::sleep(Duration::from_millis(2));
         }
         all
     }
 
-    // A box whose right edge stands left of its left one makes the raster's arithmetic
-    // overflow, which panics where overflow is checked.
-    #[cfg(debug_assertions)]
     #[test]
-    fn a_layer_whose_drawing_panics_lands_as_stopped_and_the_threads_draw_on() {
+    fn a_task_that_panics_lands_as_stopped_and_the_threads_run_on() {
         let ctx = Context::default();
-        let mut drawers = Drawers::default();
-        let frame = square();
-        let job = |id, target| LayerJob {
+        let mut drawers = TaskDrawers::default();
+        let panics = |id| Task {
             id,
-            frame: Arc::clone(&frame),
-            items: frame.list.items.clone(),
-            scale: 1.0,
-            target,
-            keep: false,
+            bytes: 0,
+            run: Box::new(|| panic!("the task fails")),
         };
         for id in 1..=DRAWERS as u64 {
-            assert!(drawers.send_layer(&ctx, job(id, [10, 0, 5, 5])).is_ok());
+            assert!(drawers.send_task(&ctx, panics(id)).is_ok());
         }
         let stopped = landed(&mut drawers, DRAWERS);
-        assert_eq!(stopped.len(), DRAWERS, "every panicked layer is answered");
+        assert_eq!(stopped.len(), DRAWERS, "every panicked task is answered");
         assert!(
             stopped
                 .iter()
-                .all(|l| matches!(l.pixels, Err(CanvasError::Stopped)))
+                .all(|l| matches!(l.done, Err(CanvasError::Stopped)))
         );
-        assert!(drawers.layers_in_flight.is_empty(), "none is waited for");
-        assert!(drawers.send_layer(&ctx, job(99, [0, 0, 64, 64])).is_ok());
-        let drawn = landed(&mut drawers, 1);
+        assert!(drawers.tasks_in_flight.is_empty(), "none is waited for");
+        let answers = Task {
+            id: 99,
+            bytes: 0,
+            run: Box::new(|| Box::new(7u32)),
+        };
+        assert!(drawers.send_task(&ctx, answers).is_ok());
+        let done = landed(&mut drawers, 1);
         assert!(
             matches!(
-                drawn.as_slice(),
-                [LayerLanded {
-                    id: 99,
-                    pixels: Ok(Some(_))
-                }]
+                done.as_slice(),
+                [TaskLanded { id: 99, done: Ok(answer) }]
+                    if answer.downcast_ref::<u32>() == Some(&7)
             ),
-            "the threads draw on"
+            "the threads run on"
         );
     }
 }

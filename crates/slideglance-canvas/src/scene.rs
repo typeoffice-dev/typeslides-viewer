@@ -12,8 +12,8 @@ use typecore_canvas::page::DrawnFor;
 use typecore_canvas::transform::SlideTransform;
 
 use crate::canvas::{AheadLimits, Canvas, PageState};
-use crate::drawn::DrawnSlide;
 use crate::played::Prepared;
+use crate::slide_drawn::DrawnSlide;
 
 /// A page at a position a product plays ([`Canvas::scene`]).
 pub trait Scene {

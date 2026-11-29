@@ -16,9 +16,9 @@ use typecore_session::Session;
 
 use super::tests::{deck_files, font_dir};
 use super::{ComposedSlide, device_box, raster_box};
-use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::edit::Retouched;
 use crate::fonts::DeckFonts;
+use crate::slide_drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 
 const FILE: &str = "slides/bodies.tsx";
 
