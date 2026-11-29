@@ -446,7 +446,7 @@ export const openingScenarios = [
         const dir = join(home, "Library", "Application Support", "SlideGlance");
         mkdirSync(dir, { recursive: true });
         // The settings case picks the frame's 「10」 from a stored 5, so the pick is a change.
-        if (settings) writeFileSync(join(dir, "settings.json"), JSON.stringify({ schema: 1, recent_count: 5 }));
+        if (settings) writeFileSync(join(dir, "settings.json"), JSON.stringify({ schema: 1, appearance: "light", recent_count: 5 }));
         chmodSync(dir, 0o555);
         try {
           // Opening a presentation would ask to save the recent list first, whose bar comes

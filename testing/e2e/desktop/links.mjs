@@ -33,7 +33,7 @@ function seedSettings(home) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "settings.json"),
-    JSON.stringify({ schema: 1, show_display: { named: "SlideGlance E2E" }, presenter_view: false }),
+    JSON.stringify({ schema: 1, appearance: "light", show_display: { named: "SlideGlance E2E" }, presenter_view: false }),
   );
 }
 

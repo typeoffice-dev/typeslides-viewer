@@ -260,30 +260,3 @@ export async function settle(ms = 400) {
   await sleep(ms);
 }
 
-/// Runs the System Events appearance script `script`. System Events can be reported as not
-/// running (-600) between two uses: it is started again and the script run again before the
-/// failure is given.
-function appearance(script) {
-  for (let tries = 1; ; tries++) {
-    try {
-      return execFileSync("/usr/bin/osascript", ["-e", script], { stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
-    } catch (e) {
-      if (tries >= 5) throw e;
-      try {
-        execFileSync("/usr/bin/open", ["-g", "-a", "System Events"], { stdio: "pipe" });
-      } catch {
-        // The next try reports what is wrong.
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000 * tries);
-    }
-  }
-}
-
-/// The system's appearance: whether macOS draws dark (System Events' appearance preferences).
-export function systemDark() {
-  return appearance('tell application "System Events" to tell appearance preferences to get dark mode') === "true";
-}
-
-export function setSystemDark(dark) {
-  appearance(`tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`);
-}
