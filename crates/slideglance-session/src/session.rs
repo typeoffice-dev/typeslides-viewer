@@ -1,5 +1,6 @@
 //! The session: the one owner of an open deck's sources and the build made from them.
 
+use slideglance_lang::SLIDES_LANG;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
@@ -17,7 +18,6 @@ use slideglance_doc::{
     place_diagnostics,
 };
 use slideglance_font::AppFonts;
-use slideglance_lang::SourceIndex;
 use slideglance_pptx::{PackageOrigin, Unlocking};
 use typecore_doc::Built;
 use typecore_doc::Changed;
@@ -29,6 +29,7 @@ use typecore_doc::variants::variant_settings;
 use typecore_doc::{Files, Sources};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
+use typecore_lang::SourceIndex;
 use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
@@ -330,7 +331,7 @@ impl Session {
             inks: ink::InkWrites::default(),
             #[cfg(target_arch = "wasm32")]
             browser: None,
-            source_index: SourceIndex::default(),
+            source_index: SourceIndex::new(&SLIDES_LANG),
             index_changed: None,
             draft: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -821,7 +822,7 @@ impl Session {
     /// evaluated and failed after it (a model error) leaves its tree, so an editor still finds
     /// where the diagnostics stand.
     ///
-    /// `slideglance_author::literal_of` and `slideglance_lang::value_source` take its
+    /// `slideglance_author::literal_of` and `typecore_lang::value_source` take its
     /// [`Evaluated::root`] to find where a value written through a binding, a function
     /// parameter or a map item comes from.
     #[must_use]
