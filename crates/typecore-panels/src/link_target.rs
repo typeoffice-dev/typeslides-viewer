@@ -1,6 +1,5 @@
-//! Where a file link of a deck points (viewer.md 「하이퍼링크와 동작」, 「연결된 프레젠테이션」),
-//! checked before and after the person confirms it, for both apps' shows. A deck
-//! is untrusted input, so the target passes these steps in order, and any failing step refuses
+//! Where a file link of a document points (viewer.md 「하이퍼링크와 동작」), checked before and
+//! after the person confirms it. A document is untrusted input, so the target passes these steps in order, and any failing step refuses
 //! it.
 //!
 //! Before the confirmation, nothing asks the file system ([`lexical`]):
@@ -16,11 +15,9 @@
 //!    alternate data stream, `notes.txt:run.exe`) is refused.
 //! 3. The extension of the path must be in [`OPENED`].
 //!
-//! A file of a kind PowerPoint also opens without asking ([`UNASKED`]), and a presentation the
-//! show plays as a show of its own ([`PLAYED`]), is not asked about when its path is proven to lie
-//! on this computer's own disks without reading it ([`proven_local`]): the press on the link is the
-//! confirmation, and the checks below run at once. A presentation named with a slide after `#`
-//! ([`slide_named`]) is checked as the presentation alone.
+//! A product may skip the confirmation for some kinds when the path is proven to lie on this
+//! computer's own disks without reading it ([`proven_local`]): the press on the link is the
+//! confirmation, and the checks below run at once.
 //!
 //! After the confirmation ([`confirmed`]), the path is resolved by the file system, symbolic
 //! links followed. The final target must be on a local file system (`local_fs`), be a file
@@ -30,19 +27,13 @@
 //!
 //! The list of kinds opened is an allowlist of documents without macros, pictures, sound and
 //! video. Everything else is refused, macro-enabled Office formats (`docm`, `xlsm`, `pptm`) and
-//! the legacy binary Office formats, which can hold macros, included. PowerPoint 16.114 is more
-//! lenient: in a slide show it opens `bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg` and
-//! `pptx` without asking (a presentation as a show of its own), and asks before `png`, `pdf` and
-//! `rtf` (measured in PowerPoint 16.114 by pressing a file link of each kind in a show,
-//! `testing/powerpoint-probes/file-links`). The viewer plays a linked `pptx` or `ppsx` itself
-//! as a show of its own and passes any other linked file to the system's default program, so it
-//! asks for every other kind, opens only the allowlist, and leaves out `htm` and `html`, which
-//! run scripts in the browser that opens them. A link may point anywhere on the computer's own
-//! disks; the confirmation shows the whole path.
+//! the legacy binary Office formats, which can hold macros, included, and so are `htm` and
+//! `html`, which run scripts in the browser that opens them. A link may point anywhere on the
+//! computer's own disks; the confirmation shows the whole path.
 
 //!
 //! In a browser a page holds only the files it was given: [`in_folder`] reads a link as a path
-//! inside the presentation folder, and the checks that ask the file system are not built.
+//! inside the document's folder, and the checks that ask the file system are not built.
 //!
 //! Bound: nothing is kept; each call reads the link, and the file system or the system's mount
 //! table once.
@@ -89,7 +80,7 @@ pub fn percent_decoded(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The path below the presentation folder a link names, as the folder's files are keyed: `%XX`
+/// The path below the document's folder a link names, as the folder's files are keyed: `%XX`
 /// escapes decoded, `.` dropped and `..` taken back. `None` for a link that names no file of the
 /// folder: a scheme, an absolute or a drive path, a network path, or a path that climbs out of
 /// the folder. A browser holds only the files of the folder the person picked, so a link reaches
@@ -136,7 +127,7 @@ pub enum Refusal {
     Missing { looked: PathBuf },
 }
 
-/// The path `link` names, a relative one read in the folder `base` (the linking presentation's),
+/// The path `link` names, a relative one read in the folder `base` (the linking document's),
 /// checked without asking the file system; or why it is not opened.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn lexical(link: &str, base: Option<&Path>) -> Result<PathBuf, Refusal> {
@@ -144,7 +135,7 @@ pub fn lexical(link: &str, base: Option<&Path>) -> Result<PathBuf, Refusal> {
 }
 
 /// [`lexical`] for a link whose file is one of `kinds` (lowercase extensions) rather than one of
-/// [`OPENED`]: a caption track read by the show, which no link opens.
+/// [`OPENED`]: a caption track a media player reads, which no link opens.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn lexical_of(link: &str, base: Option<&Path>, kinds: &[&str]) -> Result<PathBuf, Refusal> {
     let local = local_path(link)?;
@@ -417,22 +408,22 @@ mod tests {
     }
 
     /// A link may point anywhere on the computer's own disks (viewer.md 「링크」): a file in
-    /// another folder, by its whole path or by a path that climbs out of the presentation's
-    /// folder, opens as one beside the presentation does.
+    /// another folder, by its whole path or by a path that climbs out of the document's
+    /// folder, opens as one beside the document does.
     #[test]
-    fn a_link_may_point_outside_the_presentations_folder() {
-        let deck = Folder::new("outside-deck");
+    fn a_link_may_point_outside_the_documents_folder() {
+        let home = Folder::new("outside-home");
         let other = Folder::new("outside-other");
         let target = other.file("report.pdf");
         assert_eq!(
-            checked(&target.display().to_string(), deck.opened()),
+            checked(&target.display().to_string(), home.opened()),
             Ok(target.clone())
         );
         let climbing = format!(
             "../{}/report.pdf",
             other.0.file_name().expect("a name").to_string_lossy()
         );
-        assert_eq!(checked(&climbing, deck.opened()), Ok(target));
+        assert_eq!(checked(&climbing, home.opened()), Ok(target));
     }
 
     #[test]
@@ -528,7 +519,7 @@ mod tests {
     fn nothing_asks_the_file_system_before_the_confirmation() {
         // A path under an automounted network folder is a path like any other until confirmed:
         // the check reads only its text, so no mount is triggered.
-        let base = Path::new("/Users/someone/decks");
+        let base = Path::new("/Users/someone/docs");
         assert_eq!(
             lexical("/net/host/share/report.pdf", Some(base)),
             Ok(PathBuf::from("/net/host/share/report.pdf"))
@@ -557,8 +548,8 @@ mod shared_tests {
     fn a_link_names_a_file_of_the_folder_only_inside_it() {
         assert_eq!(in_folder("other.pptx").as_deref(), Some("other.pptx"));
         assert_eq!(
-            in_folder("./decks/../talks/My%20Deck.pptx").as_deref(),
-            Some("talks/My Deck.pptx")
+            in_folder("./docs/../talks/My%20Report.pptx").as_deref(),
+            Some("talks/My Report.pptx")
         );
         assert_eq!(
             in_folder("sub\\other.pptx").as_deref(),
@@ -567,7 +558,7 @@ mod shared_tests {
         for link in [
             "../other.pptx",
             "/Users/a/other.pptx",
-            "C:\\decks\\other.pptx",
+            "C:\\docs\\other.pptx",
             "file:///a/other.pptx",
             "https://a.com/other.pptx",
             "//server/other.pptx",

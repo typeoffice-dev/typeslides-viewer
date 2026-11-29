@@ -1,6 +1,6 @@
 //! What an app hands its panels every frame besides the build and the view state (viewer.md
 //! 「공용 패널」 `PanelEnv`): the look its widgets draw in, the UI language's text, the window's
-//! form, and which font groups a slide waiting for them waits for the user to confirm.
+//! form, and which font groups a page waiting for them waits for the user to confirm.
 
 use slideglance_look::Look;
 use slideglance_look::form::Form;
@@ -19,9 +19,9 @@ pub struct PanelEnv<'a> {
     pub waits: &'a dyn FontWaits,
 }
 
-/// What the app knows of the font groups a slide waits for.
+/// What the app knows of the font groups a page waits for.
 pub trait FontWaits {
-    /// Whether one of `groups` waits for the user to confirm its fetch, so a slide waiting for
+    /// Whether one of `groups` waits for the user to confirm its fetch, so a page waiting for
     /// them is marked with the fonts icon rather than hatched as one whose faces are on their way.
     fn waits_for_user(&self, groups: &[String]) -> bool;
 }
