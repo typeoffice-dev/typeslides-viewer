@@ -217,12 +217,12 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     },
     CatalogueEntry {
         widget: "StartPage",
-        parts: &["StartAction"],
+        parts: &["StartAction", "StartTexts"],
         mockup: ".bs-page with h3 and .vw-openrow, written inline by 「뷰어 · 프레젠테이션 없음」",
     },
     CatalogueEntry {
         widget: "RecentList",
-        parts: &["RecentEntry", "RecentKind", "RecentAction"],
+        parts: &["RecentEntry", "RecentKind", "RecentAction", "RecentTexts"],
         mockup: "recentList (template.html, .bs-list); its row menu is the .vw-ddm of 「뷰어 · 시작 쪽 · 새 창에서 열기」",
     },
     CatalogueEntry {
@@ -341,62 +341,6 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "vwEmpty with the list of errors (.vw-empty, .vw-diag)",
     },
     CatalogueEntry {
-        widget: "EndScreen",
-        parts: &[],
-        mockup: "vwShow's end screen (.vw-endtxt)",
-    },
-    CatalogueEntry {
-        widget: "ShowTools",
-        parts: &[
-            "ShowToolButton",
-            "BarMetrics",
-            "BarScale",
-            "allocate_item",
-            "named_extra",
-        ],
-        mockup: "vwCtl (.vw-ctl)",
-    },
-    CatalogueEntry {
-        widget: "TriggerSpot",
-        parts: &[],
-        mockup: "none: a trigger shape draws as the slide draws it; PowerPoint shows the hand pointer over it",
-    },
-    CatalogueEntry {
-        widget: "PresenterTool",
-        parts: &[],
-        mockup: "vwPresenter's .vw-tbar",
-    },
-    CatalogueEntry {
-        widget: "PresenterButton",
-        parts: &[],
-        mockup: "vwPresenter's .vw-tools, .vw-timer svg, .vw-nav svg, .vw-fsz",
-    },
-    CatalogueEntry {
-        widget: "PresenterText",
-        parts: &[],
-        mockup: "vwPresenter: .vw-timer, .vw-clock, .vw-nl, .vw-pos, .vw-paused, .vw-notes",
-    },
-    CatalogueEntry {
-        widget: "PresenterProgress",
-        parts: &[],
-        mockup: "vwPresenter's .vw-prog",
-    },
-    CatalogueEntry {
-        widget: "PresenterLine",
-        parts: &[],
-        mockup: "vwPresenter's .vw-vline, .vw-hline",
-    },
-    CatalogueEntry {
-        widget: "NextEnd",
-        parts: &[],
-        mockup: "vwPresenter's .vw-next.vw-endn",
-    },
-    CatalogueEntry {
-        widget: "StripTile",
-        parts: &[],
-        mockup: "vwPresenter's .vw-strip .vw-st2",
-    },
-    CatalogueEntry {
         widget: "hatch",
         parts: &[],
         mockup: "vwThumbs's pending preview (.vw-thumbs .vw-ph) and the strip's preview still drawn",
@@ -405,20 +349,5 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         widget: "CommandButton",
         parts: &["Place"],
         mockup: "vwPresenter's .vw-tbar, vwShow's step tools, statusbar .seg and .vb, .pbtn",
-    },
-    CatalogueEntry {
-        widget: "MediaBar",
-        parts: &["MediaBarNames", "MediaBarPress"],
-        mockup: "vmBar (parts/75-viewer-media.js, .vm-bar, .vm-track, .vm-time) in 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」",
-    },
-    CatalogueEntry {
-        widget: "CaptionLine",
-        parts: &[],
-        mockup: ".vm-cap (parts/75-viewer-media.js) in 「뷰어 · 슬라이드 쇼 · 자막」",
-    },
-    CatalogueEntry {
-        widget: "ClickHighlight",
-        parts: &[],
-        mockup: "vmFlash (parts/75-viewer-media.js, .vm-flash) in 「뷰어 · 슬라이드 쇼 · 클릭 강조」",
     },
 ];

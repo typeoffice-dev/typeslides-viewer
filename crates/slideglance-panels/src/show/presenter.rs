@@ -25,6 +25,8 @@ use std::mem::swap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::tokens::{presenter as p, show};
+use crate::widgets::PresenterLayout;
 use egui::{
     Align, Context, Id, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId,
     vec2,
@@ -33,8 +35,7 @@ use slideglance_canvas::{Ahead, Need};
 use slideglance_draw::NodeKey;
 use slideglance_playback::{Input, Position};
 use typecore_l10n::Args;
-use typecore_look::tokens::{presenter as p, show};
-use typecore_look::widgets::{PresenterLayout, Surface, WindowLayout, scrolled, scrolled_across};
+use typecore_look::widgets::{Surface, WindowLayout, scrolled, scrolled_across};
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;
@@ -50,7 +51,7 @@ use crate::keys::{
 };
 use crate::list::shown_in_show;
 use crate::shown::Shown;
-use typecore_look::widgets::{
+use crate::widgets::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
 };

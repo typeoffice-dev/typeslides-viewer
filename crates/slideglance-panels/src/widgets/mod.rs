@@ -33,9 +33,13 @@ mod animation_parts;
 mod comments_list;
 mod find_results;
 mod ink;
+mod media_bar;
 mod notes_view;
+mod presenter;
+mod presenter_parts;
 mod show_bar;
 mod show_layers;
+mod show_parts;
 mod slide_tile;
 
 #[cfg(test)]
@@ -58,7 +62,13 @@ pub use animation_parts::{
 };
 pub use comments_list::{CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard};
 pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
+pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use notes_view::NotesView;
+pub use presenter::PresenterLayout;
+pub use presenter_parts::{
+    NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
+    StripTile,
+};
 pub use show_bar::{
     BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size, clear_of,
     dropped_place, fitting,
@@ -66,6 +76,10 @@ pub use show_bar::{
 pub use show_layers::{
     BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ReplayLayer, RulerView, ShowGrid,
     ShowMenuPressed, ShowMenuRow, effect_color, ink_color, long_press_menu, show_menu, tool_menu,
+};
+pub use show_parts::{
+    BarMetrics, BarScale, EndScreen, ShowToolButton, ShowTools, TriggerSpot, allocate_item,
+    named_extra,
 };
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height};
 
@@ -193,6 +207,77 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "InkPick",
         parts: &[],
         mockup: "VW_INK_PICK (.vw-inkpick)",
+    },
+    PanelWidget {
+        widget: "EndScreen",
+        parts: &[],
+        mockup: "vwShow's end screen (.vw-endtxt)",
+    },
+    PanelWidget {
+        widget: "ShowTools",
+        parts: &[
+            "ShowToolButton",
+            "BarMetrics",
+            "BarScale",
+            "allocate_item",
+            "named_extra",
+        ],
+        mockup: "vwCtl (.vw-ctl)",
+    },
+    PanelWidget {
+        widget: "TriggerSpot",
+        parts: &[],
+        mockup: "none: a trigger shape draws as the slide draws it; PowerPoint shows the hand pointer over it",
+    },
+    PanelWidget {
+        widget: "PresenterTool",
+        parts: &[],
+        mockup: "vwPresenter's .vw-tbar",
+    },
+    PanelWidget {
+        widget: "PresenterButton",
+        parts: &[],
+        mockup: "vwPresenter's .vw-tools, .vw-timer svg, .vw-nav svg, .vw-fsz",
+    },
+    PanelWidget {
+        widget: "PresenterText",
+        parts: &[],
+        mockup: "vwPresenter: .vw-timer, .vw-clock, .vw-nl, .vw-pos, .vw-paused, .vw-notes",
+    },
+    PanelWidget {
+        widget: "PresenterProgress",
+        parts: &[],
+        mockup: "vwPresenter's .vw-prog",
+    },
+    PanelWidget {
+        widget: "PresenterLine",
+        parts: &[],
+        mockup: "vwPresenter's .vw-vline, .vw-hline",
+    },
+    PanelWidget {
+        widget: "NextEnd",
+        parts: &[],
+        mockup: "vwPresenter's .vw-next.vw-endn",
+    },
+    PanelWidget {
+        widget: "StripTile",
+        parts: &[],
+        mockup: "vwPresenter's .vw-strip .vw-st2",
+    },
+    PanelWidget {
+        widget: "MediaBar",
+        parts: &["MediaBarNames", "MediaBarPress"],
+        mockup: "vmBar (parts/75-viewer-media.js, .vm-bar, .vm-track, .vm-time) in 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」",
+    },
+    PanelWidget {
+        widget: "CaptionLine",
+        parts: &[],
+        mockup: ".vm-cap (parts/75-viewer-media.js) in 「뷰어 · 슬라이드 쇼 · 자막」",
+    },
+    PanelWidget {
+        widget: "ClickHighlight",
+        parts: &[],
+        mockup: "vmFlash (parts/75-viewer-media.js, .vm-flash) in 「뷰어 · 슬라이드 쇼 · 클릭 강조」",
     },
 ];
 

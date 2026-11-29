@@ -8,10 +8,11 @@ use egui::{
 };
 use typecore_l10n::ScreenText;
 
-use crate::form::Metrics;
-use crate::palette::colors;
-use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, dark, show, touch};
-use crate::{Icon, IconSize, Look};
+use crate::tokens::show;
+use typecore_look::form::Metrics;
+use typecore_look::palette::colors;
+use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, dark, touch};
+use typecore_look::{Icon, IconSize, Look};
 
 /// The grip's short side against the button's: 16 of 44 points at the large size.
 const GRIP_SHARE: f32 = 16.0 / 44.0;

@@ -19,7 +19,7 @@ use super::presenter::{Presenting, WindowScreen};
 use super::rows::ShowSlot;
 use super::strokes::ShowInk;
 use super::tools::ToolsShown;
-use typecore_look::tokens::presenter as presenter_tokens;
+use crate::tokens::presenter as presenter_tokens;
 use typecore_registry::part::PartChanges;
 
 /// How an app shows the presentation, as PowerPoint names its views.

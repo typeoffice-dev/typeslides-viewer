@@ -27,6 +27,7 @@ use egui::Ui;
 use icu_calendar::{Date, Iso};
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
+use slideglance_panels::start_texts;
 use slideglance_pptx::PptxError;
 use slideglance_session::{FOLDER, PPTX};
 use typecore_l10n::{Args, DateTime, ScreenText};
@@ -212,7 +213,8 @@ impl Viewer {
             .written
             .as_ref()
             .map_or(&[][..], |written| written.entries.as_slice());
-        let mut page = StartPage::new(&self.look, &self.l10n, entries);
+        let texts = start_texts(&self.l10n);
+        let mut page = StartPage::new(&self.look, &self.l10n, entries, &texts);
         // 「새 창에서 열기」 is a row's shortcut menu where the app opens windows.
         if self.enabled(Command::OpenInNewWindow) {
             page = page.row_menu(self.l10n.text(Command::OpenInNewWindow.spec().label));

@@ -30,15 +30,15 @@ pub use slideglance_panels::widgets::{
     ShowMenuPressed, ShowMenuRow, SlideTile, bar_rect, bar_size, clear_of, dropped_place,
     effect_color, fitting, long_press_menu, show_menu, thumbnail_height, tool_menu,
 };
+pub use slideglance_panels::widgets::{
+    BarMetrics, CaptionLine, ClickHighlight, EndScreen, MediaBar, MediaBarNames, MediaBarPress,
+    NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
+    ShowToolButton, ShowTools, StripTile, TriggerSpot, allocate_item, named_extra,
+};
 pub(crate) use typecore_look::widgets::{
     AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
 };
-pub use typecore_look::widgets::{
-    BarMetrics, BuildFailure, CaptionLine, ClickHighlight, CommandButton, EndScreen, ErrorRow,
-    FailedPage, MediaBar, MediaBarNames, MediaBarPress, NextEnd, Place, PresenterButton,
-    PresenterLine, PresenterProgress, PresenterText, PresenterTool, ShowToolButton, ShowTools,
-    StripTile, TriggerSpot, allocate_item, named_extra,
-};
+pub use typecore_look::widgets::{BuildFailure, CommandButton, ErrorRow, FailedPage, Place};
 
 #[cfg(test)]
 mod gallery;

@@ -23,17 +23,13 @@ mod layout;
 mod license_table;
 mod list;
 mod logo;
-mod media_bar;
 mod menu;
 mod message;
 mod overlay;
 pub mod page;
 mod page_title;
 mod popover;
-mod presenter;
-mod presenter_parts;
 mod settings;
-mod show_parts;
 mod side_menu;
 mod start;
 mod status;
@@ -80,7 +76,6 @@ pub use list::{
     SectionName, SectionedList,
 };
 pub use logo::{Logo, LogoError, rasterize_logo};
-pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use menu::{
     ContextItem, ContextRow, MenuItem, MenuKind, context_menu, context_menu_items, light_submenu,
     menu_frame, menu_heading, menu_separator, why_disabled,
@@ -89,18 +84,12 @@ pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use overlay::{Drawer, OverlayResponse, Sheet};
 pub use page_title::PageTitle;
 pub use popover::{Report, ReportAnswer, ReportRow, ReportSection, report_frame};
-pub use presenter::PresenterLayout;
-pub use presenter_parts::{
-    NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
-    StripTile,
-};
 pub use settings::{SettingGroup, SettingRow};
-pub use show_parts::{
-    BarMetrics, BarScale, EndScreen, ShowToolButton, ShowTools, TriggerSpot, allocate_item,
-    named_extra,
-};
 pub use side_menu::{SideMenu, SideMenuAnswer, SideMenuEntry};
-pub use start::{RecentAction, RecentEntry, RecentKind, RecentList, StartAction, StartPage};
+pub use start::{
+    RecentAction, RecentEntry, RecentKind, RecentList, RecentTexts, StartAction, StartPage,
+    StartTexts,
+};
 pub use status::{StatusSegment, StatusState, status_bar_frame, status_group};
 pub use swatches::Swatches;
 pub use text::{Label, Notice, Tone};

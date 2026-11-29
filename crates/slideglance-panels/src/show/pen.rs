@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
 use egui::{
     Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, Order, PointerButton, Popup, Pos2,
     Rect, Response, Sense, Ui, Vec2, pos2, vec2,
@@ -23,7 +24,6 @@ use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 use typecore_l10n::{Args, Key as TextKey};
 use typecore_look::pace::ask_next_frame;
-use typecore_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
 use typecore_look::tokens::touch;
 use typecore_look::widgets::MenuKind;
 use typecore_model::ink::InkEffect;
@@ -49,13 +49,13 @@ use crate::keys::{
 };
 use crate::list::shown_in_show;
 use crate::shown::Shown;
+use crate::widgets::ShowToolButton;
 use crate::widgets::{
     BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
     show_menu, tool_menu,
 };
-use typecore_look::widgets::ShowToolButton;
 
-/// The names of the pen's colours, in the order of `typecore_look::tokens::show::INK_COLORS`.
+/// The names of the pen's colours, in the order of `crate::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [
     VIEWER_SHOW_COLOR_RED,
     VIEWER_SHOW_COLOR_BLUE,

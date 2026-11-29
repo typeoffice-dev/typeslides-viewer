@@ -10,6 +10,7 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::{AppFonts, DirectorySource};
 use typecore_l10n::{Key, Language, Localizer, ResourceFile, Resources, ScreenText};
+use typecore_look::widgets::{RecentTexts, StartTexts};
 use typecore_look::{Icon, IconSize, Scale, rasterize};
 
 /// The app font set under `$SLIDEGLANCE_FONTS` (`scripts/fetch-fonts.py` in
@@ -48,6 +49,17 @@ pub static TEST_RESOURCES: Resources = Resources::new(
 /// A localizer in `language` over the look's text and the tests' copy.
 pub fn localizer(language: Language) -> Localizer {
     Localizer::new(language, &[&typecore_look::RESOURCES, &TEST_RESOURCES])
+}
+
+/// The start page's words the viewer gives it, from the tests' copy.
+pub fn start_texts(l10n: &Localizer) -> StartTexts {
+    StartTexts {
+        hint: copy(l10n, "w-start-drop"),
+        recent: RecentTexts {
+            title: copy(l10n, "w-recent-title"),
+            none: copy(l10n, "w-recent-none"),
+        },
+    }
 }
 
 /// The tests' copy `id` in `l10n`'s language.

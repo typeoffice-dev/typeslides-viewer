@@ -31,7 +31,7 @@ use super::{
     test_resources,
 };
 use crate::effect_edit_names;
-use typecore_look::widgets::ShowToolButton;
+use crate::widgets::ShowToolButton;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
@@ -48,6 +48,25 @@ const GALLERY: &[(&str, &[&str])] = &[
         &["ShowBar", "BarGrip", "InkDotButton", "BarRule"],
     ),
     ("viewer_ink_pick", &["InkPick"]),
+    ("viewer_end_screen", &["EndScreen"]),
+    ("viewer_trigger_spot", &["TriggerSpot"]),
+    ("viewer_show_tools", &["ShowTools"]),
+    (
+        "viewer_presenter_parts",
+        &[
+            "PresenterTool",
+            "PresenterButton",
+            "PresenterText",
+            "PresenterProgress",
+            "PresenterLine",
+            "NextEnd",
+            "StripTile",
+        ],
+    ),
+    (
+        "viewer_media_parts",
+        &["MediaBar", "CaptionLine", "ClickHighlight"],
+    ),
     (
         "viewer_comments_writing",
         &["CommentsList", "CommentWriting", "DraftCard"],
@@ -611,7 +630,7 @@ fn show_bars_snapshot() {
     use super::{BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size};
     use crate::show::prefs::{BarPlace, BarSize, Edge};
     use crate::show::strokes::InkColor;
-    use typecore_look::widgets::{BarMetrics, ShowToolButton};
+    use crate::widgets::{BarMetrics, ShowToolButton};
     let mut h = harness(640.0, 420.0, |ui, s| {
         let screen = ui.max_rect();
         let m = BarMetrics::of(BarSize::Large.scale(), false);
@@ -680,8 +699,8 @@ fn ink_pick_snapshot() {
 #[test]
 fn ink_pick_outlines_the_box_and_marks_the_four_corners() {
     use super::InkPick;
+    use crate::tokens::show::{INK_HANDLE, INK_PICK};
     use typecore_look::palette::colors_of;
-    use typecore_look::tokens::show::{INK_HANDLE, INK_PICK};
     let picked = egui::Rect::from_min_size(egui::pos2(100.0, 70.0), vec2(120.0, 60.0));
     let mut h = harness(320.0, 200.0, move |ui, _| {
         let slide = ui.max_rect().shrink(10.0);
@@ -877,6 +896,10 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
         include_str!("animation_parts.rs"),
         include_str!("show_bar.rs"),
         include_str!("show_layers.rs"),
+        include_str!("show_parts.rs"),
+        include_str!("presenter_parts.rs"),
+        include_str!("presenter.rs"),
+        include_str!("media_bar.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source
@@ -888,7 +911,9 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
             rest.split(|c: char| !c.is_alphanumeric() && c != '_')
                 .next()
         })
-        .filter(|name| *name != "PanelWidget")
+        // The catalogue's own type, and the presenter view's layout, which places its parts and
+        // draws none of them.
+        .filter(|name| !["PanelWidget", "PresenterLayout"].contains(name))
         .collect();
     for name in defined {
         assert!(

@@ -10,9 +10,10 @@ use egui::{
 };
 use typecore_l10n::ScreenText;
 
-use super::hatch;
-use crate::tokens::{AS_DRAWN, DISABLED_OPACITY, dark, presenter as p, show};
-use crate::{Icon, IconSize, Look};
+use crate::tokens::{presenter as p, show};
+use typecore_look::tokens::{AS_DRAWN, DISABLED_OPACITY, dark};
+use typecore_look::widgets::hatch;
+use typecore_look::{Icon, IconSize, Look};
 
 /// The icon texture drawn for an icon `side` points large: the smallest of the look's sizes at
 /// least that large, else the largest.

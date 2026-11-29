@@ -11,20 +11,20 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::tokens::show;
 use egui::{Context, Id, Pos2, Rect, ViewportCommand};
 use slideglance_canvas::SlideTransform;
 use slideglance_draw::Rect as SlideRect;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{CaptionTrack, Cues, MediaSource, PlayerCommand, SlideTimeline};
 pub use slideglance_playback::{MediaKind, MediaState, PlayerId};
-use typecore_look::tokens::show;
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;
 use super::platform::HOST_DRAWS_CAPTIONS;
 pub use super::platform::MediaFile;
 use crate::keys;
-use typecore_look::widgets::{CaptionLine, MediaBar, MediaBarNames, MediaBarPress};
+use crate::widgets::{CaptionLine, MediaBar, MediaBarNames, MediaBarPress};
 
 /// A caption track as the host receives it.
 #[derive(Clone, Debug, PartialEq, Eq)]

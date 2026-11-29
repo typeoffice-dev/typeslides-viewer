@@ -3,8 +3,8 @@
 //! the show changes when a menu of the show sets one. Their serialized forms are the settings
 //! document's.
 
+use crate::widgets::BarScale;
 use serde::{Deserialize, Serialize};
-use typecore_look::widgets::BarScale;
 
 /// The display a slide show is shown on (설정 › 슬라이드 쇼 「쇼를 띄울 디스플레이」, desktop).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

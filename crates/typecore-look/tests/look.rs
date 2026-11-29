@@ -24,6 +24,8 @@ use typecore_look::widgets::{
 };
 use typecore_look::{Icon, Look, keys};
 
+use common::{copy, start_texts};
+
 #[test]
 fn the_ui_fonts_follow_viewer_md() {
     let app = common::app_fonts();
@@ -228,9 +230,9 @@ fn every_widget(
     ui.add(StatusSegment::indicator(
         look,
         Icon::Edit,
-        t(keys::LOOK_RECENT_TITLE),
+        copy(l10n, "w-recent-title"),
     ));
-    MessageBar::new(look, l10n, MessageKind::Error, t(keys::LOOK_START_DROP))
+    MessageBar::new(look, l10n, MessageKind::Error, copy(l10n, "w-start-drop"))
         .action(t(keys::LOOK_START_BROWSE))
         .closable()
         .show(ui);
@@ -245,7 +247,7 @@ fn every_widget(
         location: "~/Decks/quarterly".to_string(),
         modified: None,
     }];
-    StartPage::new(look, l10n, &recent).show(ui);
+    StartPage::new(look, l10n, &recent, &start_texts(l10n)).show(ui);
 }
 
 /// Runs one frame of `ctx`, with no renderer to take its new textures.

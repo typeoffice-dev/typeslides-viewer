@@ -19,13 +19,13 @@ use slideglance_author::edit::EffectEdit;
 use slideglance_canvas::SlideTransform;
 use slideglance_draw::NodeKey;
 use slideglance_model::effects::effect_rows;
+use slideglance_panels::tokens::window::ANIMATIONS_WIDTH;
 use slideglance_panels::widgets::{EffectDetail, EffectItem};
 use slideglance_panels::{
     SlideEffect, animation_tags, effect_items, shape_selected, slide_effects,
 };
 use slideglance_playback::{At, NextChange, Skipped, SlideTimeline};
 use typecore_look::pace::ask_next_frame;
-use typecore_look::tokens::window::ANIMATIONS_WIDTH;
 use typecore_look::widgets::{Edge, Sheet, Surface, WindowLayout};
 
 use crate::Viewer;

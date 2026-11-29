@@ -35,7 +35,9 @@ pub mod reason;
 mod sections;
 pub mod show;
 mod shown;
+mod start;
 mod status;
+pub mod tokens;
 pub mod unlocking;
 mod view;
 pub mod widgets;
@@ -66,6 +68,7 @@ pub use list::{
 pub use notes::{NotesAnswer, NotesPane, POINTS_PER_PX, notes_body, notes_pane};
 pub use sections::{SlideRun, slide_runs};
 pub use shown::{Shown, ShownBuilt};
+pub use start::{recent_texts, start_texts};
 pub use status::{
     AppCell, StatusAnswer, StatusCell, ZoomCell, ZoomStep, error_count, language_name, status_bar,
 };

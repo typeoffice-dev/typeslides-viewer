@@ -23,7 +23,6 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use slideglance_font::AppFonts;
 use typecore_l10n::{Args, Key, Language, Localizer, ScreenText};
 use typecore_look::form::{Form, InputKind};
-use typecore_look::tokens::show;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use typecore_look::widgets::page::{info_page, info_page_with_side};
 use typecore_look::widgets::{AboutCard, Crumb, LicenseRow, LicenseTable};
@@ -44,7 +43,7 @@ use typecore_look::widgets::{
 };
 use typecore_look::{Icon, Look, keys, tokens};
 
-use common::copy;
+use common::{copy, start_texts};
 
 /// What a frame test does with the frame it drew.
 #[derive(Clone, Copy)]
@@ -913,7 +912,17 @@ fn checkboxes_snapshot() {
     finish(&mut h, "checkboxes");
 }
 
-/// The ink colours with the first chosen, and a row of labels in an area that scrolls across.
+/// Six colours the swatch and picker snapshots offer: red, blue, green, amber, black, white.
+const SAMPLE_COLORS: [Color32; 6] = [
+    Color32::from_rgb(0xD1, 0x34, 0x38),
+    Color32::from_rgb(0x00, 0x63, 0xB1),
+    Color32::from_rgb(0x10, 0x7C, 0x10),
+    Color32::from_rgb(0xFF, 0xB9, 0x00),
+    Color32::from_rgb(0x00, 0x00, 0x00),
+    Color32::from_rgb(0xFF, 0xFF, 0xFF),
+];
+
+/// Six colours with the first chosen, and a row of labels in an area that scrolls across.
 #[test]
 fn swatches_snapshot() {
     let mut h = harness(700.0, 120.0, 1.0, |ui, s| {
@@ -923,7 +932,7 @@ fn swatches_snapshot() {
             .inner_margin(12)
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
-                let swatches: Vec<_> = show::INK_COLORS
+                let swatches: Vec<_> = SAMPLE_COLORS
                     .iter()
                     .map(|c| (*c, copy(l10n, "w-notes-pane")))
                     .collect();
@@ -950,7 +959,7 @@ fn swatches_snapshot() {
 fn color_picker_snapshot() {
     let mut h = harness(440.0, 470.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
-        let recent: Vec<_> = show::INK_COLORS
+        let recent: Vec<_> = SAMPLE_COLORS
             .iter()
             .take(3)
             .map(|c| (*c, copy(l10n, "w-notes-pane")))
@@ -1695,7 +1704,7 @@ fn start_page_snapshot() {
                 modified: Some(copy(&s.l10n, modified)),
             })
             .collect();
-        StartPage::new(&s.look, &s.l10n, &recent).show(ui);
+        StartPage::new(&s.look, &s.l10n, &recent, &start_texts(&s.l10n)).show(ui);
     });
     finish(&mut h, "start_page");
 }
@@ -1743,7 +1752,8 @@ fn a_home_page_puts_its_new_presentation_button_before_browse() {
     let chosen: Rc<Cell<Option<StartAction>>> = Rc::new(Cell::new(None));
     let seen = Rc::clone(&chosen);
     let mut h = harness(1600.0, 900.0, 1.0, move |ui, s| {
-        let page = StartPage::new(&s.look, &s.l10n, &[])
+        let texts = start_texts(&s.l10n);
+        let page = StartPage::new(&s.look, &s.l10n, &[], &texts)
             .title(s.l10n.text(keys::LOOK_TOOLBAR_MORE))
             .new_row(copy(&s.l10n, "w-open-in-new-window"));
         if let Some(action) = page.show(ui) {
@@ -1791,7 +1801,8 @@ fn a_recent_row_opens_its_shortcut_menu() {
             location: location.to_string(),
             modified: None,
         });
-        let mut page = StartPage::new(&s.look, &s.l10n, &recent);
+        let texts = start_texts(&s.l10n);
+        let mut page = StartPage::new(&s.look, &s.l10n, &recent, &texts);
         if with_menu.get() {
             page = page.row_menu(copy(&s.l10n, "w-open-in-new-window"));
         }
@@ -1829,7 +1840,7 @@ fn start_page_in_english_snapshot() {
             location: "~/Decks/quarterly".to_string(),
             modified: Some(copy(&s.l10n, "w-today")),
         }];
-        StartPage::new(&s.look, &s.l10n, &recent).show(ui);
+        StartPage::new(&s.look, &s.l10n, &recent, &start_texts(&s.l10n)).show(ui);
     });
     finish(&mut h, "start_page_en");
 }
@@ -1853,7 +1864,7 @@ fn start_page_in_a_small_window_snapshot() {
                 modified: Some(copy(&s.l10n, "w-october-14")),
             },
         ];
-        StartPage::new(&s.look, &s.l10n, &recent).show(ui);
+        StartPage::new(&s.look, &s.l10n, &recent, &start_texts(&s.l10n)).show(ui);
     });
     finish_allowing_ellipsis(
         &mut h,
@@ -1870,7 +1881,8 @@ fn the_start_page_says_the_hint_the_app_gives() {
     let given = Rc::new(Cell::new(true));
     let with_hint = Rc::clone(&given);
     let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
-        let mut page = StartPage::new(&s.look, &s.l10n, &[]);
+        let texts = start_texts(&s.l10n);
+        let mut page = StartPage::new(&s.look, &s.l10n, &[], &texts);
         if with_hint.get() {
             page = page.hint(copy(&s.l10n, "w-find"));
         }
@@ -1881,7 +1893,7 @@ fn the_start_page_says_the_hint_the_app_gives() {
         let s = h.state();
         (
             copy(&s.l10n, "w-find").as_str().to_owned(),
-            s.l10n.text(keys::LOOK_START_DROP).as_str().to_owned(),
+            copy(&s.l10n, "w-start-drop").as_str().to_owned(),
         )
     };
     assert!(h.query_by_label(&hint).is_some());
@@ -1901,7 +1913,7 @@ fn start_page_empty_under_a_bar_snapshot() {
     let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
         ui.spacing_mut().item_spacing.y = 0.0;
         bars.show_in_flow(ui, &s.look, &s.l10n);
-        StartPage::new(&s.look, &s.l10n, &[]).show(ui);
+        StartPage::new(&s.look, &s.l10n, &[], &start_texts(&s.l10n)).show(ui);
     });
     finish(&mut h, "start_page_empty");
 }
@@ -2263,7 +2275,7 @@ fn pointer_states(ui: &mut Ui, s: &mut State) {
                     });
                 });
             });
-            RecentList::new(look, &s.l10n, &recent).show(ui);
+            RecentList::new(look, &s.l10n, &recent, &start_texts(&s.l10n).recent).show(ui);
         });
 }
 
@@ -2455,27 +2467,8 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("dialog_host", &["DialogHost", "Checkbox", "Label"]),
     ("viewer_failed_slide", &["FailedPage"]),
     ("viewer_build_failure", &["BuildFailure"]),
-    ("viewer_end_screen", &["EndScreen"]),
-    ("viewer_trigger_spot", &["TriggerSpot"]),
-    ("viewer_show_tools", &["ShowTools", "CommandButton"]),
-    (
-        "viewer_presenter_parts",
-        &[
-            "PresenterTool",
-            "PresenterButton",
-            "PresenterText",
-            "PresenterProgress",
-            "PresenterLine",
-            "NextEnd",
-            "StripTile",
-            "hatch",
-        ],
-    ),
+    ("pending_preview", &["hatch"]),
     ("viewer_command_buttons", &["CommandButton"]),
-    (
-        "viewer_media_parts",
-        &["MediaBar", "CaptionLine", "ClickHighlight"],
-    ),
     (
         "report_popover",
         &["PopoverHost", "Report", "report_frame", "StatusSegment"],
@@ -2554,7 +2547,6 @@ fn the_catalogue_lists_every_widget_the_look_exports() {
     let besides = [
         "CATALOGUE",
         "CatalogueEntry",
-        "PresenterLayout",
         "DIALOG_WIDTH",
         "RECENT_LIMIT",
         "SETTING_VALUE_WIDTH",
@@ -2841,28 +2833,12 @@ fn every_gallery_frame_fits_in_every_language() {
             show_widgets::build_failure_snapshot,
         ),
         (
-            "show_widgets::end_screen_snapshot",
-            show_widgets::end_screen_snapshot,
-        ),
-        (
-            "show_widgets::trigger_spot_snapshot",
-            show_widgets::trigger_spot_snapshot,
-        ),
-        (
-            "show_widgets::show_tools_snapshot",
-            show_widgets::show_tools_snapshot,
-        ),
-        (
-            "show_widgets::presenter_parts_snapshot",
-            show_widgets::presenter_parts_snapshot,
+            "show_widgets::pending_preview_snapshot",
+            show_widgets::pending_preview_snapshot,
         ),
         (
             "show_widgets::command_buttons_snapshot",
             show_widgets::command_buttons_snapshot,
-        ),
-        (
-            "show_widgets::media_parts_snapshot",
-            show_widgets::media_parts_snapshot,
         ),
     ];
     let mut failures = Vec::new();
