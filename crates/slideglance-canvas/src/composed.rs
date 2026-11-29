@@ -3,7 +3,7 @@
 //! (`docs/design/viewer.md`, 「입력기 조합」).
 //!
 //! The drawing is the slide's own with each element whose words have such edits drawn again
-//! alone (`slideglance_render::render_composing`) and put where its group stands
+//! alone (`PageDrawer::compose`) and put where its group stands
 //! (`typecore_render::merge::put_element`); every answer edit mode reads (the caret, the
 //! composition's underline, a press, a move) comes from it. Its picture is the slide's picture
 //! with the pixels of the box those elements reach, before and after the edits, rastered
@@ -44,9 +44,9 @@ use std::thread::Builder;
 
 use egui::{Context, Rect, TextureHandle, TextureOptions, pos2};
 use slideglance_draw::{Affine, DisplayList, NodeKey, Rect as SlideRect};
-use slideglance_model::deck::Deck;
 use slideglance_raster::ImageCache;
-use slideglance_render::{Composed, Composing, RenderOptions, render_composing};
+use typecore_render::element_style::Composing;
+use typecore_render::text::Composed;
 use typecore_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
@@ -54,6 +54,7 @@ use crate::drawn::DrawnSlide;
 use crate::edit::{EditState, Retouched};
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
 use typecore_canvas::error::CanvasError;
+use typecore_canvas::page::PageDrawer;
 use typecore_canvas::place::SlideLayout;
 
 /// The edits of one element's words drawn before they are built: the element, its table
@@ -193,17 +194,16 @@ impl ComposedSlide {
         self.work
     }
 
-    /// The slide `base` (the slide at `index` of `deck`, drawn with `options`) with the edits
+    /// The slide `base` (the page at `index` that `drawer` draws) with the edits
     /// `wanted`: the one kept when it was made from the same drawing and edits, else drawn
     /// now; `base` itself for no edits. An element whose text the build fits (`layout`, the
     /// slide's layout from the same build, [`SlideLayout::refits`]) has its text fitted again
     /// as the build fits it.
-    pub(crate) fn drawn(
+    pub(crate) fn drawn<D: PageDrawer<Drawing = DrawnSlide>>(
         &mut self,
-        deck: &Deck,
+        drawer: &D,
         index: usize,
         base: &Arc<DrawnSlide>,
-        options: &RenderOptions<'_>,
         (wanted, layout, retouch): (Vec<Wanted>, Option<&SlideLayout>, Option<&Retouched>),
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
         if retouch.is_none()
@@ -222,10 +222,6 @@ impl ComposedSlide {
         {
             return Ok(Arc::clone(&made.drawn));
         }
-        let options = RenderOptions {
-            text_geometry: true,
-            ..*options
-        };
         let mut redrawn = Vec::with_capacity(wanted.len());
         for w in &wanted {
             let edits: Vec<Composed<'_>> = w
@@ -243,9 +239,7 @@ impl ComposedSlide {
                 refit: layout.is_some_and(|l| l.refits(&w.key)),
             };
             self.work.composed += 1;
-            if let Some(drawn) =
-                render_composing(deck, index, &composing, &options).map_err(CanvasError::Render)?
-            {
+            if let Some(drawn) = drawer.compose(index, &composing)? {
                 redrawn.push((w.key.as_str().to_owned(), drawn));
             }
         }

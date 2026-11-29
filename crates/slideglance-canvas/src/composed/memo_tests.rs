@@ -21,7 +21,7 @@ use slideglance_raster::ImageCache;
 
 use super::band::{Change, changed};
 use super::{ComposedSlide, device_box, device_rows, intersect, raster_box, raster_rows, wanted};
-use crate::drawn::{DrawnSlide, draw_slide};
+use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
 use crate::slide_layout::slide_layout;
@@ -88,14 +88,18 @@ fn compose_both(
     for text in KEYS {
         let edit = composing(key, cell, at, text);
         let remembered = a
-            .drawn(deck, index, base_with, with, (wanted(&edit), layout, None))
+            .drawn(
+                &SlideDrawer::new(deck, with),
+                index,
+                base_with,
+                (wanted(&edit), layout, None),
+            )
             .unwrap();
         let fresh = b
             .drawn(
-                deck,
+                &SlideDrawer::new(deck, without),
                 index,
                 base_without,
-                without,
                 (wanted(&edit), layout, None),
             )
             .unwrap();
@@ -179,10 +183,9 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
     let edit_state = composing(&key, None, at, KEYS[0]);
     composed
         .drawn(
-            &deck,
+            &SlideDrawer::new(&deck, &first),
             0,
             &base,
-            &first,
             (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
@@ -202,10 +205,9 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
     let edit_state = composing(&key, None, at, KEYS[1]);
     let remembered = composed
         .drawn(
-            &deck,
+            &SlideDrawer::new(&deck, &next),
             0,
             &base,
-            &next,
             (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
@@ -214,10 +216,9 @@ fn a_face_arriving_mid_composition_clears_the_memo_and_draws_as_fresh() {
     let fresh_base = Arc::new(draw_slide(&deck, 0, &plain).unwrap());
     let fresh = ComposedSlide::default()
         .drawn(
-            &deck,
+            &SlideDrawer::new(&deck, &plain),
             0,
             &fresh_base,
-            &plain,
             (wanted(&edit_state), layout.as_ref(), None),
         )
         .unwrap();
@@ -250,10 +251,9 @@ fn the_memo_holds_the_same_over_many_keys() {
         let edit_state = composing(&key, None, TextPos::new(0, 500), text);
         composed
             .drawn(
-                &deck,
+                &SlideDrawer::new(&deck, &options),
                 index,
                 &base,
-                &options,
                 (wanted(&edit_state), layout.as_ref(), None),
             )
             .unwrap();
@@ -294,10 +294,9 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
                     let e = composing(&key, cell, at, text);
                     let now = composed
                         .drawn(
-                            &deck,
+                            &SlideDrawer::new(&deck, &options),
                             index,
                             &base,
-                            &options,
                             (wanted(&e), layout.as_ref(), None),
                         )
                         .unwrap();
