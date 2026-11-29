@@ -2,7 +2,10 @@
 //! style of a theme in its palette and [`Look`](crate::Look) makes both once.
 
 use egui::style::{Selection, WidgetVisuals, Widgets};
-use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Style, TextStyle, Theme, Visuals};
+use egui::{
+    Color32, Context, CornerRadius, FontFamily, FontId, Stroke, Style, TextStyle, Theme,
+    ThemePreference, Visuals,
+};
 
 use crate::fonts::bold;
 use crate::palette::Palette;
@@ -106,4 +109,24 @@ pub fn visuals(theme: Theme) -> Visuals {
     visuals.weak_text_color = Some(ink_3);
     visuals.text_cursor.stroke = Stroke::new(LINE_WIDTH, ink);
     visuals
+}
+
+/// The theme preference an app's chosen theme draws with: `None` follows the system's, which
+/// egui reads frame by frame.
+#[must_use]
+pub fn theme_preference(dark: Option<bool>) -> ThemePreference {
+    match dark {
+        None => ThemePreference::System,
+        Some(false) => ThemePreference::Light,
+        Some(true) => ThemePreference::Dark,
+    }
+}
+
+/// Applies the theme preference of `dark` to `ctx` when it differs: a switch repaints the chrome
+/// in the other palette and rebuilds nothing.
+pub fn apply_theme(ctx: &Context, dark: Option<bool>) {
+    let theme = theme_preference(dark);
+    if ctx.options(|o| o.theme_preference) != theme {
+        ctx.set_theme(theme);
+    }
 }
