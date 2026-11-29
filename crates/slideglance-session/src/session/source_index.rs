@@ -9,8 +9,8 @@
 
 use std::collections::BTreeSet;
 
-use slideglance_lang::{SourceIndexHeld, SourceIndexWork, ValueSource};
 use typecore_doc::DocError;
+use typecore_lang::{SourceIndexHeld, SourceIndexWork, ValueSource};
 use typecore_registry::Shared;
 
 use super::Session;
@@ -20,7 +20,7 @@ impl Session {
     /// Where the value at `path` (the prop's name, then object keys and list indexes, or
     /// `children` and a text child's index) of the element at element path `element` was
     /// written, and the chip that says what editing it there changes:
-    /// `slideglance_lang::value_source` of [`Session::evaluated`], read through the index the
+    /// `typecore_lang::value_source` of [`Session::evaluated`], read through the index the
     /// session keeps per edit, so one query after one edit costs the value's work and not the
     /// deck's.
     ///

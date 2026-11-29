@@ -1,6 +1,6 @@
 //! The value chip query read through the session: the session brings its index to each tree it
 //! installs, in the same step, so the index's answer is the answer of
-//! `slideglance_lang::value_source` on the session's tree after any sequence of edits (a word
+//! `typecore_lang::value_source` on the session's tree after any sequence of edits (a word
 //! inserted, a component's line moved, an import retargeted, undo and redo, a build that fails
 //! and its fix), while one edit and one query read the same at 20 slides and at 200, and edits
 //! made again and again keep what the index holds flat. A document variant other than the
@@ -10,9 +10,10 @@ mod common;
 
 use common::deck_files;
 use slideglance_doc::{Axis, CONFIG, ENTRY, VariantSelection};
-use slideglance_lang::{SourceIndexWork, value_source};
+use slideglance_lang::SLIDES_LANG;
 use slideglance_session::{Session, ValueSourceError};
 use typecore_doc::Files;
+use typecore_lang::{SourceIndexWork, value_source};
 use typecore_registry::{Child, Node};
 use typecore_session::SourcePatch;
 
@@ -130,7 +131,7 @@ fn agrees(s: &mut Session, what: &str) -> usize {
     for node in all {
         let element = node.path.to_string();
         for path in value_paths(node) {
-            let free = value_source(s.files(), &tree, &element, &path).ok();
+            let free = value_source(&SLIDES_LANG, s.files(), &tree, &element, &path).ok();
             let held = s.value_source(&element, &path).ok();
             assert_eq!(held, free, "{what}: {element} {path:?}");
             asked += 1;
@@ -310,7 +311,7 @@ fn one_edit(count: usize) -> (SourceIndexWork, String) {
     let tree = &s.evaluated().unwrap().root;
     assert_eq!(
         Some(&fill),
-        value_source(s.files(), tree, &badge, &["fill".into()])
+        value_source(&SLIDES_LANG, s.files(), tree, &badge, &["fill".into()])
             .ok()
             .as_ref()
     );
