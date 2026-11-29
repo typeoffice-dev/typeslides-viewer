@@ -328,7 +328,7 @@ fn an_effect_the_play_leaves_out_has_a_lowered_row_and_the_information_bar_says_
     let dir = scratch("animations-left-out");
     let file = support::skipped_element_pptx(&dir);
     let session = Session::view_pptx(
-        slideglance_pptx::PackageOrigin::File(file),
+        typecore_package::deferred::PackageOrigin::File(file),
         &slideglance_viewer::READ_LIMITS,
         Some(common::app_fonts()),
     );

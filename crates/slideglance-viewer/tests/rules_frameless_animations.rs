@@ -205,7 +205,7 @@ fn an_effect_the_viewer_cannot_draw_is_a_row_that_is_not_playable() {
     let dir = scratch("fa-left-out");
     let file = support::skipped_element_pptx(&dir);
     let session = Session::view_pptx(
-        slideglance_pptx::PackageOrigin::File(file),
+        typecore_package::deferred::PackageOrigin::File(file),
         &slideglance_viewer::READ_LIMITS,
         Some(support::common::app_fonts()),
     );

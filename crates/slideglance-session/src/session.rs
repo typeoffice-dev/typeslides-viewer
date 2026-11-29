@@ -18,7 +18,6 @@ use slideglance_doc::{
     place_diagnostics,
 };
 use slideglance_font::AppFonts;
-use slideglance_pptx::PackageOrigin;
 use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
@@ -34,6 +33,7 @@ use typecore_model::assets::ASSET_BUDGET;
 use typecore_model::linked::LinkedSource;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
+use typecore_package::deferred::PackageOrigin;
 use typecore_registry::part::PartChanges;
 use typecore_registry::variants::VariantChoices;
 

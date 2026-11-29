@@ -33,12 +33,12 @@ use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::tokens::{dialog, text};
 use slideglance_look::widgets::MessageKind;
-use slideglance_pptx::PackageOrigin;
 use slideglance_viewer::{OpenRefusal, READ_LIMITS, Viewer};
 use support::{
     Framed, deck_in, encrypted, encrypted_pptx_in, framed, pptx_in, scratch, unverified,
     unverified_pptx_in, viewer_in,
 };
+use typecore_package::deferred::PackageOrigin;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

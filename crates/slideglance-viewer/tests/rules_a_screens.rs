@@ -143,7 +143,7 @@ fn presenter_at(name: &str, slide: usize) -> egui_kittest::Harness<'static, supp
     // Without the deck's timings the show waits on every slide for the presenter.
     let file = deck.pptx(&dir, "motion.pptx", r#"<p:showPr useTimings="0"/>"#);
     let session = slideglance_session::Session::view_pptx(
-        slideglance_pptx::PackageOrigin::File(file),
+        typecore_package::deferred::PackageOrigin::File(file),
         &slideglance_viewer::READ_LIMITS,
         Some(support::common::app_fonts()),
     )

@@ -39,9 +39,10 @@ use std::time::{Duration, Instant};
 
 use slideglance_doc::{BuildProgress, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
-use slideglance_pptx::{PackageOrigin, PptxError};
+use slideglance_pptx::PptxError;
 use typecore_doc::DocError;
 use typecore_package::Unlocking;
+use typecore_package::deferred::PackageOrigin;
 use typecore_package::{CryptoError, ReadLimits};
 
 use crate::event::{Event, OpenError, QUIET, SlidesEvent};

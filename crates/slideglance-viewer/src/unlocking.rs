@@ -44,12 +44,12 @@ use slideglance_panels::unlocking::{
     Answer, Locked as Waiting, PasswordForm, Question, password_body, password_spec, repair_body,
     repair_spec, repaired, unverified_body, unverified_spec,
 };
-use slideglance_pptx::PackageOrigin;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
 use typecore_doc::DocError;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
+use typecore_package::deferred::PackageOrigin;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;

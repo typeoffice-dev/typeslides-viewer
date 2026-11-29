@@ -27,7 +27,6 @@ use slideglance_l10n::Language;
 use slideglance_look::pace::FALLBACK_INTERVAL;
 use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
-use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::Session;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
@@ -38,6 +37,7 @@ use support::motion::{
 };
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
+use typecore_package::deferred::PackageOrigin;
 use typecore_session::DRAIN_INTERVAL;
 
 /// Whether a frame asked for the next one within a display interval, as a moving show does
