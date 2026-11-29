@@ -1019,16 +1019,18 @@ impl Viewer {
             .touch_pan()
             .ahead();
         // 「모두 재생」 draws the slide's animations at their time; its own picture otherwise.
+        let (page, played) = self.deck_view.canvas.split();
         let scene = playing
             .as_ref()
-            .map(|(timeline, at)| PlayedScene::new(Playing::Step { timeline, at }));
+            .map(|(timeline, at)| PlayedScene::new(Playing::Step { timeline, at }, played));
         let canvas = match &scene {
             Some(scene) => canvas.scene(scene),
             None => canvas,
         };
-        let out = canvas.show(ui, &mut self.deck_view.canvas);
-        if let Some(scene) = &scene {
-            self.preview_left_out(self.deck_view.slide, &scene.skipped());
+        let out = canvas.show(ui, page);
+        let skipped = scene.map(|scene| scene.skipped());
+        if let Some(skipped) = skipped {
+            self.preview_left_out(self.deck_view.slide, &skipped);
         }
         let waiting_fonts = matches!(
             &out.error,

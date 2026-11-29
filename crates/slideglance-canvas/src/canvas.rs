@@ -23,8 +23,7 @@ use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
 use crate::drawn::{Ahead, SlideCache, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::linked_marks::{self, LinkedMark};
-use crate::notes::NotesCache;
-use crate::played::{PlayedCache, Prepared};
+use crate::played::Prepared;
 use crate::scene::Scene;
 use crate::slide_surface::SlideSurface;
 use crate::view_lines::{self, ViewLines};
@@ -74,17 +73,16 @@ const ZOOM_OUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key
 const ZOOM_FIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
 /// What the canvas keeps between frames: the zoom and how far a zoomed slide is scrolled,
-/// edit mode's state, the boxes the caller highlights and the slides drawn.
+/// edit mode's state, the boxes the caller highlights and the slides drawn. A product keeps it
+/// inside its own state, beside what its own panes and shows keep (`crate::PageState`).
 #[derive(Default)]
-pub struct CanvasState {
+pub struct PageState {
     pub zoom: Zoom,
     /// How far a slide larger than its space is scrolled, in screen points from its top left.
     pub pan: Vec2,
     pub edit: EditState,
     /// Boxes on the slide to mark: what a search found, an element a comment points at.
     pub highlights: Vec<Highlight>,
-    /// The notes of the slides as the notes pane shows them.
-    pub notes: NotesCache,
     /// How edit mode's overlay is drawn, or that it is not drawn.
     pub overlay_style: OverlayStyle,
     /// The gridlines and drawing guides edit mode draws over the slide, which the owner names.
@@ -95,30 +93,26 @@ pub struct CanvasState {
     pub(crate) cache: SlideCache,
     /// The slide shown drawn with the edits of words not built yet.
     composed: ComposedSlide,
-    pub(crate) played: PlayedCache,
     /// When and where read mode's last primary press was, to tell a double click where the
     /// host gives no click counts.
     last_press: Option<(f64, Pos2)>,
     /// The click count the system gave each primary press since the last frame, in order
-    /// ([`CanvasState::press_counts`]).
+    /// ([`PageState::press_counts`]).
     click_counts: VecDeque<u32>,
     /// Where the input method's candidates were last placed while words are edited.
     ime_rect: Option<Rect>,
 }
 
-impl CanvasState {
-    /// Drops what the canvas keeps of the slides a build changed, or of every slide.
+impl PageState {
+    /// Drops what the canvas keeps of the pages a build changed, or of every page.
     pub fn invalidate(&mut self, changes: &PartChanges) {
         self.cache.invalidate(changes);
-        self.played.invalidate(changes);
-        self.notes.invalidate(changes);
     }
 
-    /// Lets go of what a show held and no other view needs: the played slides and the pictures
-    /// larger than a slide list's, which the normal view draws again at its own size. Pictures
-    /// of the slide `keep` stay, to stand in for its picture at the size now drawn.
-    pub fn release_show(&mut self, keep: &str) {
-        self.played.invalidate(&PartChanges::everything());
+    /// Lets go of the pictures larger than a slide list's, which the normal view draws again
+    /// at its own size. Pictures of the page `keep` stay, to stand in for its picture at the
+    /// size now drawn.
+    pub fn release_larger(&mut self, keep: &str) {
         self.cache.release_larger_than(LIST_PICTURE_BYTES, keep);
     }
 
@@ -130,17 +124,6 @@ impl CanvasState {
     /// so a count is only ever paired with a press of its own frame.
     pub fn press_counts(&mut self, counts: impl IntoIterator<Item = u32>) {
         self.click_counts = counts.into_iter().collect();
-    }
-
-    /// The played slides kept ([`Canvas::scene`]).
-    #[must_use]
-    pub fn played(&self) -> &PlayedCache {
-        &self.played
-    }
-
-    /// The cache of the show's played slides, to set the time its animated GIFs stand at.
-    pub fn played_mut(&mut self) -> &mut PlayedCache {
-        &mut self.played
     }
 
     /// What drawing the edits of words not built yet has cost since the canvas was made: the
@@ -741,7 +724,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         self
     }
 
-    /// Leaves ⌘+, ⌘=, ⌘− and ⌘0 to the host, which zooms through [`CanvasState::zoom`] from
+    /// Leaves ⌘+, ⌘=, ⌘− and ⌘0 to the host, which zooms through [`PageState::zoom`] from
     /// commands of its own; scrolling still moves a zoomed slide.
     #[must_use]
     pub fn without_zoom_keys(mut self) -> Self {
@@ -765,7 +748,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// drawing threads run ([`SlideCache::set_source`]). A position that moves is drawn in the
     /// frame from its layers; without threads (wasm32) a show draws in the frame as well, so
     /// it never shows a slide missing while a still frame draws it.
-    fn rest_drawn_ahead(&self, state: &CanvasState) -> bool {
+    fn rest_drawn_ahead(&self, state: &PageState) -> bool {
         let Some(scene) = self.scene else {
             return true;
         };
@@ -773,7 +756,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return false;
         };
         let drawn = state.cache.kept(&slide.key, self.index);
-        state.cache.source().is_some() && scene.rests(state, &slide.key, drawn)
+        state.cache.source().is_some() && scene.rests(&slide.key, drawn)
     }
 
     /// Leaves `margin` points of the space around a fitted slide ([`Zoom::Fit`]); a slide at
@@ -801,7 +784,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     }
 
     /// Draws the slide in all the space `ui` has left and takes this frame's input.
-    pub fn show(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
+    pub fn show(self, ui: &mut Ui, state: &mut PageState) -> CanvasOutput {
         let label = self.label.clone();
         let reading = self.reading.then(|| self.surface.reading(self.index));
         let out = self.show_slide(ui, state);
@@ -833,7 +816,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out
     }
 
-    fn show_slide(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
+    fn show_slide(self, ui: &mut Ui, state: &mut PageState) -> CanvasOutput {
         let sense = match (self.mode, self.touch_pan) {
             (Mode::View, false) => Sense::hover(),
             (Mode::View, true) => Sense::drag(),
@@ -859,7 +842,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if self.ahead && self.mode != Mode::Edit && self.rest_drawn_ahead(state) {
             // A show's slide at rest is its picture: what the place drew played is over.
             if let Some(scene) = self.scene {
-                scene.leave(state, out.response.id);
+                scene.leave(out.response.id);
             }
             self.show_ahead(ui, state, rect, &mut out);
             if self.mode == Mode::Read {
@@ -969,7 +952,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return out;
         }
         let base = drawn;
-        let composed = |state: &mut CanvasState| {
+        let composed = |state: &mut PageState| {
             let wanted = wanted(&state.edit);
             state.composed.drawn(
                 self.surface.deck(),
@@ -1048,7 +1031,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .extend(state.edit.press(&slide, target, (x, y), handle, modifiers));
         }
         // Each event reads the words as the events before it left them.
-        let recompose = |state: &mut CanvasState, out: &mut CanvasOutput| match composed(state) {
+        let recompose = |state: &mut PageState, out: &mut CanvasOutput| match composed(state) {
             Ok(d) => Some(d),
             Err(e) => {
                 out.error = Some(e);
@@ -1255,7 +1238,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<bool, CanvasError> {
         Ok(self.prepare_scene(ctx, rect, state, ahead)? != Prepared::More)
@@ -1271,7 +1254,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         self.prepare_scene(ctx, rect, state, ahead)
@@ -1290,7 +1273,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
     ) -> Result<bool, CanvasError> {
         if state.cache.source().is_none() || !self.scene.is_some_and(|s| s.is_change()) {
             return Ok(true);
@@ -1315,7 +1298,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         match self.scene {
@@ -1333,7 +1316,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ctx: &Context,
         rect: Rect,
-        state: &mut CanvasState,
+        state: &mut PageState,
         ahead: AheadLimits,
     ) -> Result<Prepared, CanvasError> {
         let options = RenderOptions {
@@ -1372,7 +1355,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 Ahead::Standing(_) | Ahead::Waiting => Ok(Prepared::Waiting),
             };
         }
-        let laid_out = |state: &CanvasState, index: usize| {
+        let laid_out = |state: &PageState, index: usize| {
             ahead.lay_out || state.cache.holds(self.surface.deck(), index, &options)
         };
         if !laid_out(state, self.index) {
@@ -1417,7 +1400,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// View mode drawn ahead: the slide placed by the size kept or the deck's, its picture
     /// as far as it is drawn, the hits marked, and the element under the pointer read from
     /// its drawing once that is kept.
-    fn show_ahead(&self, ui: &Ui, state: &mut CanvasState, rect: Rect, out: &mut CanvasOutput) {
+    fn show_ahead(&self, ui: &Ui, state: &mut PageState, rect: Rect, out: &mut CanvasOutput) {
         let size = state.cache.size_ahead(self.surface.deck(), self.index);
         if self.zoom.is_none() {
             self.zoom_input(ui, &out.response, state, size, rect);
@@ -1494,7 +1477,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// drawn over it. The slide's drawing with its edit geometry is taken from the cache
     /// only once a press lands or while something is selected, so a slide only looked at
     /// draws nothing more than view mode.
-    fn read_input(&self, ui: &Ui, state: &mut CanvasState, out: &mut CanvasOutput, rect: Rect) {
+    fn read_input(&self, ui: &Ui, state: &mut PageState, out: &mut CanvasOutput, rect: Rect) {
         let Some(t) = out.transform else {
             return;
         };
@@ -1529,7 +1512,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let zoomed = f64::from(t.scale);
         let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
         // egui's events carry no time of their own: a press is timed by its frame, which the
-        // host's click count (`CanvasState::press_counts`) replaces where the system gives one.
+        // host's click count (`PageState::press_counts`) replaces where the system gives one.
         let now = ui.input(|i| i.time);
         let mut presses = 0;
         for event in events {
@@ -1622,7 +1605,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ui: &Ui,
         response: &Response,
-        state: &mut CanvasState,
+        state: &mut PageState,
         size: (f64, f64),
         rect: Rect,
     ) {
@@ -1646,7 +1629,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
 
     /// Places the slide of this canvas, which has no drawing, in `rect` by the size the cache
     /// knows or the deck's, as [`Canvas::show`] places a slide it drew.
-    fn place_undrawn(&self, state: &CanvasState, rect: Rect, out: &mut CanvasOutput) {
+    fn place_undrawn(&self, state: &PageState, rect: Rect, out: &mut CanvasOutput) {
         let size = state.cache.size_ahead(self.surface.deck(), self.index);
         let zoom = self.zoom.unwrap_or(state.zoom);
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
@@ -1663,7 +1646,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         &self,
         ui: &Ui,
         response: &Response,
-        state: &mut CanvasState,
+        state: &mut PageState,
         size: (f64, f64),
         rect: Rect,
     ) {
