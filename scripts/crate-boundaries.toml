@@ -23,6 +23,8 @@ neutral = [
     "typecore-apphost",
     "typecore-author",
     "typecore-doc",
+    "typecore-lang",
+    "typecore-lsp",
     "typecore-model",
     "typecore-package",
     "typecore-registry",
