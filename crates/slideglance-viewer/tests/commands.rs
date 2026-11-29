@@ -493,6 +493,8 @@ fn a_view_switch_takes_the_keyboard_from_the_find_field() {
             command: false,
             alt: false,
             shift: false,
+            ctrl: false,
+            mac_cmd: false,
         };
         let space = Chord {
             key: Key::Space,
@@ -520,6 +522,8 @@ fn a_focused_control_leaves_the_keys_to_the_commands() {
         command: false,
         alt: false,
         shift: false,
+        ctrl: false,
+        mac_cmd: false,
     };
     focus(&ctx);
     press(&ctx, &mut v, &key(Key::ArrowDown));
@@ -1085,6 +1089,8 @@ fn the_zoom_keys_are_the_tables_alone() {
         command: true,
         alt: false,
         shift: false,
+        ctrl: false,
+        mac_cmd: false,
     };
     press(&ctx, &mut v, &key(Key::Equals));
     let zoomed = v.canvas().zoom;
@@ -1410,6 +1416,8 @@ fn a_page_claims_only_the_modified_keys_of_commands_that_run() {
         command,
         alt,
         shift,
+        ctrl: false,
+        mac_cmd: false,
     };
     let claims = |v: &Viewer, c: Chord| v.claims_key(c.key, modifiers(&ctx, &c));
     for c in [
