@@ -36,7 +36,7 @@ use slideglance_panels::show::link_target::file_name;
 use slideglance_panels::show::link_target::{confirmed, plays, unasked};
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_pptx::Unlocking;
+use typecore_package::Unlocking;
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]

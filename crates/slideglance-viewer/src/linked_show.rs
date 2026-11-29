@@ -32,8 +32,8 @@ use egui::Context;
 use slideglance_l10n::Message;
 use slideglance_panels::Shown;
 use slideglance_panels::show::LinkedShow;
-use slideglance_pptx::Unlocking;
 use slideglance_session::{LinkedRead, LinkedReader, OpenError};
+use typecore_package::Unlocking;
 
 use crate::hosts::ViewerDialog;
 use crate::links::{LinkDialog, link_folder};

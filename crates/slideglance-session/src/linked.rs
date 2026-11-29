@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slideglance_font::AppFonts;
-use slideglance_pptx::Unlocking;
 use typecore_doc::DocError;
 use typecore_package::ReadLimits;
+use typecore_package::Unlocking;
 
 use crate::background::{Opening, SessionThread};
 use crate::event::{Event, OpenError};
