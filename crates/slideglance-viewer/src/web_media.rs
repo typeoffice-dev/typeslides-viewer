@@ -38,7 +38,7 @@ use web_sys::{
 };
 
 use crate::media::{Caption, HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
-use crate::online_video::OnlineVideo;
+use typecore_app::online_video::OnlineVideo;
 
 /// The class names of what the host adds to a page, namespaced so a page can style or find them.
 pub const LAYER_CLASS: &str = "slideglance-media-layer";

@@ -36,7 +36,9 @@ use typecore_session::{Event, OpenError, SessionThread};
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
 use crate::unlocking::{LockedFrom, path_name};
-use crate::{View, Viewer, keys, reason, wake_window};
+use typecore_app::jobs::wake_window;
+
+use crate::{View, Viewer, keys, reason};
 use slideglance_panels::Shown;
 
 /// How long the header says a change from outside was taken.

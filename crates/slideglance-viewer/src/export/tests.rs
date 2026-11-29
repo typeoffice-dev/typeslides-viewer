@@ -25,8 +25,8 @@ use super::{
 };
 use crate::commands::Command;
 use crate::hosts::{ExportDialog, ViewerDialog};
-use crate::jobs::waker;
 use crate::{PdfExportError, Viewer};
+use typecore_app::jobs::waker;
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 mod common;

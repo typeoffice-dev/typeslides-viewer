@@ -32,10 +32,10 @@ use typecore_l10n::{Args, Localizer, Message, ScreenText};
 
 use crate::Viewer;
 use crate::hosts::{ExportDialog, ViewerDialog};
-use crate::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
 use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
+use typecore_app::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 
 use crate::recent::shown_name;
 

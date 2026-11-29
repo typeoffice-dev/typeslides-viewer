@@ -17,6 +17,7 @@ workspace = true
 # The embedding runs the viewer in a browser: native builds have nothing of it.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 slideglance-viewer.workspace = true
+typecore-app.workspace = true
 typecore-commands.workspace = true
 slideglance-font.workspace = true
 egui.workspace = true

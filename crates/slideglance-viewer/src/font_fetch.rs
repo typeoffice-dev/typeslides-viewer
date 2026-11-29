@@ -38,9 +38,9 @@ use egui::Context;
 use crate::app_data::Document;
 use crate::commands::Command;
 use crate::font_store::FontStore;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_app::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 
 /// Why a group could not be fetched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

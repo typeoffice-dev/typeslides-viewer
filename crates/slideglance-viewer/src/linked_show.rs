@@ -40,7 +40,9 @@ use crate::hosts::ViewerDialog;
 use crate::links::{LinkDialog, link_folder};
 use crate::recent::RecentKind;
 use crate::unlocking::{LockedFrom, path_name};
-use crate::{READ_LIMITS, Viewer, reason, render_language, wake_window};
+use typecore_app::jobs::wake_window;
+
+use crate::{READ_LIMITS, Viewer, reason, render_language};
 
 /// The viewer's reader of linked presentations.
 pub(crate) type LinkedSessions = LinkedReader<Message>;

@@ -23,6 +23,7 @@ path = "src/main.rs"
 
 [dependencies]
 slideglance-viewer.workspace = true
+typecore-app.workspace = true
 slideglance-session.workspace = true
 slideglance-font.workspace = true
 eframe.workspace = true
