@@ -56,7 +56,7 @@ fn digest_of(file: &Path) -> io::Result<FileDigest> {
     }
 }
 
-/// Imports the PPTX file `file` with the password of `unlocking`, the integrity check waived
+/// Imports the package file `file` with the password of `unlocking`, the integrity check waived
 /// as `waiver` says.
 ///
 /// A file whose bytes changed while it was read is refused as the product's integrity refusal

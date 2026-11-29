@@ -22,7 +22,7 @@ impl Session {
     /// written, and the chip that says what editing it there changes:
     /// `typecore_lang::value_source` of [`Session::evaluated`], read through the index the
     /// session keeps per edit, so one query after one edit costs the value's work and not the
-    /// deck's.
+    /// document's.
     ///
     /// # Errors
     ///
@@ -52,7 +52,7 @@ impl Session {
     /// The node of the evaluated tree at element path `element`, found through the session's
     /// value index as [`Session::value_source`] finds it: the piece of the tree the path stands
     /// in, then the walk inside that piece, so one lookup after one edit costs the element's
-    /// piece and not the deck. None where no tree stands for the files held, in a document
+    /// piece and not the document. None where no tree stands for the files held, in a document
     /// variant other than the default, and for a path that names no node.
     pub fn evaluated_node(&mut self, element: &str) -> Option<Shared> {
         if !self.variant.is_default() {

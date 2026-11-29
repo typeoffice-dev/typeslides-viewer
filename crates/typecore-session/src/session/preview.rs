@@ -1,14 +1,14 @@
-//! A first build that shows some slides before the deck is built: the browser's open, which has
-//! no thread to spare, shows the slide a host asked for as soon as it is built and builds the
+//! A first build that shows some parts before the document is built: the browser's open, which has
+//! no thread to spare, shows the part a host asked for as soon as it is built and builds the
 //! others after, between its frames.
 //!
-//! The first step makes a preview ([`Memo::build_preview_stepping`]): the deck
-//! with its slides, sections and links, built with the content of the slides wanted only. The
-//! session shows those slides from it. The rest is a [`Completion`] the owner runs a step at a
+//! The first step makes a preview ([`Memo::build_preview_stepping`]): the document
+//! with its parts, sections and links, built with the content of the parts wanted only. The
+//! session shows those parts from it. The rest is a [`Completion`] the owner runs a step at a
 //! time while it keeps showing the session; the build it ends with is made from the same memo,
-//! takes the slides back and builds the others, and is what the build at once makes
-//! ([`Session::finish`]). A slide wanted while the rest is built jumps the queue
-//! ([`Session::jump`]): the rest is dropped between two steps, a preview of the slides wanted
+//! takes the parts back and builds the others, and is what the build at once makes
+//! ([`Session::finish`]). A part wanted while the rest is built jumps the queue
+//! ([`Session::jump`]): the rest is dropped between two steps, a preview of the parts wanted
 //! so far is made, and the rest starts again.
 
 use std::cell::RefCell;
@@ -46,7 +46,7 @@ impl Drop for Lent {
     }
 }
 
-/// The rest of a first build after its preview: the build of the whole deck, run a step at a
+/// The rest of a first build after its preview: the build of the whole document, run a step at a
 /// time by [`Completion::step`] and installed by [`Session::finish`].
 pub struct Completion {
     build: Pin<Box<dyn Future<Output = Result<Built, DocError>>>>,
@@ -62,8 +62,8 @@ pub struct Completed {
 }
 
 impl Completion {
-    /// Whether the preview evaluated slide modules as stand-ins, so the first step of the rest
-    /// evaluates them as written: a step an owner that draws the slide shown first before it runs
+    /// Whether the preview evaluated part modules as stand-ins, so the first step of the rest
+    /// evaluates them as written: a step an owner that draws the part shown first before it runs
     /// the rest does not make wait.
     pub fn has_stand_ins(&self) -> bool {
         self.stand_ins
@@ -109,14 +109,14 @@ impl Session {
         session.read_variants();
         let completion = session.preview_and_completion(&[start], true).await;
         if completion.is_none() {
-            // What keeps the deck from building is what the whole's build reports.
+            // What keeps the document from building is what the whole's build reports.
             session.build_stepping().await;
             session.memo.set_progress(None);
         }
         (session, completion)
     }
 
-    /// Makes the preview of the slides at `wanted`, shows them as the session's build and hands
+    /// Makes the preview of the parts at `wanted`, shows them as the session's build and hands
     /// the memo to the completion that makes the rest; `None` when the preview does not build,
     /// the memo then stays with the session.
     async fn preview_and_completion(
@@ -174,12 +174,12 @@ impl Session {
         })
     }
 
-    /// Wants the slides at `wanted` built now, ahead of the rest of the deck: the rest
+    /// Wants the parts at `wanted` built now, ahead of the rest of the document: the rest
     /// `completion` makes is dropped between two of its steps, what it had built is built again
     /// after, and a preview of `wanted` replaces the build the session shows. Costs the preview
     /// (the engine already holds the evaluation once the rest began) and the rest's progress so
     /// far. Answers the completion that makes the rest now; `None` when the preview did not
-    /// build, in which case the whole deck was built at once, and what it reports is the
+    /// build, in which case the whole document was built at once, and what it reports is the
     /// session's problem.
     pub fn jump(&mut self, completion: Completion, wanted: &[usize]) -> Option<Completion> {
         let stand_ins = !completion.started && completion.stand_ins;
@@ -195,7 +195,7 @@ impl Session {
 
     /// Installs the build of the whole a [`Completion`] made as the session's build: what
     /// differs from the preview it replaces is what the next [`Session::take_drawn_changes`]
-    /// reports, and a deck that does not build is the session's problem, as a first build that
+    /// reports, and a document that does not build is the session's problem, as a first build that
     /// failed.
     pub fn finish(&mut self, done: Completed) {
         self.memo = done.memo;

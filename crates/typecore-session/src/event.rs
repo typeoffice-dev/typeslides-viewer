@@ -15,7 +15,7 @@ use crate::Session;
 use crate::SessionError;
 use crate::snapshot::Snapshot;
 
-/// How long the deck must go without a change before the session builds what changed, and
+/// How long the document must go without a change before the session builds what changed, and
 /// how often a browser host reads a local folder for changes made from outside.
 pub const QUIET: Duration = Duration::from_millis(500);
 
@@ -28,27 +28,27 @@ pub type RequestId = u64;
 /// gives back a value sends it through a sender it holds (`std::sync::mpsc::Sender`).
 pub type Job = Box<dyn FnOnce(&mut Session) -> Result<(), SessionError> + Send>;
 
-/// Why a session could not open the deck.
+/// Why a session could not open the document.
 #[derive(Debug)]
 pub enum OpenError {
     /// The folder could not be read or watched.
     Session(SessionError),
-    /// The PPTX file could not be imported.
+    /// The package file could not be imported.
     Doc(DocError),
 }
 
 /// What a session tells the window that holds it: on the desktop the session's thread
 /// (`SessionThread`), in the browser the host that runs the session on the screen's thread.
 pub enum Event<P> {
-    /// The deck opened and built: its first snapshot, or why it did not open.
+    /// The document opened and built: its first snapshot, or why it did not open.
     Opened(Result<Snapshot<P>, OpenError>),
     /// A change from outside was built: the new snapshot.
     Built(Snapshot<P>),
     /// A change from outside waits until the window applies it (`SessionThread::hold`).
     Waiting,
-    /// The watch failed; the deck stays as it was built.
+    /// The watch failed; the document stays as it was built.
     Failed(SessionError),
-    /// The deck is built in another document variant (`SessionThread::set_variant`); the
+    /// The document is built in another document variant (`SessionThread::set_variant`); the
     /// snapshot of its build follows ([`Event::Built`]).
     Variant(VariantSelection),
     /// What the product's own jobs report, read back by the product.

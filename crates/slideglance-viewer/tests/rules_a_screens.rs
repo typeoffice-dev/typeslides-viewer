@@ -6,6 +6,7 @@ mod support;
 use slideglance_session::SlidesSession;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use typecore_session::Session;
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
@@ -147,7 +148,7 @@ fn presenter_at(name: &str, slide: usize) -> egui_kittest::Harness<'static, supp
     let dir = scratch(name);
     // Without the deck's timings the show waits on every slide for the presenter.
     let file = deck.pptx(&dir, "motion.pptx", r#"<p:showPr useTimings="0"/>"#);
-    let session = typecore_session::Session::view_pptx(
+    let session = Session::view_pptx(
         typecore_package::deferred::PackageOrigin::File(file),
         &slideglance_viewer::READ_LIMITS,
         Some(support::common::app_fonts()),

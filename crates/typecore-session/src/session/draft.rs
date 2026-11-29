@@ -1,16 +1,16 @@
-//! A change shown before it is made: a value dragged on a slider is shown on the slide while
+//! A change shown before it is made: a value dragged on a slider is shown on the part while
 //! the pointer moves, and becomes one step of the history when it is let go.
 //!
 //! Each [`Session::draft`] applies its changes on top of the files as they stand, as an edit
-//! does, and builds through the same fast path, so the slide shows the value dragged to. It
-//! writes nothing into the deck folder and records nothing in the history. The draft keeps the
+//! does, and builds through the same fast path, so the part shows the value dragged to. It
+//! writes nothing into the document folder and records nothing in the history. The draft keeps the
 //! bytes each file it touched held before its first change. [`Session::keep_draft`] writes the
 //! touched files and records one step whose change takes each file back to those bytes (the
 //! smallest patch between the two texts); [`Session::drop_draft`] puts the bytes back and
 //! builds again. Any other change of the session keeps an open draft first, so the history
 //! never holds an edit made over a draft it does not know.
 //!
-//! One frame of a drag costs what one edit costs: its patches, one build of the slides they
+//! One frame of a drag costs what one edit costs: its patches, one build of the parts they
 //! touch. Releasing costs the writes of the touched files and no build.
 //!
 //! Bound: the bytes of the files the draft touched, released when it is kept or dropped.
@@ -39,12 +39,12 @@ impl Draft {
 
 impl Session {
     /// Applies `changes` on top of the files as they stand and builds again, as an edit does,
-    /// without writing them into the deck folder or recording a step of the history: the
+    /// without writing them into the document folder or recording a step of the history: the
     /// value a drag shows while it moves. Several drafts in a row add up to one draft.
     ///
     /// # Errors
     ///
-    /// [`SessionError`] when the session only views its deck or a change does not apply; the
+    /// [`SessionError`] when the session only views its document or a change does not apply; the
     /// files are then as they were before this call.
     pub fn draft(&mut self, changes: &[Change]) -> Result<(), SessionError> {
         self.writable()?;
@@ -93,7 +93,7 @@ impl Session {
     /// # Errors
     ///
     /// [`SessionError`] when a touched file cannot be written; the draft is then dropped, the
-    /// files and the folder put back as they were before it, and the deck built again.
+    /// files and the folder put back as they were before it, and the document built again.
     pub fn keep_draft(&mut self) -> Result<bool, SessionError> {
         let Some(draft) = self.draft.take() else {
             return Ok(false);
@@ -126,7 +126,7 @@ impl Session {
     }
 
     /// Takes the open draft back: the files it touched hold what they held before it, and the
-    /// deck is built again. `Ok(false)` when no draft is open.
+    /// document is built again. `Ok(false)` when no draft is open.
     ///
     /// # Errors
     ///
