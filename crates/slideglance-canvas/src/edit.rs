@@ -58,9 +58,13 @@ const TURN_STEP: f64 = 15.0;
 /// 16.114 grew a shape 120 pt wide to 132 pt about its centre per press, at any zoom and with no
 /// speeding up while the key is held.
 pub const SCALE_STEP: f64 = 1.1;
+use crate::view_lines::Guide;
 pub use context::Asked;
 pub use drag::{Drag, Dragged};
 pub use grid::Grid;
+
+/// How near a drawing guide, in screen points, a press takes it.
+pub const GUIDE_REACH: f64 = 4.0;
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
 pub use typecore_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
@@ -83,6 +87,9 @@ pub const SITE_REACH: f64 = 8.0;
 pub enum Intent {
     /// The elements now selected, in the order they were selected; empty for none.
     Select(Vec<NodeKey>),
+    /// Move the drawing guide `index` of [`EditState::guides`] to `at` slide px from the slide's
+    /// top (a horizontal guide) or its left.
+    MoveGuide { index: usize, at: f64 },
     /// The words now being edited, or none.
     Text(Option<Editing>),
     /// Move the elements by `(dx, dy)` slide px, all in one edit.
@@ -211,6 +218,11 @@ pub struct EditState {
     /// The grid moves, resizes and arrow presses snap to while the deck's view properties turn
     /// snapping on, which its owner names ([`Grid`]); none while snapping is off.
     pub grid: Option<Grid>,
+    /// The drawing guides drawn over the slide, which its owner names: a press on one where no
+    /// element is drags it.
+    pub guides: Vec<Guide>,
+    /// Screen points a slide px, as the slide was last drawn.
+    pub scale: f64,
 }
 
 /// A picture drawn from other pixels than its build's while the owner edits its corrections:
@@ -446,6 +458,15 @@ impl EditState {
         modifiers: Modifiers,
     ) -> Vec<Intent> {
         let mut out = Vec::new();
+        // A press on a drawing guide, where no element and no handle is, drags the guide.
+        if target.is_none()
+            && handle.is_none()
+            && !self.armed
+            && let Some(index) = self.guide_at(at)
+        {
+            self.drag = Some(Drag::Guide { index, from: at });
+            return out;
+        }
         // A draw armed takes the press wherever it lands: the words being edited are left and
         // the selection kept until the drawn element replaces it.
         if self.armed {
@@ -870,6 +891,24 @@ impl EditState {
             }
             _ => None,
         }
+    }
+
+    /// The guide within [`GUIDE_REACH`] screen points of the slide point `at`, the nearest.
+    fn guide_at(&self, at: (f64, f64)) -> Option<usize> {
+        let reach = GUIDE_REACH / self.scale.max(f64::EPSILON);
+        self.guides
+            .iter()
+            .enumerate()
+            .map(|(i, g)| {
+                let d = match g.horizontal {
+                    true => (at.1 - g.at).abs(),
+                    false => (at.0 - g.at).abs(),
+                };
+                (i, d)
+            })
+            .filter(|(_, d)| *d <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// Selects `keys`, handing back the intent when that changes the selection.

@@ -61,6 +61,8 @@ pub enum Drag {
     Insert,
     /// Draws something the caller armed ([`EditState::start_draw`]) from the press.
     Draw { from: (f64, f64) },
+    /// Moves the drawing guide `index` of [`EditState::guides`].
+    Guide { index: usize, from: (f64, f64) },
 }
 
 /// What a drag in progress would leave at the slide point the pointer is at.
@@ -227,7 +229,7 @@ impl EditState {
                 *from,
                 drawn_corner(*from, at, modifiers.shift),
             ))),
-            Drag::Words => None,
+            Drag::Words | Drag::Guide { .. } => None,
         }
     }
 
@@ -357,6 +359,14 @@ impl EditState {
                 Some(Intent::Select(self.selected.clone()))
             }
             Drag::Words => None,
+            Drag::Guide { index, from } => {
+                let guide = self.guides.get(index)?;
+                let (at, was) = match guide.horizontal {
+                    true => (at.1, from.1),
+                    false => (at.0, from.0),
+                };
+                (at != was).then_some(Intent::MoveGuide { index, at })
+            }
             Drag::Draw { from } => {
                 self.armed = false;
                 let far = libm::hypot(at.0 - from.0, at.1 - from.1) * scale;
