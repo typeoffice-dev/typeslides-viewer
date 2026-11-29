@@ -22,6 +22,7 @@ use typecore_registry::variants::VariantChoices;
 use typecore_session::{DocumentFolder, PackageImport, SessionProduct};
 
 use crate::PRESENTATION_FOLDER;
+use crate::Session;
 use crate::session::{SlidesState, import_pptx};
 
 /// Each slide's identifier in an imported package's slide list, by the slide's key.
@@ -165,5 +166,23 @@ impl SessionProduct for SlidesProduct {
         DocError::from(DeckError::Read(PptxError::Encryption(
             CryptoError::Integrity,
         )))
+    }
+}
+
+/// The presentation's state of a session, read by the presentation's own operations.
+pub(crate) trait SlidesOf {
+    fn slides(&self) -> &SlidesState;
+    fn slides_mut(&mut self) -> &mut SlidesState;
+}
+
+impl SlidesOf for Session {
+    fn slides(&self) -> &SlidesState {
+        self.product_state::<SlidesState>()
+            .expect("a presentation's session keeps the presentation's state")
+    }
+
+    fn slides_mut(&mut self) -> &mut SlidesState {
+        self.product_state_mut::<SlidesState>()
+            .expect("a presentation's session keeps the presentation's state")
     }
 }

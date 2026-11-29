@@ -1,5 +1,7 @@
 //! The session: the one owner of an open deck's sources and the build made from them.
 
+use crate::product::SlidesOf;
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
@@ -215,9 +217,8 @@ pub struct Session {
     index_changed: Option<BTreeSet<String>>,
     /// The change a drag shows before it is let go ([`Session::draft`]).
     draft: Option<draft::Draft>,
-    /// What the presentation keeps of the session: its slides by key, its PPTX package and the
-    /// ink written into it.
-    slides: SlidesState,
+    /// What the product keeps of the session ([`SessionProduct::new_state`]).
+    state: Box<dyn Any + Send>,
     /// The corrected pictures the builds put off, computed apart ([`Session::poll_bakes`]);
     /// none in the browser, where no thread computes them.
     #[cfg(not(target_arch = "wasm32"))]
@@ -333,6 +334,7 @@ impl Session {
             entry: entry.to_string(),
             fonts,
             source_index: SourceIndex::new(product.lang()),
+            state: product.new_state(),
             product,
             memo,
             built: None,
@@ -357,7 +359,6 @@ impl Session {
             browser: None,
             index_changed: None,
             draft: None,
-            slides: SlidesState::default(),
             #[cfg(not(target_arch = "wasm32"))]
             baking: Baking::default(),
         }
@@ -640,8 +641,8 @@ impl Session {
             f
         });
         let mut session = Session::with_sources(files, ENTRY, fonts, progress, Use::View);
-        session.slides.held = held;
-        session.slides.package = Some(Arc::new(PackageNames { file, slide_ids }));
+        session.slides_mut().held = held;
+        session.slides_mut().package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
         {
             session.followed = followed;
@@ -684,8 +685,8 @@ impl Session {
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
         let mut session =
             Session::with_sources_stepping(files, ENTRY, fonts, progress, Use::View).await;
-        session.slides.held = held;
-        session.slides.package = Some(Arc::new(PackageNames {
+        session.slides_mut().held = held;
+        session.slides_mut().package = Some(Arc::new(PackageNames {
             file: String::new(),
             slide_ids,
         }));
@@ -808,6 +809,17 @@ impl Session {
         }
     }
 
+    /// What the product keeps of the session, read as its own type `T`: `None` for another
+    /// product's.
+    pub fn product_state<T: Any>(&self) -> Option<&T> {
+        self.state.downcast_ref()
+    }
+
+    /// [`Session::product_state`], to change it.
+    pub fn product_state_mut<T: Any>(&mut self) -> Option<&mut T> {
+        self.state.downcast_mut()
+    }
+
     /// Whether the session only views its deck ([`Session::view`]).
     pub fn is_viewing(&self) -> bool {
         self.viewing
@@ -825,13 +837,13 @@ impl Session {
 
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
     pub fn package(&self) -> Option<&Arc<PackageNames>> {
-        self.slides.package.as_ref()
+        self.slides().package.as_ref()
     }
 
     /// Names the PPTX package the session views `file` (a file name, not a path), as a
     /// locator names it: a package read from memory comes with no name of its own.
     pub fn name_package(&mut self, file: &str) {
-        if let Some(names) = &mut self.slides.package {
+        if let Some(names) = &mut self.slides_mut().package {
             Arc::make_mut(names).file = file.to_string();
         }
     }
@@ -1618,7 +1630,7 @@ impl Session {
                     Ok(Imported { files, product, .. }) => {
                         self.reimport = None;
                         self.reimport_fresh = false;
-                        self.product.take_import(&mut self.slides, product);
+                        self.product.take_import(&mut *self.state, product);
                         let changed = self.take_import(files);
                         if changed {
                             self.read_linked();
@@ -1771,7 +1783,7 @@ impl Session {
     pub(crate) fn take_built(&mut self, built: Built, fresh: Option<&[usize]>) {
         let (changes, drawn) =
             self.product
-                .take_built(&mut self.slides, self.built.as_ref(), &built, fresh);
+                .take_built(&mut *self.state, self.built.as_ref(), &built, fresh);
         self.part_changes.merge(changes);
         self.drawn_changes.merge(drawn);
         self.built = Some(built);
@@ -1784,12 +1796,12 @@ impl Session {
     /// The slides of the last build that succeeded by key, shared until a build changes the
     /// slide count or the key or slide layout at an index.
     pub fn slide_keys(&self) -> &Arc<SlideKeys> {
-        &self.slides.slide_keys
+        &self.slides().slide_keys
     }
 
     /// What reading the builds' changes cost so far.
     pub fn change_work(&self) -> ChangeWork {
-        self.slides.change_work
+        self.slides().change_work
     }
 
     /// The deck's own font files as the last build that succeeded read them: the files under
