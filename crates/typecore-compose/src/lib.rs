@@ -1,7 +1,7 @@
 //! An input method's composition, read from egui's input-method events the same way wherever
-//! words are typed: in a text body on the canvas (`slideglance-canvas`'s `Words`) and in every
-//! text field of the apps (`slideglance-look`'s `TextField`). It depends on neither: the canvas
-//! draws a deck, and the look takes plain values only. The composing text is no value until the input
+//! words are typed: in a text body on the canvas (the canvas's `Words`) and in every text field
+//! of the apps (the look's `TextField`). It depends on neither: the canvas draws a document, and
+//! the look takes plain values only. The composing text is no value until the input
 //! method commits it or something else ends it ([`Trigger::ending`], the one table that decides
 //! whether such an ending keeps or drops it); a commit hands back the texts the composition
 //! showed on its way ([`Steps`]), and the input method's own commit of a text the composer

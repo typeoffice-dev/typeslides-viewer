@@ -6,7 +6,7 @@
 //! A [`Localizer`] holds the UI language, chosen at startup from the system's languages
 //! ([`choose`]) and switched at run time ([`Localizer::set_language`]): a switch changes which
 //! parsed bundle is read, parses a language the first time it is used and keeps it, and calls
-//! nothing else. A lookup is a hash lookup in a parsed bundle, independent of the deck.
+//! nothing else. A lookup is a hash lookup in a parsed bundle, independent of the document.
 //!
 //! Lookup order: the UI language, then the languages `icu_locale`'s fallback gives above it,
 //! then `en`, then the key's identifier. Numbers in messages go through `icu_decimal` in the
