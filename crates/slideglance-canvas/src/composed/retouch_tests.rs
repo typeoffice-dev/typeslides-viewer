@@ -16,7 +16,7 @@ use typecore_session::Session;
 
 use super::tests::{deck_files, font_dir};
 use super::{ComposedSlide, device_box, raster_box};
-use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide};
+use crate::drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
 use crate::edit::Retouched;
 use crate::fonts::DeckFonts;
 
@@ -133,6 +133,7 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
             &SlideDrawer::new(&deck, &options),
             0,
             &base,
+            drawn_for(&options),
             (Vec::new(), None, Some(&retouched)),
         )
         .unwrap();
@@ -171,6 +172,7 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
             &SlideDrawer::new(&deck, &options),
             0,
             &base,
+            drawn_for(&options),
             (Vec::new(), None, Some(&retouched)),
         )
         .unwrap();
@@ -180,6 +182,7 @@ fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
             &SlideDrawer::new(&deck, &options),
             0,
             &base,
+            drawn_for(&options),
             (Vec::new(), None, None),
         )
         .unwrap();
@@ -250,6 +253,7 @@ fn each_step_of_a_retouch_rasters_its_box_again() {
                 &SlideDrawer::new(&deck, &options),
                 0,
                 &base,
+                drawn_for(&options),
                 (Vec::new(), None, Some(&retouched)),
             )
             .unwrap();

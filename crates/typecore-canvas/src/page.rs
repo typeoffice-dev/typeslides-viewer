@@ -68,25 +68,26 @@ pub trait PageDrawing: Answers + Send + Sync {
     fn fonts(&self) -> &DrawingFonts;
 }
 
-/// What draws a product's pages for the canvas's picture cache, with what every drawing it
-/// makes records.
+/// What draws a product's pages for the canvas's picture cache.
 pub trait PageDrawer {
     /// The drawing a product makes of its pages.
     type Drawing: PageDrawing;
     /// The key of `page`'s `PageId`, borrowed; `None` past the last page.
     fn page_key(&self, page: usize) -> Option<&str>;
-    /// What every drawing of this drawer records.
-    fn drawn_for(&self) -> DrawnFor;
-    /// Draws `page` now.
+    /// The size of `page` in page px as the document states it, before it is drawn; `None`
+    /// past the last page.
+    fn page_size(&self, page: usize) -> Option<(f64, f64)>;
+    /// Draws `page` now, recording what `asked` asks.
     ///
     /// # Errors
     ///
     /// [`CanvasError`] when the page cannot be drawn.
-    fn draw(&self, page: usize) -> Result<Self::Drawing, CanvasError>;
+    fn draw(&self, page: usize, asked: DrawnFor) -> Result<Self::Drawing, CanvasError>;
 
     /// The element `composing` names on `page` drawn alone with the edits of its words not
-    /// built yet, with where every character of them stands; `None` when the page draws no
-    /// such element. What edit mode puts into the page's drawing while a build is on its way.
+    /// built yet, recording what `asked` asks and where every character of them stands; `None`
+    /// when the page draws no such element. What edit mode puts into the page's drawing while
+    /// a build is on its way.
     ///
     /// # Errors
     ///
@@ -95,5 +96,6 @@ pub trait PageDrawer {
         &self,
         page: usize,
         composing: &Composing<'_>,
+        asked: DrawnFor,
     ) -> Result<Option<Rendered>, CanvasError>;
 }

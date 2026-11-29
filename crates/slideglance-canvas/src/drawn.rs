@@ -318,7 +318,9 @@ pub(crate) fn drawn_for(options: &RenderOptions<'_>) -> DrawnFor {
     }
 }
 
-/// The slides of a deck as the canvas's cache draws them, each with `options`.
+/// The slides of a deck as the canvas's cache draws them, with `options` and what each
+/// drawing is asked to record.
+#[derive(Clone, Copy)]
 pub struct SlideDrawer<'a> {
     deck: &'a Deck,
     options: &'a RenderOptions<'a>,
@@ -329,6 +331,18 @@ impl<'a> SlideDrawer<'a> {
     pub fn new(deck: &'a Deck, options: &'a RenderOptions<'a>) -> Self {
         SlideDrawer { deck, options }
     }
+
+    /// The options a slide is drawn with when it records what `asked` asks.
+    #[must_use]
+    pub fn options(&self, asked: DrawnFor) -> RenderOptions<'a> {
+        RenderOptions {
+            edit_geometry: asked.edit,
+            text_ranges: asked.ranges,
+            text_units: asked.units,
+            graphic_parts: asked.parts,
+            ..*self.options
+        }
+    }
 }
 
 impl PageDrawer for SlideDrawer<'_> {
@@ -338,22 +352,23 @@ impl PageDrawer for SlideDrawer<'_> {
         self.deck.slides.get(page).map(|s| s.key.as_str())
     }
 
-    fn drawn_for(&self) -> DrawnFor {
-        drawn_for(self.options)
+    fn page_size(&self, page: usize) -> Option<(f64, f64)> {
+        (page < self.deck.slides.len()).then(|| slide_size(self.deck))
     }
 
-    fn draw(&self, page: usize) -> Result<DrawnSlide, CanvasError> {
-        draw_slide(self.deck, page, self.options)
+    fn draw(&self, page: usize, asked: DrawnFor) -> Result<DrawnSlide, CanvasError> {
+        draw_slide(self.deck, page, &self.options(asked))
     }
 
     fn compose(
         &self,
         page: usize,
         composing: &Composing<'_>,
+        asked: DrawnFor,
     ) -> Result<Option<Rendered>, CanvasError> {
         let options = RenderOptions {
             text_geometry: true,
-            ..*self.options
+            ..self.options(asked)
         };
         render_composing(self.deck, page, composing, &options).map_err(CanvasError::Render)
     }
@@ -452,11 +467,11 @@ impl SlideCache {
         index: usize,
         options: &RenderOptions<'_>,
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
-        self.drawn_by(&SlideDrawer::new(deck, options), index)
+        self.drawn_by(&SlideDrawer::new(deck, options), index, drawn_for(options))
     }
 
-    /// The drawing of page `index` that `drawer` makes: the kept one when it was drawn at that
-    /// index for at least what `drawer` records ([`DrawnFor::covers`]), or drawn now.
+    /// The drawing of page `index` that `drawer` makes recording what `asked` asks: the kept one
+    /// when it was drawn at that index for at least that ([`DrawnFor::covers`]), or drawn now.
     ///
     /// # Errors
     ///
@@ -465,17 +480,18 @@ impl SlideCache {
         &mut self,
         drawer: &D,
         index: usize,
+        asked: DrawnFor,
     ) -> Result<Arc<DrawnSlide>, CanvasError> {
         let key = drawer.page_key(index).ok_or(CanvasError::NoSlide(index))?;
         self.clock += 1;
         if let Some(kept) = self.drawn.get_mut(key)
             && kept.drawn.index() == index
-            && kept.drawn.drawn_for().covers(drawer.drawn_for())
+            && kept.drawn.drawn_for().covers(asked)
         {
             kept.used = self.clock;
             return Ok(Arc::clone(&kept.drawn));
         }
-        let drawn = Arc::new(drawer.draw(index)?);
+        let drawn = Arc::new(drawer.draw(index, asked)?);
         self.work.drawn += 1;
         let id = PageId::from(key);
         self.sizes.insert(id.clone(), (index, drawn.size()));
