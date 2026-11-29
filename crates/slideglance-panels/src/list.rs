@@ -18,17 +18,17 @@ use std::ops::Range;
 
 use egui::{CursorIcon, Modifiers, Response, TextureId, Ui, vec2};
 use slideglance_canvas::{Ahead, CanvasError, Need};
-use slideglance_look::Look;
-use slideglance_look::tokens::list::SECTION_INSET;
-use slideglance_look::tokens::slides::LIST_HEADER_GAP;
-use slideglance_look::tokens::touch;
-use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
-use slideglance_look::widgets::{
+use slideglance_model::deck::Deck;
+use typecore_l10n::{Args, ScreenText};
+use typecore_look::Look;
+use typecore_look::tokens::list::SECTION_INSET;
+use typecore_look::tokens::slides::LIST_HEADER_GAP;
+use typecore_look::tokens::touch;
+use typecore_look::tokens::window::SLIDE_LIST_WIDTH;
+use typecore_look::widgets::{
     ContextItem, ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
     SectionedList, context_menu_items,
 };
-use slideglance_model::deck::Deck;
-use typecore_l10n::{Args, ScreenText};
 use typecore_panels::PanelEnv;
 use typecore_render::RenderError;
 

@@ -11,7 +11,7 @@
 //! otherwise holds equal to them, so the lane drives the table the app is built from.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../slideglance-look/tests/common/viewer_md.rs"]
+#[path = "../../typecore-look/tests/common/viewer_md.rs"]
 mod viewer_md;
 
 use std::collections::{BTreeMap, BTreeSet};

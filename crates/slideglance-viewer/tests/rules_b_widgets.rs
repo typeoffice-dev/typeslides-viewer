@@ -6,9 +6,9 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use slideglance_look::widgets::CATALOGUE as LOOK;
 use slideglance_panels::widgets::CATALOGUE as PANELS;
 use slideglance_viewer::components::CATALOGUE as VIEWER;
+use typecore_look::widgets::CATALOGUE as LOOK;
 
 fn root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
@@ -45,7 +45,7 @@ fn types_of(folder: &Path) -> BTreeSet<String> {
 /// widgets and the viewer's components, and no widget stands in two catalogues.
 #[test]
 fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
-    let look = types_of(&root().join("slideglance-look/src/widgets"));
+    let look = types_of(&root().join("typecore-look/src/widgets"));
     let panels = types_of(&root().join("slideglance-panels/src/widgets"));
     let viewer = types_of(&root().join("slideglance-viewer/src/components"));
     assert!(
@@ -121,11 +121,7 @@ fn every_widget_names_the_mockup_drawing_it_follows() {
 /// builder's text layout, which lays out slide text only.
 #[test]
 fn ui_text_is_laid_out_by_egui_and_only_slide_text_by_the_builder() {
-    for krate in [
-        "slideglance-look",
-        "slideglance-panels",
-        "slideglance-viewer",
-    ] {
+    for krate in ["typecore-look", "slideglance-panels", "slideglance-viewer"] {
         let manifest = std::fs::read_to_string(root().join(krate).join("Cargo.toml")).unwrap();
         let dependencies = manifest
             .split("[dev-dependencies]")

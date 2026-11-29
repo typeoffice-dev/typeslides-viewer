@@ -10,12 +10,12 @@
 
 use std::fmt;
 
-use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::SlidesError;
 use slideglance_session::SlidesSession;
 use slideglance_session::pptx_file_name;
 use typecore_l10n::{Args, Message};
+use typecore_look::widgets::MessageKind;
 use typecore_session::Session;
 use typecore_session::SessionError;
 

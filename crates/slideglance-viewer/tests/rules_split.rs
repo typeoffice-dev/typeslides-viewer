@@ -3,7 +3,7 @@
 //! anywhere. Every division of one drag's events into frames is tried with each drawing tool, and
 //! the stroke, the erasure or the pick that results does not depend on it.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 

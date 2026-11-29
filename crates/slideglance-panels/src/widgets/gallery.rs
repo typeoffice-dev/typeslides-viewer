@@ -14,12 +14,12 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
-use slideglance_look::Icon;
-use slideglance_look::palette::colors;
-use slideglance_look::widgets::Surface;
-use slideglance_look::{Look, tokens};
 use slideglance_render::boxes::search::SearchExcerpt;
 use typecore_l10n::{Args, Key, Language, Localizer};
+use typecore_look::Icon;
+use typecore_look::palette::colors;
+use typecore_look::widgets::Surface;
+use typecore_look::{Look, tokens};
 
 use slideglance_model::effects::{EffectClass, EffectStart};
 
@@ -31,7 +31,7 @@ use super::{
     test_resources,
 };
 use crate::effect_edit_names;
-use slideglance_look::widgets::ShowToolButton;
+use typecore_look::widgets::ShowToolButton;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
@@ -611,7 +611,7 @@ fn show_bars_snapshot() {
     use super::{BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size};
     use crate::show::prefs::{BarPlace, BarSize, Edge};
     use crate::show::strokes::InkColor;
-    use slideglance_look::widgets::{BarMetrics, ShowToolButton};
+    use typecore_look::widgets::{BarMetrics, ShowToolButton};
     let mut h = harness(640.0, 420.0, |ui, s| {
         let screen = ui.max_rect();
         let m = BarMetrics::of(BarSize::Large.scale(), false);
@@ -680,8 +680,8 @@ fn ink_pick_snapshot() {
 #[test]
 fn ink_pick_outlines_the_box_and_marks_the_four_corners() {
     use super::InkPick;
-    use slideglance_look::palette::colors_of;
-    use slideglance_look::tokens::show::{INK_HANDLE, INK_PICK};
+    use typecore_look::palette::colors_of;
+    use typecore_look::tokens::show::{INK_HANDLE, INK_PICK};
     let picked = egui::Rect::from_min_size(egui::pos2(100.0, 70.0), vec2(120.0, 60.0));
     let mut h = harness(320.0, 200.0, move |ui, _| {
         let slide = ui.max_rect().shrink(10.0);

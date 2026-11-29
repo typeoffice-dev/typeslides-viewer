@@ -3,7 +3,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod support;
-#[path = "../../slideglance-look/tests/common/viewer_md.rs"]
+#[path = "../../typecore-look/tests/common/viewer_md.rs"]
 mod viewer_md;
 
 use std::time::{Duration, Instant};

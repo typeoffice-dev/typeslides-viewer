@@ -134,13 +134,13 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
-use slideglance_look::style::apply_theme;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
+use typecore_look::style::apply_theme;
 
 use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 use slideglance_canvas::{CanvasError, CanvasState, Skipped, Zoom};
@@ -148,11 +148,6 @@ use slideglance_doc::folder_faces_changed;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
-use slideglance_look::Look;
-use slideglance_look::form::Form;
-use slideglance_look::gesture::{DoublePressReader, SwipeReader};
-use slideglance_look::wheel::WheelPager;
-use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
 use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{LinkedShows, Replay};
@@ -162,6 +157,11 @@ pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
 use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
+use typecore_look::Look;
+use typecore_look::form::Form;
+use typecore_look::gesture::{DoublePressReader, SwipeReader};
+use typecore_look::wheel::WheelPager;
+use typecore_look::widgets::{MessageKind, focus_ring};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
 use typecore_panels::web_address;
@@ -269,14 +269,14 @@ pub(crate) fn wake_window(ctx: &Context) -> impl Fn() + Send + Sync + 'static {
     move || ctx.request_repaint_of(viewport)
 }
 
-/// The screen text the viewer shows: `typecore-l10n`'s (units), `slideglance-look`'s (the
+/// The screen text the viewer shows: `typecore-l10n`'s (units), `typecore-look`'s (the
 /// start page, the recent list and the widgets), `typecore-panels`'s and `slideglance-panels`'s
 /// (the shared panels) and its own.
 #[must_use]
 pub fn resources() -> [&'static Resources; 5] {
     [
         &typecore_l10n::RESOURCES,
-        &slideglance_look::RESOURCES,
+        &typecore_look::RESOURCES,
         &typecore_panels::RESOURCES,
         &slideglance_panels::RESOURCES,
         &RESOURCES,

@@ -17,7 +17,7 @@
 #    before the viewer runs (scripts/page-text.py: the viewer's `viewer-web-loading-*` and
 #    `viewer-web-startup-*` resources in every language), the module's size, which its
 #    loading bar divides the downloaded bytes by when they come compressed, and the SlideGlance
-#    mark it assembles (slideglance-look's assets/slideglance-mark.svg);
+#    mark it assembles (typecore-look's assets/slideglance-mark.svg);
 # 5. `<module>.br` and `<module>.gz` beside the module, which scripts/serve-web.py hands to a
 #    browser that accepts them;
 # 6. `fonts/`: a link to the font folder when one is named (the app font set, which
@@ -91,7 +91,7 @@ for name, value in (("__PAGE_TEXT__", os.environ["PAGE_TEXT"].replace("</", "<\\
     page = page.replace(name, value)
 open(sys.argv[2], "w", encoding="utf-8").write(page)
 ' "$root/apps/web/index.html" "$out/index.html" \
-  "$root/crates/slideglance-look/assets/slideglance-mark.svg"
+  "$root/crates/typecore-look/assets/slideglance-mark.svg"
 
 rm -f -- "$module.br" "$module.gz"
 if [ "$optimise" = 1 ]; then

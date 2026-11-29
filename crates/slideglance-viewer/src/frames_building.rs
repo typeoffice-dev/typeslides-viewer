@@ -17,9 +17,9 @@
 use egui::{Theme, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_session::{FOLDER, PPTX};
 use typecore_l10n::Language;
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
 

@@ -13,7 +13,7 @@
 //! The presentation is the canvas's test deck: 「words」, 「columns」 and 「hidden」, whose slide
 //! element states `show={false}`.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -24,7 +24,6 @@ use egui::{Context, Event, Modifiers, PointerButton, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::ENTRY;
-use slideglance_look::widgets::MessageKind;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
@@ -32,6 +31,7 @@ use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, signed_pptx_in, viewer_in};
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
+use typecore_look::widgets::MessageKind;
 use typecore_session::Session;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);

@@ -5,7 +5,7 @@
 //! the work one step costs, what the show holds after many rounds, and an edit made while the
 //! show plays.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -23,8 +23,6 @@ use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::Item;
-use slideglance_look::pace::FALLBACK_INTERVAL;
-use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::SlidesSession;
@@ -37,12 +35,14 @@ use support::motion::{
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
 use typecore_l10n::Language;
+use typecore_look::pace::FALLBACK_INTERVAL;
+use typecore_look::tokens::show::TOOLS_SHOWN;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Session;
 
 /// Whether a frame asked for the next one within a display interval, as a moving show does
-/// (`slideglance_look::pace`; the 60 Hz interval with no app telling the rate). A frame that
+/// (`typecore_look::pace`; the 60 Hz interval with no app telling the rate). A frame that
 /// also lands pictures drawn ahead asks at once.
 fn moves(out: &FullOutput) -> bool {
     asked(out).is_some_and(|d| d <= FALLBACK_INTERVAL)
@@ -500,7 +500,7 @@ fn a_slide_drawn_without_an_element_is_told_by_one_bar_the_window_names_once() {
         v.drew_without(1, &left_out);
     }
     let bar = v.bar().expect("the window shows a bar");
-    assert_eq!(bar.kind, slideglance_look::widgets::MessageKind::Info);
+    assert_eq!(bar.kind, typecore_look::widgets::MessageKind::Info);
     assert_eq!(
         bar.message.key,
         slideglance_viewer::keys::VIEWER_SLIDE_PARTIAL

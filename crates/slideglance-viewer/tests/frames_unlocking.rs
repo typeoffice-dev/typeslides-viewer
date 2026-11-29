@@ -18,7 +18,7 @@
 //! file 「2026 사업계획.pptx」 (the desktop opens a presentation chosen in a window that shows one
 //! in a window of its own), and the password is typed into the dialog and given with Return.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -29,15 +29,15 @@ use egui::accesskit::Role;
 use egui::{Key, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::tokens::{dialog, text};
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::{OpenRefusal, READ_LIMITS, Viewer};
 use support::{
     Framed, deck_in, encrypted, encrypted_pptx_in, framed, pptx_in, scratch, unverified,
     unverified_pptx_in, viewer_in,
 };
 use typecore_l10n::Language;
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use typecore_look::tokens::{dialog, text};
+use typecore_look::widgets::MessageKind;
 use typecore_package::deferred::PackageOrigin;
 
 /// The window the frames are drawn in, as the mockup's frames are.

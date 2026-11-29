@@ -13,7 +13,7 @@ use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::path::Path;
 use std::sync::Arc;
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -28,20 +28,20 @@ use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
-use slideglance_look::tokens::CONTENT_WIDTH;
-use slideglance_look::tokens::dark::{BAR_HEIGHT, BAR_MARGIN};
-use slideglance_look::tokens::list::SECTION_INSET;
-use slideglance_look::tokens::slides::{
-    LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
-};
-use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
-use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
-use slideglance_look::widgets::page::PAGE_MARGIN;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
 use slideglance_viewer::{Page, View, Viewer, resources};
 use typecore_doc::Files;
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_look::tokens::CONTENT_WIDTH;
+use typecore_look::tokens::dark::{BAR_HEIGHT, BAR_MARGIN};
+use typecore_look::tokens::list::SECTION_INSET;
+use typecore_look::tokens::slides::{
+    LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+};
+use typecore_look::tokens::toolbar::TOOLBAR_HEIGHT;
+use typecore_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
+use typecore_look::widgets::page::PAGE_MARGIN;
 use typecore_session::Session;
 
 /// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in

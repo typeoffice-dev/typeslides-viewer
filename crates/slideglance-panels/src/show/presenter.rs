@@ -31,12 +31,10 @@ use egui::{
 };
 use slideglance_canvas::{Ahead, Need};
 use slideglance_draw::NodeKey;
-use slideglance_look::tokens::{presenter as p, show};
-use slideglance_look::widgets::{
-    PresenterLayout, Surface, WindowLayout, scrolled, scrolled_across,
-};
 use slideglance_playback::{Input, Position};
 use typecore_l10n::Args;
+use typecore_look::tokens::{presenter as p, show};
+use typecore_look::widgets::{PresenterLayout, Surface, WindowLayout, scrolled, scrolled_across};
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;
@@ -52,7 +50,7 @@ use crate::keys::{
 };
 use crate::list::shown_in_show;
 use crate::shown::Shown;
-use slideglance_look::widgets::{
+use typecore_look::widgets::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
 };

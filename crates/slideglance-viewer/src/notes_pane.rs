@@ -2,8 +2,8 @@
 //! `slideglance_panels`' notes pane placed by the viewer.
 
 use egui::Ui;
-use slideglance_look::widgets::WindowLayout;
 use slideglance_panels::{NotesAnswer, notes_body, notes_pane};
+use typecore_look::widgets::WindowLayout;
 use typecore_panels::PanelEnv;
 
 use crate::Viewer;

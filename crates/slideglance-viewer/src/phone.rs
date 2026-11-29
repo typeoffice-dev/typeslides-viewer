@@ -4,7 +4,7 @@
 //! sheet follows the slide shown.
 
 use egui::{Context, Id};
-use slideglance_look::widgets::{Drawer, Sheet};
+use typecore_look::widgets::{Drawer, Sheet};
 
 use crate::Viewer;
 use crate::normal::{NotesPlace, Placement};

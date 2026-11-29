@@ -10,7 +10,7 @@
 //! the folder it is in; showing the file in the Finder and opening it are the system's,
 //! through the `export` module. The UI language is the one the settings
 //! chose, else the first of the system's languages the viewer supports. The window draws in the look the viewer and the editor share
-//! (`slideglance-look`), its UI fonts from the same app font set the slides use. 「열기」 runs
+//! (`typecore-look`), its UI fonts from the same app font set the slides use. 「열기」 runs
 //! through the viewer's command table, which the window answers with the open dialog
 //! ([`Viewer::answer_open`]); it and the export's save dialog are the system's, shown after the
 //! frame through one host ([`dialogs`]). On macOS the menu bar is built from the viewer's menu table
@@ -39,9 +39,9 @@ use eframe::egui::{Context, RawInput, Ui, ViewportId};
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::{App, Frame, NativeOptions, Result as RunResult};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_look::pace;
-#[cfg(not(target_arch = "wasm32"))]
 use slideglance_viewer::wheel::WheelEnds;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_look::pace;
 #[cfg(target_os = "macos")]
 use winit::platform::macos::EventLoopBuilderExtMacOS as _;
 
@@ -171,10 +171,10 @@ mod desktop {
     use eframe::egui::{IconData, ViewportBuilder};
     use eframe::icon_data::from_png_bytes;
     use slideglance_font::{AppFonts, InstalledFonts};
-    use slideglance_look::tokens::window::MIN_WINDOW;
-    #[cfg(target_os = "macos")]
-    use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
     use slideglance_viewer::Viewer;
+    use typecore_look::tokens::window::MIN_WINDOW;
+    #[cfg(target_os = "macos")]
+    use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
     #[cfg(target_os = "macos")]
     use crate::dialog_language;

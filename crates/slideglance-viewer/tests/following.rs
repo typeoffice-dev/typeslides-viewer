@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 use cpu_time::ThreadTime;
 use drawn::texts;
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_look::widgets::BarOutcome;
 use slideglance_viewer::{View, Viewer, keys};
 use support::{deck_in, scratch, viewer_in};
+use typecore_look::widgets::BarOutcome;
 
 /// How long a test waits for the thread before it calls the change lost.
 const PATIENCE: Duration = Duration::from_secs(60);

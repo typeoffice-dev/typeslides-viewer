@@ -15,13 +15,13 @@ use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::{AppFontSource, AppFonts};
-use slideglance_look::widgets::BarOutcome;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::{BarCommand, Viewer, keys};
 use typecore_doc::Files;
+use typecore_look::widgets::BarOutcome;
 use typecore_session::Session;
 
 /// The deck of [`support::japanese_deck_in`] as files, read from a folder under `dir`.

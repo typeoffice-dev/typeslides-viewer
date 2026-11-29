@@ -6,11 +6,11 @@ mod support;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{ExportStage, View, Viewer};
 use support::export::RecordingHost;
 use support::{deck_in, scratch, viewer_in};
+use typecore_look::widgets::MessageKind;
 
 /// A viewer of the test deck's folder, which is then moved away: the folder is gone and its
 /// slides stay as they were last built.

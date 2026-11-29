@@ -4,7 +4,7 @@
 //! document's.
 
 use serde::{Deserialize, Serialize};
-use slideglance_look::widgets::BarScale;
+use typecore_look::widgets::BarScale;
 
 /// The display a slide show is shown on (설정 › 슬라이드 쇼 「쇼를 띄울 디스플레이」, desktop).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

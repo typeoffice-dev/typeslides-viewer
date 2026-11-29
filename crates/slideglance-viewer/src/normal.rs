@@ -9,19 +9,19 @@ use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, SlideSurface, Zoom};
-use slideglance_look::Icon;
-use slideglance_look::form::{Form, WidthClass};
-use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
-use slideglance_look::tokens::touch;
-use slideglance_look::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
-use slideglance_look::wheel::{Pages, Turn};
-use slideglance_look::widgets::{
+use typecore_l10n::Args;
+use typecore_look::Icon;
+use typecore_look::form::{Form, WidthClass};
+use typecore_look::palette::colors_of;
+use typecore_look::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
+use typecore_look::tokens::touch;
+use typecore_look::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
+use typecore_look::wheel::{Pages, Turn};
+use typecore_look::widgets::{
     ContextRow, Edge, FindField, FindStep, FindSteps, Label, ListSection, Notice, Report,
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
     WindowLayout, context_menu, report_frame, status_group,
 };
-use typecore_l10n::Args;
 use typecore_render::RenderError;
 
 use crate::frameless::DrawnAt;

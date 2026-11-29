@@ -10,7 +10,6 @@ mod support;
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use slideglance_doc::DeckError;
 use slideglance_doc::ENTRY;
-use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
@@ -22,6 +21,7 @@ use slideglance_viewer::{
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 use typecore_doc::DocError;
 use typecore_l10n::{Args, Language, Localizer, Message};
+use typecore_look::widgets::{BarOutcome, MessageKind};
 use typecore_session::Session;
 
 /// The recent list the app data in `dir` holds.

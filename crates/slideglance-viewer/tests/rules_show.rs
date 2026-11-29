@@ -7,13 +7,13 @@ mod support;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_panels::keys::{VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEWER_SHOW_BAR_PIN};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::resources;
 use support::Framed;
 use support::show::{key, run, show_in, viewer};
 use typecore_l10n::{Language, Localizer};
+use typecore_look::tokens::show::TOOLS_SHOWN;
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);
 

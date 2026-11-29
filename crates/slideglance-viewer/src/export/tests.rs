@@ -35,7 +35,7 @@ mod drawn;
 #[path = "../../tests/support/export.rs"]
 mod support;
 
-#[path = "../../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 
 use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};
@@ -674,7 +674,7 @@ fn a_presentation_opened_from_a_path_names_the_export_and_one_handed_over_takes_
 
 #[test]
 fn the_export_bar_is_an_arm_of_the_window_bar_below_a_refusal_and_closed_through_it() {
-    use slideglance_look::widgets::{BarOutcome, MessageKind};
+    use typecore_look::widgets::{BarOutcome, MessageKind};
 
     use crate::{BarCommand, ExportBarAction};
 

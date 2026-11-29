@@ -134,7 +134,7 @@ fn the_app_host_reads_no_session_and_holds_no_deck() {
         "slideglance-session",
         "slideglance-canvas",
         "slideglance-panels",
-        "slideglance-look",
+        "typecore-look",
         "slideglance-model",
         "slideglance-doc",
         "slideglance-render",
@@ -156,7 +156,7 @@ fn the_app_host_reads_no_session_and_holds_no_deck() {
         "slideglance_session",
         "slideglance_canvas",
         "slideglance_panels",
-        "slideglance_look",
+        "typecore_look",
         "slideglance_doc",
     ]);
     assert!(found.is_empty(), "the app host names a deck: {found:#?}");

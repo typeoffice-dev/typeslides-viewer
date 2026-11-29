@@ -9,22 +9,22 @@
 //! applied after the frame's drawing ends, so no widget holds the viewer while it changes.
 
 use egui::{Context, OpenUrl, Ui};
-use slideglance_look::keys::{
+use typecore_l10n::{Args, Key, Language, Localizer};
+use typecore_look::keys::{
     ABOUT_COPIED_MESSAGE, ABOUT_COPY_INFO, ABOUT_COPYRIGHT, ABOUT_LABEL_COPYRIGHT,
     ABOUT_LABEL_MADE_BY, ABOUT_LICENSES_COLUMN_LICENSE, ABOUT_LICENSES_COLUMN_NAME,
     ABOUT_LICENSES_COLUMN_USED_BY, ABOUT_LICENSES_HEADING, ABOUT_LICENSES_NO_TEXT,
     ABOUT_LICENSES_OTHERS, ABOUT_LICENSES_USES, ABOUT_LOGO_NAME, ABOUT_MADE_BY, ABOUT_OPEN_SOURCE,
     ABOUT_VERSION, ABOUT_VERSION_ONLY,
 };
-use slideglance_look::tokens::backstage::MENU_WIDTH;
-use slideglance_look::tokens::settings::SETTING_VALUE_WIDTH;
-use slideglance_look::widgets::page::info_page;
-use slideglance_look::widgets::{
+use typecore_look::tokens::backstage::MENU_WIDTH;
+use typecore_look::tokens::settings::SETTING_VALUE_WIDTH;
+use typecore_look::widgets::page::info_page;
+use typecore_look::widgets::{
     Button, Dropdown, Edge, Label, Logo, MessageHost, SettingRow, SideMenu, SideMenuAnswer,
     SideMenuEntry, Surface, Tone, WindowLayout, button_row, scrolled,
 };
-use slideglance_look::{Icon, Look};
-use typecore_l10n::{Args, Key, Language, Localizer};
+use typecore_look::{Icon, Look};
 
 use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::commands::Command;
@@ -414,7 +414,7 @@ impl Viewer {
         let logo = Logo::new(
             crate::about::LOGO_SVG,
             l10n.text(ABOUT_LOGO_NAME),
-            slideglance_look::tokens::about::LOGO,
+            typecore_look::tokens::about::LOGO,
         );
         AboutCard::new(logo, APP_NAME, version, facts).show(ui, |ui| {
             button_row(ui, |ui| {
@@ -695,7 +695,7 @@ impl Viewer {
             VIEWER_SETTINGS_STARTUP_START_PAGE,
         };
         use crate::settings::RECENT_COUNTS;
-        use slideglance_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
+        use typecore_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
 
         let (look, l10n) = (&self.look, &self.l10n);
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
@@ -770,7 +770,7 @@ mod tests {
             version: "0.37.0",
             license: "MIT OR Apache-2.0",
             used_by: UsedBy::Crates {
-                names: &["slideglance-look"],
+                names: &["typecore-look"],
                 more: 0,
             },
             text: Some(0),

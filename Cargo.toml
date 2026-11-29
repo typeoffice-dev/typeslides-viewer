@@ -25,7 +25,7 @@ typecore-commands = { path = "crates/typecore-commands", version = "0.1.0-previe
 typecore-l10n = { path = "crates/typecore-l10n", version = "0.1.0-preview.23" }
 typecore-l10n-build = { path = "crates/typecore-l10n-build", version = "0.1.0-preview.23" }
 typecore-about-build = { path = "crates/typecore-about-build", version = "0.1.0-preview.23" }
-slideglance-look = { path = "crates/slideglance-look", version = "0.1.0-preview.23" }
+typecore-look = { path = "crates/typecore-look", version = "0.1.0-preview.23" }
 slideglance-panels = { path = "crates/slideglance-panels", version = "0.1.0-preview.23" }
 typecore-panels = { path = "crates/typecore-panels", version = "0.1.0-preview.23" }
 typecore-apphost = { path = "crates/typecore-apphost", version = "0.1.0-preview.23" }

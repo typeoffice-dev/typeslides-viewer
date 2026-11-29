@@ -21,7 +21,7 @@
 //! The settings menu of a frame lists the sections whose values something reads (일반, 보기, PDF
 //! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -31,9 +31,6 @@ use egui::accesskit::Role;
 use egui::{Context, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_look::keys::ABOUT_COPY_INFO;
-use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
-use slideglance_look::widgets::MessageKind;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
@@ -44,6 +41,9 @@ use slideglance_viewer::{Page, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, framed, scratch};
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
+use typecore_look::keys::ABOUT_COPY_INFO;
+use typecore_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
+use typecore_look::widgets::MessageKind;
 use typecore_session::Session;
 
 /// The window the frames are drawn in, as the mockup's frames are.
@@ -60,7 +60,7 @@ const LICENSES: &[License] = &[
         version: "0.37.0",
         license: "MIT OR Apache-2.0",
         used_by: UsedBy::Crates {
-            names: &["slideglance-look", "slideglance-viewer"],
+            names: &["typecore-look", "slideglance-viewer"],
             more: 0,
         },
         text: Some(0),

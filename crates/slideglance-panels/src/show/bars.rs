@@ -17,9 +17,9 @@
 //! Live editing: the bars draw no slide; a writer's edit leaves them as they are.
 
 use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2, vec2};
-use slideglance_look::Icon;
-use slideglance_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
 use typecore_l10n::Key as TextKey;
+use typecore_look::Icon;
+use typecore_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
 use typecore_model::ink::InkEffect;
 
 use super::answers::ShowAnswer;
@@ -43,7 +43,7 @@ use crate::widgets::{
     BarContent, BarGrip, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow, bar_rect,
     bar_size, clear_of, dropped_place, fitting, long_press_menu, show_menu, tool_menu,
 };
-use slideglance_look::widgets::{BarMetrics, ShowToolButton, named_extra};
+use typecore_look::widgets::{BarMetrics, ShowToolButton, named_extra};
 
 /// The names of the effect pens, in the order of [`EFFECT_PENS`].
 const EFFECT_NAMES: [TextKey; 8] = [

@@ -14,13 +14,13 @@
 use std::collections::BTreeSet;
 
 use egui::{Context, Modifiers};
-use slideglance_look::widgets::{ContextItem, ContextRow, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_panels::{MenuRow, targets_of};
 use slideglance_session::SlidesSession;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SlidesThread;
 use typecore_l10n::{Args, Localizer, Message};
+use typecore_look::widgets::{ContextItem, ContextRow, MessageKind};
 use typecore_session::Saved;
 use typecore_session::SessionError;
 

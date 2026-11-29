@@ -4,9 +4,9 @@
 //! high the status bar stands.
 
 use egui::Ui;
-use slideglance_look::form::StatusBarSize;
-use slideglance_look::tokens::settings::SETTING_VALUE_WIDTH;
-use slideglance_look::widgets::{Dropdown, SettingRow};
+use typecore_look::form::StatusBarSize;
+use typecore_look::tokens::settings::SETTING_VALUE_WIDTH;
+use typecore_look::widgets::{Dropdown, SettingRow};
 
 use crate::Viewer;
 use crate::components::SettingGroup;

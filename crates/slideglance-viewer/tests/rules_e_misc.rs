@@ -10,7 +10,6 @@ use egui::{Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_INK_FAILED, VIEWER_INK_MEMORY};
 use slideglance_viewer::resources;
@@ -20,6 +19,7 @@ use support::pointer::{drag, line};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
+use typecore_look::widgets::MessageKind;
 
 /// The lowest point of the first slide's ink, in EMU on the slide.
 fn ink_bottom(v: &Viewer) -> f64 {
@@ -196,7 +196,7 @@ fn package() -> Vec<u8> {
 #[test]
 fn a_presentation_opened_from_memory_keeps_ink_in_memory_and_says_so_once() {
     let mut v = viewer_in(&scratch("rules-e-memory"));
-    v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v.draw_title_bar(typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH);
     assert!(v.open_bytes("memory.pptx", package(), Some(support::common::app_fonts())));
     let mut h = framed(v, Language::Korean, WINDOW);
     support::settle(&mut h, |s| &s.viewer);

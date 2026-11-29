@@ -14,7 +14,7 @@
 //! | 「뷰어 · 슬라이드 쇼 · 연결된 프레젠테이션 열 수 없음」 | `links_unreadable` |
 //! | 「뷰어 · 슬라이드 쇼 · 연결된 쇼 깊이」 | `links_depth` |
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 

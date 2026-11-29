@@ -2,7 +2,7 @@
 //! 슬라이드 쇼): the pen menu's six and the laser pointer's three.
 
 use egui::Color32;
-use slideglance_look::tokens::show::{INK_COLORS, LASER_COLORS};
+use typecore_look::tokens::show::{INK_COLORS, LASER_COLORS};
 
 use crate::show::prefs::{InkColour, LaserColour};
 

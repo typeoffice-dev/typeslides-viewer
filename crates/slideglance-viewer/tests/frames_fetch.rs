@@ -15,7 +15,7 @@
 //! Each opens the canvas's test deck with a run of Japanese on its first slide, over the app
 //! font set as a packaged app reads it: the Japanese Gothic group is not fetched.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -29,7 +29,6 @@ use egui::{Rect, Role, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
@@ -41,6 +40,7 @@ use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{common, scratch, touch, viewer_in};
 use typecore_l10n::{Args, Key, Language, Localizer};
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

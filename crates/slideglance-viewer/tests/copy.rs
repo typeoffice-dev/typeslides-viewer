@@ -12,7 +12,7 @@ use std::sync::Arc;
 )]
 use egui::FontId;
 use egui::{FontDefinitions, FontFamily, RawInput};
-use slideglance_look::fonts::{bold, ui_fonts};
+use typecore_look::fonts::{bold, ui_fonts};
 
 use slideglance_viewer::{keys, resources};
 use typecore_l10n::keys::DATE_YESTERDAY;

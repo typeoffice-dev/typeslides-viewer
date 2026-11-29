@@ -3,7 +3,7 @@
 //! the deck changes in the viewer, and a viewer that only views offers none of them.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -210,7 +210,7 @@ fn edit_frame(frame: &str, slide: usize) -> Harness<'static, Framed> {
     let mut v = support::viewer_in(&dir);
     v.open_path(&root);
     support::opened(&mut v);
-    v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v.draw_title_bar(typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH);
     v.go_to(slide);
     v.set_animation_editing(true);
     let mut h = framed(v, Language::Korean, support::board::window(frame));

@@ -27,7 +27,7 @@ for (const required of ["dist", "fonts"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
 
-/** The status bar's height in points: slideglance-look `tokens::window::STATUS_BAR_HEIGHT`. */
+/** The status bar's height in points: typecore-look `tokens::window::STATUS_BAR_HEIGHT`. */
 const STATUS_BAR = 27;
 
 /** Waits until the page has drawn a frame after the last change. */

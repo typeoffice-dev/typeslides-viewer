@@ -431,7 +431,7 @@ fn a_new_stroke_goes_on_top_into_the_windows_own_part_of_its_kind() {
     // A window opened later does not add to what was saved before it.
     let dir = file.parent().unwrap().to_path_buf();
     let mut v = support::viewer_in(&dir.join("later"));
-    v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v.draw_title_bar(typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH);
     v.open_path(&file);
     support::opened(&mut v);
     let mut later = framed(v, Language::Korean, WINDOW);

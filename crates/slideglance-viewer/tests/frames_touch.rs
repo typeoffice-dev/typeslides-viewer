@@ -48,7 +48,7 @@
 //! | 「뷰어 휴대폰 · 설정 · 정보」 | `phone_settings_about` |
 //! | 「뷰어 휴대폰 · 메시지 막대」 | `phone_message` |
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -62,7 +62,6 @@ use egui::{
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
@@ -72,6 +71,7 @@ use support::{
     Framed, KITTEST_MARGIN, deck_in, framed, framed_stepping, scratch, settle, viewer_in,
 };
 use typecore_l10n::{Args, Language, Localizer, Message};
+use typecore_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 
 /// The page sizes of the frames, in points: the tablet held landscape and upright and half of a
 /// split screen, under the browser's bars; the iPhone upright and landscape and an Android phone;
@@ -367,7 +367,7 @@ fn touch_export_snapshot() {
 fn downloaded(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     let mut v = touch_viewer_frame(name);
     v.tell_download(
-        slideglance_look::widgets::MessageKind::Info,
+        typecore_look::widgets::MessageKind::Info,
         Message::new(
             VIEWER_PDF_DOWNLOADED,
             Args::new().text("file", "분기 보고.pdf"),

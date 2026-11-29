@@ -114,7 +114,7 @@ pub fn window_in_fonts(
     let regular = fonts.families[&egui::FontFamily::Proportional].clone();
     fonts
         .families
-        .entry(slideglance_look::fonts::bold())
+        .entry(typecore_look::fonts::bold())
         .or_insert(regular);
     Harness::builder()
         .with_theme(Theme::Light)

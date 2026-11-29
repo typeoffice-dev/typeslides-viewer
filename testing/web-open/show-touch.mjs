@@ -35,7 +35,7 @@ const OPEN_BUTTON = { x: 60, y: 20 };
 const FROM_START = { x: 96, y: 61 };
 /** A 16:9 slide fitted to the 834 point width: 469 points high, centred. */
 const SLIDE = { x: 0, y: Math.round((1194 - 469) / 2), width: 834, height: 469 };
-/** slideglance-look `tokens::show`: the tools bar 16 points from the left in the band below the
+/** typecore-look `tokens::show`: the tools bar 16 points from the left in the band below the
  * slide, 60 high (44 buttons and 8 inside), the band holding it centred. */
 const BAR_BOTTOM = Math.min(SLIDE.y + SLIDE.height + (1194 - SLIDE.y - SLIDE.height - 60) / 2 + 60, 1194 - 20);
 const BAR = { x: 16, y: Math.round(BAR_BOTTOM - 60), height: 60 };

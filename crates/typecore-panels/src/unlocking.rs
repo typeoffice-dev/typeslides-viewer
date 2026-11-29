@@ -20,10 +20,10 @@
 use std::fmt;
 
 use egui::{Grid, Key as EguiKey, Ui, Widget, vec2};
-use slideglance_look::Look;
-use slideglance_look::tokens::dialog::QUESTION_WIDTH;
-use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, TextField, Tone};
 use typecore_l10n::{Args, Key, Language, Localizer, Message};
+use typecore_look::Look;
+use typecore_look::tokens::dialog::QUESTION_WIDTH;
+use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, TextField, Tone};
 // The language a repair writes its text in, apart from the UI language of the same name.
 use typecore_model::language::Language as RepairLanguage;
 use typecore_package::{Question, RepairDate, Unlocking};

@@ -10,10 +10,10 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use egui::{Context, Rect, Ui};
-use slideglance_look::pace::ask_next_frame;
 use slideglance_model::deck::Deck;
 use slideglance_model::schema::p;
 use slideglance_render::slide_inks;
+use typecore_look::pace::ask_next_frame;
 use typecore_model::ink::InkTrace;
 use typecore_model::relationship::RelKind;
 

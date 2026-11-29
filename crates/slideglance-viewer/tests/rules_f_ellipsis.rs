@@ -10,31 +10,31 @@ use std::path::{Path, PathBuf};
 
 /// The files that cut a text with an ellipsis, with what they cut.
 const CUTTING: [(&str, &str); 5] = [
-    ("slideglance-look/src/widgets/title_bar.rs", "a deck's name"),
+    ("typecore-look/src/widgets/title_bar.rs", "a deck's name"),
     (
-        "slideglance-look/src/widgets/start.rs",
+        "typecore-look/src/widgets/start.rs",
         "a file's name and its location",
     ),
     (
-        "slideglance-look/src/widgets/status.rs",
+        "typecore-look/src/widgets/status.rs",
         "the status bar's sentence",
     ),
     (
-        "slideglance-look/src/widgets/variant_bar.rs",
+        "typecore-look/src/widgets/variant_bar.rs",
         "a variant's note, which the deck states",
     ),
     (
-        "slideglance-look/src/widgets/license_table.rs",
+        "typecore-look/src/widgets/license_table.rs",
         "a library's name and license",
     ),
 ];
 
 /// The files that hold the helper the others cut with.
-const HELPERS: [&str; 1] = ["slideglance-look/src/widgets/mod.rs"];
+const HELPERS: [&str; 1] = ["typecore-look/src/widgets/mod.rs"];
 
 /// The files that read whether a layout was cut to report it, and cut nothing: the fit check
-/// the screen tests run (`slideglance_look::fit`).
-const CHECKS: [&str; 1] = ["slideglance-look/src/fit.rs"];
+/// the screen tests run (`typecore_look::fit`).
+const CHECKS: [&str; 1] = ["typecore-look/src/fit.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in read_dir(dir).unwrap() {
