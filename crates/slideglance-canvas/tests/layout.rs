@@ -14,14 +14,15 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
-    Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, Place, PlanKey,
-    SlideCache, SlideLayout, SlideSurface, SlideTransform, slide_layout,
+    Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, PlanKey, SlideCache,
+    SlideSurface, slide_layout,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
+use typecore_canvas::{Place, SlideLayout, SlideTransform};
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 

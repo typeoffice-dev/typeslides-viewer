@@ -1,7 +1,7 @@
 //! How edit mode's overlay is drawn: its colours, stroke widths, handle size and shape, and
 //! whether the canvas paints it at all. A host with an interface of its own (an embedding app)
 //! gives its own values, or takes only the overlay's geometry ([`OverlayStyle::painted`] false,
-//! read from [`crate::CanvasOutput::overlay`]) and draws it itself. The default is the look the
+//! read from `CanvasOutput::overlay`) and draws it itself. The default is the look the
 //! viewer and the editor draw.
 
 use egui::Color32;
@@ -18,11 +18,11 @@ pub enum HandleShape {
     Round,
 }
 
-/// The colours, widths and sizes edit mode's overlay is drawn with ([`crate::Overlay`]).
+/// The colours, widths and sizes edit mode's overlay is drawn with (`Overlay`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayStyle {
     /// Whether the canvas paints the overlay; without, it only hands back its geometry in
-    /// [`crate::CanvasOutput::overlay`].
+    /// `CanvasOutput::overlay`.
     pub painted: bool,
     /// The selection's boxes, the words' frame, handle outlines, a drag's marks.
     pub accent: Color32,
@@ -51,7 +51,7 @@ pub struct OverlayStyle {
     /// The length of a dash and of the gap after it, in screen points.
     pub dash: (f32, f32),
     /// The side of a handle, in screen points; presses take a handle within
-    /// [`crate::HANDLE_REACH`] of its centre or its edge, whichever reaches farther.
+    /// `HANDLE_REACH` of its centre or its edge, whichever reaches farther.
     pub handle_size: f32,
     pub handle_shape: HandleShape,
     /// The radius of a connection site, in screen points.

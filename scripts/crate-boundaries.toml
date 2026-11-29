@@ -18,6 +18,7 @@ neutral = [
     "typecore-about-build",
     "typecore-apphost",
     "typecore-author",
+    "typecore-canvas",
     "typecore-commands",
     "typecore-compose",
     "typecore-doc",

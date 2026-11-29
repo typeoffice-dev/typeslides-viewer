@@ -10,7 +10,7 @@ use typecore_text::editing::TextPos;
 
 use crate::edit::{EditState, LinkKind};
 use crate::hit::Answers;
-use crate::style::OverlayStyle;
+use typecore_canvas::style::OverlayStyle;
 
 /// How far the tint reaches past the first and the last letter, screen px.
 const REACH: f32 = 2.0;

@@ -16,11 +16,12 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use egui::{Rect as ScreenRect, Theme, Ui, pos2};
-use slideglance_canvas::{CanvasError, Highlight};
+use slideglance_canvas::CanvasError;
 use slideglance_draw::Rect;
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::search::SearchExcerpt;
+use typecore_canvas::Highlight;
 use typecore_l10n::Args;
 
 use crate::keys::{

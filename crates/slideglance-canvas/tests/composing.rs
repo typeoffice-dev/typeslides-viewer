@@ -20,12 +20,13 @@ use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, frame, harness_of};
 use slideglance_canvas::{
-    CanvasState, DeckFonts, Intent, Mode, OverlayStyle, Settled, SlideCache, Steps, UNSETTLED_LIMIT,
+    CanvasState, DeckFonts, Intent, Mode, Settled, SlideCache, Steps, UNSETTLED_LIMIT,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
+use typecore_canvas::OverlayStyle;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 use typecore_text::editing::{TextPos, TextSpan};

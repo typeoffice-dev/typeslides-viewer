@@ -25,11 +25,12 @@ use egui_kittest::Harness;
 use harness::{State, state};
 use slideglance_canvas::{
     Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache,
-    SlideSurface, Zoom,
+    SlideSurface,
 };
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
+use typecore_canvas::Zoom;
 use typecore_registry::part::PartChanges;
 
 /// The source the drawing threads draw the state's deck from.

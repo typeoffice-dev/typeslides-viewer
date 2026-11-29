@@ -7,7 +7,7 @@ use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Response, Ui};
 
 /// One pointer event of a frame with the position it carried.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Pointed {
+pub enum Pointed {
     /// A button went down at `at`.
     Press {
         button: PointerButton,
@@ -23,7 +23,7 @@ pub(crate) enum Pointed {
 impl Pointed {
     /// The pointer events of this frame, in the order they arrived. Events that carry no
     /// position (the pointer leaving) and the other buttons' releases are left out.
-    pub(crate) fn of_frame(ui: &Ui) -> Vec<Self> {
+    pub fn of_frame(ui: &Ui) -> Vec<Self> {
         ui.input(|i| {
             i.events
                 .iter()
@@ -56,7 +56,7 @@ impl Pointed {
 /// no other layer above it there, and, where the pointer still stands, with no widget of the
 /// same layer above it either (the response's own hit test, which sees only the pointer's
 /// latest position).
-pub(crate) fn lands(ui: &Ui, response: &Response, rect: Rect, at: Pos2) -> bool {
+pub fn lands(ui: &Ui, response: &Response, rect: Rect, at: Pos2) -> bool {
     rect.contains(at)
         && ui
             .ctx()

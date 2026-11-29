@@ -16,9 +16,9 @@ use slideglance_doc::DeckModel;
 use support::Framed;
 use typecore_l10n::Language;
 
-use slideglance_canvas::Zoom;
 use slideglance_viewer::{View, Viewer};
 use support::live::{DECK_FACE, Live, replace_in};
+use typecore_canvas::Zoom;
 
 /// The deck the window shows and the deck the session's build holds are one deck, before and
 /// after an edit from outside: the window keeps no copy.

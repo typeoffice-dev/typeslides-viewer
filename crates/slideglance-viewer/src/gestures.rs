@@ -6,7 +6,7 @@
 //! rows once each time the fingers pass the table's distances.
 
 use egui::{Context, Event, MouseWheelUnit, Rect};
-use slideglance_canvas::ZOOM_STEPS;
+use typecore_canvas::ZOOM_STEPS;
 use typecore_look::gesture::Swipe;
 
 use crate::Viewer;

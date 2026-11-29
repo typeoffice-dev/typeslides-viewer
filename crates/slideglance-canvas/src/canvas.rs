@@ -23,23 +23,23 @@ use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
-use crate::drag_tip::{self, TipLabels};
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache, picture_scale};
-use crate::edit::{
-    Asked, Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level,
-};
-use crate::handle::handles;
-use crate::highlight::{Highlight, MarkSlot};
+use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
 use crate::hit::{Answers, Laid};
 use crate::linked_marks::{self, LinkedMark};
 use crate::notes::NotesCache;
-use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
-use crate::pointed::{Pointed, lands};
-use crate::style::{HandleShape, OverlayStyle};
-use crate::surface::{SlideSurface, Surface};
-use crate::transform::{Arrangement, SlideTransform, Zoom};
+use crate::slide_surface::SlideSurface;
 use crate::view_lines::{self, ViewLines};
+use typecore_canvas::drag_tip::{self, TipLabels};
+use typecore_canvas::handle::Handle;
+use typecore_canvas::handle::handles;
+use typecore_canvas::highlight::{Highlight, MarkSlot};
+use typecore_canvas::place::{Mark, SlideLayout};
+use typecore_canvas::pointed::{Pointed, lands};
+use typecore_canvas::style::{HandleShape, OverlayStyle};
+use typecore_canvas::surface::Surface;
+use typecore_canvas::transform::{Arrangement, SlideTransform, Zoom};
 use typecore_registry::part::PartChanges;
 
 /// What the canvas does with input.
@@ -943,10 +943,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
         }
         if self.mode == Mode::Edit {
-            out.marks = Some(MarkSlot {
-                at: painter.add(Shape::Noop),
-                painter: painter.clone(),
-            });
+            out.marks = Some(MarkSlot::new(painter.clone(), painter.add(Shape::Noop)));
         }
         let pointer = out.response.hover_pos();
         let zoomed = f64::from(t.scale);

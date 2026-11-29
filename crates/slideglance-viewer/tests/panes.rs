@@ -11,13 +11,13 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_canvas::Zoom;
 use slideglance_doc::DeckModel;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{OpenView, OpenZoom};
 use slideglance_viewer::{HitPlace, View, Viewer};
 use support::{commented_deck, common, deck_in, scratch, viewer_in};
+use typecore_canvas::Zoom;
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Session;
 

@@ -15,8 +15,8 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, Pos2, pos2};
 use harness::{State, click, harness_of, state_of};
 use slideglance_canvas::{
-    Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, End, Handle, Intent, Mode,
-    Overlay, Settled, Side, SlideCache, SlideTransform, Target,
+    Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, Intent, Mode, Overlay, Settled,
+    SlideCache, Target,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Point};
@@ -24,6 +24,7 @@ use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::{ElementGeometry, PlacedSite};
 use slideglance_session::SlidesSession;
+use typecore_canvas::{End, Handle, Side, SlideTransform};
 use typecore_model::element::ElementKind;
 use typecore_session::Session;
 use typecore_session::SourcePatch;

@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Ui};
 use slideglance_author::edit::EffectEdit;
-use slideglance_canvas::SlideTransform;
 use slideglance_draw::NodeKey;
 use slideglance_model::effects::effect_rows;
 use slideglance_panels::tokens::window::ANIMATIONS_WIDTH;
@@ -25,6 +24,7 @@ use slideglance_panels::{
     SlideEffect, animation_tags, effect_items, shape_selected, slide_effects,
 };
 use slideglance_playback::{At, NextChange, Skipped, SlideTimeline};
+use typecore_canvas::SlideTransform;
 use typecore_look::pace::ask_next_frame;
 use typecore_look::widgets::{Edge, Sheet, Surface, WindowLayout};
 

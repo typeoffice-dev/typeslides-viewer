@@ -7,7 +7,7 @@
 //! [`GridTracks::cell_at`], [`GridTracks::area`]); the canvas only turns slide px into EMU and
 //! back. A [`SlideLayout`] belongs to one build of one slide: the caller makes it again from
 //! the build that redrew the slide, as the canvas draws the slide again
-//! ([`crate::CanvasState::invalidate`]).
+//! (`CanvasState::invalidate`).
 
 use std::collections::{BTreeMap, BTreeSet};
 

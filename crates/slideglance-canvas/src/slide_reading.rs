@@ -20,7 +20,7 @@ use slideglance_model::deck::Slide;
 use slideglance_model::schema::p;
 use typecore_model::schema::a;
 
-use crate::reading::Reading;
+use typecore_canvas::reading::Reading;
 
 /// The elements of `slide` a screen reader reads, in reading order.
 #[must_use]

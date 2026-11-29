@@ -12,7 +12,6 @@
 use std::sync::Arc;
 
 use egui::{Context, Pos2, Rect, Response, Ui, pos2};
-use slideglance_canvas::SlideTransform;
 use slideglance_doc::InkEditError;
 use slideglance_model::deck::Deck;
 use slideglance_render::slide_size;
@@ -20,6 +19,7 @@ use slideglance_session::SlidesSession;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SlidesThread;
 use slideglance_session::{InkSaved, SlidesError};
+use typecore_canvas::SlideTransform;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use typecore_model::ink::{InkPoint, InkRasterOp, InkTrace};

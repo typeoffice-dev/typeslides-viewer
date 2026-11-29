@@ -53,7 +53,7 @@ use self::band::{Change, changed, items_within};
 use crate::drawn::{CanvasError, DrawnSlide};
 use crate::edit::{EditState, Retouched};
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
-use crate::place::SlideLayout;
+use typecore_canvas::place::SlideLayout;
 
 /// The edits of one element's words drawn before they are built: the element, its table
 /// cell, and each edit's range and text in order.

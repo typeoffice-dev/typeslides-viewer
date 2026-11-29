@@ -12,13 +12,13 @@ mod common;
 use common::app_fonts;
 use egui::{Modifiers, pos2};
 use slideglance_canvas::{
-    Answers, Attach, DeckFonts, Dragged, EditState, End, Handle, Intent, Overlay, Side, SlideCache,
-    SlideTransform,
+    Answers, Attach, DeckFonts, Dragged, EditState, Intent, Overlay, SlideCache,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
+use typecore_canvas::{End, Handle, Side, SlideTransform};
 use typecore_session::Session;
 
 /// Screen points a slide px at the reading's zoom: 83 screen points an inch, 96 px an inch.
@@ -325,7 +325,7 @@ fn the_rotation_handle_turns_by_the_angle_swept_about_the_centre() {
     let s = session();
     let (drawn, [_, round, _, _]) = handles_slide(&s);
     let e = drawn.element(&round).unwrap();
-    let (_, tip) = e.rotation_handle(slideglance_canvas::ROTATION_REACH / SCALE);
+    let (_, tip) = e.rotation_handle(typecore_canvas::ROTATION_REACH / SCALE);
     let c = e.centre();
     // A quarter turn clockwise about the centre: (x, y) from the centre goes to (-y, x).
     let (dx, dy) = (tip.x - c.x, tip.y - c.y);

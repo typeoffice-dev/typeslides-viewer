@@ -25,7 +25,7 @@ use typecore_render::boxes::edit::{ElementGeometry, HitRule, PlacedSite, hits};
 use typecore_text::editing::Placed;
 
 use crate::drawn::DrawnSlide;
-use crate::place::SlideLayout;
+use typecore_canvas::place::SlideLayout;
 
 /// How far beyond a line's half width a press still lands on it, in screen points.
 pub const LINE_REACH: f64 = 7.0;

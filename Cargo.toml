@@ -20,6 +20,7 @@ slideglance-session = { path = "crates/slideglance-session", version = "0.1.0-pr
 typecore-session = { path = "crates/typecore-session", version = "0.1.0-preview.23" }
 slideglance-viewer = { path = "crates/slideglance-viewer", version = "0.1.0-preview.23" }
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "0.1.0-preview.23" }
+typecore-canvas = { path = "crates/typecore-canvas", version = "0.1.0-preview.23" }
 typecore-compose = { path = "crates/typecore-compose", version = "0.1.0-preview.23" }
 typecore-commands = { path = "crates/typecore-commands", version = "0.1.0-preview.23" }
 typecore-l10n = { path = "crates/typecore-l10n", version = "0.1.0-preview.23" }

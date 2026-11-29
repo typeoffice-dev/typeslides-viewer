@@ -12,13 +12,13 @@
 //! is answered with the defaults too but is never overwritten ([`crate::app_data`]).
 
 use serde::{Deserialize, Serialize};
-use slideglance_canvas::ZOOM_STEPS;
 use slideglance_panels::show::ShowPrefs;
 pub use slideglance_panels::show::prefs::{
     BarPlace, BarSize, DrawBars, Edge, EraserSize, InkColour, LaserColour, PenWidth, ShowBars,
     ShowDisplay, ToolsBar,
 };
 pub use typecore_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE_SCHEMA};
+use typecore_canvas::ZOOM_STEPS;
 use typecore_l10n::{Language, Message, choose};
 use typecore_look::form::StatusBarSize;
 

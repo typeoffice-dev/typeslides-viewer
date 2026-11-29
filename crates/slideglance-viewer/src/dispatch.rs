@@ -7,7 +7,7 @@
 //! bar can ask for every command each frame and a writer's edit adds nothing per slide.
 
 use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
-use slideglance_canvas::{ZOOM_STEPS, Zoom};
+use typecore_canvas::{ZOOM_STEPS, Zoom};
 use typecore_l10n::Key as TextKey;
 
 use crate::commands::{Command, Need, Notation, commands, shortcut_text};

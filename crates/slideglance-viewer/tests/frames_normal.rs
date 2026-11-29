@@ -22,10 +22,10 @@ use std::path::Path;
 use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_canvas::Zoom;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, commented_deck, deck_in, framed, scratch, settle, status_bar, viewer_in};
+use typecore_canvas::Zoom;
 use typecore_l10n::{Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

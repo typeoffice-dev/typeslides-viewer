@@ -21,7 +21,6 @@ use egui::{
     PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, ViewportCommand, pos2,
     vec2,
 };
-use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
@@ -33,6 +32,7 @@ use slideglance_viewer::commands::{
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};
+use typecore_canvas::Zoom;
 use typecore_commands::{Chord, Input, MenuRow};
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
