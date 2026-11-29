@@ -140,7 +140,7 @@ pub(super) fn presenter_parts_snapshot() {
         let texture = picture(ui).id();
         let t = |id: &'static str| copy(&s.l10n, id);
         let look = &s.look;
-        Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
+        Surface::DarkPanel.frame(colors(ui)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
@@ -278,7 +278,7 @@ pub(super) fn command_buttons_snapshot() {
                 ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::SlideText), false));
                 ui.horizontal(|ui| row(ui, Place::ToolbarIcon, Some(Icon::SlideText), false));
             });
-        Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
+        Surface::DarkPanel.frame(colors(ui)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::DismissCircle), true));
         });

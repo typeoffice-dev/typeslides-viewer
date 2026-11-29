@@ -1922,7 +1922,7 @@ fn labels_and_notice_snapshot() {
                 );
                 ui.add(Label::new(copy(l10n, "w-slide-position")).tone(Tone::Status));
                 ui.add(Label::new(copy(l10n, "w-find-none")).tone(Tone::Error));
-                Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
+                Surface::DarkPanel.frame(colors(ui)).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
                 });

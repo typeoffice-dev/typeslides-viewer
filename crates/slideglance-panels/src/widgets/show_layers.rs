@@ -13,7 +13,7 @@ use egui::{
 use slideglance_look::Look;
 use slideglance_look::form::Metrics;
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::{LINE_WIDTH, menu, show};
+use slideglance_look::tokens::{LINE_WIDTH, dark, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 use typecore_l10n::ScreenText;
 
@@ -587,7 +587,7 @@ impl BlankScreen {
     pub fn new(white: bool, name: ScreenText) -> Self {
         let color = match white {
             true => show::WHITE,
-            false => show::BLACK,
+            false => dark::BLACK,
         };
         BlankScreen { color, name }
     }
@@ -746,7 +746,7 @@ impl<'a> ShowGrid<'a> {
     pub fn show(mut self, ui: &mut Ui) -> GridOutcome {
         let whole = ui.available_rect_before_wrap();
         ui.painter()
-            .rect_filled(whole, CornerRadius::ZERO, show::PRESENTER);
+            .rect_filled(whole, CornerRadius::ZERO, dark::PANEL);
         let screen = whole.intersect(ui.ctx().content_rect());
         let mut inside = ui.new_child(UiBuilder::new().max_rect(screen));
         let ui = &mut inside;
@@ -776,7 +776,7 @@ impl<'a> ShowGrid<'a> {
                 let heading_galley = ui.painter().layout_no_wrap(
                     self.heading.as_str().to_owned(),
                     heading,
-                    show::TEXT,
+                    dark::TEXT,
                 );
                 let heading_height = heading_galley.size().y;
                 let height = (show::GRID_TOP + show::GRID_HEADING_GAP) * k
@@ -788,7 +788,7 @@ impl<'a> ShowGrid<'a> {
                 let heading_at = pos2(left, content.top() + show::GRID_TOP * k);
                 let top = heading_at.y + heading_height + show::GRID_HEADING_GAP * k;
                 let heading_rect = Rect::from_min_size(heading_at, heading_galley.size());
-                ui.painter().galley(heading_at, heading_galley, show::TEXT);
+                ui.painter().galley(heading_at, heading_galley, dark::TEXT);
                 let title = self.heading.as_str().to_owned();
                 ui.interact(
                     heading_rect,
@@ -869,7 +869,7 @@ impl<'a> ShowGrid<'a> {
                         None => painter.rect_filled(
                             rect,
                             CornerRadius::ZERO,
-                            show::LINE.gamma_multiply(opacity),
+                            dark::LINE.gamma_multiply(opacity),
                         ),
                     };
                     if i == chosen {
@@ -885,7 +885,7 @@ impl<'a> ShowGrid<'a> {
                         Align2::LEFT_TOP,
                         label.as_str(),
                         number.clone(),
-                        show::TEXT,
+                        dark::TEXT,
                     );
                     if response.clicked() {
                         pressed = Some(i);

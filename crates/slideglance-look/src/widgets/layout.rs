@@ -27,7 +27,7 @@ use super::variant_bar::VariantBar;
 use crate::form::{Form, Metrics};
 use crate::palette::{Palette, colors};
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
-use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show, touch, variants};
+use crate::tokens::{LINE_WIDTH, RESIZE_REACH, dark, touch, variants};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,10 +44,10 @@ pub enum Surface {
     Menu,
     /// The status bar.
     Status,
-    /// The slide show, and what the reading view leaves around its slide.
-    Show,
-    /// The presenter view.
-    Presenter,
+    /// A page shown on the whole screen, and what a window view leaves around its page.
+    Dark,
+    /// The dark panel beside a page shown on the whole screen.
+    DarkPanel,
 }
 
 impl Surface {
@@ -61,15 +61,15 @@ impl Surface {
             Surface::Pane => p.pane,
             Surface::Menu => p.menu_fill,
             Surface::Status => p.status,
-            Surface::Show => show::BLACK,
-            Surface::Presenter => show::PRESENTER,
+            Surface::Dark => dark::BLACK,
+            Surface::DarkPanel => dark::PANEL,
         }
     }
 
     /// Whether text and lines on it are drawn light.
     #[must_use]
     pub fn dark(self) -> bool {
-        matches!(self, Surface::Show | Surface::Presenter)
+        matches!(self, Surface::Dark | Surface::DarkPanel)
     }
 
     /// A frame filling its area with the surface's colour, with no margin.
@@ -230,26 +230,26 @@ impl<'u> WindowLayout<'u> {
         self.ends_bar(id, panel, m.status_gap, left, right)
     }
 
-    /// The reading view's bar in the band under its slide: [`show::READING_BAR_HEIGHT`] on the
-    /// show's black, `left` drawn at its left end and `right` at its right end as the status bar
-    /// draws its groups, [`show::READING_BAR_GAP`] apart, every part on the bar's centre line,
-    /// with no line above it: the band it stands in is the black the slide leaves (viewer.md
+    /// The bar in the band under a page shown in a window view: [`dark::BAR_HEIGHT`] on the
+    /// dark surface's black, `left` drawn at its left end and `right` at its right end as the
+    /// status bar draws its groups, [`dark::BAR_GAP`] apart, every part on the bar's centre
+    /// line, with no line above it: the band it stands in is the black the page leaves (viewer.md
     /// 「치수」 읽기용 보기 · 읽기 막대).
-    pub fn reading_bar<L, R>(
+    pub fn page_bar<L, R>(
         &mut self,
         left: impl FnOnce(&mut Ui) -> L,
         right: impl FnOnce(&mut Ui) -> R,
     ) -> (L, R) {
         let id = self.part_id("reading", Edge::Bottom);
         let band = self.band(Some(Edge::Bottom));
-        let frame = Surface::Show
+        let frame = Surface::Dark
             .frame(colors(self.ui))
-            .inner_margin(Margin::symmetric(show::READING_BAR_MARGIN, 0) + band);
+            .inner_margin(Margin::symmetric(dark::BAR_MARGIN, 0) + band);
         let panel = Panel::bottom(id)
-            .exact_size(show::READING_BAR_HEIGHT + f32::from(band.bottom))
+            .exact_size(dark::BAR_HEIGHT + f32::from(band.bottom))
             .frame(frame)
             .show_separator_line(false);
-        self.ends_bar(id, panel, show::READING_BAR_GAP, left, right)
+        self.ends_bar(id, panel, dark::BAR_GAP, left, right)
     }
 
     /// The bottom `panel` (its id `id`) with a group at each end `gap` apart: the right one
@@ -550,7 +550,7 @@ fn along(band: Margin, edge: Edge) -> f32 {
 /// 보기).
 pub fn rule(ui: &mut Ui, surface: Surface) -> Response {
     let color = if surface.dark() {
-        show::LINE
+        dark::LINE
     } else {
         colors(ui).line
     };

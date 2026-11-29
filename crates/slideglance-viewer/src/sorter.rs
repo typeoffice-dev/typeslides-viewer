@@ -15,9 +15,8 @@ use std::sync::Arc;
 use egui::{Key, Ui, vec2};
 use slideglance_canvas::Need;
 use slideglance_look::Icon;
-use slideglance_look::tokens::slides::{
-    SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
-};
+use slideglance_look::tokens::list::{SECTION_HEIGHT, SECTION_INSET};
+use slideglance_look::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use slideglance_panels::keys::VIEWER_SLIDES_STATE_PENDING;
 use slideglance_panels::{

@@ -39,7 +39,7 @@ impl Viewer {
             let title = self
                 .reading_title()
                 .unwrap_or_else(|| self.l10n.text(VIEWER_WINDOW_TITLE));
-            let bar = TitleBar::reading(&self.look, window_buttons, title);
+            let bar = TitleBar::slim(&self.look, window_buttons, title);
             self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
             return;
         }
@@ -47,7 +47,7 @@ impl Viewer {
             let title = self
                 .presenter_title()
                 .unwrap_or_else(|| self.l10n.text(VIEWER_WINDOW_TITLE));
-            let bar = TitleBar::presenter(&self.look, window_buttons, title);
+            let bar = TitleBar::slim_dark(&self.look, window_buttons, title);
             self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
             return;
         }

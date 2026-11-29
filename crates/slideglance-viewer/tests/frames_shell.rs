@@ -32,7 +32,7 @@ use egui::{
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
 use slideglance_look::palette::{DARK, LIGHT};
-use slideglance_look::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
+use slideglance_look::tokens::dark::{TITLE_GAP, TITLE_HEIGHT};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
@@ -559,10 +559,10 @@ fn the_reading_view_draws_its_title_bar() {
         let title = h.get_by_label(&want).rect();
         assert_eq!(
             title.left(),
-            KITTEST_MARGIN + WINDOW_BUTTONS_WIDTH + READING_TITLE_GAP,
+            KITTEST_MARGIN + WINDOW_BUTTONS_WIDTH + TITLE_GAP,
             "{language:?}"
         );
-        let middle = KITTEST_MARGIN + READING_TITLE_HEIGHT / 2.0;
+        let middle = KITTEST_MARGIN + TITLE_HEIGHT / 2.0;
         assert!(
             (title.center().y - middle).abs() <= 0.5,
             "{language:?}: the title centred at {}, the bar's centre is {middle}",

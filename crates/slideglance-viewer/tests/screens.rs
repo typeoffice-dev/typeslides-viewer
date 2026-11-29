@@ -29,9 +29,10 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
 use slideglance_look::tokens::CONTENT_WIDTH;
-use slideglance_look::tokens::show::{READING_BAR_HEIGHT, READING_BAR_MARGIN};
+use slideglance_look::tokens::dark::{BAR_HEIGHT, BAR_MARGIN};
+use slideglance_look::tokens::list::SECTION_INSET;
 use slideglance_look::tokens::slides::{
-    LIST_FIRST, LIST_HEADER_GAP, SECTION_INSET, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+    LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
 };
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
@@ -309,7 +310,7 @@ fn the_reading_bar_stands_on_one_centre_line_at_three_widths() {
         // The slide is drawn by the canvas's threads, as the show draws a slide at rest.
         support::settle(&mut h, |v| v);
         let bottom = height - HARNESS_MARGIN;
-        let middle = bottom - READING_BAR_HEIGHT / 2.0;
+        let middle = bottom - BAR_HEIGHT / 2.0;
         let rect = |label: &str| h.get_by_label(label).rect();
         let parts = [&previous, &position, &next, &end].map(|l| (l.clone(), rect(l)));
         // Within a pixel of the bar's centre (egui rounds each part to whole pixels), and every
@@ -322,11 +323,11 @@ fn the_reading_bar_stands_on_one_centre_line_at_three_widths() {
                 part.center().y
             );
             assert!(
-                part.top() >= bottom - READING_BAR_HEIGHT,
+                part.top() >= bottom - BAR_HEIGHT,
                 "{width}: 「{label}」 {part:?}"
             );
         }
-        let margin = f32::from(READING_BAR_MARGIN);
+        let margin = f32::from(BAR_MARGIN);
         assert_eq!(
             parts[0].1.left(),
             HARNESS_MARGIN + margin,

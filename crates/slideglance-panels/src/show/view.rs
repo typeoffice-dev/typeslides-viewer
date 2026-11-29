@@ -23,7 +23,7 @@ use slideglance_canvas::{Canvas, CanvasError, Prepared, SlideSurface, Zoom};
 use slideglance_draw::{Jump, Link, NodeKey};
 use slideglance_look::gesture::SwipeReader;
 use slideglance_look::pace::ask_next_frame;
-use slideglance_look::tokens::show::READING_BAR_HEIGHT;
+use slideglance_look::tokens::dark::BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
 use slideglance_playback::{
@@ -556,7 +556,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return;
         }
         let mut pressed = None;
-        WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
+        WindowLayout::new(ui, "show").body(Surface::Dark, |ui| {
             pressed = self.play_slide(ui);
         });
         if let Some(on) = pressed {
@@ -580,7 +580,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return;
         }
         let mut pressed = None;
-        WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
+        WindowLayout::new(ui, "show").body(Surface::Dark, |ui| {
             pressed = self.play_slide(ui);
         });
         let tools = self.show_tools(&ctx, screen);
@@ -681,7 +681,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let layout_ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "reading");
         self.title_bar(&layout_ctx, &mut layout);
-        let (back, exit) = layout.reading_bar(
+        let (back, exit) = layout.page_bar(
             |ui| self.step_controls(ui),
             |ui| {
                 self.draw_slot(ui, Place::Toolbar, ShowSlot::EndShow, true)
@@ -693,8 +693,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             self.press(command);
         }
         let mut pressed = None;
-        layout.body(Surface::Show, |ui| {
-            ui.add_space(READING_BAR_HEIGHT);
+        layout.body(Surface::Dark, |ui| {
+            ui.add_space(BAR_HEIGHT);
             pressed = self.play_slide(ui);
         });
         if let Some(on) = pressed {
@@ -711,7 +711,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let screen = ui.max_rect();
         let mut pressed = None;
         let layout = WindowLayout::new(ui, "reading");
-        layout.body(Surface::Show, |ui| pressed = self.play_slide(ui));
+        layout.body(Surface::Dark, |ui| pressed = self.play_slide(ui));
         let now = ctx.input(|i| i.time);
         let tools = self.show.as_ref().and_then(|s| s.tools.left(now));
         let mut asked = None;
@@ -820,11 +820,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return;
         };
         let bar = match *self.view {
-            View::Reading => {
-                TitleBar::reading(self.look, spec.window_buttons, spec.reading.clone())
-            }
+            View::Reading => TitleBar::slim(self.look, spec.window_buttons, spec.reading.clone()),
             View::Presenter => {
-                TitleBar::presenter(self.look, spec.window_buttons, spec.presenter.clone())
+                TitleBar::slim_dark(self.look, spec.window_buttons, spec.presenter.clone())
             }
             _ => return,
         };

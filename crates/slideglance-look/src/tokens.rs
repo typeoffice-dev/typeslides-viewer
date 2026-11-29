@@ -25,6 +25,46 @@ pub mod dark_menu {
     pub const SHORTCUT: Color32 = Color32::from_rgb(0x8A, 0x8A, 0x8A);
 }
 
+/// Dark surfaces, drawn dark in both themes: a page shown on the whole screen or in a window
+/// view, the panel beside it, and the bars and tools drawn on them (viewer.md 「치수」 발표자
+/// 보기, 슬라이드 쇼 and 읽기용 보기).
+pub mod dark {
+    use egui::Color32;
+
+    /// `#000000`: what a page shown on the whole screen or in a window view leaves around it,
+    /// and a screen with no page (viewer.md 「치수」 읽기용 보기 · 슬라이드).
+    pub const BLACK: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
+    /// `#191919`: the panel beside a page shown on the whole screen (viewer.md 「치수」 발표자
+    /// 보기).
+    pub const PANEL: Color32 = Color32::from_rgb(0x19, 0x19, 0x19);
+    /// `#A3A3A3`: text on the dark panel and on a screen with no page (viewer.md 「치수」 발표자
+    /// 보기, 슬라이드 쇼 · 끝 화면 문구).
+    pub const TEXT: Color32 = Color32::from_rgb(0xA3, 0xA3, 0xA3);
+    /// `#303030`: separators on the dark panel (viewer.md 「치수」 발표자 보기).
+    pub const LINE: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
+    /// `#B5B5B5`: the names and icons of the tools on the dark panel (viewer.md 「치수」 발표자
+    /// 보기 · 위 도구).
+    pub const TOOL_TEXT: Color32 = Color32::from_rgb(0xB5, 0xB5, 0xB5);
+    /// White at 16 % (premultiplied): a tool under the pointer on the dark surfaces (viewer.md
+    /// 「치수」 슬라이드 쇼 · 쇼 도구 막대).
+    pub const TOOL_HOVER: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
+    /// A tools bar button's icon and name in white, the name 14 points (mockup `.vw-ctl span`,
+    /// `.vw-ctl span.vk-lab`).
+    pub const TOOLS_INK: Color32 = Color32::WHITE;
+    pub const TOOLS_TEXT: f32 = 14.0;
+    /// The bar in the band under a page shown in a window view: 34 high (the band PowerPoint
+    /// leaves under a 16:9 slide in a 1600 x 1000 window), 12 from the window's sides, its
+    /// buttons and text 4 apart (viewer.md 「치수」 읽기용 보기 · 읽기 막대).
+    pub const BAR_HEIGHT: f32 = 34.0;
+    pub const BAR_MARGIN: i8 = 12;
+    pub const BAR_GAP: f32 = 4.0;
+    /// A window view's title bar: 32 high in `#FFFFFF`, its title in `#595959` starting 3.5
+    /// right of the window buttons' room (viewer.md 「치수」 읽기용 보기 · 제목 표시줄; the
+    /// capture's title starts at 85.5 in a window whose buttons take 82).
+    pub const TITLE_HEIGHT: f32 = 32.0;
+    pub const TITLE_GAP: f32 = 3.5;
+}
+
 /// How opaque a disabled button's icon is painted: the same path at 35 % (viewer.md 「아이콘」).
 pub const DISABLED_OPACITY: f32 = 0.35;
 
@@ -656,16 +696,6 @@ pub mod recent {
 pub mod show {
     use egui::{Color32, Vec2};
 
-    /// `#000000`: the slide show around its slide, its end screen, and what the reading view
-    /// leaves around the slide (viewer.md 「치수」 읽기용 보기 · 슬라이드).
-    pub const BLACK: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
-    /// `#191919`: the presenter view's background (viewer.md 「치수」 발표자 보기).
-    pub const PRESENTER: Color32 = Color32::from_rgb(0x19, 0x19, 0x19);
-    /// `#A3A3A3`: the presenter view's text and the show's end screen text (viewer.md 「치수」
-    /// 발표자 보기, 슬라이드 쇼 · 끝 화면 문구).
-    pub const TEXT: Color32 = Color32::from_rgb(0xA3, 0xA3, 0xA3);
-    /// `#303030`: the presenter view's separators (viewer.md 「치수」 발표자 보기).
-    pub const LINE: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
     /// The show's end screen text: 28 points, 64 points from the top (viewer.md 「치수」 슬라이드
     /// 쇼 · 끝 화면 문구).
     pub const END_TEXT: f32 = 28.0;
@@ -677,12 +707,6 @@ pub mod show {
     /// 경과 시간).
     pub const CLOCK_TEXT: f32 = 28.0;
     pub const CLOCK: Color32 = Color32::from_rgb(0x99, 0x99, 0x99);
-    /// `#B5B5B5`: the names and icons of the presenter view's top tools (viewer.md 「치수」 발표자
-    /// 보기 · 위 도구).
-    pub const TOOL_TEXT: Color32 = Color32::from_rgb(0xB5, 0xB5, 0xB5);
-    /// White at 16 % (premultiplied): a tool under the pointer on the dark surfaces (viewer.md 「치수」 슬라이드
-    /// 쇼 · 쇼 도구 막대).
-    pub const TOOL_HOVER: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
     /// The show tools bar (viewer.md 「치수」 슬라이드 쇼 · 쇼 도구 막대): 26 points from the
     /// screen's left and 30 from its bottom, 8 points inside, buttons 44 by 44 points 4 apart,
     /// corners 14, `#191919` at 78 % with a border of white at 12 % (premultiplied). It shows for
@@ -696,12 +720,11 @@ pub mod show {
     pub const TOOLS_FILL: Color32 = Color32::from_rgba_premultiplied(20, 20, 20, 199);
     pub const TOOLS_BORDER: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 31);
     pub const TOOLS_SHOWN: f64 = 3.0;
-    /// A tools bar button's icon and name in white, the hover under it rounded 8 (mockup
-    /// `.vw-ctl span`); a named button (「쇼 마침」) puts its 14 point name 8 points after its icon,
-    /// 10 points inside its left end and 14 inside its right (mockup `.vw-ctl span.vk-lab`).
-    pub const TOOLS_INK: Color32 = Color32::WHITE;
+    /// A tools bar button's hover is rounded 8 (mockup `.vw-ctl span`); a named button (「쇼
+    /// 마침」) puts its name ([`super::dark::TOOLS_TEXT`] points, [`super::dark::TOOLS_INK`]) 8
+    /// points after its icon, 10 points inside its left end and 14 inside its right (mockup
+    /// `.vw-ctl span.vk-lab`).
     pub const TOOLS_HOVER_RADIUS: u8 = 8;
-    pub const TOOLS_TEXT: f32 = 14.0;
     pub const TOOLS_LABEL_GAP: f32 = 8.0;
     pub const TOOLS_LABEL_LEFT: f32 = 10.0;
     pub const TOOLS_LABEL_RIGHT: f32 = 14.0;
@@ -716,17 +739,6 @@ pub mod show {
     /// 노트).
     pub const NOTES_TEXT: f32 = 22.0;
     pub const NOTES: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
-    /// The reading view's bar in the band under its slide: 34 high (the band PowerPoint leaves
-    /// under a 16:9 slide in a 1600 x 1000 window), 12 from the window's sides, its buttons and
-    /// text 4 apart (viewer.md 「치수」 읽기용 보기 · 읽기 막대).
-    pub const READING_BAR_HEIGHT: f32 = 34.0;
-    pub const READING_BAR_MARGIN: i8 = 12;
-    pub const READING_BAR_GAP: f32 = 4.0;
-    /// The reading view's title bar: 32 high in `#FFFFFF`, its title in `#595959` starting
-    /// 3.5 right of the window buttons' room (viewer.md 「치수」 읽기용 보기 · 제목 표시줄; the
-    /// capture's title starts at 85.5 in a window whose buttons take 82).
-    pub const READING_TITLE_HEIGHT: f32 = 32.0;
-    pub const READING_TITLE_GAP: f32 = 3.5;
     /// The pen's six ink colours, red first (viewer.md 「보기」 펜): `#D13438`, `#0063B1`,
     /// `#107C10`, `#FFB900`, `#000000`, `#FFFFFF`.
     pub const INK_COLORS: [Color32; 6] = [
@@ -1125,6 +1137,44 @@ pub mod touch {
     pub const EDGE: f32 = 16.0;
 }
 
+/// A list whose rows fall into named groups (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글,
+/// 끌어 놓을 자리).
+pub mod list {
+    /// A section header's text size.
+    pub const SECTION_TEXT: f32 = 12.0;
+    /// A section header's height and the space before its text (왼쪽 6, 위 6).
+    pub const SECTION_HEIGHT: f32 = 24.0;
+    pub const SECTION_INSET: f32 = 6.0;
+    /// The line a list draws where dragged rows or a dragged section would drop, in the accent
+    /// colour.
+    pub const DROP_LINE: f32 = 2.0;
+    /// How near a list's top or bottom edge a drag scrolls the list toward it, and how far it
+    /// scrolls in one frame there.
+    pub const DRAG_SCROLL_EDGE: f32 = 32.0;
+    pub const DRAG_SCROLL_STEP: f32 = 12.0;
+}
+
+/// A page's preview and its card (viewer.md 「상태와 문구」 빌드하는 중, 「치수」 창 · 그리지 못한
+/// 슬라이드).
+pub mod preview {
+    use egui::{Color32, Shadow};
+
+    /// A preview whose picture is still being drawn: stripes of the palette's `page_pending`
+    /// and `page_pending_stripe`, each 8 points across, at 135 degrees.
+    pub const PENDING_WIDTH: f32 = 8.0;
+    /// The card in the place of a page that could not be drawn (mockup `.vw-fail`): the space
+    /// between its icon, title and reason, the title's and the reason's sizes, and its shadow.
+    pub const FAILED_GAP: f32 = 10.0;
+    pub const FAILED_TITLE: f32 = 16.0;
+    pub const FAILED_REASON: f32 = 13.0;
+    pub const FAILED_SHADOW: Shadow = Shadow {
+        offset: [0, 1],
+        blur: 4,
+        spread: 0,
+        color: Color32::from_black_alpha(64),
+    };
+}
+
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러
 /// 슬라이드).
 pub mod slides {
@@ -1142,10 +1192,6 @@ pub mod slides {
     /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
     /// · 미리 보기).
     pub const CHOSEN_WIDTH: f32 = 3.0;
-    /// A preview whose picture is still being drawn: stripes of the palette's `page_pending`
-    /// and `page_pending_stripe`, each 8 points across, at 135 degrees (viewer.md 「상태와 문구」
-    /// 빌드하는 중).
-    pub const PENDING_WIDTH: f32 = 8.0;
     /// The space a slide fitted to the normal view's slide area (「창에 맞춤」) leaves on every
     /// side of it (viewer.md 「치수」 창 · 슬라이드 영역).
     pub const FIT_MARGIN: f32 = 28.0;
@@ -1154,24 +1200,11 @@ pub mod slides {
     /// How opaque the plate under a hidden slide's eye mark is (viewer.md 「색」 숨긴 슬라이드
     /// 표시: 90 %).
     pub const HIDDEN_PLATE_OPACITY: f32 = 0.9;
-    /// A section header's text size (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글).
-    pub const SECTION_TEXT: f32 = 12.0;
     /// A slide number's text size under a preview (viewer.md 「치수」 여러 슬라이드 · 번호).
     pub const NUMBER_TEXT: f32 = 13.0;
     /// The space between a preview and its number below it (viewer.md 「치수」 여러 슬라이드 ·
     /// 번호: 미리 보기 아래 12).
     pub const NUMBER_GAP: f32 = 12.0;
-    /// A section header's height and the space before its text (viewer.md 「치수」 여러
-    /// 슬라이드 · 섹션 머리글: 왼쪽 6, 위 6).
-    pub const SECTION_HEIGHT: f32 = 24.0;
-    pub const SECTION_INSET: f32 = 6.0;
-    /// The line a list draws where dragged slides or a dragged section would drop, in the
-    /// accent colour (viewer.md 「치수」 여러 슬라이드 · 끌어 놓을 자리).
-    pub const DROP_LINE: f32 = 2.0;
-    /// How near a list's top or bottom edge a drag scrolls the list toward it, and how far it
-    /// scrolls in one frame there (viewer.md 「치수」 여러 슬라이드 · 끌어 놓을 자리).
-    pub const DRAG_SCROLL_EDGE: f32 = 32.0;
-    pub const DRAG_SCROLL_STEP: f32 = 12.0;
     /// Where the sorter's first row stands: 40 from the workspace's top (viewer.md 「치수」 여러
     /// 슬라이드 · 미리 보기).
     pub const SORTER_TOP: f32 = 40.0;
@@ -1180,7 +1213,8 @@ pub mod slides {
     pub const LIST_FIRST: f32 = 41.0;
     /// The space between a section header and the first preview under it in the slide list: the
     /// first preview's 41 less the header's 6 above and its own height.
-    pub const LIST_HEADER_GAP: f32 = LIST_FIRST - SECTION_INSET - SECTION_HEIGHT;
+    pub const LIST_HEADER_GAP: f32 =
+        LIST_FIRST - super::list::SECTION_INSET - super::list::SECTION_HEIGHT;
     /// A sorter preview's width with its border: 200 (viewer.md 「치수」 여러 슬라이드 · 미리
     /// 보기: 200 × 112.5).
     pub const SORTER_WIDTH: f32 = 200.0;
@@ -1192,18 +1226,6 @@ pub mod slides {
     /// What a sorter row holds below its previews, the number among it: the row distance less
     /// the 112.5 a 16:9 preview 200 wide stands, so a slide of another shape keeps the space.
     pub const SORTER_ROW_GAP: f32 = SORTER_ROW - SORTER_WIDTH * 9.0 / 16.0;
-    /// The card in the place of a slide that could not be drawn (viewer.md 「치수」 창 ·
-    /// 그리지 못한 슬라이드; mockup `.vw-fail`): the space between its icon, title and reason,
-    /// the title's and the reason's sizes, and its shadow.
-    pub const FAILED_GAP: f32 = 10.0;
-    pub const FAILED_TITLE: f32 = 16.0;
-    pub const FAILED_REASON: f32 = 13.0;
-    pub const FAILED_SHADOW: Shadow = Shadow {
-        offset: [0, 1],
-        blur: 4,
-        spread: 0,
-        color: Color32::from_black_alpha(64),
-    };
 
     /// A sorter row `width` wide: how many previews it holds, as many as leave at least
     /// [`SORTER_GAP`] between them and at the ends, and the space the width left over gives
