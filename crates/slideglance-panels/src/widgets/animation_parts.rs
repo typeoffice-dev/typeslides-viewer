@@ -4,6 +4,7 @@
 //! delay and duration fields). The viewer's pane and the editor's pane each compose their own pane
 //! from these (mockup `vaTags`, `vaRow`, `vaeBar`, `vaeAdd`, `vaeField`, `vaeFold`).
 
+use crate::tokens::animations as a;
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Id, Layout, Pos2, Rect, Response, RichText,
     Role, Sense, Stroke, Ui, Widget, WidgetInfo, pos2, vec2,
@@ -11,7 +12,6 @@ use egui::{
 use slideglance_model::effects::{EffectClass, EffectStart};
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
-use typecore_look::tokens::animations as a;
 use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
 use typecore_look::widgets::{Dropdown, FoldSection, TextField, ToolbarButton};
 use typecore_look::{Icon, IconSize, Look};

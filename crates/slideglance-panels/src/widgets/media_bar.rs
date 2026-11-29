@@ -11,9 +11,10 @@ use egui::{
 };
 use typecore_l10n::ScreenText;
 
-use crate::tokens::{LINE_WIDTH, icon};
-use crate::tokens::{dark, show};
-use crate::{Icon, IconSize, Look};
+use crate::tokens::show;
+use typecore_look::tokens::dark;
+use typecore_look::tokens::{LINE_WIDTH, icon};
+use typecore_look::{Icon, IconSize, Look};
 
 /// The names the bar's buttons and track carry for the tooltip and the screen reader.
 #[derive(Clone, Debug)]

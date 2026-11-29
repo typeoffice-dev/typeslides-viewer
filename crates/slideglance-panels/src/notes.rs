@@ -13,12 +13,12 @@
 
 use std::sync::Arc;
 
+use crate::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use egui::{Ui, vec2};
 use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_render::NotesPaneOptions;
 use typecore_look::palette::{LIGHT, colors};
 use typecore_look::tokens::text::NOTES as NOTES_TEXT;
-use typecore_look::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typecore_panels::PanelEnv;
 

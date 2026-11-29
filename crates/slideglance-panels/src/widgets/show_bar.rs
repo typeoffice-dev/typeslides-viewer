@@ -4,13 +4,14 @@
 //! bar's groups. The bar's place is computed from its edge and its share along it, so it stands
 //! where the settings keep it from the first frame.
 
+use crate::tokens::show;
+use crate::widgets::{BarMetrics, allocate_item};
 use egui::{
     Align2, Area, Context, CornerRadius, Frame, Id, InnerResponse, Order, Pos2, Rect, Response,
     Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_l10n::ScreenText;
-use typecore_look::tokens::{LINE_WIDTH, dark, show};
-use typecore_look::widgets::{BarMetrics, allocate_item};
+use typecore_look::tokens::{LINE_WIDTH, dark};
 use typecore_look::{Icon, IconSize, Look};
 
 use super::show_layers::ink_color;

@@ -10,11 +10,12 @@ use egui::{
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
+use typecore_look::Look;
 use typecore_look::palette::colors;
 use typecore_look::widgets::Surface;
-use typecore_look::{Look, tokens};
 
 use super::{NumberPlace, SlideTile};
+use crate::tokens::slides;
 use crate::widgets::{test_app_fonts, test_resources};
 
 const SIZE: egui::Vec2 = vec2(160.0, 90.0);
@@ -138,7 +139,7 @@ fn a_hidden_preview_is_drawn_at_45_percent() {
         channel_gap(centre(previews[0]), picture()) <= 1,
         "the visible preview"
     );
-    let k = tokens::slides::HIDDEN_OPACITY;
+    let k = slides::HIDDEN_OPACITY;
     // 45 % of the picture over the panel, in the channel values the tile blends them in.
     let expected = panel.lerp_to_gamma(picture(), k);
     assert_eq!(k, 0.45);

@@ -52,10 +52,8 @@ use crate::keys::{
     VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::shown::Shown;
-use typecore_look::widgets::{
-    ClickHighlight, CommandButton, EndScreen, FailedPage, Place, ShowToolButton, ShowTools,
-    TriggerSpot,
-};
+use crate::widgets::{ClickHighlight, EndScreen, ShowToolButton, ShowTools, TriggerSpot};
+use typecore_look::widgets::{CommandButton, FailedPage, Place};
 
 /// How long the show stands still before it draws ahead, in ms.
 const AHEAD_AFTER_MS: u32 = 150;

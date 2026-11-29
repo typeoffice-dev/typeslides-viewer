@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use crate::tokens::show;
 use egui::epaint::{Mesh, PathShape, PathStroke};
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Popup, PopupCloseBehavior, Pos2,
@@ -14,7 +15,7 @@ use typecore_l10n::ScreenText;
 use typecore_look::Look;
 use typecore_look::form::Metrics;
 use typecore_look::palette::colors_of;
-use typecore_look::tokens::{LINE_WIDTH, dark, menu, show};
+use typecore_look::tokens::{LINE_WIDTH, dark, menu};
 use typecore_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
 use crate::show::ink::ruler::{self, Ruler};

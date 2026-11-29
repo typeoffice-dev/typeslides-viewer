@@ -21,6 +21,10 @@ const DRAWING: [&str; 5] = [
     "../apps",
 ];
 
+/// The token file under those folders: the presentation's parts write their colours there, as
+/// the look writes its own in its palette and tokens.
+const TOKENS: [&str; 1] = ["slideglance-panels/src/tokens.rs"];
+
 /// Test-only sources under those folders: the widget galleries paint a sample picture.
 const TEST_ONLY: [&str; 2] = [
     "slideglance-viewer/src/components/gallery.rs",
@@ -72,7 +76,7 @@ fn no_widget_or_screen_writes_a_colour_in_place() {
     assert!(files.len() > 40, "the drawing sources were found");
     let mut found = Vec::new();
     for file in &files {
-        if TEST_ONLY.iter().any(|t| file.ends_with(t)) {
+        if TEST_ONLY.iter().chain(&TOKENS).any(|t| file.ends_with(t)) {
             continue;
         }
         let text = std::fs::read_to_string(file).expect("a source reads");

@@ -1,8 +1,8 @@
 //! The colours the settings' ink and laser choices draw with (viewer.md 「보기」 펜, 「설정」
 //! 슬라이드 쇼): the pen menu's six and the laser pointer's three.
 
+use crate::tokens::show::{INK_COLORS, LASER_COLORS};
 use egui::Color32;
-use typecore_look::tokens::show::{INK_COLORS, LASER_COLORS};
 
 use crate::show::prefs::{InkColour, LaserColour};
 

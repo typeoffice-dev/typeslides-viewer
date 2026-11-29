@@ -28,8 +28,8 @@
 
 use std::collections::HashMap;
 
+use crate::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 use egui::{Pos2, Rect, Vec2, ViewportId, pos2, vec2};
-use typecore_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 use typecore_model::ink::InkEffect;
 
 use super::ink::aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
@@ -85,7 +85,7 @@ impl Tool {
     }
 }
 
-/// A pen colour: one of the pen menu's (`typecore_look::tokens::show::INK_COLORS`), or
+/// A pen colour: one of the pen menu's (`crate::tokens::show::INK_COLORS`), or
 /// the one the deck's show settings state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InkColor {
@@ -108,7 +108,7 @@ pub enum Nib {
 }
 
 /// The effect pens the picker offers, in the order of their swatches
-/// (`typecore_look::tokens::show::EFFECT_COLORS`); the pencil has a button of its own.
+/// (`crate::tokens::show::EFFECT_COLORS`); the pencil has a button of its own.
 pub const EFFECT_PENS: [InkEffect; 8] = [
     InkEffect::Galaxy,
     InkEffect::Rainbow,
@@ -620,7 +620,7 @@ impl Ink {
 
 /// Half the widest part of a nib, in slide heights.
 fn nib_reach(nib: Nib) -> f32 {
-    use typecore_look::tokens::show::{HIGHLIGHTER_NIB, PEN_WIDTH};
+    use crate::tokens::show::{HIGHLIGHTER_NIB, PEN_WIDTH};
     match nib {
         Nib::Pen | Nib::Effect(_) => PEN_WIDTH / 2.0,
         Nib::Highlighter => HIGHLIGHTER_NIB.y / 2.0,

@@ -88,17 +88,41 @@ pub struct RecentList<'a> {
     look: &'a Look,
     l10n: &'a Localizer,
     entries: &'a [RecentEntry],
+    texts: &'a RecentTexts,
     row_menu: Option<ScreenText>,
 }
 
+/// The words of a recent list that name what the app opens, which the app gives: the heading of
+/// the names' column (「최근 프레젠테이션」) and the sentence for an empty list.
+#[derive(Clone, Debug)]
+pub struct RecentTexts {
+    pub title: ScreenText,
+    pub none: ScreenText,
+}
+
+/// The words of a start page that name what the app opens: the drop hint beside 「찾아보기…」 and
+/// the recent list's.
+#[derive(Clone, Debug)]
+pub struct StartTexts {
+    pub hint: ScreenText,
+    pub recent: RecentTexts,
+}
+
 impl<'a> RecentList<'a> {
-    /// The list of `entries`, most recent first, its headings in `l10n`'s language.
+    /// The list of `entries`, most recent first, its headings in `l10n`'s language and the
+    /// app's words `texts`.
     #[must_use]
-    pub fn new(look: &'a Look, l10n: &'a Localizer, entries: &'a [RecentEntry]) -> Self {
+    pub fn new(
+        look: &'a Look,
+        l10n: &'a Localizer,
+        entries: &'a [RecentEntry],
+        texts: &'a RecentTexts,
+    ) -> Self {
         RecentList {
             look,
             l10n,
             entries,
+            texts,
             row_menu: None,
         }
     }
@@ -137,10 +161,10 @@ impl<'a> RecentList<'a> {
         // The date column keeps its width; the name and the location, which are the
         // presentation's own words and end in an ellipsis, share what is left, the location
         // at most LOCATION_COLUMN, neither narrower than its heading.
-        let heading_width = |key| {
+        let heading_width = |text: &ScreenText| {
             line(
                 ui,
-                &self.l10n.text(key),
+                text,
                 text::SMALL,
                 FontFamily::Proportional,
                 colors(ui).ink_2,
@@ -151,10 +175,10 @@ impl<'a> RecentList<'a> {
         let shared =
             (width - ROW_PADDING.0 * 2.0 - ICON_COLUMN - modified_column - COLUMN_GAP * 3.0)
                 .max(0.0);
-        let name_min = heading_width(keys::LOOK_RECENT_TITLE);
+        let name_min = heading_width(&self.texts.title);
         let location_column = (shared - name_min)
             .min(LOCATION_COLUMN)
-            .max(heading_width(keys::LOOK_RECENT_LOCATION));
+            .max(heading_width(&self.l10n.text(keys::LOOK_RECENT_LOCATION)));
         let name_column = (shared - location_column).max(0.0);
         let columns = [
             ROW_PADDING.0 + ICON_COLUMN + COLUMN_GAP,
@@ -169,7 +193,7 @@ impl<'a> RecentList<'a> {
         ];
         ui.spacing_mut().item_spacing.y = 0.0;
         let headings = [
-            self.l10n.text(keys::LOOK_RECENT_TITLE),
+            self.texts.title.clone(),
             self.l10n.text(keys::LOOK_RECENT_LOCATION),
             modified_heading,
         ];
@@ -208,7 +232,7 @@ impl<'a> RecentList<'a> {
         let mut opened = None;
         let icon_side = f32::from(IconSize::S20.points());
         if entries.is_empty() {
-            let none = self.l10n.text(keys::LOOK_RECENT_NONE);
+            let none = self.texts.none.clone();
             let galley = line(
                 ui,
                 &none,
@@ -324,6 +348,7 @@ pub struct StartPage<'a> {
     look: &'a Look,
     l10n: &'a Localizer,
     recent: &'a [RecentEntry],
+    texts: &'a StartTexts,
     row_menu: Option<ScreenText>,
     hint: Option<ScreenText>,
     title: Option<ScreenText>,
@@ -331,13 +356,19 @@ pub struct StartPage<'a> {
 }
 
 impl<'a> StartPage<'a> {
-    /// The page listing `recent`, in `l10n`'s language.
+    /// The page listing `recent`, in `l10n`'s language with the app's words `texts`.
     #[must_use]
-    pub fn new(look: &'a Look, l10n: &'a Localizer, recent: &'a [RecentEntry]) -> Self {
+    pub fn new(
+        look: &'a Look,
+        l10n: &'a Localizer,
+        recent: &'a [RecentEntry],
+        texts: &'a StartTexts,
+    ) -> Self {
         StartPage {
             look,
             l10n,
             recent,
+            texts,
             row_menu: None,
             hint: None,
             title: None,
@@ -389,10 +420,7 @@ impl<'a> StartPage<'a> {
             let mut action = None;
             // The drop hint stands beside 「찾아보기…」 while it fits there on one line, and
             // under it, wrapped at the column, when it does not.
-            let hint = self
-                .hint
-                .clone()
-                .unwrap_or_else(|| self.l10n.text(keys::LOOK_START_DROP));
+            let hint = self.hint.clone().unwrap_or_else(|| self.texts.hint.clone());
             let column = ui.available_width();
             let one_line = line(
                 ui,
@@ -455,7 +483,7 @@ impl<'a> StartPage<'a> {
                 draw_hint(ui);
             }
             ui.add_space(LIST_GAP);
-            let mut list = RecentList::new(self.look, self.l10n, self.recent);
+            let mut list = RecentList::new(self.look, self.l10n, self.recent, &self.texts.recent);
             if let Some(item) = self.row_menu {
                 list = list.row_menu(item);
             }

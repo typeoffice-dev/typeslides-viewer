@@ -3,7 +3,7 @@
 //! apps write a show's kept ink (`KeptInk`) and an app's own strokes through these, so the same
 //! strokes give the same ink parts.
 
-use typecore_look::tokens::show::INK_COLORS;
+use crate::tokens::show::INK_COLORS;
 use typecore_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 
 use crate::show::strokes::{InkColor, Nib, Stroke};

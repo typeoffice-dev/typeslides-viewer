@@ -16,15 +16,15 @@ use std::collections::BTreeSet;
 use std::mem;
 use std::ops::Range;
 
+use crate::tokens::slides::LIST_HEADER_GAP;
+use crate::tokens::window::SLIDE_LIST_WIDTH;
 use egui::{CursorIcon, Modifiers, Response, TextureId, Ui, vec2};
 use slideglance_canvas::{Ahead, CanvasError, Need};
 use slideglance_model::deck::Deck;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::Look;
 use typecore_look::tokens::list::SECTION_INSET;
-use typecore_look::tokens::slides::LIST_HEADER_GAP;
 use typecore_look::tokens::touch;
-use typecore_look::tokens::window::SLIDE_LIST_WIDTH;
 use typecore_look::widgets::{
     ContextItem, ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
     SectionedList, context_menu_items,

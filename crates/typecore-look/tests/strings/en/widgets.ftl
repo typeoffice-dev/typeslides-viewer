@@ -163,3 +163,6 @@ w-about-license = Released under the MIT License.
 w-about-repository = GitHub Repository
 # The license table's row whose use may end in an ellipsis.
 w-licenses-use-app-fonts = App font set
+w-start-drop = You can also drop a presentation folder or a PPTX file on this window to open it.
+w-recent-title = Recent presentations
+w-recent-none = No presentations opened recently.

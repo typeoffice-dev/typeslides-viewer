@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use egui::{Pos2, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
+use slideglance_panels::widgets::PresenterLayout;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{View, Viewer};
@@ -16,7 +17,6 @@ use support::pointer::button;
 use support::{KITTEST_MARGIN, common, deck_in, scratch, settle, viewer_in};
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use typecore_look::widgets::PresenterLayout;
 
 struct Displays;
 
