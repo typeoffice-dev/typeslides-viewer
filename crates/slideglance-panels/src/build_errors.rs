@@ -8,10 +8,11 @@
 //!
 //! Bound: one row per diagnostic of the build that failed.
 
-use slideglance_doc::{PlacedDiagnostic, Severity};
+use slideglance_doc::Severity;
 use slideglance_l10n::{Args, Message};
 use slideglance_registry::Registry;
 use slideglance_registry::meta::Area;
+use typecore_doc::PlacedDiagnostic;
 
 use crate::keys::{
     VIEWER_DIAGNOSTIC, VIEWER_ELEMENT_AREA, VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
