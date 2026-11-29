@@ -21,7 +21,7 @@ use slideglance_viewer::{View, Viewer, keys};
 use typecore_l10n::{Args, Language, Message};
 use typecore_session::Session;
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 

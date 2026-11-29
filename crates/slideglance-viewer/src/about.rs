@@ -7,7 +7,7 @@
 //! its repository (`typecore-about-build`). The data types are the look's, which the editor's
 //! about page reads too.
 
-pub use slideglance_look::about::{AboutInfo, LOGO_SVG, License, LicenseGroup, Use, UsedBy};
+pub use typecore_look::about::{AboutInfo, LOGO_SVG, License, LicenseGroup, Use, UsedBy};
 
 use crate::Viewer;
 

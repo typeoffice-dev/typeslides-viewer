@@ -21,7 +21,7 @@
 //! their rows carry no date and the same location on every machine; the date of a real entry
 //! is the system's clock in its time zone (`opening.rs` checks it).
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -30,13 +30,13 @@ use std::path::Path;
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::form::Metrics;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
 use typecore_l10n::Language;
+use typecore_look::form::Metrics;
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use typecore_look::widgets::MessageKind;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

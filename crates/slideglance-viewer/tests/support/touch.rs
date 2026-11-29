@@ -20,7 +20,7 @@ pub fn long_press<S>(h: &mut Harness<'static, S>, at: Pos2) {
     h.step();
     let started = h.ctx.input(|i| i.time);
     let mut frames = 0;
-    while h.ctx.input(|i| i.time) - started < slideglance_look::tokens::touch::LONG_PRESS * 1.5 {
+    while h.ctx.input(|i| i.time) - started < typecore_look::tokens::touch::LONG_PRESS * 1.5 {
         h.step();
         frames += 1;
         assert!(frames < 600, "the harness clock never moved");

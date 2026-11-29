@@ -17,7 +17,7 @@
 //! in their order (viewer.md 「창 구성」 좁은 창). The title bar's 「열기」, its drag and its double
 //! click, the find field's popup and the 「더 보기」 menu are driven as a user drives them.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -31,10 +31,6 @@ use egui::{
 };
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
-use slideglance_look::palette::{DARK, LIGHT};
-use slideglance_look::tokens::dark::{TITLE_GAP, TITLE_HEIGHT};
-use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
-use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
     VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
@@ -43,6 +39,10 @@ use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_look::palette::{DARK, LIGHT};
+use typecore_look::tokens::dark::{TITLE_GAP, TITLE_HEIGHT};
+use typecore_look::tokens::toolbar::TOOLBAR_HEIGHT;
+use typecore_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -152,7 +152,7 @@ fn stage(h: &Harness<'_, State>, language: Language, width: f32, full_field: f32
     let band = toolbar_band(width);
     let in_bar = |rect: Rect| band.contains(rect.center());
     let more = Localizer::new(language, &resources())
-        .text(slideglance_look::keys::LOOK_TOOLBAR_MORE)
+        .text(typecore_look::keys::LOOK_TOOLBAR_MORE)
         .as_str()
         .to_owned();
     if h.query_all_by_label(&more).any(|n| in_bar(n.rect())) {
@@ -411,7 +411,7 @@ fn open_find_popup(h: &mut Harness<'static, State>, language: Language, width: f
 fn open_more(h: &mut Harness<'static, State>, language: Language, width: f32) {
     let band = toolbar_band(width);
     let more = Localizer::new(language, &resources())
-        .text(slideglance_look::keys::LOOK_TOOLBAR_MORE)
+        .text(typecore_look::keys::LOOK_TOOLBAR_MORE)
         .as_str()
         .to_owned();
     h.query_all_by_label(&more)

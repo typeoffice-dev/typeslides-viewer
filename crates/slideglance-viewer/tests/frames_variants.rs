@@ -10,7 +10,7 @@
 //!
 //! The presentation is the canvas's test deck with a size and a language axis in its config.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 

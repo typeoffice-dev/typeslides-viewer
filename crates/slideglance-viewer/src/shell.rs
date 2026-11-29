@@ -3,8 +3,8 @@
 //! bar names.
 
 use egui::{Context, ViewportCommand};
-use slideglance_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 use typecore_l10n::{Args, ScreenText};
+use typecore_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 
 use crate::commands::Command;
 use crate::keys::{

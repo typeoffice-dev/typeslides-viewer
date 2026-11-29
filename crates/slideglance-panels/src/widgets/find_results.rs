@@ -9,19 +9,19 @@ use egui::{
 };
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as SlideRect;
-use slideglance_look::Look;
-use slideglance_look::fonts::bold;
-use slideglance_look::form::Metrics;
-use slideglance_look::palette::Palette;
-use slideglance_look::palette::colors;
-use slideglance_look::tokens::find::{
+use slideglance_render::boxes::search::SearchExcerpt;
+use typecore_l10n::ScreenText;
+use typecore_look::Look;
+use typecore_look::fonts::bold;
+use typecore_look::form::Metrics;
+use typecore_look::palette::Palette;
+use typecore_look::palette::colors;
+use typecore_look::tokens::find::{
     CURRENT_OPACITY, CURRENT_OUTLINE, PLACE_WIDTH, RESULTS_HEIGHT, RESULTS_RADIUS, RESULTS_RIGHT,
     RESULTS_TEXT, RESULTS_TOP, RESULTS_WIDTH, ROW_PADDING,
 };
-use slideglance_look::tokens::{LINE_WIDTH, SELECTION_OPACITY};
-use slideglance_look::widgets::{Surface, rule};
-use slideglance_render::boxes::search::SearchExcerpt;
-use typecore_l10n::ScreenText;
+use typecore_look::tokens::{LINE_WIDTH, SELECTION_OPACITY};
+use typecore_look::widgets::{Surface, rule};
 
 /// One row of the results list: where the hit stands and the words around it.
 #[derive(Clone, Debug, PartialEq)]

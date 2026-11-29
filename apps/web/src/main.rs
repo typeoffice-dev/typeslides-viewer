@@ -51,12 +51,6 @@ mod web {
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use js_sys::{Function, Promise, Reflect};
-    use slideglance_look::Icon;
-    use slideglance_look::palette::colors;
-    use slideglance_look::widgets::{
-        Button, Edge, Label, MenuItem, MenuKind, MessageKind, Surface, Tone, ToolbarButton,
-        WindowLayout, menu_frame,
-    };
     use slideglance_session::{FOLDER, PPTX};
     use slideglance_viewer::app_data::{AppData, VIEWER};
     use slideglance_viewer::commands::Command;
@@ -79,6 +73,12 @@ mod web {
     use typecore_commands::Chord;
     use typecore_doc::Files;
     use typecore_l10n::{Args, Message};
+    use typecore_look::Icon;
+    use typecore_look::palette::colors;
+    use typecore_look::widgets::{
+        Button, Edge, Label, MenuItem, MenuKind, MessageKind, Surface, Tone, ToolbarButton,
+        WindowLayout, menu_frame,
+    };
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};

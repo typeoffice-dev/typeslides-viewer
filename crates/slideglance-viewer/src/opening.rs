@@ -27,12 +27,12 @@ use egui::Ui;
 use icu_calendar::{Date, Iso};
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_look::widgets::{
-    RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
-};
 use slideglance_pptx::PptxError;
 use slideglance_session::{FOLDER, PPTX};
 use typecore_l10n::{Args, DateTime, ScreenText};
+use typecore_look::widgets::{
+    RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
+};
 // The session crate names what a thread opens `Opening`, as this module names its own state.
 use slideglance_session::Opening as OpenTarget;
 #[cfg(doc)]

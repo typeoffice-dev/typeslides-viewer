@@ -1,7 +1,7 @@
 //! The scroll bars over a zoomed slide in the normal view (mockup 「뷰어 · 확대」 `.vw-sb`).
 
 use egui::{CornerRadius, Id, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
-use slideglance_look::palette::colors;
+use typecore_look::palette::colors;
 
 /// The scroll bars over a zoomed slide larger than its area (mockup 「뷰어 · 확대」 `.vw-sb`): a
 /// thumb along the bottom and one along the right for each direction the slide overhangs, as

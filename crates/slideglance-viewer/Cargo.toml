@@ -39,7 +39,7 @@ sha2.workspace = true
 url.workspace = true
 serde_json.workspace = true
 typecore-l10n = { workspace = true, features = ["egui"] }
-slideglance-look.workspace = true
+typecore-look.workspace = true
 slideglance-panels.workspace = true
 typecore-panels.workspace = true
 typecore-apphost.workspace = true
@@ -69,7 +69,7 @@ web-time.workspace = true
 typecore-l10n-build.workspace = true
 
 [dev-dependencies]
-slideglance-look = { workspace = true, features = ["fit"] }
+typecore-look = { workspace = true, features = ["fit"] }
 unicode-normalization.workspace = true
 cfb.workspace = true
 typecore-l10n-build.workspace = true

@@ -15,7 +15,7 @@
 //! Each state is reached as a person reaches it: a window with nothing open opens the damaged
 //! file 「2026 사업계획.pptx」, whose central directory is lost, and answers the question.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 use egui::{Context, Key, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::{Viewer, keys, resources};
 use support::{Framed, damaged_pptx_in, deck_in, framed, ppt_in, pptx_in, scratch, viewer_in};
 use typecore_l10n::{Language, Localizer};
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use typecore_look::widgets::MessageKind;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

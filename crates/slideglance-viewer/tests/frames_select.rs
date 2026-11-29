@@ -17,7 +17,7 @@
 //! 9 cm by 6 cm, whose first paragraph starts 「Sales grew」. Points on the slide are slide px
 //! (1280 by 720) mapped onto the rectangle the slide's node publishes.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -25,7 +25,6 @@ use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2, Rect, pos2, vec
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::{Locator, LocatorElement};
-use slideglance_look::widgets::MessageKind;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
@@ -35,6 +34,7 @@ use slideglance_viewer::keys::{
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, deck_in, framed, framed_stepping, pptx_in, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_look::widgets::MessageKind;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 

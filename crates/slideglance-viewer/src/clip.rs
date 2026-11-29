@@ -21,8 +21,8 @@ use slideglance_doc::{
     DeckOrigin, Locator, LocatorError, element_text, key_location, locate_in, resolve_in,
 };
 use slideglance_draw::NodeKey;
-use slideglance_look::widgets::MessageKind;
 use typecore_l10n::{Args, Message};
+use typecore_look::widgets::MessageKind;
 
 use crate::Viewer;
 use crate::commands::Command;

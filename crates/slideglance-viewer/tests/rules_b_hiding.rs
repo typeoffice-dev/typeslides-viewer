@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use egui::{Context, Key, Modifiers};
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{Viewer, resources};
 use support::show::{key, run, show_in, viewer};
 use support::{deck_in, scratch, signed_pptx_in, viewer_in};
 use typecore_l10n::{Language, Localizer};
+use typecore_look::widgets::MessageKind;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 

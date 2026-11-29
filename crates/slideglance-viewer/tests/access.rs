@@ -5,7 +5,7 @@
 //! 내용 알리기」 is on, and Tab reaches every control.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -21,7 +21,6 @@ use egui_kittest::kittest::{AccessKitNode, NodeT, Queryable};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::AppFonts;
-use slideglance_look::widgets::focus_shown;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, UsedBy};
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR};
@@ -30,6 +29,7 @@ use slideglance_viewer::{Page, View, Viewer};
 use support::{common, scratch};
 use typecore_doc::Files;
 use typecore_l10n::Language;
+use typecore_look::widgets::focus_shown;
 use typecore_session::Session;
 
 /// The recent list the start page shows: a folder and a PPTX file that are not on disk.
@@ -43,7 +43,7 @@ const LICENSES: &[License] = &[License {
     version: "0.37.0",
     license: "MIT OR Apache-2.0",
     used_by: UsedBy::Crates {
-        names: &["slideglance-look"],
+        names: &["typecore-look"],
         more: 0,
     },
     text: Some(0),

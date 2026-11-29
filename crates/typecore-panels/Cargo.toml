@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 egui.workspace = true
-slideglance-look.workspace = true
+typecore-look.workspace = true
 typecore-doc.workspace = true
 typecore-l10n = { workspace = true, features = ["egui"] }
 typecore-model.workspace = true

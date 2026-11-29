@@ -93,7 +93,7 @@ async function pressLink(ctx, app, win, text) {
 
 /// Holds the dialog over the show to its frame by its words: every text the frame's dialog
 /// draws is published by the app (the paths are this run's). Their places are not held: the
-/// dialog is the window's one dialog host (slideglance-look DialogHost), centred on the screen
+/// dialog is the window's one dialog host (typecore-look DialogHost), centred on the screen
 /// with its own heights, where the frame's scrim sets its card 33 to 83 pt higher; that host's
 /// placement is held by its own frames (「뷰어 · PDF로 내보내기」 and the rest).
 async function holdDialog(ctx, app, win, frame, slug) {

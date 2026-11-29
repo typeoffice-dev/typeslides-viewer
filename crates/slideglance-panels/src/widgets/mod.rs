@@ -20,13 +20,13 @@
 //!   [`InkPick`], the picked stroke's outline.
 //!
 //! The show's end screen, tools bar and buttons, a medium's controls, the presenter view's parts,
-//! a command's button and a failed slide's card are the look's widgets (`slideglance_look::widgets`).
+//! a command's button and a failed slide's card are the look's widgets (`typecore_look::widgets`).
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
     clippy::disallowed_methods,
     clippy::disallowed_types,
-    reason = "the panels' widget module draws its widgets with egui itself, as slideglance-look does"
+    reason = "the panels' widget module draws its widgets with egui itself, as typecore-look does"
 )]
 
 mod animation_parts;
@@ -210,7 +210,7 @@ pub(crate) fn test_app_fonts() -> Arc<AppFonts> {
 pub(crate) fn test_resources() -> [&'static Resources; 4] {
     [
         &typecore_l10n::RESOURCES,
-        &slideglance_look::RESOURCES,
+        &typecore_look::RESOURCES,
         &crate::RESOURCES,
         &GALLERY_COPY,
     ]

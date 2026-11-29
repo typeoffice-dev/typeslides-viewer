@@ -10,7 +10,7 @@
 //! | 「뷰어 · 찾기 결과 없음」 | `normal_find_none` |
 //! | 「뷰어 · 메모 창」 | `normal_comments` |
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -23,11 +23,11 @@ use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_canvas::Zoom;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, commented_deck, deck_in, framed, scratch, settle, status_bar, viewer_in};
 use typecore_l10n::{Key, Language, Localizer};
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

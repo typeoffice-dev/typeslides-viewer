@@ -31,10 +31,10 @@ for (const required of ["dist", "fonts", "pptx"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
 
-/** slideglance-look `tokens::progress`: the notice's progress bar track and fill. */
+/** typecore-look `tokens::progress`: the notice's progress bar track and fill. */
 const TRACK = [0xde, 0xde, 0xde];
 const FILL = [0x5c, 0x5c, 0x5c];
-/** slideglance-look `tokens::STATUS` and `tokens::CHROME`: the status bar and the page bar. */
+/** typecore-look `tokens::STATUS` and `tokens::CHROME`: the status bar and the page bar. */
 const STATUS_BAR = 27;
 
 const settle = (page, ms = 300) =>

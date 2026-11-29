@@ -9,7 +9,7 @@
 //! The canvas's test deck opens without its `fonts/` folder, its face standing in a folder of
 //! installed fonts the app font set reads (step 3 of the chain).
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -21,12 +21,12 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_STATUS_FONTS_INSTALLED};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, StatusPopover, Viewer, resources};
 use support::{common, fonts_with, installed_in, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];

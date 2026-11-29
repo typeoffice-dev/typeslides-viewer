@@ -36,7 +36,6 @@ use egui_kittest::kittest::Queryable;
 use serde_json::Value;
 use slideglance_doc::{ENTRY, EmbedFonts};
 use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
-use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
 use slideglance_viewer::font_store::FontStore;
@@ -45,6 +44,7 @@ use slideglance_viewer::keys::{
 };
 use slideglance_viewer::{Viewer, resources};
 use typecore_l10n::{Language, Localizer};
+use typecore_look::widgets::STATUS_BAR_HEIGHT;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 

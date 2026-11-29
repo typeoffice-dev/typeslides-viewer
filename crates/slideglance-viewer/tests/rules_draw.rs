@@ -8,7 +8,6 @@ use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_look::widgets::MessageKind;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
@@ -21,6 +20,7 @@ use support::pointer::{button, drag, line};
 use support::show::viewer;
 use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_look::widgets::MessageKind;
 
 fn l10n() -> Localizer {
     Localizer::new(Language::Korean, &resources())

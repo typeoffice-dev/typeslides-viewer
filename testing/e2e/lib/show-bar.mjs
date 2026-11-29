@@ -1,5 +1,5 @@
 // Where the show tools bar stands and where its buttons are, from the metrics viewer.md 「치수」
-// 도구 막대 크기 states (slideglance-look `tokens::show::BAR_*`, which the viewer's tests hold to
+// 도구 막대 크기 states (typecore-look `tokens::show::BAR_*`, which the viewer's tests hold to
 // the same table): the web page publishes no accessibility tree, so the scenarios press the bar
 // where the page draws it.
 

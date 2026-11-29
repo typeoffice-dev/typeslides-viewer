@@ -340,7 +340,7 @@ fn the_bars_stand_eight_points_inside_the_slide_area_and_cover_nothing_beside_it
     let (mut h, _, _) = drawing("rules-a-bars-area");
     run_h(&mut h, Command::ViewBar);
     // The pane starts where the slide list ends and at the slide's top.
-    let list_right = support::KITTEST_MARGIN + slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
+    let list_right = support::KITTEST_MARGIN + typecore_look::tokens::window::SLIDE_LIST_WIDTH;
     let top = slide_area(&h).top();
     let ink = h
         .query_all_by_role(Role::Toolbar)

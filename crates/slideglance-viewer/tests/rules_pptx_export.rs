@@ -7,14 +7,14 @@ mod drawn;
 
 use drawn::texts;
 use egui::{Context, Key, Rect, pos2, vec2};
-use slideglance_look::Icon;
-use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::SlidesError;
 use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
 use slideglance_viewer::{PptxExportError, Viewer, pptx_download_notice, resources};
 use typecore_commands::Input;
 use typecore_l10n::{Language, Localizer};
+use typecore_look::Icon;
+use typecore_look::widgets::MessageKind;
 
 /// The command is 「PPTX로 내보내기」 with the `arrow_export` icon and one chord, ⇧⌘S, and the
 /// phone's 「더 보기」 menu lists it right after 「PDF로 내보내기」.

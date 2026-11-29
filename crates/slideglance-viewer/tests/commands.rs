@@ -1130,7 +1130,7 @@ const SOURCES: &[(&str, &str)] = &[
     ),
     (
         "look widgets/command_button.rs",
-        include_str!("../../slideglance-look/src/widgets/command_button.rs"),
+        include_str!("../../typecore-look/src/widgets/command_button.rs"),
     ),
     (
         "components/shortcut_sheet.rs",
@@ -1470,9 +1470,9 @@ fn a_page_claims_only_the_modified_keys_of_commands_that_run() {
 /// the file (viewer.md 「웹」 PDF), drawn over the view and gone when it is closed.
 #[test]
 fn a_downloaded_pdf_is_told_on_an_information_bar() {
-    use slideglance_look::widgets::MessageKind;
     use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
     use typecore_l10n::{Args, Message};
+    use typecore_look::widgets::MessageKind;
 
     let ctx = Context::default();
     let mut v = viewer();
@@ -1527,7 +1527,7 @@ fn every_icon_a_row_names_is_one_of_the_look() {
     for spec in COMMANDS {
         if let Some(name) = spec.icon {
             assert!(
-                slideglance_look::Icon::named(name.0).is_some(),
+                typecore_look::Icon::named(name.0).is_some(),
                 "{}: {}",
                 spec.id,
                 name.0

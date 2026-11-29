@@ -7,7 +7,7 @@
 
 use egui::{Context, Event, MouseWheelUnit, Rect};
 use slideglance_canvas::ZOOM_STEPS;
-use slideglance_look::gesture::Swipe;
+use typecore_look::gesture::Swipe;
 
 use crate::Viewer;
 use crate::commands::{Command, Gesture, gesture_command};

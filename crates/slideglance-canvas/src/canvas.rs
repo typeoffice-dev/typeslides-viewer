@@ -771,7 +771,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
     }
 
     /// In view mode, lets a finger scroll a zoomed slide larger than its space; a swipe that
-    /// turns the slide is the host's to read (`slideglance_look::gesture`), from the slide's
+    /// turns the slide is the host's to read (`typecore_look::gesture`), from the slide's
     /// rectangle ([`CanvasOutput::response`]) and whether it fits ([`CanvasOutput::fits`]).
     #[must_use]
     pub fn touch_pan(mut self) -> Self {

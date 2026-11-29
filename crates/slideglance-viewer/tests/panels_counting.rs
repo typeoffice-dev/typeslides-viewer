@@ -24,9 +24,6 @@ use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::read_folder;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_look::Look;
-use slideglance_look::form::Form;
-use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_panels::keys::{VIEWER_REASON_SLIDE, VIEWER_SLIDES_STATE_PENDING};
 use slideglance_panels::show::ink::path::PointerPath;
@@ -42,12 +39,15 @@ use slideglance_viewer::resources;
 use typecore_doc::Files;
 use typecore_doc::face_parses;
 use typecore_l10n::{Language, Localizer, Message};
+use typecore_look::Look;
+use typecore_look::form::Form;
+use typecore_look::widgets::MenuKind;
 use typecore_panels::{FontWaits, PanelEnv};
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
 use typecore_session::{Session, Snapshot};
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 
 /// The app font set the slides are measured and drawn in (`SLIDEGLANCE_FONTS`).

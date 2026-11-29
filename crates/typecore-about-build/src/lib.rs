@@ -417,7 +417,7 @@ fn license_files(folder: &Path) -> Vec<PathBuf> {
 /// The Rust source of `ABOUT`: the libraries and the NOTICE material in one list, each license
 /// text once, and the rows of `groups` over that list, each naming its members by their place in
 /// it. `about` is the path of the module that defines `AboutInfo` and its parts
-/// (`slideglance_look::about`).
+/// (`typecore_look::about`).
 ///
 /// # Errors
 ///
@@ -677,7 +677,7 @@ mod tests {
     use super::*;
 
     /// The module the apps' about data is generated against.
-    const LOOK: &str = "slideglance_look::about";
+    const LOOK: &str = "typecore_look::about";
 
     const NOTICE: &str = "App\nCopyright\n\nThird-party material\n--------------------\n\n  A note before any block.\n\nIcons Pack\n  Version: 1.2\n  License: MIT\n  Used for: icons\n  Source: somewhere\n\n  MIT License\n\n  Permission is hereby granted.\n\nA Font\n  License: OFL-1.1\n  Used for: ui-font\n\n  The font license.\n";
 
@@ -953,7 +953,7 @@ mod tests {
             parse_groups(&std::fs::read_to_string(root.join(GROUPS_FILE)).unwrap()).unwrap();
         for lang in ["ko", "en"] {
             let strings = std::fs::read_to_string(
-                root.join(format!("crates/slideglance-look/strings/{lang}/about.ftl")),
+                root.join(format!("crates/typecore-look/strings/{lang}/about.ftl")),
             )
             .unwrap();
             for group in &groups {

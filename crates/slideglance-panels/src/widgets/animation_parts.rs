@@ -8,13 +8,13 @@ use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Id, Layout, Pos2, Rect, Response, RichText,
     Role, Sense, Stroke, Ui, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_look::palette::colors;
-use slideglance_look::tokens::animations as a;
-use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
-use slideglance_look::widgets::{Dropdown, FoldSection, TextField, ToolbarButton};
-use slideglance_look::{Icon, IconSize, Look};
 use slideglance_model::effects::{EffectClass, EffectStart};
 use typecore_l10n::ScreenText;
+use typecore_look::palette::colors;
+use typecore_look::tokens::animations as a;
+use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
+use typecore_look::widgets::{Dropdown, FoldSection, TextField, ToolbarButton};
+use typecore_look::{Icon, IconSize, Look};
 
 /// The icon an effect of `class` carries.
 #[must_use]

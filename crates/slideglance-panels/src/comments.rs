@@ -20,11 +20,11 @@ use egui::{Context, Theme, Ui};
 use slideglance_canvas::{DrawnSlide, Highlight};
 use slideglance_doc::body_text;
 use slideglance_draw::{NodeKey, Rect};
-use slideglance_look::tokens::window::COMMENTS_WIDTH;
-use slideglance_look::widgets::{Edge, Surface, WindowLayout};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_model::schema::{p, p188};
 use typecore_l10n::{Args, DateTime, Localizer, parse_date_time};
+use typecore_look::tokens::window::COMMENTS_WIDTH;
+use typecore_look::widgets::{Edge, Surface, WindowLayout};
 
 use crate::keys::{
     VIEWER_COMMENTS_AUTHOR_UNKNOWN, VIEWER_COMMENTS_CLOSE, VIEWER_COMMENTS_NEXT,

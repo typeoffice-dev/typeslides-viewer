@@ -21,16 +21,16 @@ use egui::{
 };
 use slideglance_canvas::{Canvas, CanvasError, Prepared, SlideSurface, Zoom};
 use slideglance_draw::{Jump, Link, NodeKey};
-use slideglance_look::gesture::SwipeReader;
-use slideglance_look::pace::ask_next_frame;
-use slideglance_look::tokens::dark::BAR_HEIGHT;
-use slideglance_look::wheel::{Pages, Turn, WheelPager};
-use slideglance_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
 use slideglance_playback::{
     Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
 };
 use slideglance_render::{notes_text, slide_size};
 use typecore_l10n::{Args, ScreenText};
+use typecore_look::gesture::SwipeReader;
+use typecore_look::pace::ask_next_frame;
+use typecore_look::tokens::dark::BAR_HEIGHT;
+use typecore_look::wheel::{Pages, Turn, WheelPager};
+use typecore_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
 use typecore_render::RenderError;
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};
@@ -52,7 +52,7 @@ use crate::keys::{
     VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::shown::Shown;
-use slideglance_look::widgets::{
+use typecore_look::widgets::{
     ClickHighlight, CommandButton, EndScreen, FailedPage, Place, ShowToolButton, ShowTools,
     TriggerSpot,
 };

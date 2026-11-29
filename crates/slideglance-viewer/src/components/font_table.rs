@@ -7,15 +7,15 @@
 use egui::{
     CornerRadius, FontFamily, FontId, Rect, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
 };
-use slideglance_look::palette::colors;
-use slideglance_look::tokens::table::{
+use typecore_l10n::ScreenText;
+use typecore_look::palette::colors;
+use typecore_look::tokens::table::{
     CELL_PADDING, FONT_MARK_GAP, FONT_PROGRESS_WIDTH, FONT_SHARES, HEADER_PADDING, ROW_PADDING,
     TEXT,
 };
-use slideglance_look::tokens::{LINE_WIDTH, message};
-use slideglance_look::widgets::{Button, table_cells};
-use slideglance_look::{Icon, IconSize, Look};
-use typecore_l10n::ScreenText;
+use typecore_look::tokens::{LINE_WIDTH, message};
+use typecore_look::widgets::{Button, table_cells};
+use typecore_look::{Icon, IconSize, Look};
 
 /// What a group's state cell shows.
 #[derive(Clone, Debug)]

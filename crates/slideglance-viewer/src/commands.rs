@@ -15,8 +15,8 @@
 //! (⌃⌥⇧⌘, then the key), as its menu bar draws them, or `Ctrl+Shift+E` elsewhere.
 
 use egui::Key;
-use slideglance_look::Icon;
 use typecore_l10n::{Args, Key as TextKey, Localizer, ScreenText};
+use typecore_look::Icon;
 
 use crate::View;
 use crate::keys::{

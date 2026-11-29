@@ -2,7 +2,7 @@
 //! to the page's own source: the page is a static file the build fills in, so what it states
 //! can be read from it. The browser end of each rule is the end-to-end scenario `web/loading`.
 
-#[path = "../../slideglance-look/tests/common/viewer_md.rs"]
+#[path = "../../typecore-look/tests/common/viewer_md.rs"]
 mod viewer_md;
 
 use std::path::Path;

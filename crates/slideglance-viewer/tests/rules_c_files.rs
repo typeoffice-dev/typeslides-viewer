@@ -6,10 +6,10 @@ mod support;
 
 use std::path::Path;
 
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::Viewer;
 use support::scratch;
 use typecore_l10n::Language;
+use typecore_look::widgets::MessageKind;
 
 /// A viewer keeping its app data in `dir` on a system whose language is English.
 fn viewer_in(dir: &Path) -> Viewer {

@@ -14,7 +14,7 @@
 //! reads egui's input time only, so a show standing still asks for one frame, when the bar hides.
 
 use egui::{Event, Pos2, Rect};
-use slideglance_look::tokens::show::TOOLS_SHOWN;
+use typecore_look::tokens::show::TOOLS_SHOWN;
 
 /// Whether the show tools bar shows, and until when.
 #[derive(Clone, Debug, Default)]

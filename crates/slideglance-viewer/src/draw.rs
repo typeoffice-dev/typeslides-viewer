@@ -13,8 +13,8 @@
 use std::collections::HashMap;
 
 use egui::{Context, CursorIcon, Event, Key, Modifiers, Order, Rect, Sense, Ui};
-use slideglance_look::widgets::MenuKind;
 use typecore_l10n::{Args, ScreenText};
+use typecore_look::widgets::MenuKind;
 use typecore_model::ink::{InkEffect, InkRasterOp};
 
 use crate::commands::Command;
@@ -484,9 +484,9 @@ mod tests {
     use super::*;
     use crate::ink_edit::SLIDE_STROKES;
     use crate::keys::VIEWER_INK_FULL;
-    use slideglance_look::widgets::MessageKind;
     use slideglance_panels::show::strokes::{InkColor, Nib, Width};
     use typecore_l10n::Message;
+    use typecore_look::widgets::MessageKind;
 
     /// A stroke of the pen drawn at `at`, the way a drag over the slide makes one.
     fn draw_stroke(v: &mut Viewer, key: &str, at: f32) {

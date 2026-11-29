@@ -10,7 +10,7 @@
 //! The first opens the canvas's test deck with its face named after a family neither the deck
 //! nor the app holds; the second a PPTX of it whose embedded face is listed and not used.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -24,8 +24,6 @@ use egui::Shape;
 use egui::{FullOutput, Key, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::palette::LIGHT;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::keys::{
     VIEWER_FONTS_UNREAD_NOT_ENABLED, VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE,
     VIEWER_STATUS_FONTS_SUBSTITUTED,
@@ -34,6 +32,8 @@ use slideglance_viewer::{StatusPopover, UnreadFont, Viewer, resources};
 use support::{common, pptx_with_unused_face, scratch, viewer_in};
 use typecore_doc::UnreadReason;
 use typecore_l10n::{Args, Language, Localizer};
+use typecore_look::palette::LIGHT;
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);

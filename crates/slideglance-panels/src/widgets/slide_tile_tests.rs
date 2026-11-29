@@ -9,10 +9,10 @@ use egui::{
 };
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_look::palette::colors;
-use slideglance_look::widgets::Surface;
-use slideglance_look::{Look, tokens};
 use typecore_l10n::{Language, Localizer};
+use typecore_look::palette::colors;
+use typecore_look::widgets::Surface;
+use typecore_look::{Look, tokens};
 
 use super::{NumberPlace, SlideTile};
 use crate::widgets::{test_app_fonts, test_resources};
@@ -20,7 +20,7 @@ use crate::widgets::{test_app_fonts, test_resources};
 const SIZE: egui::Vec2 = vec2(160.0, 90.0);
 /// The test picture: the palette's accent, a colour that no surface of the tile shares.
 fn picture() -> Color32 {
-    slideglance_look::palette::LIGHT.accent
+    typecore_look::palette::LIGHT.accent
 }
 
 struct State {
@@ -89,7 +89,7 @@ fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
         );
     h.run();
     let image = h.render().expect("the tiles render");
-    let panel = Surface::Panel.fill(&slideglance_look::palette::LIGHT);
+    let panel = Surface::Panel.fill(&typecore_look::palette::LIGHT);
     let image = ColorImage::from_rgba_unmultiplied(
         [image.width() as usize, image.height() as usize],
         image.as_raw(),

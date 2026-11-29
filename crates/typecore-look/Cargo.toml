@@ -1,0 +1,43 @@
+[package]
+name = "typecore-look"
+description = "The look the viewer and the editor share: tokens, egui style, UI fonts, Fluent icons and the widgets both apps draw alike"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The fit check the screen tests of both apps read their frames with (`typecore_look::fit`),
+# on the desktop targets, where those tests run.
+fit = []
+
+[dependencies]
+slideglance-font.workspace = true
+# The rules an input method's composition is read by in the text field, the ones the canvas
+# reads its words by (`typecore_compose::Composer`, `Trigger::ending`).
+typecore-compose.workspace = true
+typecore-l10n = { workspace = true, features = ["egui"] }
+# The base fonts are egui's own faces (`fonts::base_fonts`).
+egui = { workspace = true, features = ["default_fonts"] }
+usvg.workspace = true
+vello_cpu.workspace = true
+fearless_simd.workspace = true
+
+[build-dependencies]
+typecore-l10n-build.workspace = true
+
+[dev-dependencies]
+typecore-look = { path = ".", features = ["fit"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+image.workspace = true
+libm.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test.workspace = true

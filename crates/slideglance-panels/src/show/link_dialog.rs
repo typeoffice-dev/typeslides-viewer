@@ -12,8 +12,8 @@
 use std::path::{Path, PathBuf};
 
 use egui::Ui;
-use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, Tone};
 use typecore_l10n::{Args, Localizer, Message, ScreenText};
+use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label, Tone};
 use typecore_panels::link_target::{
     Mount, Refusal, SystemProbe, file_name, lexical, mounts, proven_local,
 };

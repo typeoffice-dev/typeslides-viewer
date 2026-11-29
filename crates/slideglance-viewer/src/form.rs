@@ -10,8 +10,8 @@
 //! nothing of it; a change of the form redraws the frame and rebuilds no slide.
 
 use egui::{Context, Event, Vec2};
-use slideglance_look::form::{Form, InputKind};
-use slideglance_look::tokens::touch::LONG_PRESS;
+use typecore_look::form::{Form, InputKind};
+use typecore_look::tokens::touch::LONG_PRESS;
 
 use crate::Viewer;
 

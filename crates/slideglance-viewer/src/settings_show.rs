@@ -4,10 +4,10 @@
 //! desktop rows: the browser shows the slide show alone, on its own screen.
 
 use egui::Ui;
-use slideglance_look::tokens::settings::SETTING_VALUE_WIDTH;
-use slideglance_look::widgets::{Dropdown, SettingRow, Swatches};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_l10n::Args;
+use typecore_look::tokens::settings::SETTING_VALUE_WIDTH;
+use typecore_look::widgets::{Dropdown, SettingRow, Swatches};
 
 use crate::Viewer;
 use crate::components::SettingGroup;

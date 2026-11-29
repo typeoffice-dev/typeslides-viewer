@@ -18,7 +18,7 @@
 //! | 「뷰어 · 발표자 보기 · 모든 슬라이드」 | `presenter_grid` |
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -28,8 +28,6 @@ use std::sync::Arc;
 use egui::{Context, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::PresenterLayout;
 use slideglance_panels::keys::{
     VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
 };
@@ -42,6 +40,8 @@ use slideglance_viewer::settings::ShowDisplay;
 use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, deck_in, framed_stepping, scratch, settle, viewer_in};
 use typecore_l10n::{Key, Language, Localizer};
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use typecore_look::widgets::PresenterLayout;
 
 /// A computer with the displays `names`, the first the main one.
 struct Displays(&'static [&'static str]);

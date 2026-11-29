@@ -4,7 +4,7 @@
 //! row pressed selects its shape and a shape selected lights its row.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 
@@ -144,7 +144,7 @@ fn opened_deck(dir: &std::path::Path) -> Viewer {
     let mut v = support::viewer_in(dir);
     v.open_path(&root);
     support::opened(&mut v);
-    v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v.draw_title_bar(typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH);
     v
 }
 

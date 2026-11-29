@@ -3,7 +3,7 @@
 //! comes out as state and events, and the questions the dialogs ask are prompts answered by a
 //! call.
 
-#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+#[path = "../../typecore-look/tests/common/pseudo.rs"]
 mod pseudo;
 mod support;
 

@@ -18,14 +18,14 @@ use egui::{
 };
 use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_draw::Rect as SlideRect;
-use slideglance_look::pace::ask_next_frame;
-use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
-use slideglance_look::tokens::touch;
-use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 use typecore_l10n::{Args, Key as TextKey};
+use typecore_look::pace::ask_next_frame;
+use typecore_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
+use typecore_look::tokens::touch;
+use typecore_look::widgets::MenuKind;
 use typecore_model::ink::InkEffect;
 
 use super::answers::{SavedInkEdit, ShowAnswer};
@@ -53,9 +53,9 @@ use crate::widgets::{
     BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
     show_menu, tool_menu,
 };
-use slideglance_look::widgets::ShowToolButton;
+use typecore_look::widgets::ShowToolButton;
 
-/// The names of the pen's colours, in the order of `slideglance_look::tokens::show::INK_COLORS`.
+/// The names of the pen's colours, in the order of `typecore_look::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [
     VIEWER_SHOW_COLOR_RED,
     VIEWER_SHOW_COLOR_BLUE,

@@ -9,13 +9,13 @@ mod support;
 use std::path::Path;
 
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, Theme, pos2, vec2};
-use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};
 use slideglance_viewer::{Page, Viewer};
 use support::{deck_in, scratch, viewer_in};
 use typecore_l10n::Language;
+use typecore_look::widgets::MessageKind;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 
@@ -26,7 +26,7 @@ const LICENSES: &[License] = &[
         version: "0.37.0",
         license: "MIT OR Apache-2.0",
         used_by: UsedBy::Crates {
-            names: &["slideglance-look", "slideglance-viewer"],
+            names: &["typecore-look", "slideglance-viewer"],
             more: 0,
         },
         text: Some(0),
@@ -196,8 +196,8 @@ fn an_app_that_gave_no_system_languages_keeps_the_language_it_set() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_language_chosen_while_running_says_the_dialogs_follow_at_the_next_launch() {
-    use slideglance_look::widgets::BarOutcome;
     use slideglance_viewer::keys::VIEWER_SETTINGS_LANGUAGE_RESTART;
+    use typecore_look::widgets::BarOutcome;
 
     let mut v = Viewer::default();
     assert!(v.bar().is_none());

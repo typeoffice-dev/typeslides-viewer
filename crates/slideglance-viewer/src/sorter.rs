@@ -14,15 +14,15 @@ use std::sync::Arc;
 
 use egui::{Key, Ui, vec2};
 use slideglance_canvas::Need;
-use slideglance_look::Icon;
-use slideglance_look::tokens::list::{SECTION_HEIGHT, SECTION_INSET};
-use slideglance_look::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
-use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use slideglance_panels::keys::VIEWER_SLIDES_STATE_PENDING;
 use slideglance_panels::{
     Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
 };
 use typecore_l10n::Args;
+use typecore_look::Icon;
+use typecore_look::tokens::list::{SECTION_HEIGHT, SECTION_INSET};
+use typecore_look::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
+use typecore_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use typecore_panels::FontWaits;
 
 use crate::commands::{Command, Notation};

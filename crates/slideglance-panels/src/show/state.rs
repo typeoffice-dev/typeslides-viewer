@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use egui::{Rect, Vec2};
 use slideglance_canvas::{AheadLimits, Playing};
 use slideglance_draw::NodeKey;
-use slideglance_look::gesture::SwipeReader;
-use slideglance_look::wheel::WheelPager;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{MediaState, PlayerId, Position, TriggerAt};
+use typecore_look::gesture::SwipeReader;
+use typecore_look::wheel::WheelPager;
 
 use super::answers::ShowEndCause;
 use super::bars::BarDrag;
@@ -19,7 +19,7 @@ use super::presenter::{Presenting, WindowScreen};
 use super::rows::ShowSlot;
 use super::strokes::ShowInk;
 use super::tools::ToolsShown;
-use slideglance_look::tokens::presenter as presenter_tokens;
+use typecore_look::tokens::presenter as presenter_tokens;
 use typecore_registry::part::PartChanges;
 
 /// How an app shows the presentation, as PowerPoint names its views.

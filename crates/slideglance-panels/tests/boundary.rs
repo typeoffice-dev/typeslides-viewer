@@ -107,7 +107,7 @@ fn the_panels_depend_on_no_app() {
 /// document, the session, the canvas) nor on the panels.
 #[test]
 fn the_look_depends_on_no_deck_crate() {
-    let manifest = read(&crate_dir("slideglance-look").join("Cargo.toml"));
+    let manifest = read(&crate_dir("typecore-look").join("Cargo.toml"));
     let names = dependencies(&manifest);
     assert!(
         names.iter().any(|n| n == "egui"),

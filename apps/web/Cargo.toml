@@ -21,7 +21,7 @@ slideglance-font.workspace = true
 eframe.workspace = true
 log.workspace = true
 typecore-l10n.workspace = true
-slideglance-look.workspace = true
+typecore-look.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

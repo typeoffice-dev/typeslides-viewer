@@ -16,7 +16,7 @@ Fluent UI System Icons
   Used for: icons
   Source: the npm package @fluentui/svg-icons (https://github.com/microsoft/fluentui-system-icons),
   the regular designs of the icons the viewer and the editor use, copied unchanged to
-  crates/slideglance-look/icons/*.svg.
+  crates/typecore-look/icons/*.svg.
 
   MIT License
 
@@ -44,7 +44,7 @@ SlideGlance logo
   License: MIT
   Used for: logo
   Source: apps/landing/icon.svg of the SlideGlance repository (https://github.com/SlideGlance/slideglance),
-  copied unchanged to crates/slideglance-look/assets/slideglance-icon.svg.
+  copied unchanged to crates/typecore-look/assets/slideglance-icon.svg.
 
   MIT License
 

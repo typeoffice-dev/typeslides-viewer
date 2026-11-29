@@ -3,7 +3,7 @@
 //! 「돌아가기」 and Escape go back to the view it covers.
 
 use egui::Ui;
-use slideglance_look::widgets::{Surface, WindowLayout};
+use typecore_look::widgets::{Surface, WindowLayout};
 
 use crate::Viewer;
 use crate::commands::{Need, Notation, sheet, shortcut_text};

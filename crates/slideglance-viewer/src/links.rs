@@ -20,8 +20,6 @@ use std::sync::Arc;
 use egui::Context;
 use slideglance_draw::{Jump, Link};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_look::widgets::DialogOutcome;
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use slideglance_panels::show::link_dialog::{
     LinkDialog, MountTable, link_body_ui, link_spec,
 };
@@ -32,6 +30,8 @@ use slideglance_panels::show::link_target::{plays, unasked};
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 #[cfg(target_arch = "wasm32")]
 use typecore_l10n::{Args, Message};
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_look::widgets::DialogOutcome;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
 #[cfg(all(test, not(target_arch = "wasm32")))]

@@ -38,12 +38,12 @@ use std::sync::Arc;
 
 use egui::Context;
 use slideglance_font::AppFonts;
-use slideglance_look::widgets::{DialogOutcome, MessageKind};
 use slideglance_panels::unlocking::UNLOCKING_TEXTS;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
 use slideglance_session::PPTX;
 use typecore_doc::DocError;
+use typecore_look::widgets::{DialogOutcome, MessageKind};
 use typecore_package::Question;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
