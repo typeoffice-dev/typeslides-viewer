@@ -16,12 +16,12 @@
 //! A press on a table frame names the cell it lands in (`ElementGeometry::cell_at`).
 //!
 //! The press is tested against each element's outline as the slide draws it
-//! (`slideglance_render::boxes::edit::hits`), the topmost first; which of a group's members
+//! (`typecore_render::boxes::edit::hits`), the topmost first; which of a group's members
 //! or the group itself is selected is edit mode's choice ([`crate::EditState::press`]).
 
 use slideglance_draw::{NodeKey, Point};
-use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementGeometry, HitRule, PlacedSite, hits};
+use typecore_render::boxes::ElementBox;
+use typecore_render::boxes::edit::{ElementGeometry, HitRule, PlacedSite, hits};
 use typecore_text::editing::Placed;
 
 use crate::drawn::DrawnSlide;
@@ -59,7 +59,7 @@ pub struct Target {
 /// element's edit geometry, each shape's words placed on the slide, and what lies under a
 /// point.
 pub trait Answers {
-    /// Every keyed group's box, in drawing order (`slideglance_render::boxes::element_boxes`).
+    /// Every keyed group's box, in drawing order (`typecore_render::boxes::element_boxes`).
     fn boxes(&self) -> &[ElementBox];
     /// The edit geometry of the element `key`.
     fn element(&self, key: &NodeKey) -> Option<&ElementGeometry>;

@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_model::deck::Deck;
-use slideglance_render::boxes::text::SlideText;
 use slideglance_render::{
     NotesPaneOptions, RenderOptions, Rendered, notes_text, render_notes_pane,
 };
+use typecore_render::boxes::text::SlideText;
 
 use crate::drawn::CanvasError;
 use slideglance_registry::kinds::SLIDE;
