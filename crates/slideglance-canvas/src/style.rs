@@ -61,6 +61,8 @@ pub struct OverlayStyle {
     pub linked_variable: Color32,
     pub linked_data: Color32,
     pub linked_computed: Color32,
+    /// The smart guides drawn while a move is dragged.
+    pub smart_guide: Color32,
     /// How strongly a link's colour tints its text (0 to 1).
     pub linked_fill: f32,
 }
@@ -89,6 +91,9 @@ impl Default for OverlayStyle {
             linked_variable: Color32::from_rgb(0x6d, 0x28, 0xd9),
             linked_data: Color32::from_rgb(0x15, 0x80, 0x3d),
             linked_computed: Color32::from_rgb(0x6b, 0x6b, 0x6b),
+            // PowerPoint 16.114 drew them this colour over white, dashed 4 on and 3 off
+            // (measured).
+            smart_guide: Color32::from_rgb(0xc8, 0x91, 0x82),
             linked_fill: 0.14,
         }
     }

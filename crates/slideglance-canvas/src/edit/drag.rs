@@ -10,6 +10,7 @@ use slideglance_draw::{Affine, NodeKey, Point, Rect};
 use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry, OutlinePart};
 
 use super::grid::{bounds_of, snaps_frame};
+use super::smart::{SmartLine, aligned};
 use super::{
     Attach, DRAW_CLICK, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks,
     point, spanned, top_level,
@@ -393,8 +394,9 @@ impl EditState {
         by: (f64, f64),
         modifiers: Modifiers,
     ) -> (f64, f64) {
+        let (pulled, _) = self.pulled(slide, keys, by);
         let Some(g) = self.grid.filter(|_| !copies(modifiers)) else {
-            return by;
+            return (pulled.0.unwrap_or(by.0), pulled.1.unwrap_or(by.1));
         };
         let pressed = keys
             .iter()
@@ -402,9 +404,64 @@ impl EditState {
             .find(|b| {
                 from.0 >= b.x && from.0 <= b.right() && from.1 >= b.y && from.1 <= b.bottom()
             });
-        pressed
+        let snapped = pressed
             .or_else(|| bounds_of(slide, keys))
-            .map_or(by, |b| g.moved(b, by))
+            .map_or(by, |b| g.moved(b, by));
+        (pulled.0.unwrap_or(snapped.0), pulled.1.unwrap_or(snapped.1))
+    }
+
+    /// The smart guides' pull on a move of `keys` by `by`: on each axis the distance moved
+    /// when an edge or the middle of the moved box comes within reach of another's, and the
+    /// lines drawn. Nothing while smart guides are off.
+    fn pulled(
+        &self,
+        slide: &dyn Answers,
+        keys: &[NodeKey],
+        by: (f64, f64),
+    ) -> ((Option<f64>, Option<f64>), Vec<SmartLine>) {
+        let moving = bounds_of(slide, keys).filter(|_| self.smart);
+        let Some(b) = moving else {
+            return ((None, None), Vec::new());
+        };
+        let others: Vec<Rect> = top_level(slide.boxes())
+            .filter(|o| !keys.contains(&o.key))
+            .filter_map(|o| bounds_of(slide, slice::from_ref(&o.key)))
+            .collect();
+        let at = Rect::new(b.x + by.0, b.y + by.1, b.width, b.height);
+        let ((dx, dy), lines) = aligned(at, &others, self.size, self.scale);
+        // An axis a line is drawn on is held by the guide, the grid left to the other.
+        let x = lines.iter().any(|l| !l.horizontal).then_some(by.0 + dx);
+        let y = lines.iter().any(|l| l.horizontal).then_some(by.1 + dy);
+        ((x, y), lines)
+    }
+
+    /// The smart guides drawn while the move in progress is dragged to the slide point `at`;
+    /// none for any other drag, a copy, or while smart guides are off.
+    #[must_use]
+    pub fn smart_lines(
+        &self,
+        slide: &dyn Answers,
+        at: (f64, f64),
+        modifiers: Modifiers,
+    ) -> Vec<SmartLine> {
+        match self.drag.as_ref() {
+            Some(Drag::Move { keys, from, .. }) => {
+                let by = (at.0 - from.0, at.1 - from.1);
+                let by = self.on_grid(slide, keys, *from, by, modifiers);
+                let Some(b) = bounds_of(slide, keys).filter(|_| self.smart) else {
+                    return Vec::new();
+                };
+                let others: Vec<Rect> = top_level(slide.boxes())
+                    .filter(|o| !keys.contains(&o.key))
+                    .filter_map(|o| bounds_of(slide, slice::from_ref(&o.key)))
+                    .collect();
+                let landed = Rect::new(b.x + by.0, b.y + by.1, b.width, b.height);
+                // The box landed on its nearest stops already, so nothing pulls it further.
+                let (_, lines) = aligned(landed, &others, self.size, self.scale);
+                lines
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The frame a drag of `e`'s handle `side` from `from` to `at` leaves, its dragged edges on

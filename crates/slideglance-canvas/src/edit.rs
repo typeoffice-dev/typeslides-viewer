@@ -67,6 +67,7 @@ pub use grid::Grid;
 pub const GUIDE_REACH: f64 = 4.0;
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
+pub use smart::{OVERHANG as SMART_OVERHANG, REACH as SMART_REACH, SmartLine};
 pub use typecore_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
 pub use words::Words;
 use words::uncarried;
@@ -77,6 +78,7 @@ mod grid;
 mod linked;
 mod nudge;
 mod read;
+mod smart;
 mod words;
 
 /// How near a connection site, in screen points, a dragged connector end attaches to it.
@@ -223,6 +225,11 @@ pub struct EditState {
     pub guides: Vec<Guide>,
     /// Screen points a slide px, as the slide was last drawn.
     pub scale: f64,
+    /// Whether a move is pulled onto the edges and middles of the other elements and of the
+    /// slide (「스마트 가이드」), which its owner names.
+    pub smart: bool,
+    /// The slide's size in slide px, as it was last drawn.
+    pub size: (f64, f64),
 }
 
 /// A picture drawn from other pixels than its build's while the owner edits its corrections:

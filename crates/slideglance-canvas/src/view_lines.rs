@@ -9,7 +9,7 @@
 
 use egui::{Painter, Rect, Shape, Stroke, pos2};
 
-use crate::edit::Grid;
+use crate::edit::{Grid, SmartLine};
 use crate::style::OverlayStyle;
 use crate::transform::SlideTransform;
 
@@ -99,6 +99,29 @@ pub fn paint(
             (pos2(area.left(), at), pos2(area.right(), at))
         } else {
             (pos2(at, area.top()), pos2(at, area.bottom()))
+        };
+        painter.extend(Shape::dashed_line(
+            &[a, b],
+            stroke,
+            style.dash.0,
+            style.dash.1,
+        ));
+    }
+}
+
+/// Draws the smart guides of a move in progress, placed by `t`.
+pub fn paint_smart(
+    painter: &Painter,
+    t: &SlideTransform,
+    lines: &[SmartLine],
+    style: &OverlayStyle,
+) {
+    let stroke = Stroke::new(style.stroke, style.smart_guide);
+    for l in lines {
+        let (a, b) = if l.horizontal {
+            (t.to_screen(l.from, l.at), t.to_screen(l.to, l.at))
+        } else {
+            (t.to_screen(l.at, l.from), t.to_screen(l.at, l.to))
         };
         painter.extend(Shape::dashed_line(
             &[a, b],
