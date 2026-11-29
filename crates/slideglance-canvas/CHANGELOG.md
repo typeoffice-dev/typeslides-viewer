@@ -28,6 +28,23 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- The items every document canvas shares live in the crate `typecore-canvas` and are imported from
+  there, not from `slideglance_canvas`: `Surface`, `PageId`, `PageBox`, `Arrangement`, `Zoom`,
+  `ZOOM_STEPS`, `SlideTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,
+  `HandleShape`, `DragTip`, `TipLabels`, `Handle`, `Side`, `End`, `ROTATION_REACH`, `Drop`, `Mark`,
+  `Place`, `LEAVE_REACH`, `SlideLayout`, `Reading`, `CanvasError`, `Pixels`, `PixelsAnswer`, the
+  `MAX_PIXEL*` bounds, `Answers`, `Target`, `LINE_REACH` and `hit_rule`. `SlideSurface`,
+  `DeckFonts`, `slide_layout` and `slide_reading` stay here.
+- `SlideLayout::of(built, index)` is `slide_layout(built, index)`; `SlideLayout::new` takes what a
+  product's build placed on a page. `Surface` asks the product for a page's reading
+  (`Surface::reading`).
+- `CanvasError::Playback` and `CanvasError::NoLayout` are `CanvasError::Product` holding a
+  `SlideError`; `CanvasError::Faces` is gone.
+- `DrawnSlide::element_at`, `element_box`, `holds_text`, `text`, `elements`, `element`, `body` and
+  `on_glyph` are methods of `Answers`, which `DrawnSlide` implements: bring `typecore_canvas::Answers`
+  into scope. `Answers` implementors give `elements`, `on_glyph`, `holds_text` and `text`; `target`,
+  `sites_at`, `element_at`, `element_box` and `element` are provided. `EditState::selected_text`
+  takes `&dyn Answers`.
 - `Canvas::new` takes a `SlideSurface` (`SlideSurface::new(&deck)`) in place of the deck: the canvas
   reads the page count and a page's key through `Surface`, and draws the slides of
   `SlideSurface::deck`. `Surface`, `SlideSurface` and `PageId` are new.
