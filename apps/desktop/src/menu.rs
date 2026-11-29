@@ -227,56 +227,7 @@ fn build(l10n: &Localizer) -> muda::Result<Built> {
     let mut windows_menu = None;
     for (spec, title) in MENU_BAR.iter().zip(titles(l10n)) {
         let submenu = Submenu::new(&title, true);
-        for row in spec.rows {
-            match *row {
-                MenuRow::Command {
-                    command,
-                    label,
-                    shortcut,
-                    check,
-                } => {
-                    let cmd = command.spec();
-                    if !cmd.on_this_platform() {
-                        continue;
-                    }
-                    let text = l10n.text(label.unwrap_or(cmd.label));
-                    let id = MenuId::new(command.id());
-                    let accelerator = match shortcut {
-                        true => cmd.menu_chord().and_then(accelerator),
-                        false => None,
-                    };
-                    let item = match (command, check) {
-                        (Command::OpenRecent, _) => {
-                            let recent = Submenu::with_id(id, text.as_str(), false);
-                            submenu.append(&recent)?;
-                            Item::Sub(recent)
-                        }
-                        (_, true) => {
-                            let item =
-                                CheckMenuItem::with_id(id, text.as_str(), false, false, None);
-                            item.set_key_accelerator(accelerator)?;
-                            submenu.append(&item)?;
-                            Item::Check(item)
-                        }
-                        (_, false) => {
-                            let item = MenuItem::with_id(id, text.as_str(), false, None);
-                            item.set_key_accelerator(accelerator)?;
-                            submenu.append(&item)?;
-                            Item::Plain(item)
-                        }
-                    };
-                    rows.push(Row {
-                        command,
-                        item,
-                        enabled: false,
-                        checked: false,
-                    });
-                }
-                MenuRow::Separator => submenu.append(&PredefinedMenuItem::separator())?,
-                MenuRow::System(system) => submenu.append(&system_row(l10n, system))?,
-                MenuRow::Windows => windows_menu = Some((submenu.clone(), submenu.items().len())),
-            }
-        }
+        append_rows(l10n, &submenu, spec.rows, &mut rows, &mut windows_menu)?;
         // The window menu lists the windows itself, so it is not given to the system, which
         // would list them a second time.
         match spec.role {
@@ -286,6 +237,73 @@ fn build(l10n: &Localizer) -> muda::Result<Built> {
         menu.append(&submenu as &dyn IsMenuItem)?;
     }
     Ok((menu, rows, windows_menu))
+}
+
+/// The rows `rows` appended to `submenu` in `l10n`'s language, a submenu row with its own rows;
+/// each command row is added to `out`, and the menu that ends in the window list is written to
+/// `windows_menu` with where the list starts in it.
+fn append_rows(
+    l10n: &Localizer,
+    submenu: &Submenu,
+    rows: &'static [MenuRow<Command>],
+    out: &mut Vec<Row>,
+    windows_menu: &mut Option<(Submenu, usize)>,
+) -> muda::Result<()> {
+    for row in rows {
+        match *row {
+            MenuRow::Command {
+                command,
+                label,
+                shortcut,
+                check,
+            } => {
+                let cmd = command.spec();
+                if !cmd.on_this_platform() {
+                    continue;
+                }
+                let text = l10n.text(label.unwrap_or(cmd.label));
+                let id = MenuId::new(command.id());
+                let accelerator = match shortcut {
+                    true => cmd.menu_chord().and_then(accelerator),
+                    false => None,
+                };
+                let item = match (command, check) {
+                    (Command::OpenRecent, _) => {
+                        let recent = Submenu::with_id(id, text.as_str(), false);
+                        submenu.append(&recent)?;
+                        Item::Sub(recent)
+                    }
+                    (_, true) => {
+                        let item = CheckMenuItem::with_id(id, text.as_str(), false, false, None);
+                        item.set_key_accelerator(accelerator)?;
+                        submenu.append(&item)?;
+                        Item::Check(item)
+                    }
+                    (_, false) => {
+                        let item = MenuItem::with_id(id, text.as_str(), false, None);
+                        item.set_key_accelerator(accelerator)?;
+                        submenu.append(&item)?;
+                        Item::Plain(item)
+                    }
+                };
+                out.push(Row {
+                    command,
+                    item,
+                    enabled: false,
+                    checked: false,
+                });
+            }
+            MenuRow::Separator => submenu.append(&PredefinedMenuItem::separator())?,
+            MenuRow::System(system) => submenu.append(&system_row(l10n, system))?,
+            MenuRow::Windows => *windows_menu = Some((submenu.clone(), submenu.items().len())),
+            MenuRow::Sub { title, rows } => {
+                let sub = Submenu::new(l10n.text(title).as_str(), true);
+                append_rows(l10n, &sub, rows, out, windows_menu)?;
+                submenu.append(&sub)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The row the system supplies for `row`, under its name in `l10n`'s language.

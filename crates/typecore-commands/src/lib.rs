@@ -216,7 +216,7 @@ pub enum SystemRow {
 }
 /// One row of a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuRow<C> {
+pub enum MenuRow<C: 'static> {
     /// A command, under its menu name when it has one (`label`), with its shortcut when
     /// `shortcut`, and a check mark when it is on when `check`.
     Command {
@@ -224,6 +224,11 @@ pub enum MenuRow<C> {
         label: Option<TextKey>,
         shortcut: bool,
         check: bool,
+    },
+    /// A submenu under its name, with its own rows.
+    Sub {
+        title: TextKey,
+        rows: &'static [MenuRow<C>],
     },
     Separator,
     /// A row the system supplies.
