@@ -12,6 +12,7 @@
 //! so far is made, and the rest starts again.
 
 use crate::product::SlidesOf;
+use crate::product::slides_product;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -31,6 +32,7 @@ use typecore_package::deferred::PackageOrigin;
 use typecore_registry::BuildProgress;
 use typecore_registry::part::PartChanges;
 use typecore_registry::steps::step;
+use typecore_session::SessionProduct;
 
 use super::{PackageNames, Session, Use, held_of, import_pptx};
 use slideglance_doc::ENTRY;
@@ -110,6 +112,7 @@ impl Session {
         start: usize,
     ) -> (Self, Option<Completion>) {
         Session::with_sources_preview(
+            slides_product(),
             Sources::from_files(files),
             entry,
             fonts,
@@ -136,8 +139,16 @@ impl Session {
     ) -> Result<(Self, Option<Completion>), DocError> {
         let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let (mut session, completion) =
-            Session::with_sources_preview(files, ENTRY, fonts, progress, start, Use::View).await;
+        let (mut session, completion) = Session::with_sources_preview(
+            slides_product(),
+            files,
+            ENTRY,
+            fonts,
+            progress,
+            start,
+            Use::View,
+        )
+        .await;
         session.slides_mut().held = held;
         session.slides_mut().package = Some(Arc::new(PackageNames {
             file: String::new(),
@@ -147,6 +158,7 @@ impl Session {
     }
 
     async fn with_sources_preview(
+        product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
@@ -154,7 +166,7 @@ impl Session {
         start: usize,
         using: Use,
     ) -> (Self, Option<Completion>) {
-        let mut session = Session::unbuilt(files, entry, fonts, using);
+        let mut session = Session::unbuilt(product, files, entry, fonts, using);
         session.memo.set_progress(progress);
         session.read_variants();
         let completion = session.preview_and_completion(&[start], true).await;

@@ -31,6 +31,11 @@ pub(crate) struct SlideIds(pub(crate) BTreeMap<String, u32>);
 /// The presentation's part of a session.
 pub struct SlidesProduct;
 
+/// The presentation as a session's product.
+pub(crate) fn slides_product() -> Arc<dyn SessionProduct> {
+    Arc::new(SlidesProduct)
+}
+
 impl SlidesProduct {
     /// The presentation's step of `memo`, which every memo the presentation makes holds.
     fn slides_memo(memo: &Memo) -> &SlidesMemo {

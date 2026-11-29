@@ -1,6 +1,7 @@
 //! The session: the one owner of an open deck's sources and the build made from them.
 
 use crate::product::SlidesOf;
+use crate::product::slides_product;
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
@@ -54,6 +55,7 @@ use typecore_session::{
 use typecore_session::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 use typecore_session::{PatchError, SessionProduct, SourcePatch};
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::SlidesProduct;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::product::SlideIds;
@@ -299,12 +301,20 @@ fn held_of(
 impl Session {
     /// A session over files held in memory, with no folder to write to; built at once.
     pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
-        Session::with_sources(Sources::from_files(files), entry, fonts, None, Use::Write)
+        Session::with_sources(
+            slides_product(),
+            Sources::from_files(files),
+            entry,
+            fonts,
+            None,
+            Use::Write,
+        )
     }
 
     /// A session over `files`, built at once; the build reports into `progress` when one is
     /// given, and the builds after it into nothing.
     fn with_sources(
+        product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
@@ -312,7 +322,7 @@ impl Session {
         using: Use,
     ) -> Self {
         block_on(Session::with_sources_stepping(
-            files, entry, fonts, progress, using,
+            product, files, entry, fonts, progress, using,
         ))
     }
 
@@ -320,13 +330,13 @@ impl Session {
     /// its deck has its builds put off computing corrected pictures (`Bakes::set_deferred`), one
     /// that views it computes them in its builds.
     pub(crate) fn unbuilt(
+        product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
         using: Use,
     ) -> Self {
         let viewing = using == Use::View;
-        let product: Arc<dyn SessionProduct> = Arc::new(SlidesProduct);
         let memo = product.new_memo();
         if let Some(bakes) = memo.bakes() {
             bakes.set_deferred(!viewing);
@@ -371,13 +381,14 @@ impl Session {
     /// slide built and as the layout starts, so an owner with no thread to spare (the browser)
     /// runs it between its frames. Run to its end it makes what the build at once makes.
     async fn with_sources_stepping(
+        product: Arc<dyn SessionProduct>,
         files: Sources,
         entry: &str,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
         using: Use,
     ) -> Self {
-        let mut session = Session::unbuilt(files, entry, fonts, using);
+        let mut session = Session::unbuilt(product, files, entry, fonts, using);
         let followed = progress.is_some();
         session.memo.set_progress(progress);
         session.build_stepping().await;
@@ -396,6 +407,7 @@ impl Session {
         progress: Option<Arc<BuildProgress>>,
     ) -> Self {
         Session::with_sources_stepping(
+            slides_product(),
             Sources::from_files(files),
             entry,
             fonts,
@@ -426,7 +438,7 @@ impl Session {
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
         let lock = WriteLock::acquire(root, &PRESENTATION_FOLDER)?;
-        Session::from_folder(root, fonts, Some(lock), progress)
+        Session::from_folder(slides_product(), root, fonts, Some(lock), progress)
     }
 
     /// Opens the deck folder `root` to view it: watches it, reads its files and builds them
@@ -447,7 +459,7 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
-        let mut session = Session::from_folder(root, fonts, None, progress)?;
+        let mut session = Session::from_folder(slides_product(), root, fonts, None, progress)?;
         session.read_writer();
         Ok(session)
     }
@@ -471,6 +483,7 @@ impl Session {
         let lock = BrowserLock::take(&folder).await?;
         let files = folder.read_all().await?;
         let mut session = Session::with_sources_stepping(
+            slides_product(),
             Sources::from_files(files),
             ENTRY,
             fonts,
@@ -526,7 +539,14 @@ impl Session {
     /// A session over files held in memory that only views them: every change is refused
     /// with [`SessionError::Viewing`].
     pub fn view_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
-        Session::with_sources(Sources::from_files(files), entry, fonts, None, Use::View)
+        Session::with_sources(
+            slides_product(),
+            Sources::from_files(files),
+            entry,
+            fonts,
+            None,
+            Use::View,
+        )
     }
 
     /// A session that only views the PPTX package at `origin`, imported in the literal form
@@ -642,7 +662,8 @@ impl Session {
             }
             f
         });
-        let mut session = Session::with_sources(files, ENTRY, fonts, progress, Use::View);
+        let mut session =
+            Session::with_sources(slides_product(), files, ENTRY, fonts, progress, Use::View);
         session.slides_mut().held = held;
         session.slides_mut().package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
@@ -685,8 +706,15 @@ impl Session {
     ) -> Result<Self, DocError> {
         let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
-        let mut session =
-            Session::with_sources_stepping(files, ENTRY, fonts, progress, Use::View).await;
+        let mut session = Session::with_sources_stepping(
+            slides_product(),
+            files,
+            ENTRY,
+            fonts,
+            progress,
+            Use::View,
+        )
+        .await;
         session.slides_mut().held = held;
         session.slides_mut().package = Some(Arc::new(PackageNames {
             file: String::new(),
@@ -697,6 +725,7 @@ impl Session {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn from_folder(
+        product: Arc<dyn SessionProduct>,
         root: &Path,
         fonts: Option<Arc<AppFonts>>,
         lock: Option<WriteLock>,
@@ -711,7 +740,7 @@ impl Session {
             Some(_) => Use::Write,
             None => Use::View,
         };
-        let mut session = Session::with_sources(files, ENTRY, fonts, progress, using);
+        let mut session = Session::with_sources(product, files, ENTRY, fonts, progress, using);
         session.followed = Some(Followed {
             place: Place::Folder(Folder {
                 root: root.to_path_buf(),
