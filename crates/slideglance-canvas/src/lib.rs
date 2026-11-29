@@ -47,6 +47,7 @@ mod layouts;
 mod linked_marks;
 mod notes;
 mod played;
+mod scene;
 mod slide_error;
 mod slide_layout;
 mod slide_reading;
@@ -70,8 +71,9 @@ pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use played::{
-    MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
+    MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing, Prepared,
 };
+pub use scene::Scene;
 pub use slide_error::SlideError;
 pub use slide_layout::slide_layout;
 pub use slide_reading::slide_reading;

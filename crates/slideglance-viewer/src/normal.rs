@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
-use slideglance_canvas::{Canvas, Mode, Playing, SlideSurface};
+use slideglance_canvas::{Canvas, Mode, PlayedScene, Playing, SlideSurface};
 use slideglance_panels::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
 use slideglance_panels::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use typecore_canvas::CanvasError;
@@ -1019,13 +1019,16 @@ impl Viewer {
             .touch_pan()
             .ahead();
         // 「모두 재생」 draws the slide's animations at their time; its own picture otherwise.
-        let canvas = match &playing {
-            Some((timeline, at)) => canvas.playing(Playing::Step { timeline, at }),
+        let scene = playing
+            .as_ref()
+            .map(|(timeline, at)| PlayedScene::new(Playing::Step { timeline, at }));
+        let canvas = match &scene {
+            Some(scene) => canvas.scene(scene),
             None => canvas,
         };
         let out = canvas.show(ui, &mut self.deck_view.canvas);
-        if playing.is_some() {
-            self.preview_left_out(self.deck_view.slide, &out.skipped);
+        if let Some(scene) = &scene {
+            self.preview_left_out(self.deck_view.slide, &scene.skipped());
         }
         let waiting_fonts = matches!(
             &out.error,

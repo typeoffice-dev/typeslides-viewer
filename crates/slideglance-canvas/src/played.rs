@@ -34,6 +34,7 @@
 //! Live editing: an edit drops the places of the slides it changed and the layers waiting for
 //! them; what lands for them after is thrown away. Nothing of another slide is redrawn.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
@@ -42,8 +43,8 @@ use std::sync::OnceLock;
 
 use egui::epaint::Vertex;
 use egui::{
-    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Vec2,
-    pos2,
+    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Ui,
+    Vec2, pos2,
 };
 use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_draw::{
@@ -60,11 +61,17 @@ use slideglance_render::RenderOptions;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
+use crate::canvas::{AheadLimits, Canvas, CanvasState};
 use crate::drawn::DrawnSlide;
 use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
+use crate::scene::Scene as CanvasScene;
 use crate::slide_error::SlideError;
+use slideglance_playback::TransitionKind;
+use slideglance_playback::transition::Transition;
 use slideglance_registry::kinds::SLIDE;
 use typecore_canvas::error::CanvasError;
+use typecore_canvas::page::DrawnFor;
+use typecore_canvas::transform::SlideTransform;
 use typecore_registry::part::PartChanges;
 
 /// The most places the cache draws played slides in at once: the show's slide on the audience's
@@ -1764,6 +1771,241 @@ fn side(v: f64) -> u32 {
         u32::MAX
     } else {
         px as u32
+    }
+}
+
+/// The points of a change between slides, as fractions of its time, whose frames draw it
+/// ahead ([`Canvas::prepare`]): its start, its middle and its end, between which a transition
+/// shows each slide it draws.
+const TRANSITION_SAMPLES: [(u32, u32); 3] = [(0, 1), (1, 2), (1, 1)];
+
+/// The bytes of a whole slide of `size` slide px drawn at `scale` device pixels a slide px.
+fn slide_bytes(size: (f64, f64), scale: f64) -> usize {
+    // Rounded up, as the raster's target is.
+    let side = |v: f64| (v * scale).ceil().max(0.0) as usize;
+    side(size.0).saturating_mul(side(size.1)).saturating_mul(4)
+}
+
+/// A show's slide at a playback position, or the change into it, as the canvas draws it
+/// ([`Canvas::scene`]): drawn in layers, each rasterised again only when what it draws
+/// changed. The elements a position could not draw are kept for the caller
+/// ([`PlayedScene::skipped`]).
+pub struct PlayedScene<'a> {
+    playing: Playing<'a>,
+    skipped: RefCell<Vec<Skipped>>,
+}
+
+impl<'a> PlayedScene<'a> {
+    #[must_use]
+    pub fn new(playing: Playing<'a>) -> Self {
+        PlayedScene {
+            playing,
+            skipped: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The elements the position drawn last could not draw and left out, the rest of the
+    /// slide drawn ([`slideglance_playback::Skipped`]); empty for a slide at rest.
+    #[must_use]
+    pub fn skipped(&self) -> Vec<Skipped> {
+        self.skipped.take()
+    }
+
+    /// The drawing of the slide `from` that a change to `canvas`'s slide fades out, or `None`
+    /// when it comes from black (no slide) or that slide cannot be drawn. The failure of the
+    /// slide it comes from is shown in that slide's own place and is not this slide's: the
+    /// change starts from black, as a show that comes from no slide does, and this slide shows
+    /// no error.
+    fn outgoing(
+        canvas: &Canvas<'_, '_>,
+        state: &mut CanvasState,
+        from: Option<usize>,
+        options: &RenderOptions<'_>,
+    ) -> Option<Arc<DrawnSlide>> {
+        from.and_then(|from| state.cache.drawn(canvas.deck(), from, options).ok())
+    }
+}
+
+impl CanvasScene for PlayedScene<'_> {
+    fn drawn_for(&self) -> DrawnFor {
+        DrawnFor {
+            edit: false,
+            ranges: self.playing.text_ranges(),
+            units: self.playing.text_units(),
+            parts: self.playing.graphic_parts(),
+        }
+    }
+
+    fn is_change(&self) -> bool {
+        matches!(self.playing, Playing::Transition { .. })
+    }
+
+    fn rests(&self, state: &CanvasState, key: &str, kept: Option<&DrawnSlide>) -> bool {
+        state.played.shows_rest(key, kept, &self.playing)
+    }
+
+    fn leave(&self, state: &mut CanvasState, id: Id) {
+        state.played.leave(id);
+    }
+
+    fn paint(
+        &self,
+        canvas: &Canvas<'_, '_>,
+        ui: &Ui,
+        painter: &Painter,
+        id: Id,
+        state: &mut CanvasState,
+        drawn: &Arc<DrawnSlide>,
+        options: &RenderOptions<'_>,
+        t: &SlideTransform,
+        scale: f64,
+    ) -> Result<bool, CanvasError> {
+        // The screen takes no texture with a side past its limit.
+        let (w, h) = drawn.size();
+        let side = ui.ctx().input(|i| i.max_texture_side) as f64;
+        let scale = scale.min(side / w.max(h).max(1.0));
+        state.played.fit_budget(slide_bytes((w, h), scale));
+        let from = match &self.playing {
+            Playing::Transition { from, .. } => Self::outgoing(canvas, state, *from, options),
+            Playing::Step { .. } => None,
+        };
+        let Some(mut played) = state.played.played(
+            canvas.deck(),
+            canvas.index(),
+            drawn,
+            from.as_ref(),
+            &self.playing,
+            options,
+        )?
+        else {
+            self.skipped.replace(Vec::new());
+            return Ok(false);
+        };
+        self.skipped.replace(std::mem::take(&mut played.skipped));
+        let moving = match &self.playing {
+            Playing::Step { timeline, .. } => moving_keys(timeline),
+            Playing::Transition { .. } => BTreeSet::new(),
+        };
+        state.played.paint(
+            ui.ctx(),
+            painter,
+            id,
+            played,
+            &moving,
+            scale,
+            t.slide_rect(drawn.size().into()),
+        )
+    }
+
+    fn prepare(
+        &self,
+        canvas: &Canvas<'_, '_>,
+        ctx: &Context,
+        rect: Rect,
+        state: &mut CanvasState,
+        ahead: AheadLimits,
+    ) -> Result<Prepared, CanvasError> {
+        let Playing::Transition {
+            from,
+            from_timeline,
+            timeline,
+            t,
+        } = self.playing
+        else {
+            return canvas.prepare_frame(ctx, rect, state, ahead);
+        };
+        let change = canvas
+            .deck()
+            .slides
+            .get(canvas.index())
+            .and_then(|s| Transition::of(s.slide.transition.as_deref(), &s.key));
+        let times: Vec<u32> = match change {
+            Some(c) if !matches!(c.kind, TransitionKind::Morph(_)) => {
+                let last = c.duration.saturating_sub(1);
+                TRANSITION_SAMPLES
+                    .iter()
+                    .map(|(n, d)| last * n / d)
+                    .collect()
+            }
+            _ => vec![t],
+        };
+        let mut answer = Prepared::Ready;
+        for at in times {
+            let sampled = PlayedScene::new(Playing::Transition {
+                from,
+                from_timeline,
+                timeline,
+                t: at,
+            });
+            match canvas
+                .sampled(&sampled)
+                .prepare_frame(ctx, rect, state, ahead)?
+            {
+                Prepared::More => return Ok(Prepared::More),
+                Prepared::Refused => return Ok(Prepared::Refused),
+                Prepared::Waiting => answer = Prepared::Waiting,
+                Prepared::Ready => {}
+            }
+        }
+        Ok(answer)
+    }
+
+    fn prepare_played(
+        &self,
+        canvas: &Canvas<'_, '_>,
+        ctx: &Context,
+        state: &mut CanvasState,
+        drawn: &Arc<DrawnSlide>,
+        options: &RenderOptions<'_>,
+        scale: f64,
+        ahead: AheadLimits,
+    ) -> Result<Option<Prepared>, CanvasError> {
+        let size = drawn.size();
+        let (w, h) = size;
+        let side = ctx.input(|i| i.max_texture_side) as f64;
+        let played_scale = scale.min(side / w.max(h).max(1.0));
+        state.played.fit_budget(slide_bytes(size, played_scale));
+        let from = match &self.playing {
+            Playing::Transition {
+                from: Some(from), ..
+            } if !(ahead.lay_out || state.cache.holds(canvas.deck(), *from, options)) => {
+                return Ok(Some(Prepared::Ready));
+            }
+            Playing::Transition { from, .. } => Self::outgoing(canvas, state, *from, options),
+            Playing::Step { .. } => None,
+        };
+        let Some(played) = state.played.played(
+            canvas.deck(),
+            canvas.index(),
+            drawn,
+            from.as_ref(),
+            &self.playing,
+            options,
+        )?
+        else {
+            return Ok(None);
+        };
+        let moving = match &self.playing {
+            Playing::Step { timeline, .. } => moving_keys(timeline),
+            Playing::Transition { .. } => BTreeSet::new(),
+        };
+        // Where drawing threads run, the layers are rasterised there.
+        let drawers = match state.cache.source() {
+            Some(_) => Some(state.cache.drawers()),
+            None => None,
+        };
+        state
+            .played
+            .prepare(
+                ctx,
+                played,
+                &moving,
+                played_scale,
+                ahead.layers,
+                ahead.pixels,
+                drawers,
+            )
+            .map(Some)
     }
 }
 

@@ -19,7 +19,7 @@ use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
     ViewportCommand, WidgetInfo, vec2,
 };
-use slideglance_canvas::{Canvas, Prepared, SlideSurface};
+use slideglance_canvas::{Canvas, PlayedScene, Prepared, SlideSurface};
 use slideglance_draw::{Jump, Link, NodeKey};
 use slideglance_playback::{
     Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
@@ -916,9 +916,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let deck = Arc::clone(&session.built()?.deck);
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
+        let scene = PlayedScene::new(playing);
         let ready = Canvas::new(SlideSurface::new(&deck), index, &options)
             .zoom(Zoom::Fit)
-            .playing(playing)
+            .scene(&scene)
             .ahead()
             .ready(ctx, rect, self.canvas);
         let waits = match ready {
@@ -1004,9 +1005,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let Some((index, playing)) = playing_of(&drawn) else {
                 continue;
             };
+            let scene = PlayedScene::new(playing);
             let prepared = Canvas::new(SlideSurface::new(&deck), index, &options)
                 .zoom(Zoom::Fit)
-                .playing(playing)
+                .scene(&scene)
                 .ahead()
                 .prepared(ctx, rect, self.canvas, self.opts.ahead);
             match prepared {
@@ -1087,9 +1089,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let since = show.playback.slide_ms();
             self.canvas.played_mut().set_since(since);
         }
+        let scene = PlayedScene::new(playing);
         let canvas = Canvas::new(SlideSurface::new(&deck), index, &options)
             .zoom(Zoom::Fit)
-            .playing(playing)
+            .scene(&scene)
             .ahead();
         let canvas = match main {
             true => canvas.label(label.as_str()).reading(self.prefs.announce),
@@ -1152,7 +1155,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     }));
             }
             if let Some(slide) = deck.slides.get(index) {
-                self.host.drew_without(index, &slide.key, &out.skipped);
+                self.host.drew_without(index, &slide.key, &scene.skipped());
             }
         }
         // A slide that cannot be drawn stands as the normal view's card on the show's black,
