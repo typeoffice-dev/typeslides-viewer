@@ -22,12 +22,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_session::Session;
-use slideglance_viewer::command_row::Input;
 use slideglance_viewer::commands::{Command, Need, commands};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};
 use support::media::{CLIP, Recorder, TONE};
 use support::{Framed, framed, scratch, settle};
+use typecore_commands::Input;
 use typecore_l10n::Language;
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);

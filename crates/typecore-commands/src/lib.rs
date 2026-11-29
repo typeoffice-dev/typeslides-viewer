@@ -136,7 +136,7 @@ pub enum Input {
 }
 
 /// The keys of the platform's copy ([`Input::Copy`]), as the sheet and the menus write them.
-pub(crate) const CHORD_COPY: Chord = Chord {
+pub const CHORD_COPY: Chord = Chord {
     key: Key::C,
     command: true,
     alt: false,

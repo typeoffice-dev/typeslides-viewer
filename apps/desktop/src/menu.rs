@@ -21,8 +21,8 @@ use muda::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
 use slideglance_viewer::Viewer;
-use slideglance_viewer::command_row::{Chord, MenuRole, MenuRow, SystemRow};
 use slideglance_viewer::commands::{Command, MENU_BAR, system_label};
+use typecore_commands::{Chord, MenuRole, MenuRow, SystemRow};
 use typecore_l10n::Localizer;
 
 /// One command row of the bar and what it was last set to.
@@ -343,9 +343,9 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_viewer::command_row::MenuRow;
     use slideglance_viewer::commands::MENU_BAR;
     use slideglance_viewer::resources;
+    use typecore_commands::MenuRow;
     use typecore_l10n::{Language, Localizer};
 
     use super::{

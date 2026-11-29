@@ -10,7 +10,6 @@ use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use typecore_l10n::Key as TextKey;
 
-use crate::command_row::{Chord, Input};
 use crate::commands::{Command, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
@@ -21,6 +20,7 @@ use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
 use slideglance_panels::show::Bar;
 use slideglance_panels::show::strokes::Tool;
+use typecore_commands::{Chord, Input};
 
 /// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
 /// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
