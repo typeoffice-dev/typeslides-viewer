@@ -123,11 +123,6 @@ pub trait SessionProduct: Send + Sync + 'static {
     #[cfg(not(target_arch = "wasm32"))]
     fn reports(&self, session: &mut Session) -> Vec<(Box<dyn Any + Send>, bool)>;
 
-    /// Whether `problem` refused a package file viewed because its integrity check failed for
-    /// bytes the person's answer no longer covers.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn integrity_refused(&self, problem: &DocError) -> bool;
-
     /// What the window is told of a package file viewed that was refused by its integrity check,
     /// to ask the person again.
     #[cfg(not(target_arch = "wasm32"))]

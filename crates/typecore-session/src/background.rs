@@ -36,6 +36,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use typecore_doc::DocError;
+use typecore_package::Question;
 use typecore_registry::BuildProgress;
 use typecore_registry::variants::VariantSelection;
 
@@ -449,7 +450,7 @@ impl<P> Worker<P> {
                 let product = Arc::clone(session.product());
                 let refused = session
                     .take_reimport_problem()
-                    .is_some_and(|problem| product.integrity_refused(problem));
+                    .is_some_and(|problem| problem.question() == Some(Question::Unverified));
                 if refused
                     && let Some((file, unlocking)) = session.package_file()
                     && !self.send(Event::Product(product.unverified(file, unlocking)))
