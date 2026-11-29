@@ -43,7 +43,7 @@ use crate::SlidesError;
 use typecore_session::SessionError;
 
 /// The package a session views from memory and the changes it holds for it.
-pub(super) struct Held {
+pub(crate) struct Held {
     bytes: PackageBytes,
     limits: ReadLimits,
     /// What opened the package: its password, when it is protected. Its `open_unverified` is

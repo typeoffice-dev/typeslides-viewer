@@ -81,7 +81,7 @@ fn a_deck_another_session_writes_is_refused_with_the_holder_named() {
     drop(editor);
     let again = write(&root);
     assert!(
-        opened(&again).deck.is_some(),
+        opened(&again).deck().is_some(),
         "the lock let go, the deck opens"
     );
 }

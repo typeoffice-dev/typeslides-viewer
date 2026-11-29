@@ -13,7 +13,7 @@
 //! number of slides or with the module sources.
 
 use std::any::{Any, type_name};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use slideglance_doc::{DeckModel, SlideKeys, VariantSelection};
 use slideglance_font::AppFonts;
@@ -37,8 +37,6 @@ use typecore_session::{BuildState, SourceState};
 /// screens read of the session beside it, its problems as the window says them (`P`).
 #[derive(Clone)]
 pub struct Snapshot<P> {
-    /// The deck of the last build that succeeded, `None` while none has.
-    pub deck: Option<Arc<Deck>>,
     /// Where the elements of the last build that succeeded were written: what
     /// `slideglance_doc::locate` reads beside the deck to name an element.
     pub sites: Option<Arc<Sites>>,
@@ -72,9 +70,6 @@ pub struct Snapshot<P> {
     /// The slides whose applied values changed since the snapshot before
     /// ([`Session::take_changes`]), for a cache of values computed from them to drop.
     pub changes: PartChanges,
-    /// The slides of the deck by key ([`Session::slide_keys`]), shared until a build changes
-    /// the slide count or the key or slide layout at an index.
-    pub slide_keys: Arc<SlideKeys>,
     /// The deck's document variants ([`Session::variants`]).
     pub variants: Arc<VariantChoices>,
     /// The document variant the deck was built in ([`Session::variant`]).
@@ -94,23 +89,34 @@ pub struct SlidesSnapshot {
     pub holds_package: bool,
     /// Whether a change waits to be written into that package ([`Session::package_changed`]).
     pub package_changed: bool,
+    /// The deck of the last build that succeeded, `None` while none has.
+    pub deck: Option<Arc<Deck>>,
+    /// The slides of the deck by key ([`Session::slide_keys`]), shared until a build changes
+    /// the slide count or the key or slide layout at an index.
+    pub slide_keys: Arc<SlideKeys>,
 }
 
 impl<P> Snapshot<P> {
+    /// The deck of the last build that succeeded, `None` while none has or when another
+    /// product made the snapshot.
+    pub fn deck(&self) -> Option<&Arc<Deck>> {
+        slides_of(self.product.as_deref())
+            .ok()
+            .flatten()?
+            .deck
+            .as_ref()
+    }
+
+    /// The slides of the deck by key ([`Session::slide_keys`]); none for a snapshot another
+    /// product made.
+    pub fn slide_keys(&self) -> &Arc<SlideKeys> {
+        slide_keys_of(self.product.as_deref())
+    }
+
     /// What the presentation added to the snapshot; `None` when no product added anything, and
     /// refused when another product did.
     pub fn slides(&self) -> Result<Option<&SlidesSnapshot>, ForeignProduct> {
-        match &self.product {
-            None => Ok(None),
-            Some(product) => {
-                product
-                    .downcast_ref::<SlidesSnapshot>()
-                    .map(Some)
-                    .ok_or(ForeignProduct {
-                        expected: type_name::<SlidesSnapshot>(),
-                    })
-            }
-        }
+        slides_of(self.product.as_deref())
     }
 
     /// What `session` holds now, its changes taken, its problems said by `describe`. Costs
@@ -123,7 +129,6 @@ impl<P> Snapshot<P> {
         let (build, writer, source) = (state.build, state.writer.cloned(), state.source);
         let model = session.built().map(DeckModel::of);
         Snapshot {
-            deck: model.map(|m| Arc::clone(&m.deck)),
             sites: session.built().map(|b| Arc::clone(&b.sites)),
             font_files: Arc::clone(session.font_files()),
             fonts: session.fonts().cloned(),
@@ -142,16 +147,48 @@ impl<P> Snapshot<P> {
             source,
             drawn_changes,
             changes,
-            slide_keys: Arc::clone(session.slide_keys()),
             variants: Arc::clone(session.variants()),
             variant: session.variant().clone(),
-            product: Some(Arc::new(SlidesSnapshot {
-                package: session.package().cloned(),
-                holds_package: session.holds_package(),
-                package_changed: session.package_changed(),
-            })),
+            product: Some(slides_part(session)),
         }
     }
+}
+
+/// The presentation's part of a snapshot of `session`. Made apart from [`Snapshot::take`],
+/// which is generic over the problem type, so the part's `Send + Sync` is proved here once.
+fn slides_part(session: &Session) -> Arc<dyn Any + Send + Sync> {
+    let model = session.built().map(DeckModel::of);
+    Arc::new(SlidesSnapshot {
+        package: session.package().cloned(),
+        holds_package: session.holds_package(),
+        package_changed: session.package_changed(),
+        deck: model.map(|m| Arc::clone(&m.deck)),
+        slide_keys: Arc::clone(session.slide_keys()),
+    })
+}
+
+/// The presentation's part of a snapshot's `product`; refused when another product made it.
+fn slides_of(
+    product: Option<&(dyn Any + Send + Sync)>,
+) -> Result<Option<&SlidesSnapshot>, ForeignProduct> {
+    match product {
+        None => Ok(None),
+        Some(product) => product
+            .downcast_ref::<SlidesSnapshot>()
+            .map(Some)
+            .ok_or(ForeignProduct {
+                expected: type_name::<SlidesSnapshot>(),
+            }),
+    }
+}
+
+/// The slides by key of a snapshot's `product`; none for another product's.
+fn slide_keys_of(product: Option<&(dyn Any + Send + Sync)>) -> &Arc<SlideKeys> {
+    static NONE: LazyLock<Arc<SlideKeys>> = LazyLock::new(Arc::default);
+    slides_of(product)
+        .ok()
+        .flatten()
+        .map_or(&NONE, |slides| &slides.slide_keys)
 }
 
 #[cfg(test)]
@@ -165,7 +202,6 @@ mod tests {
 
     fn snapshot(product: Option<Arc<dyn Any + Send + Sync>>) -> Snapshot<()> {
         Snapshot {
-            deck: None,
             sites: None,
             font_files: FontFiles::none(),
             fonts: None,
@@ -180,7 +216,6 @@ mod tests {
             source: SourceState::Followed,
             drawn_changes: PartChanges::default(),
             changes: PartChanges::default(),
-            slide_keys: Arc::default(),
             variants: Arc::default(),
             variant: VariantSelection::default(),
             product,

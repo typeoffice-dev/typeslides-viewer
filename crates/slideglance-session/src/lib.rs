@@ -44,6 +44,7 @@ mod linked;
 mod linked_folder;
 mod product;
 mod session;
+mod slides_event;
 mod snapshot;
 
 use std::fmt;
@@ -51,7 +52,7 @@ use std::fmt;
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{Opening, SessionThread};
 pub use cache::{AppliedCache, NodePath};
-pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId, SlidesEvent};
+pub use event::{Event, ForeignProduct, Job, OpenError, QUIET, RequestId};
 pub use identity::{
     FOLDER, PDF_EXTENSION, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, pdf_file_name,
     pptx_file_name,
@@ -65,6 +66,7 @@ pub use session::{BAKE_THREADS, Completed, Completion, InkSaved, PackageNames, S
 pub use session::{InkLost, UNWRITTEN_LIMIT};
 use slideglance_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use slideglance_pptx::{InkError, ShownError};
+pub use slides_event::SlidesEvent;
 pub use snapshot::{SlidesSnapshot, Snapshot};
 pub use typecore_doc::Work;
 use typecore_lang::QueryError;

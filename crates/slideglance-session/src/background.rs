@@ -45,7 +45,8 @@ use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 use typecore_package::{CryptoError, ReadLimits};
 
-use crate::event::{Event, OpenError, QUIET, SlidesEvent};
+use crate::event::{Event, OpenError, QUIET};
+use crate::slides_event::SlidesEvent;
 use crate::snapshot::Snapshot;
 use crate::{Job, RequestId, Session};
 use typecore_session::BuildState;

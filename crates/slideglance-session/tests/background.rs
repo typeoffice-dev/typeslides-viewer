@@ -73,8 +73,7 @@ fn retitle(root: &Path, title: &str) {
 
 fn holds_title(snapshot: &Snapshot<String>, title: &str) -> bool {
     snapshot
-        .deck
-        .as_ref()
+        .deck()
         .is_some_and(|deck| format!("{deck:?}").contains(title))
 }
 
@@ -82,7 +81,7 @@ fn holds_title(snapshot: &Snapshot<String>, title: &str) -> bool {
 fn a_burst_of_writes_is_built_once_on_the_last_one() {
     let root = deck_copy("background-burst");
     let (thread, opened) = start(&root);
-    assert!(opened.deck.is_some(), "the deck opened built");
+    assert!(opened.deck().is_some(), "the deck opened built");
     for round in 0..5 {
         retitle(&root, &format!("Burst {round}"));
         std::thread::sleep(QUIET / 5);
@@ -128,11 +127,11 @@ fn a_write_while_a_build_runs_is_taken_by_exactly_one_more_build() {
 fn a_build_that_fails_keeps_the_last_deck_and_is_not_tried_again() {
     let root = deck_copy("background-broken");
     let (thread, opened) = start(&root);
-    let slides = opened.deck.as_ref().unwrap().slides.len();
+    let slides = opened.deck().unwrap().slides.len();
     std::fs::write(root.join("slides/two.tsx"), "export default (\n").unwrap();
     let built = next_built(&thread);
     assert!(built.problem.is_some(), "the problem is said");
-    let deck = built.deck.as_ref().expect("the last deck that built stays");
+    let deck = built.deck().expect("the last deck that built stays");
     assert_eq!(deck.slides.len(), slides);
     let more = events_within(&thread, QUIET * 4);
     assert!(
@@ -218,7 +217,7 @@ fn a_variant_picked_is_answered_then_built_and_writes_nothing() {
     }
     let built = next_built(&thread);
     assert_eq!(built.variant, a4);
-    let size = |s: &Snapshot<String>| s.deck.as_ref().unwrap().presentation.sld_sz.clone();
+    let size = |s: &Snapshot<String>| s.deck().unwrap().presentation.sld_sz.clone();
     assert_ne!(size(&built), size(&opened));
     assert!(
         events_within(&thread, QUIET * 3).is_empty(),

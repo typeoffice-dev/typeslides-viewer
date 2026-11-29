@@ -210,14 +210,14 @@ fn a_session_thread_sends_the_build_that_takes_a_landed_picture() {
         Some(Event::Opened(Ok(snapshot))) => snapshot,
         _ => panic!("the deck did not open"),
     };
-    let shown = opened.deck.as_deref().map(corrected_id).unwrap();
+    let shown = opened.deck().map(|deck| corrected_id(deck)).unwrap();
     let full_model = DeckModel::of(&full);
     assert_ne!(shown, corrected_id(&full_model.deck), "provisional first");
     let landed = match thread.wait_event(BOUND) {
         Some(Event::Built(snapshot)) => snapshot,
         _ => panic!("no build came"),
     };
-    let taken = landed.deck.as_deref().map(corrected_id).unwrap();
+    let taken = landed.deck().map(|deck| corrected_id(deck)).unwrap();
     assert_eq!(
         taken,
         corrected_id(&full_model.deck),
