@@ -13,11 +13,11 @@ use std::time::Duration;
 
 use crate::tokens::show;
 use egui::{Context, Id, Pos2, Rect, ViewportCommand};
-use slideglance_canvas::SlideTransform;
 use slideglance_draw::Rect as SlideRect;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{CaptionTrack, Cues, MediaSource, PlayerCommand, SlideTimeline};
 pub use slideglance_playback::{MediaKind, MediaState, PlayerId};
+use typecore_canvas::SlideTransform;
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;

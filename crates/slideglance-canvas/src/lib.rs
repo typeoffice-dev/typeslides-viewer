@@ -39,27 +39,19 @@
 mod ahead;
 mod canvas;
 mod composed;
-mod drag_tip;
 mod drawn;
 mod edit;
 mod fonts;
-mod handle;
-mod highlight;
 mod hit;
 mod host_pixels;
 mod layer_pixels;
 mod layouts;
 mod linked_marks;
 mod notes;
-mod place;
 mod played;
-mod pointed;
-mod reading;
 mod slide_layout;
 mod slide_reading;
-mod style;
-mod surface;
-mod transform;
+mod slide_surface;
 mod view_lines;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
@@ -67,19 +59,16 @@ pub use canvas::{
     AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
 };
 pub use composed::ComposeWork;
-pub use drag_tip::{DragTip, TipLabels};
 pub use drawn::{
     Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
 };
 pub use edit::{
-    Asked, Attach, Composer, Composition, Drag, Dragged, EditState, Editing, End, Ended, Ending,
-    Flip, GUIDE_REACH, Grid, Handle, Intent, LinkKind, LinkedText, Retouched, SCALE_STEP,
-    SITE_REACH, SMART_OVERHANG, SMART_REACH, Settled, Side, SmartLine, Steps, Trigger,
-    UNSETTLED_LIMIT, Unsettled, UnsettledEdits, Words, trigger_of,
+    Asked, Attach, Composer, Composition, Drag, Dragged, EditState, Editing, Ended, Ending, Flip,
+    GUIDE_REACH, Grid, Intent, LinkKind, LinkedText, Retouched, SCALE_STEP, SITE_REACH,
+    SMART_OVERHANG, SMART_REACH, Settled, SmartLine, Steps, Trigger, UNSETTLED_LIMIT, Unsettled,
+    UnsettledEdits, Words, trigger_of,
 };
 pub use fonts::DeckFonts;
-pub use handle::ROTATION_REACH;
-pub use highlight::{Highlight, HighlightArea, MarkSlot};
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
 pub use host_pixels::{
     Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
@@ -88,17 +77,13 @@ pub use host_pixels::{
 pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
-pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
 };
-pub use reading::Reading;
 pub use slide_layout::slide_layout;
 pub use slide_reading::slide_reading;
+pub use slide_surface::SlideSurface;
 pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;
-pub use style::{HandleShape, OverlayStyle};
-pub use surface::{PageId, SlideSurface, Surface};
-pub use transform::{Arrangement, PageBox, SlideTransform, ZOOM_STEPS, Zoom};
 pub use typecore_registry::layout::PlanKey;
 pub use view_lines::{Guide, MIN_GAP, ViewLines, gridline_step};

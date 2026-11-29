@@ -15,8 +15,9 @@ use egui::{Key, Modifiers, Pos2, vec2};
 use harness::{
     click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
 };
-use slideglance_canvas::{Editing, Intent, Mode, Overlay, SlideCache, SlideTransform, Zoom};
+use slideglance_canvas::{Editing, Intent, Mode, Overlay, SlideCache};
 use slideglance_draw::Rect;
+use typecore_canvas::{SlideTransform, Zoom};
 
 fn centre(t: &SlideTransform, r: Rect) -> Pos2 {
     t.to_screen(r.x + r.width / 2.0, r.y + r.height / 2.0)

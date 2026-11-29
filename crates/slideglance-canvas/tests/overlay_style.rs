@@ -9,8 +9,9 @@ use egui::{Color32, Modifiers, Pos2, Rect, Shape, Stroke, vec2};
 use egui_kittest::Harness;
 use harness::{State, click, elements, harness, off_words, slide_size};
 use image::RgbaImage;
-use slideglance_canvas::{HandleShape, Highlight, Mode, Overlay, OverlayStyle};
+use slideglance_canvas::{Mode, Overlay};
 use slideglance_draw::{Point, Rect as SlideRect};
+use typecore_canvas::{HandleShape, Highlight, OverlayStyle};
 
 /// The edit harness with its first element selected.
 fn selected() -> Harness<'static, State> {

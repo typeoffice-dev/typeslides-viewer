@@ -10,10 +10,11 @@ mod harness;
 use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
-use slideglance_canvas::{Intent, LinkKind, LinkedText, Mode, OverlayStyle, SlideCache};
+use slideglance_canvas::{Intent, LinkKind, LinkedText, Mode, SlideCache};
 use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
+use typecore_canvas::OverlayStyle;
 use typecore_text::editing::{TextPos, TextSpan};
 
 /// The second paragraph of the note: 「Costs held.」.

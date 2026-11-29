@@ -12,7 +12,7 @@
 //! Bound: nothing is kept; the cells live for one frame.
 
 use egui::Ui;
-use slideglance_canvas::{ZOOM_STEPS, Zoom};
+use typecore_canvas::{ZOOM_STEPS, Zoom};
 use typecore_l10n::{Args, Localizer, ScreenText};
 use typecore_look::form::WidthClass;
 use typecore_look::widgets::{StatusSegment, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider};

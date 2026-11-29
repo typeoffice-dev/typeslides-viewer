@@ -143,7 +143,7 @@ use std::time::Instant;
 use typecore_look::style::apply_theme;
 
 use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
-use slideglance_canvas::{CanvasError, CanvasState, Skipped, Zoom};
+use slideglance_canvas::{CanvasError, CanvasState, Skipped};
 use slideglance_doc::folder_faces_changed;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
@@ -155,6 +155,7 @@ use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
+use typecore_canvas::Zoom;
 use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use typecore_look::Look;

@@ -18,6 +18,7 @@ log.workspace = true
 slideglance-session.workspace = true
 typecore-session.workspace = true
 slideglance-canvas.workspace = true
+typecore-canvas.workspace = true
 slideglance-draw.workspace = true
 slideglance-playback.workspace = true
 typecore-model.workspace = true

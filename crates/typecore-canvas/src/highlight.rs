@@ -17,7 +17,7 @@ pub enum HighlightArea {
     /// A box with its sides along the slide's.
     Box(SlideRect),
     /// Four corners in order around the area (either way round), such as a turned element's
-    /// box ([`crate::DrawnSlide::element`]'s corners). A quadrilateral that is not convex is
+    /// box (`DrawnSlide::element`'s corners). A quadrilateral that is not convex is
     /// drawn as the convex polygon its corners' order makes.
     Quad([Point; 4]),
 }
@@ -40,11 +40,17 @@ pub struct Highlight {
 /// it paints there never covers a handle.
 #[derive(Clone)]
 pub struct MarkSlot {
-    pub(crate) painter: Painter,
-    pub(crate) at: ShapeIdx,
+    painter: Painter,
+    at: ShapeIdx,
 }
 
 impl MarkSlot {
+    /// The place `at` in `painter`'s paint list, which the canvas reserved for the caller's
+    /// marks.
+    pub fn new(painter: Painter, at: ShapeIdx) -> Self {
+        MarkSlot { painter, at }
+    }
+
     /// Paints `shapes`, in screen points, in the place, clipped to the canvas.
     pub fn paint(&self, shapes: Vec<Shape>) {
         self.painter.set(self.at, Shape::Vec(shapes));

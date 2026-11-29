@@ -5,7 +5,7 @@
 //! an edit through the session, and the slide it draws next is the one the session built.
 //! Every answer is read off the drawing ([`Answers`]): the element a press lands on by its
 //! outline under the hit rule (`crate::hit`), the handles from its edit geometry
-//! (`crate::handle`), the caret, the selection and the composition from the body of its words
+//! (`typecore_canvas::handle`), the caret, the selection and the composition from the body of its words
 //! (`typecore_text::editing`).
 //!
 //! Two levels of element, as PowerPoint selects them: a press on a member of a group selects
@@ -30,7 +30,7 @@
 //! entered.
 //!
 //! Where the slide is laid out ([`Answers::layout`]), a drag of a layout item or over a layout
-//! container is a drop in the layout (`crate::place`): the place among the container's
+//! container is a drop in the layout (`typecore_canvas::place`): the place among the container's
 //! children or the grid cell the layout answers, the item taken out to a free place past
 //! [`crate::LEAVE_REACH`] outside its container, and ⌘ held to place free over a container.
 //! An arrow key trades a layout item with its neighbour along the flow. Flipping and
@@ -47,9 +47,9 @@ use typecore_render::boxes::ElementBox;
 use typecore_render::boxes::edit::ElementFrame;
 use typecore_text::editing::TextSpan;
 
-pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};
-use crate::place::Place;
+use typecore_canvas::handle::{End, Handle, Side};
+use typecore_canvas::place::Place;
 
 /// The degrees ⌥← and ⌥→ turn an element by.
 const TURN_STEP: f64 = 15.0;

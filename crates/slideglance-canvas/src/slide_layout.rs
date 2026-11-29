@@ -13,7 +13,7 @@ use slideglance_registry::layout::PartRef;
 use typecore_doc::Built;
 use typecore_registry::layout::Element;
 
-use crate::place::SlideLayout;
+use typecore_canvas::place::SlideLayout;
 
 /// The layout of the slide at `index` of `built`; `None` when the build laid out no such
 /// slide.

@@ -24,8 +24,8 @@ use super::{ComposedSlide, device_box, device_rows, intersect, raster_box, raste
 use crate::drawn::{DrawnSlide, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
-use crate::place::SlideLayout;
 use crate::slide_layout::slide_layout;
+use typecore_canvas::place::SlideLayout;
 
 /// The keys of composing one Hangul word with the two-set layout.
 const KEYS: [&str; 6] = ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"];

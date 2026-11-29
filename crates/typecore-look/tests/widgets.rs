@@ -275,7 +275,7 @@ const STATUS_LEFT: [&str; 5] = [
     "w-status-ready",
 ];
 
-/// The canvas's zoom steps (`slideglance_canvas::ZOOM_STEPS`), as the viewer passes them.
+/// The canvas's zoom steps (`typecore_canvas::ZOOM_STEPS`), as the viewer passes them.
 const ZOOM_STEPS: [f32; 11] = [0.1, 0.25, 0.33, 0.5, 0.66, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
 
 #[test]

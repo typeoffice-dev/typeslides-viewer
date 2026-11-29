@@ -5,7 +5,7 @@ use egui::{
     Frame, Label as EguiLabel, Margin, Rect, Response, RichText, Role, ScrollArea, Sense,
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use slideglance_canvas::Highlight;
+use typecore_canvas::Highlight;
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
 use typecore_look::tokens::{AS_DRAWN, text};
