@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use slideglance_viewer::commands::{
-    COMMANDS, GESTURES, MENU_BAR, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
+    COMMANDS, Command, GESTURES, MENU_BAR, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE, system_label,
 };
 use slideglance_viewer::{View, resources};
@@ -110,30 +110,7 @@ fn command_table() -> Value {
     let menus: Vec<Value> = MENU_BAR
         .iter()
         .map(|menu| {
-            let rows: Vec<Value> = menu
-                .rows
-                .iter()
-                .map(|row| match row {
-                    MenuRow::Command {
-                        command,
-                        label,
-                        shortcut,
-                        check,
-                    } => json!({
-                        "command": command.id(),
-                        "label": label.map(text_key),
-                        "shortcut": shortcut,
-                        "check": check,
-                    }),
-                    MenuRow::Separator => json!("separator"),
-                    MenuRow::Windows => json!("windows"),
-                    MenuRow::System(system) => json!({
-                        "system": format!("{system:?}"),
-                        "label": text_key(system_label(*system)),
-                    }),
-                })
-                .collect();
-            json!({ "title": text_key(menu.title), "role": format!("{:?}", menu.role), "rows": rows })
+            json!({ "title": text_key(menu.title), "role": format!("{:?}", menu.role), "rows": menu_rows(menu.rows) })
         })
         .collect();
     json!({
@@ -144,6 +121,35 @@ fn command_table() -> Value {
         "statusBar": slots(STATUS_BAR),
         "menuBar": menus,
     })
+}
+
+/// The rows of a menu as the feature list writes them, a submenu with its own rows.
+fn menu_rows(rows: &[MenuRow<Command>]) -> Vec<Value> {
+    rows.iter()
+        .map(|row| match row {
+            MenuRow::Command {
+                command,
+                label,
+                shortcut,
+                check,
+            } => json!({
+                "command": command.id(),
+                "label": label.map(text_key),
+                "shortcut": shortcut,
+                "check": check,
+            }),
+            MenuRow::Sub { title, rows } => json!({
+                "title": text_key(*title),
+                "rows": menu_rows(rows),
+            }),
+            MenuRow::Separator => json!("separator"),
+            MenuRow::Windows => json!("windows"),
+            MenuRow::System(system) => json!({
+                "system": format!("{system:?}"),
+                "label": text_key(system_label(*system)),
+            }),
+        })
+        .collect()
 }
 
 /// `testing/e2e/commands.json` is the command table the app is built from.

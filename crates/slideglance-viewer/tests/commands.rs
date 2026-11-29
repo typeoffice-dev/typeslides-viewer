@@ -792,7 +792,8 @@ fn the_table_text_is_there_in_every_language() {
         }
         for menu in MENU_BAR {
             let _ = l10n.text(menu.title);
-            for row in menu.rows {
+            let mut rows: Vec<&MenuRow<Command>> = menu.rows.iter().collect();
+            while let Some(row) = rows.pop() {
                 match row {
                     MenuRow::Command { label, .. } => {
                         if let Some(label) = label {
@@ -801,6 +802,10 @@ fn the_table_text_is_there_in_every_language() {
                     }
                     MenuRow::System(system) => {
                         let _ = l10n.text(system_label(*system));
+                    }
+                    MenuRow::Sub { title, rows: sub } => {
+                        let _ = l10n.text(*title);
+                        rows.extend(sub.iter());
                     }
                     MenuRow::Separator | MenuRow::Windows => {}
                 }
