@@ -13,12 +13,8 @@
 //! Bound: one row per family and the face that drew it, one per family and the installed face
 //! that drew it, and one per font the deck supplies.
 
-use std::sync::Arc;
-
-use slideglance_canvas::SlideCache;
-use slideglance_font::{DocumentFontUse, InstalledFamily, SubstitutedFamily};
-use slideglance_model::deck::Deck;
-use typecore_doc::{UnreadFace, UnreadReason};
+use slideglance_font::{InstalledFamily, SubstitutedFamily};
+use typecore_doc::UnreadReason;
 use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_look::widgets::{ReportRow, ReportSection};
 
@@ -30,8 +26,6 @@ use crate::keys::{
     VIEWER_FONTS_UNREAD_MISSING, VIEWER_FONTS_UNREAD_NOT_A_FONT, VIEWER_FONTS_UNREAD_NOT_ENABLED,
     VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE, VIEWER_PDF_INSTALLED,
 };
-use slideglance_panels::SlidesShownOf;
-use typecore_panels::shown::Shown;
 
 /// A font the presentation supplies that was not read: its name and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +40,7 @@ pub struct UnreadFont {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FontReport {
     /// What the report was folded from: the deck's address and the cache's change count.
-    seen: Option<(usize, u64)>,
+    pub(crate) seen: Option<(usize, u64)>,
     /// The families drawn in another face, by family, then by the face.
     pub substituted: Vec<SubstitutedFamily>,
     /// The families drawn in a face installed on the machine, by family, then by the face.
@@ -218,51 +212,6 @@ impl FontReport {
             hint: Some(l10n.text(VIEWER_FONTS_INSTALLED_HINT)),
         }]
     }
-}
-
-/// Folds `report` again from `shown` and `cache` when either moved since it was last folded;
-/// with nothing shown it is empty.
-pub(crate) fn refresh_font_report(
-    report: &mut FontReport,
-    shown: Option<&Shown>,
-    cache: &SlideCache,
-) {
-    let Some((shown, built)) = shown.and_then(|s| s.built().map(|b| (s, b))) else {
-        if report.seen.is_some() {
-            *report = FontReport::default();
-        }
-        return;
-    };
-    let seen = (deck_address(&built.deck), cache.fonts_changes());
-    if report.seen == Some(seen) {
-        return;
-    }
-    report.seen = Some(seen);
-    let used = DocumentFontUse::of(cache.fonts(&built.deck), &[]);
-    report.substituted = used.substituted;
-    report.installed = used.installed;
-    report.unread = unread_fonts(shown.unread_faces());
-}
-
-/// The address of `deck`: a build's deck is shared, never copied, so a new build is a new
-/// address while the old one is still held.
-fn deck_address(deck: &Arc<Deck>) -> usize {
-    Arc::as_ptr(deck) as usize
-}
-
-/// The fonts of `faces` once each by name and reason, in the order first listed.
-fn unread_fonts(faces: &[UnreadFace]) -> Vec<UnreadFont> {
-    let mut out: Vec<UnreadFont> = Vec::new();
-    for face in faces {
-        let font = UnreadFont {
-            name: face.typeface.clone().unwrap_or_else(|| face.source.clone()),
-            reason: face.reason,
-        };
-        if !out.contains(&font) {
-            out.push(font);
-        }
-    }
-    out
 }
 
 /// Slides by their numbers, as the popovers write them (「1, 3」).

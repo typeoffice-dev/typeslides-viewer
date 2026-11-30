@@ -926,7 +926,7 @@ impl AppHooks for Viewer {
 
     fn refresh_font_report(&mut self) {
         let mut report = std::mem::take(self.app.font_report_mut());
-        font_report::refresh_font_report(
+        slides::font_report::refresh_font_report(
             &mut report,
             self.app.shown(),
             self.slides.deck_view.canvas.cache(),

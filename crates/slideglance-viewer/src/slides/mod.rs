@@ -10,6 +10,7 @@ pub(crate) mod export;
 pub(crate) mod export_ui;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod following;
+pub(crate) mod font_report;
 pub(crate) mod gestures;
 pub(crate) mod hosts;
 pub(crate) mod normal;
