@@ -34,6 +34,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::AppCore;
 use slideglance_viewer::editor::EditorHost;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::{PdfExportError, Viewer, resources};
 use support::{common, deck_in, hold_lock, pptx_in, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};

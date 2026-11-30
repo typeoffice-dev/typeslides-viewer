@@ -27,7 +27,6 @@ use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
 
 use crate::App;
 use crate::Viewer;
-use crate::commands::Command;
 use crate::dispatch::DispatchCore;
 use crate::dispatch::OpenRequest;
 use crate::download::DownloadForm;
@@ -37,6 +36,7 @@ use crate::export::Form;
 use crate::export_ui::ExportBarAction;
 use crate::fonts_ui::FontBar;
 use crate::fonts_ui::FontsUiCore;
+use crate::hooks::AppHooks;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
@@ -44,6 +44,7 @@ use crate::refusal::OpenRefusal;
 use crate::unlocking::UnlockingCore;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_panels::SlidesShownOf;
+use typecore_commands::Command as SharedCommand;
 use typecore_commands::CoreCommand;
 
 /// The dialog the PDF export shows.
@@ -155,7 +156,7 @@ pub enum StatusPopover {
 
 /// What the bar shown tells of, so a press reaches what posted it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Source {
+pub enum Source {
     Refusal,
     #[cfg(not(target_arch = "wasm32"))]
     Export,
@@ -188,257 +189,6 @@ fn urgency(kind: MessageKind) -> u8 {
         MessageKind::Error => 2,
         MessageKind::Warning => 1,
         MessageKind::Info => 0,
-    }
-}
-
-impl Viewer {
-    /// The bar the window shows now, if any.
-    #[must_use]
-    pub fn bar(&self) -> Option<Bar<BarCommand>> {
-        self.shown_bar().map(|(_, bar)| bar)
-    }
-
-    /// The bar the window shows now and what it tells of: every bar the state calls for, in
-    /// the order of [`Source`], the first of the most urgent kind.
-    fn shown_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
-        let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
-        if let Some(refusal) = self.open_refusal() {
-            let bar = Bar::new(MessageKind::Error, refusal.message());
-            let bar = match refusal {
-                OpenRefusal::WrongPassword { .. } => {
-                    bar.action(keys::VIEWER_PASSWORD_RETRY, BarCommand::RetryPassword)
-                }
-                _ => bar.action(refusal.again().label(), BarCommand::OpenAgain),
-            };
-            bars.push((Source::Refusal, bar.closable()));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(export) = self.export_bar() {
-            let mut bar = Bar::new(export.kind, export.message).closable();
-            for (text, action) in export.actions {
-                bar = bar.action(text, BarCommand::Export(action));
-            }
-            bars.push((Source::Export, bar));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(message) = self.gone_message() {
-            bars.push((
-                Source::Gone,
-                Bar::new(MessageKind::Error, message)
-                    .action(keys::VIEWER_EXTERNAL_REOPEN, BarCommand::OpenAgain)
-                    .closable(),
-            ));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(bar) = self.refresh_bar() {
-            bars.push(bar);
-        }
-        #[cfg(target_os = "macos")]
-        if self.app.restart_notice {
-            bars.push((
-                Source::Restart,
-                Bar::new(
-                    MessageKind::Info,
-                    Message::from(keys::VIEWER_SETTINGS_LANGUAGE_RESTART),
-                )
-                .closable(),
-            ));
-        }
-        if let Some(message) = self.app.data_notices.unsaved() {
-            bars.push((
-                Source::Unsaved,
-                Bar::new(MessageKind::Warning, message.clone()).closable(),
-            ));
-        }
-        if let Some(message) = &self.app.fonts_problem {
-            bars.push((
-                Source::Fonts,
-                Bar::new(MessageKind::Error, message.clone())
-                    .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryFonts)
-                    .closable(),
-            ));
-        }
-        match self.font_bar() {
-            Some(FontBar::Confirm(message)) => bars.push((
-                Source::Groups,
-                Bar::new(MessageKind::Info, message)
-                    .icon(Icon::TextFont)
-                    .primary_action(keys::VIEWER_FONTS_DOWNLOAD, BarCommand::FetchGroups)
-                    .action(keys::VIEWER_FONTS_LATER, BarCommand::LaterGroups),
-            )),
-            Some(FontBar::Fetching(message, share)) => bars.push((
-                Source::Groups,
-                Bar::new(MessageKind::Info, message)
-                    .icon(Icon::ArrowDownload)
-                    .progress(share)
-                    .action(keys::VIEWER_FONTS_CANCEL, BarCommand::CancelGroups),
-            )),
-            Some(FontBar::Failed(message)) => bars.push((
-                Source::Groups,
-                Bar::new(MessageKind::Error, message)
-                    .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryGroups)
-                    .closable(),
-            )),
-            None => {}
-        }
-        if self.app.slow_origin {
-            bars.push((
-                Source::SlowOrigin,
-                Bar::new(MessageKind::Warning, keys::VIEWER_WEB_SLOW_ORIGIN).closable(),
-            ));
-        }
-        if let Some(message) = self.app.data_notices.fallen() {
-            bars.push((
-                Source::Fallen,
-                Bar::new(MessageKind::Info, message.clone()).closable(),
-            ));
-        }
-        if let Some((kind, message)) = &self.app.locator_bar {
-            bars.push((Source::Locator, Bar::new(*kind, message.clone()).closable()));
-        }
-        if let Some((kind, message)) = &self.app.open_notice {
-            bars.push((Source::Opened, Bar::new(*kind, message.clone()).closable()));
-        }
-        if let Some((kind, message)) = &self.slides.hide_bar {
-            bars.push((Source::Hidden, Bar::new(*kind, message.clone()).closable()));
-        }
-        if let Some((kind, message)) = &self.slides.skipped_bar {
-            bars.push((Source::Skipped, Bar::new(*kind, message.clone()).closable()));
-        }
-        if let Some((kind, message)) = &self.slides.ink_bar {
-            bars.push((Source::Ink, Bar::new(*kind, message.clone()).closable()));
-        }
-        if let Some((kind, message)) = &self.app.download_bar {
-            bars.push((
-                Source::Download,
-                Bar::new(*kind, message.clone()).closable(),
-            ));
-        }
-        let top = bars.iter().map(|(_, bar)| urgency(bar.kind)).max()?;
-        bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
-    }
-
-    /// Does what `outcome` on the bar [`Viewer::bar`] shows asks, and closes that bar: the
-    /// button of a refusal runs 「열기」 again through the command table, the
-    /// export's buttons show, open or export again the file; the close button only closes it.
-    /// `ctx` is the window's, which an export run again asks for frames on.
-    pub fn bar_pressed(&mut self, ctx: &Context, outcome: BarOutcome<BarCommand>) {
-        let Some((source, _)) = self.shown_bar() else {
-            return;
-        };
-        match (source, outcome) {
-            (Source::Refusal, BarOutcome::Action(BarCommand::RetryPassword)) => {
-                self.ask_password_again();
-            }
-            (Source::Refusal, outcome) => {
-                let again = self.open_refusal().map(|refusal| refusal.again());
-                if outcome == BarOutcome::Action(BarCommand::OpenAgain)
-                    && self.run(ctx, Command::Core(CoreCommand::Open))
-                    && let Some(again) = again
-                {
-                    // The app that offers folders and files apart opens the one the button names.
-                    self.app.open_requested = Some(OpenRequest::Again(again));
-                }
-                self.dismiss_open_refusal();
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Export, BarOutcome::Action(BarCommand::Export(action))) => {
-                self.export_bar_pressed(action, ctx);
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Export, BarOutcome::Closed) => self.close_export_bar(),
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Refresh, BarOutcome::Action(BarCommand::Refresh)) => self.apply_refresh(),
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Updated, BarOutcome::Closed) => self.close_refresh_updated(),
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Gone, BarOutcome::Action(BarCommand::OpenAgain)) => {
-                self.run(ctx, Command::Core(CoreCommand::Open));
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Gone, BarOutcome::Closed) => self.app.gone_closed = true,
-            #[cfg(not(target_arch = "wasm32"))]
-            (Source::Failed, BarOutcome::Action(BarCommand::Details)) => {
-                if let Some(problem) = self.rebuild_problem().cloned() {
-                    self.app.hosts.dialogs.open(ViewerDialog::Failure(problem));
-                }
-            }
-            #[cfg(target_os = "macos")]
-            (Source::Restart, BarOutcome::Closed) => self.app.restart_notice = false,
-            (Source::Unsaved, BarOutcome::Closed) => self.app.data_notices.close_unsaved(),
-            (Source::Fallen, BarOutcome::Closed) => self.app.data_notices.close_fallen(),
-            (Source::Locator, BarOutcome::Closed) => self.app.locator_bar = None,
-            (Source::Hidden, BarOutcome::Closed) => self.slides.hide_bar = None,
-            (Source::Skipped, BarOutcome::Closed) => self.slides.skipped_bar = None,
-            (Source::Ink, BarOutcome::Closed) => self.slides.ink_bar = None,
-            (Source::Opened, BarOutcome::Closed) => self.app.open_notice = None,
-            (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
-                self.app.fonts_problem = None;
-                self.app.fonts_retry = true;
-            }
-            (Source::Fonts, BarOutcome::Closed) => self.app.fonts_problem = None,
-            (Source::Groups, BarOutcome::Action(BarCommand::FetchGroups)) => {
-                self.fetch_missing_fonts();
-            }
-            (Source::Groups, BarOutcome::Action(BarCommand::LaterGroups)) => {
-                self.app.font_downloads.later = true;
-            }
-            (Source::Groups, BarOutcome::Action(BarCommand::CancelGroups)) => {
-                self.app.font_downloads.cancel();
-            }
-            (Source::Groups, BarOutcome::Action(BarCommand::RetryGroups)) => {
-                self.app.font_downloads.retry();
-            }
-            (Source::Groups, BarOutcome::Closed) => self.app.font_downloads.dismiss_failure(),
-            (Source::SlowOrigin, BarOutcome::Closed) => self.app.slow_origin = false,
-            (Source::Download, BarOutcome::Closed) => self.app.download_bar = None,
-            _ => {}
-        }
-    }
-
-    /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its
-    /// height, so the page below stands under it (the start page's frames), and does what was
-    /// pressed on it; the narrow touch layout's bar above the slide area too.
-    pub(crate) fn show_bar_in_flow(&mut self, ui: &mut Ui) {
-        self.post_bar();
-        if let Some(outcome) = self
-            .app
-            .hosts
-            .bars
-            .show_in_flow(ui, &self.app.look, &self.app.l10n)
-        {
-            self.bar_pressed(ui.ctx(), outcome);
-        }
-    }
-
-    /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
-    /// pressed on it.
-    pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
-        self.post_bar();
-        if let Some(outcome) = self.app.hosts.bars.show(ui, &self.app.look, &self.app.l10n) {
-            self.bar_pressed(ui.ctx(), outcome);
-        }
-    }
-
-    /// Posts the bar [`Viewer::bar`] answers to the window's host, or clears it.
-    pub(crate) fn post_bar(&mut self) {
-        match self.bar() {
-            Some(bar) => self.app.hosts.bars.post(bar),
-            None => self.app.hosts.bars.clear(),
-        }
-    }
-
-    /// Draws the dialog open over the window, and acts on what the user did with it.
-    pub(crate) fn show_dialogs(&mut self, ctx: &Context) {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.show_export_dialogs(ctx);
-            self.show_link_dialogs(ctx);
-            self.show_failure_dialog(ctx);
-        }
-        self.show_fonts_dialog(ctx);
-        self.show_unlocking_dialogs(ctx);
-        self.show_keep_ink_dialog(ctx);
     }
 }
 
@@ -542,3 +292,248 @@ pub(crate) fn failure_spec(l10n: &Localizer) -> DialogSpec {
 pub(crate) fn failure_body(ui: &mut Ui, l10n: &Localizer, problem: &Message) {
     ui.add(Label::new(l10n.message(problem)).wrap());
 }
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub trait HostsCore: AppHooks {
+    /// The bar the window shows now, if any.
+    #[must_use]
+    fn bar(&self) -> Option<Bar<BarCommand>> {
+        self.shown_bar().map(|(_, bar)| bar)
+    }
+
+    /// The bar the window shows now and what it tells of: every bar the state calls for, in
+    /// the order of [`Source`], the first of the most urgent kind.
+    fn shown_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
+        let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
+        if let Some(refusal) = self.app().open_refusal() {
+            let bar = Bar::new(MessageKind::Error, refusal.message());
+            let bar = match refusal {
+                OpenRefusal::WrongPassword { .. } => {
+                    bar.action(keys::VIEWER_PASSWORD_RETRY, BarCommand::RetryPassword)
+                }
+                _ => bar.action(refusal.again().label(), BarCommand::OpenAgain),
+            };
+            bars.push((Source::Refusal, bar.closable()));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(export) = self.app().export_bar() {
+            let mut bar = Bar::new(export.kind, export.message).closable();
+            for (text, action) in export.actions {
+                bar = bar.action(text, BarCommand::Export(action));
+            }
+            bars.push((Source::Export, bar));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(message) = self.app().gone_message() {
+            bars.push((
+                Source::Gone,
+                Bar::new(MessageKind::Error, message)
+                    .action(keys::VIEWER_EXTERNAL_REOPEN, BarCommand::OpenAgain)
+                    .closable(),
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(bar) = self.app().refresh_bar() {
+            bars.push(bar);
+        }
+        #[cfg(target_os = "macos")]
+        if self.app().restart_notice {
+            bars.push((
+                Source::Restart,
+                Bar::new(
+                    MessageKind::Info,
+                    Message::from(keys::VIEWER_SETTINGS_LANGUAGE_RESTART),
+                )
+                .closable(),
+            ));
+        }
+        if let Some(message) = self.app().data_notices.unsaved() {
+            bars.push((
+                Source::Unsaved,
+                Bar::new(MessageKind::Warning, message.clone()).closable(),
+            ));
+        }
+        if let Some(message) = &self.app().fonts_problem {
+            bars.push((
+                Source::Fonts,
+                Bar::new(MessageKind::Error, message.clone())
+                    .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryFonts)
+                    .closable(),
+            ));
+        }
+        match self.font_bar() {
+            Some(FontBar::Confirm(message)) => bars.push((
+                Source::Groups,
+                Bar::new(MessageKind::Info, message)
+                    .icon(Icon::TextFont)
+                    .primary_action(keys::VIEWER_FONTS_DOWNLOAD, BarCommand::FetchGroups)
+                    .action(keys::VIEWER_FONTS_LATER, BarCommand::LaterGroups),
+            )),
+            Some(FontBar::Fetching(message, share)) => bars.push((
+                Source::Groups,
+                Bar::new(MessageKind::Info, message)
+                    .icon(Icon::ArrowDownload)
+                    .progress(share)
+                    .action(keys::VIEWER_FONTS_CANCEL, BarCommand::CancelGroups),
+            )),
+            Some(FontBar::Failed(message)) => bars.push((
+                Source::Groups,
+                Bar::new(MessageKind::Error, message)
+                    .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryGroups)
+                    .closable(),
+            )),
+            None => {}
+        }
+        if self.app().slow_origin {
+            bars.push((
+                Source::SlowOrigin,
+                Bar::new(MessageKind::Warning, keys::VIEWER_WEB_SLOW_ORIGIN).closable(),
+            ));
+        }
+        if let Some(message) = self.app().data_notices.fallen() {
+            bars.push((
+                Source::Fallen,
+                Bar::new(MessageKind::Info, message.clone()).closable(),
+            ));
+        }
+        if let Some((kind, message)) = &self.app().locator_bar {
+            bars.push((Source::Locator, Bar::new(*kind, message.clone()).closable()));
+        }
+        if let Some((kind, message)) = &self.app().open_notice {
+            bars.push((Source::Opened, Bar::new(*kind, message.clone()).closable()));
+        }
+        self.product_bars(&mut bars);
+        if let Some((kind, message)) = &self.app().download_bar {
+            bars.push((
+                Source::Download,
+                Bar::new(*kind, message.clone()).closable(),
+            ));
+        }
+        let top = bars.iter().map(|(_, bar)| urgency(bar.kind)).max()?;
+        bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
+    }
+
+    /// Does what `outcome` on the bar [`Viewer::bar`] shows asks, and closes that bar: the
+    /// button of a refusal runs 「열기」 again through the command table, the
+    /// export's buttons show, open or export again the file; the close button only closes it.
+    /// `ctx` is the window's, which an export run again asks for frames on.
+    fn bar_pressed(&mut self, ctx: &Context, outcome: BarOutcome<BarCommand>) {
+        let Some((source, _)) = self.shown_bar() else {
+            return;
+        };
+        match (source, outcome) {
+            (Source::Refusal, BarOutcome::Action(BarCommand::RetryPassword)) => {
+                self.app_mut().ask_password_again();
+            }
+            (Source::Refusal, outcome) => {
+                let again = self.app_mut().open_refusal().map(|refusal| refusal.again());
+                if outcome == BarOutcome::Action(BarCommand::OpenAgain)
+                    && self.run(ctx, SharedCommand::Core(CoreCommand::Open))
+                    && let Some(again) = again
+                {
+                    // The app that offers folders and files apart opens the one the button names.
+                    self.app_mut().open_requested = Some(OpenRequest::Again(again));
+                }
+                self.app_mut().dismiss_open_refusal();
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Export, BarOutcome::Action(BarCommand::Export(action))) => {
+                self.app_mut().export_bar_pressed(action, ctx);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Export, BarOutcome::Closed) => self.app_mut().close_export_bar(),
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Refresh, BarOutcome::Action(BarCommand::Refresh)) => {
+                self.app_mut().apply_refresh()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Updated, BarOutcome::Closed) => self.app_mut().close_refresh_updated(),
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Gone, BarOutcome::Action(BarCommand::OpenAgain)) => {
+                self.run(ctx, SharedCommand::Core(CoreCommand::Open));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Gone, BarOutcome::Closed) => self.app_mut().gone_closed = true,
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Failed, BarOutcome::Action(BarCommand::Details)) => {
+                if let Some(problem) = self.app_mut().rebuild_problem().cloned() {
+                    self.app_mut()
+                        .hosts
+                        .dialogs
+                        .open(ViewerDialog::Failure(problem));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            (Source::Restart, BarOutcome::Closed) => self.app_mut().restart_notice = false,
+            (Source::Unsaved, BarOutcome::Closed) => self.app_mut().data_notices.close_unsaved(),
+            (Source::Fallen, BarOutcome::Closed) => self.app_mut().data_notices.close_fallen(),
+            (Source::Locator, BarOutcome::Closed) => self.app_mut().locator_bar = None,
+            (Source::Hidden | Source::Skipped | Source::Ink, BarOutcome::Closed) => {
+                self.product_bar_closed(source);
+            }
+            (Source::Opened, BarOutcome::Closed) => self.app_mut().open_notice = None,
+            (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
+                self.app_mut().fonts_problem = None;
+                self.app_mut().fonts_retry = true;
+            }
+            (Source::Fonts, BarOutcome::Closed) => self.app_mut().fonts_problem = None,
+            (Source::Groups, BarOutcome::Action(BarCommand::FetchGroups)) => {
+                self.fetch_missing_fonts();
+            }
+            (Source::Groups, BarOutcome::Action(BarCommand::LaterGroups)) => {
+                self.app_mut().font_downloads.later = true;
+            }
+            (Source::Groups, BarOutcome::Action(BarCommand::CancelGroups)) => {
+                self.app_mut().font_downloads.cancel();
+            }
+            (Source::Groups, BarOutcome::Action(BarCommand::RetryGroups)) => {
+                self.app_mut().font_downloads.retry();
+            }
+            (Source::Groups, BarOutcome::Closed) => self.app_mut().font_downloads.dismiss_failure(),
+            (Source::SlowOrigin, BarOutcome::Closed) => self.app_mut().slow_origin = false,
+            (Source::Download, BarOutcome::Closed) => self.app_mut().download_bar = None,
+            _ => {}
+        }
+    }
+
+    /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its
+    /// height, so the page below stands under it (the start page's frames), and does what was
+    /// pressed on it; the narrow touch layout's bar above the slide area too.
+    fn show_bar_in_flow(&mut self, ui: &mut Ui) {
+        self.post_bar();
+        let app = self.app_mut();
+        if let Some(outcome) = app.hosts.bars.show_in_flow(ui, &app.look, &app.l10n) {
+            self.bar_pressed(ui.ctx(), outcome);
+        }
+    }
+
+    /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
+    /// pressed on it.
+    fn show_bar(&mut self, ui: &mut Ui) {
+        self.post_bar();
+        let app = self.app_mut();
+        if let Some(outcome) = app.hosts.bars.show(ui, &app.look, &app.l10n) {
+            self.bar_pressed(ui.ctx(), outcome);
+        }
+    }
+
+    /// Posts the bar [`Viewer::bar`] answers to the window's host, or clears it.
+    fn post_bar(&mut self) {
+        match self.bar() {
+            Some(bar) => self.app_mut().hosts.bars.post(bar),
+            None => self.app_mut().hosts.bars.clear(),
+        }
+    }
+
+    /// Draws the dialog open over the window, and acts on what the user did with it.
+    fn show_dialogs(&mut self, ctx: &Context) {
+        // One dialog is open at a time: each draws only its own.
+        self.show_product_dialogs(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.app_mut().show_failure_dialog(ctx);
+        self.show_fonts_dialog(ctx);
+        self.show_unlocking_dialogs(ctx);
+    }
+}
+
+impl<H: AppHooks + ?Sized> HostsCore for H {}

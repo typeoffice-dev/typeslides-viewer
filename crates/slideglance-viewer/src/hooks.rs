@@ -18,8 +18,10 @@ use typecore_doc::DocError;
 use typecore_package::Unlocking;
 
 use crate::App;
+use crate::hosts::{BarCommand, Source};
 use crate::settings::AppSettings;
 use crate::shell::TitleView;
+use typecore_look::widgets::Bar;
 
 /// The product's side of the app.
 pub trait AppHooks {
@@ -128,6 +130,15 @@ pub trait AppHooks {
     /// The keys of `events` the product reads before the command table, by index; `typing`
     /// says a text field has the keyboard.
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize>;
+
+    /// Adds the product's bars to `bars`, in their order.
+    fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>);
+
+    /// Closes the product's bar from `source`.
+    fn product_bar_closed(&mut self, source: Source);
+
+    /// Draws the product's dialog open over the window, and acts on what the user did with it.
+    fn show_product_dialogs(&mut self, ctx: &Context);
 
     /// How the window's title bar stands for the view shown.
     fn title_view(&self) -> TitleView;

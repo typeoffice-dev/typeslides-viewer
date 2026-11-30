@@ -31,6 +31,7 @@ use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::AppCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{OpenRefusal, SlidesRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};

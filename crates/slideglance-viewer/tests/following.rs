@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use cpu_time::ThreadTime;
 use drawn::texts;
 use egui::{Context, RawInput, Rect, pos2, vec2};
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::{View, Viewer, keys};
 use support::{deck_in, scratch, viewer_in};
 use typecore_look::widgets::BarOutcome;

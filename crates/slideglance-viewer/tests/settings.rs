@@ -13,6 +13,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};

@@ -26,6 +26,7 @@ use super::{
 use crate::AppCore;
 use crate::commands::Command;
 use crate::dispatch::DispatchCore;
+use crate::hosts::HostsCore;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::{PdfExportError, Viewer};
 use typecore_app::jobs::waker;

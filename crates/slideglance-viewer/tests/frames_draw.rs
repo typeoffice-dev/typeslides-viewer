@@ -31,6 +31,7 @@ use slideglance_panels::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{SLIDE_STROKES, View, Viewer, resources};
 use support::draw::{WINDOW, drawing, opened, red_in, run, traces, until};
