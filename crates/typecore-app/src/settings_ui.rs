@@ -130,6 +130,7 @@ pub trait SettingsUiCore: AppHooks {
             &self.app().look,
             &self.app().l10n,
             self.app_settings().appearance(),
+            self.app().texts.dark_mode_off_description,
         )
         .show(ui)
         {

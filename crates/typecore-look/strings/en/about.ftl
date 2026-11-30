@@ -23,9 +23,7 @@ about-licenses-use-screen = Screens and windows
 about-licenses-use-copy = Screen text
 about-licenses-use-formats = Number and date formats
 about-licenses-use-svg = Icons and SVG pictures
-about-licenses-use-drawing = Drawing slides
 about-licenses-use-layout = Layout
-about-licenses-use-script = Evaluating presentations
 about-licenses-uses = { $names }
 about-licenses-others = { $count ->
         [one] { $count } other library

@@ -85,3 +85,6 @@ viewer-settings-fetch-all = 모두 받기
     .description = 앱에 없는 글꼴을 모두 받습니다. 인터넷에 연결되지 않는 곳에서 발표하기 전에 받아 둡니다.
 viewer-settings-a11y-motion = 애니메이션과 화면 전환
     .description = 줄이면 애니메이션은 마지막 모양으로 보이고 화면 전환 없이 다음 슬라이드로 바뀝니다.
+
+# The description of the look's 「어둡게 모드 끄기」, in the presentation's words.
+viewer-settings-dark-mode-off-description = 켜면 시스템이 어둡게 모드여도 앱 화면을 밝게 그립니다. 슬라이드와 슬라이드 쇼의 색은 바뀌지 않습니다.

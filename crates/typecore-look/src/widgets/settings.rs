@@ -7,13 +7,13 @@ use egui::{
     Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use typecore_apphost::appearance::Appearance;
-use typecore_l10n::{Localizer, ScreenText};
+use typecore_l10n::{Key, Localizer, ScreenText};
 
 use super::{Checkbox, describe, name};
 use crate::Look;
 use crate::fonts::bold;
 use crate::form::Form;
-use crate::keys::{LOOK_DARK_MODE_OFF, LOOK_DARK_MODE_OFF__DESCRIPTION, LOOK_GROUP_PERSONAL};
+use crate::keys::{LOOK_DARK_MODE_OFF, LOOK_GROUP_PERSONAL};
 use crate::palette::colors;
 use crate::tokens::settings::*;
 use crate::tokens::{LINE_WIDTH, PROSE_WIDTH, text};
@@ -249,16 +249,24 @@ pub struct AppearanceGroup<'a> {
     look: &'a Look,
     l10n: &'a Localizer,
     appearance: Appearance,
+    description: Key,
 }
 
 impl<'a> AppearanceGroup<'a> {
-    /// The group showing `appearance`.
+    /// The group showing `appearance`, its row described by the product's `description`: what
+    /// the setting leaves as it is, in the product's words.
     #[must_use]
-    pub fn new(look: &'a Look, l10n: &'a Localizer, appearance: Appearance) -> Self {
+    pub fn new(
+        look: &'a Look,
+        l10n: &'a Localizer,
+        appearance: Appearance,
+        description: Key,
+    ) -> Self {
         AppearanceGroup {
             look,
             l10n,
             appearance,
+            description,
         }
     }
 
@@ -268,7 +276,7 @@ impl<'a> AppearanceGroup<'a> {
         SettingGroup::titled(l10n.text(LOOK_GROUP_PERSONAL)).show(ui, |ui| {
             let mut on = self.appearance.is_dark_mode_off();
             let toggled = SettingRow::new(l10n.text(LOOK_DARK_MODE_OFF))
-                .description(l10n.text(LOOK_DARK_MODE_OFF__DESCRIPTION))
+                .description(l10n.text(self.description))
                 .checkbox(ui, look, &mut on);
             toggled.changed().then(|| Appearance::dark_mode_off(on))
         })
