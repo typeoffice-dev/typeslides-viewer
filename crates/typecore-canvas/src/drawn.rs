@@ -34,8 +34,8 @@ use std::ops::DerefMut;
 use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
-use slideglance_font::DrawingFonts;
-use slideglance_raster::ImageCache;
+use typecore_font::DrawingFonts;
+use typecore_raster::ImageCache;
 use typecore_render::RenderError;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -231,7 +231,7 @@ impl<D: PageDrawing + 'static> PageCache<D> {
     }
 
     /// The picture of page `index` drawn at `scale` device pixels a page px
-    /// (`slideglance_raster::render`), or at the largest scale whose picture fits the
+    /// (`typecore_raster::render`), or at the largest scale whose picture fits the
     /// screen's largest texture, uploaded to `ctx`, and its size in pixels; the page drawn by
     /// `drawer` recording what `asked` asks when it is not kept.
     ///
@@ -263,7 +263,7 @@ impl<D: PageDrawing + 'static> PageCache<D> {
         }
         let drawn = self.drawn_by(drawer, index, asked)?;
         self.work.rastered += 1;
-        let raster = slideglance_raster::render_cached(
+        let raster = typecore_raster::render_cached(
             drawn.list(),
             drawn.faces(),
             scale,
@@ -620,7 +620,7 @@ impl<D: PageDrawing + 'static> PageCache<D> {
 
     /// Drops what the canvas keeps of every page whose text asked the faces installed on the
     /// machine, or named the document's own faces, for one of `families` (spelled as
-    /// `slideglance_font::InstalledRecord::asked` and `named` spell them), as
+    /// `typecore_font::InstalledRecord::asked` and `named` spell them), as
     /// [`PageCache::invalidate`] drops a page: an installed font added or removed, or a
     /// font file that arrived in the document's folder or left it, draws again only the pages
     /// that asked for its family. A page not drawn since it last changed has nothing kept to

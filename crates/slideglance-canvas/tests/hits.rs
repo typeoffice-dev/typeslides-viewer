@@ -13,12 +13,12 @@ use common::app_fonts;
 use egui::{Modifiers, pos2};
 use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::Answers;
 use typecore_canvas::{Attach, Dragged, EditState, Intent, Overlay};
 use typecore_canvas::{End, Handle, Side, SlideTransform};
+use typecore_draw::{NodeKey, Point};
 use typecore_session::Session;
 
 /// Screen points a slide px at the reading's zoom: 83 screen points an inch, 96 px an inch.

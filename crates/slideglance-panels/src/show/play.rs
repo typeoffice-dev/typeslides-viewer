@@ -19,13 +19,13 @@
 
 use std::sync::Arc;
 
-use slideglance_draw::{Jump, NodeKey};
 use slideglance_model::deck::Deck;
 use slideglance_model::schema::p;
 use slideglance_playback::{
     At, Fired, Input, MediaState, NextChange, PlayerCommand, PlayerId, Position, Route, ShowPlan,
     ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
 };
+use typecore_draw::{Jump, NodeKey};
 use typecore_model::schema::a;
 
 use super::media::ShowMedia;

@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 
 use egui::Context;
 use js_sys::Uint8Array;
-use slideglance_font::{
+use typecore_font::{
     AppFonts, AppStyle, HostedFace, HostedFonts, LAST_RESORT_FAMILIES, app_font_files,
 };
 use typecore_l10n::{Args, Message};

@@ -13,11 +13,11 @@ workspace = true
 [dependencies]
 egui.workspace = true
 libm.workspace = true
-slideglance-draw.workspace = true
-slideglance-font.workspace = true
-slideglance-layout.workspace = true
-slideglance-raster.workspace = true
-slideglance-units.workspace = true
+typecore-draw.workspace = true
+typecore-font.workspace = true
+typecore-layout.workspace = true
+typecore-raster.workspace = true
+typecore-units.workspace = true
 typecore-doc.workspace = true
 typecore-compose.workspace = true
 typecore-model.workspace = true
@@ -26,4 +26,4 @@ typecore-render.workspace = true
 typecore-text.workspace = true
 
 [dev-dependencies]
-slideglance-color.workspace = true
+typecore-color.workspace = true

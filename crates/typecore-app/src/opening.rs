@@ -24,7 +24,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use icu_calendar::{Date, Iso};
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Args, DateTime, ScreenText};
 use typecore_look::widgets::{RecentEntry as StartEntry, RecentKind as StartKind};
 // The session crate names what a thread opens `Opening`, as this module names its own state.

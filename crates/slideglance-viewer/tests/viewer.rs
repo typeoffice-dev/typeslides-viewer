@@ -22,7 +22,6 @@ use egui::{
     ViewportCommand, ViewportId, pos2, vec2,
 };
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
@@ -34,6 +33,7 @@ use typecore_app::font_store::readable_fonts;
 use typecore_app::keys::VIEWER_FONTS_NO_FACE;
 use typecore_app::refusal::RefusalCore;
 use typecore_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
+use typecore_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use typecore_l10n::{Language, Localizer, Message};
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::DRAIN_INTERVAL;

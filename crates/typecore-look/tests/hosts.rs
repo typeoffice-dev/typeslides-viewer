@@ -9,7 +9,7 @@ use std::sync::Arc;
 use egui::{Key as EguiKey, Role, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Key, Language, Localizer};
 use typecore_look::Look;
 use typecore_look::widgets::{

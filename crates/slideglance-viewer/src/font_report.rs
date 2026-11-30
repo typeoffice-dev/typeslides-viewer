@@ -2,13 +2,13 @@
 //! slide cache.
 
 use slideglance_canvas::SlideCache;
-use slideglance_font::DocumentFontUse;
 use slideglance_model::deck::Deck;
 use slideglance_panels::SlidesShownOf;
 use std::sync::Arc;
 use typecore_app::font_report::FontReport;
 use typecore_app::font_report::UnreadFont;
 use typecore_doc::UnreadFace;
+use typecore_font::DocumentFontUse;
 use typecore_panels::shown::Shown;
 
 /// Folds `report` again from `shown` and `cache` when either moved since it was last folded;

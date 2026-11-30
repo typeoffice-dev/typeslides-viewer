@@ -28,7 +28,7 @@ use crate::page::{Need, PageDrawing, PageSource};
 #[cfg(not(target_arch = "wasm32"))]
 use egui::ViewportId;
 use egui::{ColorImage, Context};
-use slideglance_raster::ImageCache;
+use typecore_raster::ImageCache;
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
 /// large page that takes long and three for the list's small ones beside it. The raster
@@ -236,13 +236,9 @@ pub(crate) fn draw_job<D: PageDrawing>(
     let drawn = drawn.and_then(|drawn| {
         let mut pictures = Vec::with_capacity(job.sizes.len());
         for (size, scale) in &job.sizes {
-            let raster = slideglance_raster::render_cached(
-                drawn.list(),
-                drawn.faces(),
-                *scale,
-                Some(images),
-            )
-            .map_err(CanvasError::Raster)?;
+            let raster =
+                typecore_raster::render_cached(drawn.list(), drawn.faces(), *scale, Some(images))
+                    .map_err(CanvasError::Raster)?;
             let made = [raster.width() as usize, raster.height() as usize];
             let image = ColorImage::from_rgba_premultiplied(made, raster.premultiplied());
             pictures.push((*size, image));
@@ -590,8 +586,8 @@ mod tests {
 
     use crate::hit::Answers;
     use crate::page::DrawnFor;
-    use slideglance_draw::{DisplayList, ImageData, NodeKey};
-    use slideglance_font::{DrawingFonts, FontFace};
+    use typecore_draw::{DisplayList, ImageData, NodeKey};
+    use typecore_font::{DrawingFonts, FontFace};
     use typecore_registry::part::PartKind;
     use typecore_render::boxes::ElementBox;
     use typecore_render::boxes::edit::ElementGeometry;

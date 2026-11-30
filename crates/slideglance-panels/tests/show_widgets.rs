@@ -20,12 +20,12 @@ use std::sync::Arc;
 use egui::{Color32, ColorImage, Id, Rect, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_font::AppFonts;
 use slideglance_panels::widgets::{
     CaptionLine, ClickHighlight, EndScreen, MediaBar, MediaBarNames, NextEnd, PresenterButton,
     PresenterLine, PresenterProgress, PresenterText, PresenterTool, ShowTools, StripTile,
     TriggerSpot,
 };
+use typecore_font::AppFonts;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::palette::colors;
 use typecore_look::widgets::{CommandButton, Place, Surface};

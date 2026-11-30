@@ -15,10 +15,10 @@
 use std::any::Any;
 use std::sync::Arc;
 
-use slideglance_font::AppFonts;
 use typecore_doc::DocError;
 use typecore_doc::PlacedDiagnostic;
 use typecore_doc::{FolderFace, UnreadFace};
+use typecore_font::AppFonts;
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;
 use typecore_registry::sites::Sites;

@@ -12,8 +12,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
 
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::Session;

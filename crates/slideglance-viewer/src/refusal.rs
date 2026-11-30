@@ -3,7 +3,6 @@
 use crate::Viewer;
 use crate::keys;
 use slideglance_doc::ENTRY;
-use slideglance_font::AppFonts;
 use slideglance_session::PPTX_EXTENSIONS;
 use slideglance_session::SlidesSession;
 use slideglance_session::pdf_file_name;
@@ -15,6 +14,7 @@ use typecore_app::refusal::OpenRefusal;
 use typecore_app::refusal::ProductRefusal;
 use typecore_doc::DocError;
 use typecore_doc::Files;
+use typecore_font::AppFonts;
 use typecore_l10n::Args;
 use typecore_l10n::Message;
 use typecore_package::ReadLimits;

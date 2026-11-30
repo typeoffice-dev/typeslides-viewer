@@ -17,13 +17,13 @@ use slideglance_canvas::{
     Canvas, CanvasState, DeckFonts, PlanKey, SlideCache, SlideDrawer, slide_layout,
 };
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_draw::NodeKey;
 use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::Answers;
 use typecore_canvas::{EditState, Flip, Intent, Mode, Overlay};
 use typecore_canvas::{Place, SlideLayout, SlideTransform};
+use typecore_draw::NodeKey;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 
@@ -227,7 +227,7 @@ fn a_grid_item_dropped_on_a_cell_takes_it_and_trades_with_an_item_there() {
     let (area, taken) = overlay.cells.expect("the cell is marked");
     assert!(!taken);
     let t = s.transform.unwrap();
-    let want = t.rect_to_screen(slideglance_draw::Rect::new(
+    let want = t.rect_to_screen(typecore_draw::Rect::new(
         11.0 * CM,
         7.0 * CM,
         5.0 * CM,

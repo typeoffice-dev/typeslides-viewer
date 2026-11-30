@@ -9,8 +9,8 @@ use typecore_session::Session;
 use std::sync::Arc;
 
 use slideglance_doc::read_folder;
-use slideglance_font::{AppFonts, DirectorySource};
 use typecore_doc::Files;
+use typecore_font::{AppFonts, DirectorySource};
 
 /// The canvas's test deck, which has more slides than the session's.
 fn deck_files() -> Files {

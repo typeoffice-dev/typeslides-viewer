@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use slideglance_font::AppFontSource;
+use typecore_font::AppFontSource;
 
 use super::FontStore;
 use crate::font_fetch::FetchFailure;

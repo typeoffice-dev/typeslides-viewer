@@ -16,7 +16,7 @@ use std::mem;
 use std::time::Duration;
 
 use egui::{Context, Ui};
-use slideglance_draw::Rect;
+use typecore_draw::Rect;
 use typecore_l10n::{Args, DateTime, Localizer, ScreenText};
 use typecore_registry::part::{PartChanges, PartKind};
 

@@ -137,7 +137,7 @@ fn ui_text_is_laid_out_by_egui_and_only_slide_text_by_the_builder() {
             .split("[dev-dependencies]")
             .next()
             .expect("a manifest");
-        for layout in ["slideglance-text", "slideglance-layout"] {
+        for layout in ["slideglance-text", "typecore-layout"] {
             assert!(
                 !dependencies.contains(&format!("{layout} "))
                     && !dependencies.contains(&format!("{layout}=")),

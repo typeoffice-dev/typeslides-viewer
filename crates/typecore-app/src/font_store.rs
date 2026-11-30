@@ -4,7 +4,7 @@
 //!
 //! A file of a group that has not arrived answers `WouldBlock`, so the builder marks the text
 //! that needs it as waiting and the page is not drawn with another face
-//! ([`slideglance_font::AppLookup::Waiting`]). The store never fetches: [`crate::font_fetch`]
+//! ([`typecore_font::AppLookup::Waiting`]). The store never fetches: [`crate::font_fetch`]
 //! does, on the user's confirmation, and hands each file it checked to the store
 //! ([`FontStore::take`]), which counts the arrival so the next build lays out again only the
 //! text that waited ([`AppFontSource::generation`]).
@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest, Sha256};
-use slideglance_font::{
+use typecore_font::{
     AppFontError, AppFontFile, AppFontGroup, AppFontSource, AppFonts, app_font_files,
     app_font_groups,
 };

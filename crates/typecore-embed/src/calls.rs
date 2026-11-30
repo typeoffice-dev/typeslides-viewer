@@ -11,8 +11,8 @@ use std::rc::Rc;
 
 use egui::{Context, Rect};
 use js_sys::{Function, Promise};
-use slideglance_font::HostedFace;
 use typecore_commands::Chord;
+use typecore_font::HostedFace;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::spawn_local;

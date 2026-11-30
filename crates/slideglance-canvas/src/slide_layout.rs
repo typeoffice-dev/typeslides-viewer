@@ -6,11 +6,11 @@
 use std::collections::BTreeMap;
 
 use slideglance_doc::{DeckModel, autofit_placed};
-use slideglance_draw::NodeKey;
-use slideglance_layout::NodeKind;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_registry::layout::PartRef;
 use typecore_doc::Built;
+use typecore_draw::NodeKey;
+use typecore_layout::NodeKind;
 use typecore_registry::layout::Element;
 
 use typecore_canvas::place::SlideLayout;

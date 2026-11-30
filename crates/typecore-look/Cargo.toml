@@ -16,7 +16,7 @@ workspace = true
 fit = []
 
 [dependencies]
-slideglance-font.workspace = true
+typecore-font.workspace = true
 # The rules an input method's composition is read by in the text field, the ones the canvas
 # reads its words by (`typecore_compose::Composer`, `Trigger::ending`).
 typecore-apphost.workspace = true

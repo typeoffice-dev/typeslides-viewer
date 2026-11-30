@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use egui::{Rect, Vec2};
 use slideglance_canvas::Playing;
-use slideglance_draw::NodeKey;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{MediaState, PlayerId, Position, TriggerAt};
 use typecore_canvas::AheadLimits;
+use typecore_draw::NodeKey;
 use typecore_look::gesture::SwipeReader;
 use typecore_look::wheel::WheelPager;
 

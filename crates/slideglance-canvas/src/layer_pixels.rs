@@ -3,9 +3,9 @@
 //! as a texture.
 
 use egui::{ColorImage, Context, Rect, TextureHandle, TextureOptions, pos2};
-use slideglance_draw::{Affine, DisplayList, Item};
-use slideglance_font::FontFace;
 use std::sync::Arc;
+use typecore_draw::{Affine, DisplayList, Item};
+use typecore_font::FontFace;
 
 use typecore_canvas::error::CanvasError;
 
@@ -38,7 +38,7 @@ pub(crate) fn draw(
     let (w, h) = (target[2] - target[0], target[3] - target[1]);
     let at = Affine::translate(-(target[0] as f64), -(target[1] as f64))
         .then(Affine::scale(scale, scale));
-    let raster = slideglance_raster::render_items(
+    let raster = typecore_raster::render_items(
         list,
         faces,
         items,

@@ -17,8 +17,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use slideglance_doc::InkEdit;
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_model::ink::{InkBrush, InkPoint, InkTrace};
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;

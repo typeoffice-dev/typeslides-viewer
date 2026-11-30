@@ -12,7 +12,7 @@ use typecore_doc::Built;
 use typecore_doc::Files;
 
 use slideglance_doc::{build, read_folder};
-use slideglance_image::corrections::encode_png;
+use typecore_image::corrections::encode_png;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 

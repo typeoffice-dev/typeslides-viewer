@@ -3,10 +3,10 @@
 
 use egui::{Pos2, Rect, Ui};
 use slideglance_canvas::Skipped;
-use slideglance_draw::{Link, NodeKey};
 use slideglance_model::deck::Deck;
 use slideglance_playback::{CaptionTrack, MediaSource};
 use typecore_canvas::CanvasError;
+use typecore_draw::{Link, NodeKey};
 use typecore_l10n::Message;
 
 use super::ink::select::Dragging;

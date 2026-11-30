@@ -20,7 +20,7 @@ use egui::Context;
 use slideglance_doc::{
     DeckOrigin, Locator, LocatorError, element_text, key_location, locate_in, resolve_in,
 };
-use slideglance_draw::NodeKey;
+use typecore_draw::NodeKey;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::MessageKind;
 

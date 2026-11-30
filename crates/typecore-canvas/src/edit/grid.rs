@@ -13,7 +13,7 @@
 //!
 //! Every answer is a few sums over the box of what is moved: constant work per pointer move.
 
-use slideglance_draw::{Affine, NodeKey, Rect};
+use typecore_draw::{Affine, NodeKey, Rect};
 
 use super::box_of;
 use crate::handle::Side;

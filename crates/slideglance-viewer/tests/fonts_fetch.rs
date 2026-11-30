@@ -14,7 +14,6 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
-use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::Viewer;
@@ -26,6 +25,7 @@ use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::hosts::BarCommand;
 use typecore_app::hosts::HostsCore;
 use typecore_doc::Files;
+use typecore_font::{AppFontSource, AppFonts};
 use typecore_look::widgets::BarOutcome;
 use typecore_session::Session;
 

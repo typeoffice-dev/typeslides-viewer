@@ -13,7 +13,6 @@ use std::sync::Arc;
 use eframe::{App, CreationContext, Frame};
 use egui::{Context, Ui, vec2};
 use js_sys::{Promise, Reflect};
-use slideglance_font::AppFonts;
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::hooks::AppHooks;
@@ -23,6 +22,7 @@ use typecore_app::web_page::input::{
     Listener, claim_keys, coarse_pointer, count_clicks, fine_pointer, fit_canvas,
     give_keyboard_on_tap, reduced_motion, track_pen, watch_fullscreen, watch_visibility,
 };
+use typecore_font::AppFonts;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::future_to_promise;

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_font::{AppFonts, DirectorySource};
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::{Key, Language, Localizer, ResourceFile, Resources, ScreenText};
 use typecore_look::widgets::{RecentTexts, StartTexts};
 use typecore_look::{Icon, IconSize, Scale, rasterize};

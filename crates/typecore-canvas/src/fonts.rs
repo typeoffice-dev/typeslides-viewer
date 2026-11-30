@@ -3,10 +3,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use slideglance_font::{
+use typecore_doc::{ChainError, DeckFaces, EmbeddedSource, text_resolver};
+use typecore_font::{
     AppFonts, CjkPlatform, FontMapping, FontReport, FontResolver, default_font_mapping,
 };
-use typecore_doc::{ChainError, DeckFaces, EmbeddedSource, text_resolver};
 use typecore_model::assets::DeckFiles;
 use typecore_model::linked::LinkedSource;
 use typecore_render::UiLanguage;

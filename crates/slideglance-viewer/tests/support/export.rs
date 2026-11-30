@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex};
 use egui::Theme;
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::Viewer;
 use typecore_app::AppCore;
 use typecore_app::export::ExportDefaults;
 use typecore_app::export::ExportHost;
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::Language;
 use typecore_session::Session;
 
@@ -69,7 +69,7 @@ impl ExportHost for RecordingHost {
 
 /// The canvas's test deck (three slides, the third hidden from the show) as a viewer showing
 /// Korean.
-pub fn viewer_over(deck: &Path, app: Arc<slideglance_font::AppFonts>) -> Viewer {
+pub fn viewer_over(deck: &Path, app: Arc<typecore_font::AppFonts>) -> Viewer {
     let files = slideglance_doc::read_folder(deck).unwrap();
     let mut viewer = Viewer::new(Session::view_files(files, ENTRY, Some(app)));
     viewer.set_language(Language::Korean);

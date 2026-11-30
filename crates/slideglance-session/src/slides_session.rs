@@ -6,9 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use slideglance_doc::{ChangeWork, InkEdit, SlideKeys};
-use slideglance_font::AppFonts;
 use slideglance_pptx::Written;
 use typecore_doc::{DocError, Files};
+use typecore_font::AppFonts;
 use typecore_package::deferred::PackageOrigin;
 use typecore_package::{ReadLimits, Unlocking};
 use typecore_registry::BuildProgress;

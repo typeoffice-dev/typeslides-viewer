@@ -1,10 +1,10 @@
-//! The deck exported to PDF through `slideglance-pdf`: one page a slide at the slide's size,
+//! The deck exported to PDF through `typecore-pdf`: one page a slide at the slide's size,
 //! the deck's sections as bookmarks, the slides the deck hides left out unless asked for.
 //!
 //! An export is not an edit: it draws every slide it exports once, outside the canvas's
 //! cache (which keeps a few slides and draws them with their words' geometry), and holds
 //! their drawings until the document is written. The bytes depend on the deck and the fonts
-//! alone: the document carries `slideglance_pdf::PdfDate::FIXED`, never the clock.
+//! alone: the document carries `typecore_pdf::PdfDate::FIXED`, never the clock.
 
 use std::fmt;
 use std::sync::Arc;
@@ -13,10 +13,10 @@ use slideglance_model::deck::{Deck, Slide};
 use slideglance_model::read_part;
 use slideglance_model::schema::p;
 use slideglance_panels::SlidesShownOf;
-use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
 use slideglance_render::{RenderOptions, Rendered, render_slide};
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_panels::shown::Shown;
+use typecore_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
 use typecore_render::RenderError;
 
 use crate::keys::VIEWER_FONTS_MISSING_TITLE;

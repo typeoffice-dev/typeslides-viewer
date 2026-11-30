@@ -15,8 +15,8 @@
 use std::collections::BTreeMap;
 
 use egui::{Rect as ScreenRect, Theme, Ui, pos2};
-use slideglance_draw::Rect;
 use typecore_canvas::{CanvasError, Highlight};
+use typecore_draw::Rect;
 use typecore_l10n::{Args, ScreenText};
 use typecore_registry::part::{PartChanges, PartKind};
 use typecore_render::boxes::search::SearchExcerpt;

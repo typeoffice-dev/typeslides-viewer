@@ -11,7 +11,7 @@ use std::sync::Arc;
 use egui::{
     FontDefinitions, FontFamily, FontId, RawInput, Rect, Theme, ThemePreference, pos2, vec2,
 };
-use slideglance_font::FontStyle;
+use typecore_font::FontStyle;
 use typecore_l10n::Language;
 use typecore_look::fonts::{BOLD_FAMILY, SYMBOLS, base_fonts, bold, ui_fonts};
 use typecore_look::palette::Palette;

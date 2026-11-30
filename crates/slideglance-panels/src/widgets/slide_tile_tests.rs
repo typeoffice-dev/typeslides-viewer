@@ -8,7 +8,7 @@ use egui::{
     Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Theme, Ui, pos2, vec2,
 };
 use egui_kittest::Harness;
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Look;
 use typecore_look::palette::colors;

@@ -13,8 +13,8 @@
 //! Bound: one row per family and the face that drew it, one per family and the installed face
 //! that drew it, and one per font the document supplies.
 
-use slideglance_font::{InstalledFamily, SubstitutedFamily};
 use typecore_doc::UnreadReason;
+use typecore_font::{InstalledFamily, SubstitutedFamily};
 use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_look::widgets::{ReportRow, ReportSection};
 

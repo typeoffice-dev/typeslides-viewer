@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
-use slideglance_draw::{DisplayList, ImageData};
-use slideglance_font::{DrawingFonts, FontFace};
+use typecore_draw::{DisplayList, ImageData};
+use typecore_font::{DrawingFonts, FontFace};
 
 use typecore_registry::part::PartKind;
 use typecore_render::element_style::Composing;

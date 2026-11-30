@@ -50,11 +50,7 @@ const LICENSES: &[License] = &[
         version: "0.9.1",
         license: "MIT",
         used_by: UsedBy::Crates {
-            names: &[
-                "slideglance-layout",
-                "slideglance-doc",
-                "slideglance-render",
-            ],
+            names: &["typecore-layout", "slideglance-doc", "slideglance-render"],
             more: 4,
         },
         text: Some(0),

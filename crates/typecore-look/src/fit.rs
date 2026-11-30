@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use egui::emath::Rot2;
 use egui::epaint::TextShape;
 use egui::{FontDefinitions, FullOutput, Pos2, Rect, Shape};
-use slideglance_font::{AppFonts, DirectorySource};
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::Language;
 
 /// The UI fonts of the pseudo language, read from the app font set `$SLIDEGLANCE_FONTS`

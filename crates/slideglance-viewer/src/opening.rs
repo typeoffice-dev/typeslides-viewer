@@ -13,7 +13,6 @@ use crate::reason;
 use crate::refusal::SlidesRefusal;
 use crate::refusal::is_pptx_extension;
 use slideglance_doc::ENTRY;
-use slideglance_font::AppFonts;
 use slideglance_pptx::PptxError;
 use slideglance_session::FOLDER;
 use slideglance_session::Opening as OpenTarget;
@@ -30,6 +29,7 @@ use typecore_apphost::recent::RecentKind;
 use typecore_apphost::recent::document_name;
 use typecore_apphost::recent::local_date_time;
 use typecore_commands::CoreCommand;
+use typecore_font::AppFonts;
 use typecore_package::Unlocking;
 use typecore_session::Opener;
 

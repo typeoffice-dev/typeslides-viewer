@@ -10,7 +10,7 @@ use std::sync::Arc;
 use egui::{Role, Sense, Theme, WidgetInfo, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Look;
 use typecore_look::widgets::{Checkbox, Notice, SettingRow, why_disabled};

@@ -13,10 +13,10 @@ use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
 use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::DeckModel;
-use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use typecore_canvas::Answers;
 use typecore_canvas::{Asked, Editing, Ending, Intent, Mode, Settled, Trigger};
+use typecore_draw::NodeKey;
 use typecore_session::SourcePatch;
 use typecore_text::editing::{TextPos, TextSpan};
 

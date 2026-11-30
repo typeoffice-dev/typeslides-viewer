@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use egui::{Context, Ui};
-use slideglance_font::AppFonts;
 use slideglance_viewer::commands::{Command, ViewerCommands};
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent, PromptKind, player_name};
 use slideglance_viewer::media::MediaHost;
@@ -16,6 +15,7 @@ use typecore_app::online_video::OnlineVideo;
 use typecore_app::refusal::RefusalCore;
 use typecore_app::settings::SettingsCore;
 use typecore_app::web_page::fonts::Fonts;
+use typecore_font::AppFonts;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 

@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use egui::{FontData, FontDefinitions, FontFamily};
-use slideglance_font::{AppFonts, FontFace, FontStyle};
+use typecore_font::{AppFonts, FontFace, FontStyle};
 use typecore_l10n::Language;
 
 /// The Latin UI face's family.

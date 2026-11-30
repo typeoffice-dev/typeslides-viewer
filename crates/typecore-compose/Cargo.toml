@@ -11,5 +11,5 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-slideglance-font.workspace = true
+typecore-font.workspace = true
 egui.workspace = true

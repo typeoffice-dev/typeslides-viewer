@@ -317,7 +317,7 @@ pub(crate) struct SlidesFrame {
     /// The requests of a host for thumbnails and their answers.
     pub(crate) thumbnails: thumbnails::Thumbnails,
     /// The slide and canvas selection the last `effectSelected` was decided for.
-    pub(crate) effect_seen: Option<(usize, Vec<slideglance_draw::NodeKey>)>,
+    pub(crate) effect_seen: Option<(usize, Vec<typecore_draw::NodeKey>)>,
     /// The shape the last `effectSelected` named; none after one that named none.
     pub(crate) effect_told: Option<String>,
 }

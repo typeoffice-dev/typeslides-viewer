@@ -10,7 +10,7 @@
 use std::ops::Range;
 
 use egui::{Event, Key};
-use slideglance_font::is_hangul_codepoint;
+use typecore_font::is_hangul_codepoint;
 
 /// What an input method is composing: the text it asks to show in place of the selection, and
 /// the clause being converted (character offsets into `text`). The words themselves are not

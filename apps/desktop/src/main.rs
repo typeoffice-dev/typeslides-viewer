@@ -167,10 +167,10 @@ mod desktop {
 
     use eframe::egui::{IconData, ViewportBuilder};
     use eframe::icon_data::from_png_bytes;
-    use slideglance_font::{AppFonts, InstalledFonts};
     use slideglance_viewer::Viewer;
     use typecore_app::opening::OpeningCore;
     use typecore_app::settings::SettingsCore;
+    use typecore_font::{AppFonts, InstalledFonts};
     use typecore_look::tokens::window::MIN_WINDOW;
     #[cfg(target_os = "macos")]
     use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;

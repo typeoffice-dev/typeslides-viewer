@@ -12,9 +12,9 @@ use harness::{
     State, click, edit_drawing, frame, harness_covered, harness_of, harness_stepping, off_words,
     state,
 };
-use slideglance_draw::NodeKey;
 use typecore_canvas::Answers;
 use typecore_canvas::{Editing, Intent, Mode};
+use typecore_draw::NodeKey;
 use typecore_text::editing::TextPos;
 
 fn note() -> NodeKey {

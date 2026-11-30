@@ -101,7 +101,7 @@ fi
 builder_root="$(cd "$root" && "$cargo_bin" metadata --format-version 1 | python3 -I -c '
 import json, os, sys
 for package in json.load(sys.stdin)["packages"]:
-    if package["name"] == "slideglance-font":
+    if package["name"] == "typecore-font":
         print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))
         break
 ')"

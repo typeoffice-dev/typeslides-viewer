@@ -11,10 +11,10 @@ use std::sync::Arc;
 use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::read_folder;
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::SlidesSession;
 use typecore_doc::Files;
+use typecore_font::{AppFonts, ArrivingSource, DirectorySource};
 use typecore_render::RenderError;
 use typecore_session::Session;
 
@@ -50,7 +50,7 @@ fn pixels(session: &Session) -> Vec<Option<Vec<u8>>> {
         .map(
             |index| match slideglance_render::render_slide(deck, index, &fonts.options()) {
                 Ok(rendered) => Some(
-                    slideglance_raster::render(&rendered.list, rendered.faces.as_slice(), 1.0)
+                    typecore_raster::render(&rendered.list, rendered.faces.as_slice(), 1.0)
                         .unwrap()
                         .premultiplied()
                         .to_vec(),

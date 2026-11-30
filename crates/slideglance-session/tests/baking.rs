@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 
 use common::{BOUND, compare, corrected_deck as deck, landed};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_image::corrections::Corrections;
 use slideglance_session::SlidesSession;
 use slideglance_session::SlidesSnapshotOf;
 use slideglance_session::SlidesThread;
+use typecore_image::corrections::Corrections;
 
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;

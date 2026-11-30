@@ -19,12 +19,12 @@ use egui::{
     Rect, Response, Sense, Ui, Vec2, pos2, vec2,
 };
 use slideglance_canvas::SlideCache;
-use slideglance_draw::Rect as SlideRect;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 use typecore_canvas::Ahead;
 use typecore_canvas::Need;
+use typecore_draw::Rect as SlideRect;
 use typecore_l10n::{Args, Key as TextKey};
 use typecore_look::pace::ask_next_frame;
 use typecore_look::tokens::touch;

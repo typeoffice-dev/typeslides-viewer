@@ -36,9 +36,9 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, PoisonError};
 
-use slideglance_image::corrections::Corrections;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_apphost::jobs::{JobId, JobRunner, Waker};
+use typecore_image::corrections::Corrections;
 use typecore_registry::Bakes;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_registry::{BakeError, PendingBake};

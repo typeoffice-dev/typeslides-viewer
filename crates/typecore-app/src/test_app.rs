@@ -17,13 +17,13 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use egui::{Context, Event, Ui};
-use slideglance_font::AppFonts;
 use typecore_apphost::appearance::Appearance;
 use typecore_apphost::identity::AppIdentity;
 use typecore_apphost::recent::RecentKind;
 use typecore_canvas::Zoom;
 use typecore_commands::{Command, CommandSpec, CoreCommand, Platforms};
 use typecore_doc::{DocError, Files};
+use typecore_font::AppFonts;
 use typecore_l10n::{FALLBACK, Localizer, Message};
 use typecore_look::form::StatusBarSize;
 use typecore_look::widgets::Bar;

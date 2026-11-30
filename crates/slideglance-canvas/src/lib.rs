@@ -51,7 +51,7 @@ pub use slide_reading::slide_reading;
 pub use slide_state::CanvasState;
 pub use slide_surface::SlideSurface;
 pub use slideglance_playback::Skipped;
-pub use slideglance_raster::ImageCache;
+pub use typecore_raster::ImageCache;
 pub use typecore_registry::layout::PlanKey;
 
 /// The slide widget over a deck's slides drawn with a build's options ([`SlideDrawer`]), its

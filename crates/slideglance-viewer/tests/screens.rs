@@ -27,7 +27,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
-use slideglance_font::AppFonts;
 use slideglance_panels::tokens::slides::{
     LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
 };
@@ -41,6 +40,7 @@ use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::dispatch::Page;
 use typecore_doc::Files;
+use typecore_font::AppFonts;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::tokens::CONTENT_WIDTH;
 use typecore_look::tokens::dark::{BAR_HEIGHT, BAR_MARGIN};

@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use slideglance_doc::InkEdit;
-use slideglance_font::AppFonts;
 use typecore_doc::DocError;
+use typecore_font::AppFonts;
 use typecore_package::deferred::PackageOrigin;
 use typecore_package::{ReadLimits, Unlocking};
 #[cfg(doc)]

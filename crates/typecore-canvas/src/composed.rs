@@ -43,8 +43,8 @@ use std::sync::Arc;
 use std::thread::Builder;
 
 use egui::{Context, Rect, TextureHandle, TextureOptions, pos2};
-use slideglance_draw::{Affine, DisplayList, NodeKey, Rect as SlideRect};
-use slideglance_raster::ImageCache;
+use typecore_draw::{Affine, DisplayList, NodeKey, Rect as SlideRect};
+use typecore_raster::ImageCache;
 use typecore_render::element_style::Composing;
 use typecore_render::text::Composed;
 use typecore_text::editing::{TextPos, TextSpan};
@@ -417,7 +417,7 @@ fn raster_rows(
         (rows.end - rows.start) as f64 / scale,
     );
     let items = items_within(&list.items, inside);
-    let raster = slideglance_raster::render_items_cached(
+    let raster = typecore_raster::render_items_cached(
         list,
         drawn.faces(),
         &items,
@@ -454,7 +454,7 @@ fn raster_box(
         h as f64 / scale,
     );
     let items = items_reaching(&list.items, inside);
-    let raster = slideglance_raster::render_items_cached(
+    let raster = typecore_raster::render_items_cached(
         list,
         drawn.faces(),
         &items,

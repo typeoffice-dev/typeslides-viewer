@@ -1,5 +1,5 @@
 use egui::{Event, Key, Modifiers};
-use slideglance_draw::{Affine, DisplayList, NodeKey, Rect};
+use typecore_draw::{Affine, DisplayList, NodeKey, Rect};
 use typecore_render::boxes::edit::{ElementGeometry, PlacedSite};
 use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_at};

@@ -138,10 +138,10 @@ fn the_app_host_reads_no_session_and_holds_no_deck() {
         "slideglance-model",
         "slideglance-doc",
         "slideglance-render",
-        "slideglance-draw",
+        "typecore-draw",
         "slideglance-author",
         "slideglance-pptx",
-        "slideglance-pdf",
+        "typecore-pdf",
     ];
     for dependency in dependencies() {
         assert!(

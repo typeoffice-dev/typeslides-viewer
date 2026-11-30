@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use slideglance_font::AppFonts;
 use typecore_doc::Built;
 use typecore_doc::Changed;
 use typecore_doc::DocError;
@@ -19,6 +18,7 @@ use typecore_doc::is_font_path;
 use typecore_doc::{DiagnosticPlace, PlacedDiagnostic};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
+use typecore_font::AppFonts;
 use typecore_lang::SourceIndex;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_model::assets::ASSET_BUDGET;

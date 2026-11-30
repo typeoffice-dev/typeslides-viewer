@@ -41,7 +41,7 @@ pub struct LinkedMark {
 pub(crate) fn marks(
     edit: &EditState,
     slide: &dyn Answers,
-    screen: &dyn Fn(slideglance_draw::Point) -> Pos2,
+    screen: &dyn Fn(typecore_draw::Point) -> Pos2,
 ) -> Vec<LinkedMark> {
     let caret = edit
         .editing

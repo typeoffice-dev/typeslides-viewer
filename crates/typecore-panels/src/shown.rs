@@ -19,8 +19,8 @@ use std::any::Any;
 use std::mem;
 use std::sync::Arc;
 
-use slideglance_font::AppFonts;
 use typecore_doc::{FolderFace, UnreadFace};
+use typecore_font::AppFonts;
 use typecore_l10n::Message;
 use typecore_model::linked::LinkedSource;
 use typecore_registry::part::PartChanges;

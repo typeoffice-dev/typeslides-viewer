@@ -11,7 +11,7 @@ use std::sync::Arc;
 use egui::{Frame, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use slideglance_font::{AppFonts, DirectorySource};
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::{Args, Key, Language, Localizer, ResourceFile, Resources};
 use typecore_look::Look;
 use typecore_look::palette::colors;

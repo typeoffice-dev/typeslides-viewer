@@ -27,8 +27,8 @@ use typecore_panels::FontWaits;
 
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_font::AppFontSource;
-use slideglance_font::{AppFontFile, AppFontGroup};
+use typecore_font::AppFontSource;
+use typecore_font::{AppFontFile, AppFontGroup};
 use url::Url;
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -22,7 +22,6 @@ use egui::{
     vec2,
 };
 use slideglance_doc::ENTRY;
-use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::View;
 use slideglance_viewer::Viewer;
@@ -44,6 +43,7 @@ use typecore_app::windows::WindowRequest;
 use typecore_canvas::Zoom;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input, MenuRow};
+use typecore_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
 
