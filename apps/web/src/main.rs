@@ -52,6 +52,7 @@ mod web {
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use js_sys::{Function, Promise, Reflect};
     use slideglance_session::{FOLDER, PPTX};
+    use slideglance_viewer::AppCore;
     use slideglance_viewer::app_data::{AppData, VIEWER};
     use slideglance_viewer::commands::{Command, ViewerCommand};
     use slideglance_viewer::dispatch::DispatchCore;

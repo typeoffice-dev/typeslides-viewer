@@ -3,6 +3,7 @@
 
 mod support;
 
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use support::{deck_in, scratch, viewer_in};
 

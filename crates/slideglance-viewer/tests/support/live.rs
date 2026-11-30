@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::{View, Viewer};
 use typecore_canvas::CacheWork;
 use typecore_session::DRAIN_INTERVAL;

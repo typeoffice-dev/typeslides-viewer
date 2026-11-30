@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use support::board::{Options, window};

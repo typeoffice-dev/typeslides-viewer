@@ -28,6 +28,7 @@ use egui::{Event, Key, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;

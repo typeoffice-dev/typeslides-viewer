@@ -406,31 +406,6 @@ impl Viewer {
                 replace: false,
             })));
     }
-
-    /// Takes the end of a running export, and asks for the next look while it runs.
-    pub(crate) fn poll_export(&mut self, ctx: &Context) {
-        let ends = jobs::poll(&mut self.app.export.jobs, ctx);
-        let Stage::Running(run) = &self.app.export.stage else {
-            return;
-        };
-        let Some((_, end)) = ends.into_iter().find(|(id, _)| *id == run.job) else {
-            return;
-        };
-        let Stage::Running(run) = std::mem::take(&mut self.app.export.stage) else {
-            return;
-        };
-        self.app.export.stage = match end {
-            JobEnd::Done(left_out) => self.finished(run.form, left_out),
-            JobEnd::Failed(cause) => Stage::Failed(Failed {
-                form: run.form,
-                cause,
-            }),
-            JobEnd::Interrupted => Stage::Failed(Failed {
-                form: run.form,
-                cause: ExportCause::Interrupted,
-            }),
-        };
-    }
 }
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
@@ -473,6 +448,31 @@ pub(crate) trait ExportCore: AppHooks {
             folder,
             left_out,
         })
+    }
+
+    /// Takes the end of a running export, and asks for the next look while it runs.
+    fn poll_export(&mut self, ctx: &Context) {
+        let ends = jobs::poll(&mut self.app_mut().export.jobs, ctx);
+        let Stage::Running(run) = &self.app_mut().export.stage else {
+            return;
+        };
+        let Some((_, end)) = ends.into_iter().find(|(id, _)| *id == run.job) else {
+            return;
+        };
+        let Stage::Running(run) = std::mem::take(&mut self.app_mut().export.stage) else {
+            return;
+        };
+        self.app_mut().export.stage = match end {
+            JobEnd::Done(left_out) => self.finished(run.form, left_out),
+            JobEnd::Failed(cause) => Stage::Failed(Failed {
+                form: run.form,
+                cause,
+            }),
+            JobEnd::Interrupted => Stage::Failed(Failed {
+                form: run.form,
+                cause: ExportCause::Interrupted,
+            }),
+        };
     }
 }
 

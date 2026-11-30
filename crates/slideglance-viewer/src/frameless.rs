@@ -54,6 +54,7 @@ use typecore_render::RenderError;
 pub(crate) use state::Skipped;
 
 use crate::App;
+use crate::AppCore;
 use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::dispatch::DispatchCore;

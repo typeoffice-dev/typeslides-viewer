@@ -141,6 +141,18 @@ pub trait AppHooks {
     /// Draws the product's dialog open over the window, and acts on what the user did with it.
     fn show_product_dialogs(&mut self, ctx: &Context);
 
+    /// Reads which fonts the document shown asked for and which answered it.
+    fn refresh_font_report(&mut self);
+
+    /// Moves what the product plays to this frame's time.
+    fn frame_tick(&mut self, ctx: &Context);
+
+    /// Takes the steps of an open that builds the document's pages one at a time.
+    fn step_document(&mut self, ctx: &Context);
+
+    /// Takes what the product's own documents (linked documents) reported since the last frame.
+    fn follow_product(&mut self, ctx: &Context);
+
     /// The zoom the document is shown at.
     fn document_zoom(&self) -> Zoom;
 

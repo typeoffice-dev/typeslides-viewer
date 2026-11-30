@@ -13,6 +13,7 @@ use egui::{Pos2, Rect, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::InstalledFonts;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::build_state::writer_message;
 use slideglance_viewer::keys::{
     VIEWER_PDF_DONE, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,

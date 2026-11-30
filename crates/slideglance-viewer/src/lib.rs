@@ -184,6 +184,8 @@ use crate::commands::{
 };
 use crate::dispatch::{DispatchCore, SHOW_ONLY_KEYS};
 #[cfg(not(target_arch = "wasm32"))]
+use crate::export::ExportCore;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::following::FollowingCore;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
@@ -685,6 +687,30 @@ impl AppHooks for Viewer {
         self.show_keep_ink_dialog(ctx);
     }
 
+    fn refresh_font_report(&mut self) {
+        self.app.font_report.refresh(
+            self.app.shown.as_ref(),
+            self.slides.deck_view.canvas.cache(),
+        );
+    }
+
+    fn frame_tick(&mut self, ctx: &Context) {
+        // A show moves to this frame's time.
+        self.show_tick(ctx);
+        self.pump_ink();
+    }
+
+    fn step_document(&mut self, ctx: &Context) {
+        self.step_completion(ctx);
+        self.step_open(ctx);
+    }
+
+    fn follow_product(&mut self, ctx: &Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.follow_linked(ctx);
+        self.step_linked(ctx);
+    }
+
     fn document_zoom(&self) -> Zoom {
         self.slides.deck_view.canvas.zoom
     }
@@ -1181,77 +1207,6 @@ impl Viewer {
         self.mark_hits();
     }
 
-    /// Opens what was dropped on the window ([`App::open_path`]) and takes what the writer
-    /// changed: drains the watch when it holds a change and [`DRAIN_INTERVAL`] has passed since
-    /// the last drain, and asks `ctx` for a frame when the next drain is due. The watch asks
-    /// `ctx` for a frame itself when it takes a change, so a viewer whose deck nothing changes
-    /// asks for none.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic(&mut self, ctx: &Context) {
-        self.logic_at(ctx, Instant::now());
-    }
-
-    /// [`Viewer::logic`] at the time `now`.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
-        self.step_completion(ctx);
-        self.step_open(ctx);
-        self.poll_fonts(ctx);
-        self.take_dropped(ctx);
-        self.follow_threads(ctx, now);
-        self.follow_linked(ctx);
-        self.step_linked(ctx);
-        if self.app.session.as_ref().is_some_and(Session::needs_drain) {
-            self.remember_slide();
-        }
-        let Some(session) = &mut self.app.session else {
-            return;
-        };
-        if session.watch_pending().is_none() {
-            return;
-        }
-        if !self.app.waking {
-            session.set_waker(Arc::new(wake_window(ctx)));
-            self.app.waking = true;
-        }
-        if !session.needs_drain() {
-            return;
-        }
-        let since = self.app.drained.map(|at| now.duration_since(at));
-        if since.is_some_and(|since| since < DRAIN_INTERVAL) {
-            ctx.request_repaint_after(DRAIN_INTERVAL - since.unwrap_or_default());
-            return;
-        }
-        self.app.drained = Some(now);
-        match session.poll() {
-            Ok(true) => {
-                take_shown(&mut self.app.shown, session, self.app.l10n.language());
-                self.rebuilt(false);
-            }
-            Ok(false) => {}
-            Err(e) => {
-                self.app.message = Some(Message::new(
-                    keys::VIEWER_WATCH_FAILED,
-                    Args::new().message("reason", reason::session_error(&e)),
-                ));
-            }
-        }
-        // What came in during the drain, or a deck gone and looked for again, is drained next.
-        if self.app.session.as_ref().is_some_and(Session::needs_drain) {
-            ctx.request_repaint_after(DRAIN_INTERVAL);
-        }
-    }
-
-    /// A deck in memory changes only when another is opened; the font groups the page
-    /// fetched are taken.
-    #[cfg(target_arch = "wasm32")]
-    pub fn logic(&mut self, ctx: &Context) {
-        self.step_completion(ctx);
-        self.step_open(ctx);
-        self.poll_fonts(ctx);
-        self.step_linked(ctx);
-    }
-
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
     /// deck still has.
@@ -1390,30 +1345,6 @@ impl Viewer {
             self.app.fullscreen_seen = seen;
             ui.ctx().request_repaint();
         }
-    }
-
-    /// What every frame does before it draws: applies the look and the theme, reads the form,
-    /// moves a show to this frame's time, and runs the frame's keys.
-    pub(crate) fn begin_frame(&mut self, ui: &mut Ui) {
-        self.app.look.apply_once(ui.ctx());
-        self.read_form(ui.ctx());
-        // The theme the settings choose; the system's is followed by egui frame by frame. A
-        // switch repaints the chrome in the other palette and rebuilds nothing.
-        apply_theme(ui.ctx(), self.slides.settings.appearance.dark());
-        self.app.text_field = None;
-        if ui.ctx().options(|o| o.zoom_with_keyboard) {
-            ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
-        }
-        self.app.font_report.refresh(
-            self.app.shown.as_ref(),
-            self.slides.deck_view.canvas.cache(),
-        );
-        // A show moves to this frame's time before the frame's keys move it on.
-        self.show_tick(ui.ctx());
-        self.pump_ink();
-        self.keyboard(ui);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.poll_export(ui.ctx());
     }
 
     /// The frame's step of the pictures drawn ahead ([`DeckView::end_frame`]), urgent while
@@ -1719,6 +1650,106 @@ pub trait AppCore: AppHooks {
         {
             self.drawn_language_changed();
         }
+    }
+
+    /// Opens what was dropped on the window ([`App::open_path`]) and takes what the writer
+    /// changed: drains the watch when it holds a change and [`DRAIN_INTERVAL`] has passed since
+    /// the last drain, and asks `ctx` for a frame when the next drain is due. The watch asks
+    /// `ctx` for a frame itself when it takes a change, so a viewer whose deck nothing changes
+    /// asks for none.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn logic(&mut self, ctx: &Context) {
+        self.logic_at(ctx, Instant::now());
+    }
+
+    /// [`Viewer::logic`] at the time `now`.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn logic_at(&mut self, ctx: &Context, now: Instant) {
+        self.step_document(ctx);
+        self.poll_fonts(ctx);
+        self.app_mut().take_dropped(ctx);
+        self.follow_threads(ctx, now);
+        self.follow_product(ctx);
+        if self
+            .app_mut()
+            .session
+            .as_ref()
+            .is_some_and(Session::needs_drain)
+        {
+            self.before_rebuild();
+        }
+        let app = self.app_mut();
+        let Some(session) = &mut app.session else {
+            return;
+        };
+        if session.watch_pending().is_none() {
+            return;
+        }
+        if !app.waking {
+            session.set_waker(Arc::new(wake_window(ctx)));
+            app.waking = true;
+        }
+        if !session.needs_drain() {
+            return;
+        }
+        let since = app.drained.map(|at| now.duration_since(at));
+        if since.is_some_and(|since| since < DRAIN_INTERVAL) {
+            ctx.request_repaint_after(DRAIN_INTERVAL - since.unwrap_or_default());
+            return;
+        }
+        app.drained = Some(now);
+        match session.poll() {
+            Ok(true) => {
+                let language = app.l10n.language();
+                take_shown(&mut app.shown, session, language);
+                self.document_rebuilt(false);
+            }
+            Ok(false) => {}
+            Err(e) => {
+                app.message = Some(Message::new(
+                    keys::VIEWER_WATCH_FAILED,
+                    Args::new().message("reason", reason::session_error(&e)),
+                ));
+            }
+        }
+        // What came in during the drain, or a deck gone and looked for again, is drained next.
+        if self
+            .app_mut()
+            .session
+            .as_ref()
+            .is_some_and(Session::needs_drain)
+        {
+            ctx.request_repaint_after(DRAIN_INTERVAL);
+        }
+    }
+
+    /// A deck in memory changes only when another is opened; the font groups the page
+    /// fetched are taken.
+    #[cfg(target_arch = "wasm32")]
+    fn logic(&mut self, ctx: &Context) {
+        self.step_document(ctx);
+        self.poll_fonts(ctx);
+        self.follow_product(ctx);
+    }
+
+    /// What every frame does before it draws: applies the look and the theme, reads the form,
+    /// moves a show to this frame's time, and runs the frame's keys.
+    fn begin_frame(&mut self, ui: &mut Ui) {
+        self.app_mut().look.apply_once(ui.ctx());
+        self.read_form(ui.ctx());
+        // The theme the settings choose; the system's is followed by egui frame by frame. A
+        // switch repaints the chrome in the other palette and rebuilds nothing.
+        apply_theme(ui.ctx(), self.app_settings().appearance().dark());
+        self.app_mut().text_field = None;
+        if ui.ctx().options(|o| o.zoom_with_keyboard) {
+            ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
+        }
+        self.refresh_font_report();
+        // The product moves to this frame's time before the frame's keys move it on.
+        self.frame_tick(ui.ctx());
+        self.keyboard(ui);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_export(ui.ctx());
     }
 }
 
