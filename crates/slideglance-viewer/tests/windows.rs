@@ -113,7 +113,7 @@ fn two_windows_on_one_presentation_build_it_each() {
     let (a_ctx, b_ctx) = (Context::default(), Context::default());
     let (mut a, mut b) = (viewer_in(&dir), viewer_in(&dir));
     a.open_path(&deck);
-    b.start_at_slide(1);
+    b.start_at_page(1);
     b.open_path(&deck);
     frames_until(&mut [(&a_ctx, &mut a), (&b_ctx, &mut b)], |w| {
         w.iter()
@@ -166,10 +166,7 @@ fn an_answered_viewer_hands_its_choices_to_the_window_host() {
     );
     let listed = std::fs::canonicalize(&deck).unwrap();
     start.open_recent(0);
-    assert!(
-        !start.shows_presentation(),
-        "the host decides where it opens"
-    );
+    assert!(!start.shows_document(), "the host decides where it opens");
     assert_eq!(
         start.take_window_requests(),
         vec![WindowRequest::Open(listed.clone())]
@@ -190,10 +187,10 @@ fn an_answered_viewer_hands_its_choices_to_the_window_host() {
         vec![
             WindowRequest::NewWindow {
                 path: listed.clone(),
-                slide: 1
+                page: 1
             },
             WindowRequest::NextWindow
         ]
     );
-    assert_eq!(v.presentation_path(), Some(listed));
+    assert_eq!(v.document_path(), Some(listed));
 }

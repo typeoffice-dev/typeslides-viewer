@@ -85,12 +85,12 @@ impl FontReport {
                         let replacement = family.used.clone().unwrap_or_else(|| {
                             l10n.text(VIEWER_FONTS_NOT_DRAWN).as_str().to_owned()
                         });
-                        let slides = slide_list(&family.slides);
+                        let slides = page_list(&family.slides);
                         ReportRow {
                             name: family.requested.clone(),
                             detail: Some(
                                 l10n.text_with(
-                                    texts.fonts_slides,
+                                    texts.fonts_pages,
                                     &Args::new()
                                         .text("slides", &slides)
                                         .number("count", family.slides.len() as f64),
@@ -150,7 +150,7 @@ impl FontReport {
         self.installed
             .iter()
             .map(|family| {
-                let slides = family
+                let pages = family
                     .slides
                     .iter()
                     .map(|i| (i + 1).to_string())
@@ -159,7 +159,7 @@ impl FontReport {
                 l10n.text_with(
                     texts.pdf_installed,
                     &Args::new()
-                        .text("slides", slides)
+                        .text("slides", pages)
                         .number("count", family.slides.len() as f64)
                         .text("name", &family.used),
                 )
@@ -176,10 +176,10 @@ impl FontReport {
             .installed
             .iter()
             .map(|family| {
-                let slides = l10n.text_with(
-                    texts.fonts_slides,
+                let pages = l10n.text_with(
+                    texts.fonts_pages,
                     &Args::new()
-                        .text("slides", slide_list(&family.slides))
+                        .text("slides", page_list(&family.slides))
                         .number("count", family.slides.len() as f64),
                 );
                 let replacement = (family.used != family.requested).then(|| family.used.clone());
@@ -194,12 +194,12 @@ impl FontReport {
                         texts.fonts_installed_row,
                         &Args::new()
                             .text("name", &family.requested)
-                            .text("slides", slides.as_str()),
+                            .text("slides", pages.as_str()),
                     ),
                 };
                 ReportRow {
                     name: family.requested.clone(),
-                    detail: Some(slides),
+                    detail: Some(pages),
                     replacement,
                     label,
                 }
@@ -214,8 +214,8 @@ impl FontReport {
 }
 
 /// Pages by their numbers, as the popovers write them (「1, 3」).
-fn slide_list(slides: &[usize]) -> String {
-    slides
+fn page_list(pages: &[usize]) -> String {
+    pages
         .iter()
         .map(|i| (i + 1).to_string())
         .collect::<Vec<_>>()

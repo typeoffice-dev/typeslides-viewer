@@ -189,8 +189,8 @@ fn group_args(id: &str, bytes: u64, place: Message) -> Args {
 }
 
 /// The page numbers of `slides` (indices from 0) as the sentences list them: 「4 · 9」.
-fn slide_numbers(slides: &[usize]) -> String {
-    slides
+fn page_numbers(pages: &[usize]) -> String {
+    pages
         .iter()
         .map(|i| (i + 1).to_string())
         .collect::<Vec<_>>()
@@ -270,11 +270,11 @@ pub(crate) fn fonts_body(
     (l10n, texts): (&Localizer, &AppTexts),
     missing: &[(WaitingGroup, FontPlace)],
 ) {
-    let mut slides: Vec<usize> = Vec::new();
+    let mut pages: Vec<usize> = Vec::new();
     for (group, place) in missing {
         // The sentence names the place; the address stands on a line of its own under it.
         let args = group_args(&group.group, group.bytes, place_summary(place))
-            .text("slides", slide_numbers(&group.slides))
+            .text("slides", page_numbers(&group.slides))
             .number("count", group.slides.len() as f64);
         ui.add(Label::new(l10n.text_with(texts.fonts_confirm_message, &args)).wrap());
         let addresses = Args::new().text("addresses", place.bases().join("\n"));
@@ -283,13 +283,13 @@ pub(crate) fn fonts_body(
                 .tone(Tone::Secondary)
                 .wrap(),
         );
-        slides.extend(&group.slides);
+        pages.extend(&group.slides);
     }
-    slides.sort_unstable();
-    slides.dedup();
+    pages.sort_unstable();
+    pages.dedup();
     let hint = l10n.text_with(
         texts.fonts_confirm_hint,
-        &Args::new().number("count", slides.len() as f64),
+        &Args::new().number("count", pages.len() as f64),
     );
     ui.add(Label::new(hint).tone(Tone::Secondary).wrap());
 }
@@ -498,7 +498,7 @@ pub trait FontsUiCore: AppHooks {
             first.bytes,
             place_message(&self.app().group_place(&first.group)),
         )
-        .text("slides", slide_numbers(&first.slides))
+        .text("slides", page_numbers(&first.slides))
         .number("count", first.slides.len() as f64);
         Some(FontBar::Confirm(Message::new(
             texts.fonts_download_message,

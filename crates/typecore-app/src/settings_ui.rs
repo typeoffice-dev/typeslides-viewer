@@ -287,11 +287,11 @@ pub trait SettingsUiCore: AppHooks {
                     l10n.text(keys::VIEWER_SETTINGS_STARTUP_START_PAGE),
                 ),
                 (
-                    Startup::LastPresentation,
+                    Startup::LastDocument,
                     l10n.text(texts.settings_startup_last),
                 ),
             ];
-            let chosen = usize::from(self.app_settings().startup() == Startup::LastPresentation);
+            let chosen = usize::from(self.app_settings().startup() == Startup::LastDocument);
             let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
                 Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
             });

@@ -3,7 +3,7 @@
 //! another one.
 //!
 //! An imported package is imported into a view session within the platform's read limits
-//! ([`Viewer::open_pptx`]): the desktop passes the file ([`App::open_path`] on the desktop),
+//! ([`Viewer::open_imported`]): the desktop passes the file ([`App::open_path`] on the desktop),
 //! the browser the bytes it was given ([`Viewer::open_bytes`]). The files of a document
 //! folder read into memory open as a view session over them ([`Viewer::open_files`]) when they
 //! hold the document module. Neither watches anything: what is shown is the document as it was
@@ -40,7 +40,7 @@ use crate::unlocking::LockedFrom;
 use crate::unlocking::UnlockingCore;
 use typecore_apphost::names::shown_name;
 use typecore_apphost::recent::RecentKind;
-use typecore_apphost::recent::presentation_name;
+use typecore_apphost::recent::document_name;
 use typecore_session::READ_LIMITS;
 
 /// The button of an error bar that answers a refusal: the open dialog again.
@@ -296,7 +296,7 @@ impl App {
     /// how far it has come when that is known.
     /// How many pages the first build of the document being opened makes, once it knows:
     /// the page list holds that many hatched previews until they are drawn.
-    pub fn pending_slides(&self) -> Option<usize> {
+    pub fn pending_pages(&self) -> Option<usize> {
         match self.reading.as_ref()?.progress {
             Some(BuildState::Building { total, .. }) if total > 0 => Some(total),
             _ => None,
@@ -364,18 +364,18 @@ pub trait RefusalCore: AppHooks {
     /// refuses keeps what was shown and is answered with the product's refusal of an unreadable package.
     /// The desktop passes the file ([`PackageOrigin::File`]), whose binary parts are read
     /// from it again when they are loaded; the browser passes the bytes it was given.
-    fn open_pptx(
+    fn open_imported(
         &mut self,
         origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> bool {
-        self.open_pptx_named(origin, limits, fonts, None, None)
+        self.open_imported_named(origin, limits, fonts, None, None)
     }
 
-    /// [`Viewer::open_pptx`], the package named `name` (a file name) where it is read from
+    /// [`Viewer::open_imported`], the package named `name` (a file name) where it is read from
     /// memory, so a locator names it as the person has it.
-    fn open_pptx_named(
+    fn open_imported_named(
         &mut self,
         origin: PackageOrigin,
         limits: &ReadLimits,
@@ -383,13 +383,13 @@ pub trait RefusalCore: AppHooks {
         name: Option<&str>,
         start: Option<usize>,
     ) -> bool {
-        self.open_pptx_unlocked(origin, limits, fonts, name, start, Unlocking::default())
+        self.open_imported_unlocked(origin, limits, fonts, name, start, Unlocking::default())
     }
 
-    /// [`Viewer::open_pptx_named`] of a package that may be encrypted with a password,
+    /// [`Viewer::open_imported_named`] of a package that may be encrypted with a password,
     /// decrypted with `unlocking`. A package that asks for a password, or whose password was
     /// wrong, waits for it ([`crate::unlocking`]) and the open answers `false`.
-    fn open_pptx_unlocked(
+    fn open_imported_unlocked(
         &mut self,
         origin: PackageOrigin,
         limits: &ReadLimits,
@@ -438,7 +438,7 @@ pub trait RefusalCore: AppHooks {
     }
 
     /// Opens the file named `name` whose `bytes` the app was given (picked or dropped in the
-    /// browser) in place of what was shown: an imported package as [`Viewer::open_pptx`] does
+    /// browser) in place of what was shown: an imported package as [`Viewer::open_imported`] does
     /// within [`READ_LIMITS`]; any other file is answered with
     /// the product's refusal of a file that is not its document. Says whether it opened.
     fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
@@ -464,7 +464,7 @@ pub trait RefusalCore: AppHooks {
         let file = Path::new(name)
             .file_name()
             .map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned());
-        let opened = self.open_pptx_named(
+        let opened = self.open_imported_named(
             PackageOrigin::Memory(bytes.into()),
             &READ_LIMITS,
             fonts,
@@ -473,7 +473,7 @@ pub trait RefusalCore: AppHooks {
         );
         if opened {
             let kind = self.file_kind();
-            self.app_mut().named = Some(presentation_name(Path::new(name), kind));
+            self.app_mut().named = Some(document_name(Path::new(name), kind));
         }
         opened
     }
@@ -514,7 +514,7 @@ pub trait RefusalCore: AppHooks {
         let session = self.files_session(files, fonts);
         self.open(session);
         let kind = self.folder_kind();
-        self.app_mut().named = Some(presentation_name(Path::new(name), kind));
+        self.app_mut().named = Some(document_name(Path::new(name), kind));
         true
     }
 }

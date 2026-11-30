@@ -78,7 +78,7 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     assert!(v.presentation().is_some());
     assert_eq!(slides(&v), 3);
     assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
-    assert_eq!(v.presentation_name().as_deref(), Some("quarterly"));
+    assert_eq!(v.document_name().as_deref(), Some("quarterly"));
     // Nothing is written into the presentation folder: no lock is taken.
     assert!(!deck.join(".slideglance").join("lock").exists());
 
@@ -154,7 +154,7 @@ fn a_pptx_file_opens_read_only_through_the_import_and_nothing_is_written() {
     assert!(v.presentation().is_some());
     assert_eq!(slides(&v), 3);
     assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
-    assert_eq!(v.presentation_name().as_deref(), Some("Plan 2026"));
+    assert_eq!(v.document_name().as_deref(), Some("Plan 2026"));
     v.set_language(Language::English);
     assert_eq!(v.window_title().as_str(), "Plan 2026 · Read-only");
     v.set_language(Language::Korean);
@@ -795,14 +795,14 @@ fn open_recent_runs_on_the_recent_list_through_the_command_table() {
     assert_eq!(names, ["제품 소개", "분기 보고"]);
     let files = slideglance_doc::read_folder(&first).unwrap();
     v.open(Session::view_files(files, ENTRY, Some(common::app_fonts())));
-    assert_eq!(v.presentation_name(), None);
+    assert_eq!(v.document_name(), None);
     assert!(v.enabled(Command::Core(CoreCommand::OpenRecent)));
     assert!(v.run(&ctx, Command::Core(CoreCommand::OpenRecent)));
     support::opened(&mut v);
-    assert_eq!(v.presentation_name().as_deref(), Some("제품 소개"));
+    assert_eq!(v.document_name().as_deref(), Some("제품 소개"));
     assert!(v.run_recent(1));
     support::opened(&mut v);
-    assert_eq!(v.presentation_name().as_deref(), Some("분기 보고"));
+    assert_eq!(v.document_name().as_deref(), Some("분기 보고"));
     v.set_view(View::Show);
     assert!(!v.run_recent(0), "not during a show");
 }
@@ -826,7 +826,7 @@ fn a_decomposed_file_name_is_shown_composed() {
     support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
     assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
-    assert_eq!(v.presentation_name().as_deref(), Some("가나 보고서"));
+    assert_eq!(v.document_name().as_deref(), Some("가나 보고서"));
     v.set_language(Language::Korean);
     assert_eq!(v.window_title().as_str(), "가나 보고서 · 읽기 전용");
     assert_eq!(v.recent().entries()[0].name(), "가나 보고서");

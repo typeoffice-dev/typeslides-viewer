@@ -32,10 +32,10 @@ pub struct RecordingHost {
 }
 
 impl RecordingHost {
-    pub fn new(deck_name: &str, folder: Option<&Path>) -> Arc<Self> {
+    pub fn new(document_name: &str, folder: Option<&Path>) -> Arc<Self> {
         Arc::new(RecordingHost {
             defaults: ExportDefaults {
-                deck_name: deck_name.to_string(),
+                document_name: document_name.to_string(),
                 folder: folder.map(Path::to_path_buf),
             },
             revealed: Mutex::new(Vec::new()),

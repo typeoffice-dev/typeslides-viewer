@@ -625,7 +625,11 @@ fn a_package_waiting_for_its_password_is_let_go_k_times() {
     let mut h = framed(viewer_in(&dir), Language::Korean, WINDOW);
     for round in 0..K {
         let origin = PackageOrigin::Memory(Arc::clone(&bytes).into());
-        assert!(!h.state_mut().viewer.open_pptx(origin, &READ_LIMITS, None));
+        assert!(
+            !h.state_mut()
+                .viewer
+                .open_imported(origin, &READ_LIMITS, None)
+        );
         h.run();
         assert!(asks_password(&h), "round {round}");
         assert_eq!(Arc::strong_count(&bytes), 2, "round {round}: held once");
@@ -638,7 +642,9 @@ fn a_package_waiting_for_its_password_is_let_go_k_times() {
     }
     // A wrong password's bar holds it until the bar is closed.
     let origin = PackageOrigin::Memory(Arc::clone(&bytes).into());
-    h.state_mut().viewer.open_pptx(origin, &READ_LIMITS, None);
+    h.state_mut()
+        .viewer
+        .open_imported(origin, &READ_LIMITS, None);
     h.run();
     give(&mut h, "wrong");
     assert_eq!(Arc::strong_count(&bytes), 2);

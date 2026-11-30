@@ -540,9 +540,9 @@ impl Host {
         match request {
             WindowRequest::Open(path) => self.open(ctx, from, &path, false),
             WindowRequest::OpenInNewWindow(path) => self.open(ctx, from, &path, true),
-            WindowRequest::NewWindow { path, slide } => {
+            WindowRequest::NewWindow { path, page } => {
                 let mut viewer = self.viewer();
-                viewer.start_at_slide(slide);
+                viewer.start_at_page(page);
                 viewer.open_path(&path);
                 self.new_window(ctx, Placement::of(info), viewer);
             }
@@ -564,8 +564,8 @@ impl Host {
             .shown()
             .map(|w| OpenWindow {
                 id: w.id,
-                shows: w.viewer.presentation_path(),
-                empty: !w.viewer.shows_presentation(),
+                shows: w.viewer.document_path(),
+                empty: !w.viewer.shows_document(),
             })
             .collect();
         match open_in(&windows, from, &canonical, new_window) {
@@ -601,7 +601,7 @@ impl Host {
         let Some(from) = window.chosen_in else {
             return false;
         };
-        if window.viewer.shows_presentation() {
+        if window.viewer.shows_document() {
             window.chosen_in = None;
             return false;
         }

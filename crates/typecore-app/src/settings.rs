@@ -49,7 +49,8 @@ pub enum Startup {
     #[default]
     StartPage,
     /// The document opened last.
-    LastPresentation,
+    #[serde(rename = "last-presentation")]
+    LastDocument,
 }
 
 /// Where the export dialog starts its location.

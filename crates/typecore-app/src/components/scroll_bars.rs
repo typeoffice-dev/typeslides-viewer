@@ -7,9 +7,9 @@ use typecore_look::palette::colors;
 /// thumb along the bottom and one along the right for each direction the page overhangs, as
 /// long as the share of the page the area shows; dragging a thumb scrolls the page.
 #[derive(Debug)]
-pub struct SlideScrollBars {
+pub struct PageScrollBars {
     area: Rect,
-    slide: Rect,
+    page: Rect,
 }
 
 /// The thumbs' thickness, their space from the area's edges, the least length a thumb keeps,
@@ -19,33 +19,33 @@ const BAR_INSET: f32 = 3.0;
 const BAR_LEAST: f32 = 24.0;
 const BAR_RADIUS: u8 = 4;
 
-impl SlideScrollBars {
-    /// The bars of `slide` drawn into `area`, both in screen points.
+impl PageScrollBars {
+    /// The bars of `page` drawn into `area`, both in screen points.
     #[must_use]
-    pub fn new(area: Rect, slide: Rect) -> Self {
-        SlideScrollBars { area, slide }
+    pub fn new(area: Rect, page: Rect) -> Self {
+        PageScrollBars { area, page }
     }
 
     /// Draws the bars; how far their drag scrolls the page, in screen points of the page.
     pub fn show(self, ui: &mut Ui) -> Vec2 {
-        let (area, slide) = (self.area, self.slide);
+        let (area, page) = (self.area, self.page);
         let mut scrolled = Vec2::ZERO;
-        let along = |area_from: f32, area_len: f32, slide_from: f32, slide_len: f32| {
-            let share = (area_len / slide_len).clamp(0.0, 1.0);
+        let along = |area_from: f32, area_len: f32, page_from: f32, page_len: f32| {
+            let share = (area_len / page_len).clamp(0.0, 1.0);
             let length = (area_len * share).max(BAR_LEAST).min(area_len);
-            let offset = ((area_from - slide_from) / slide_len).clamp(0.0, 1.0 - share);
-            (area_from + offset * area_len, length, slide_len / area_len)
+            let offset = ((area_from - page_from) / page_len).clamp(0.0, 1.0 - share);
+            (area_from + offset * area_len, length, page_len / area_len)
         };
-        if slide.width() > area.width() + 0.5 {
-            let (from, length, k) = along(area.left(), area.width(), slide.left(), slide.width());
+        if page.width() > area.width() + 0.5 {
+            let (from, length, k) = along(area.left(), area.width(), page.left(), page.width());
             let thumb = Rect::from_min_size(
                 pos2(from, area.bottom() - BAR_INSET - BAR_WIDTH),
                 vec2(length, BAR_WIDTH),
             );
             scrolled.x = bar(ui, thumb, "slideglance-viewer scroll x").x * k;
         }
-        if slide.height() > area.height() + 0.5 {
-            let (from, length, k) = along(area.top(), area.height(), slide.top(), slide.height());
+        if page.height() > area.height() + 0.5 {
+            let (from, length, k) = along(area.top(), area.height(), page.top(), page.height());
             let thumb = Rect::from_min_size(
                 pos2(area.right() - BAR_INSET - BAR_WIDTH, from),
                 vec2(BAR_WIDTH, length),

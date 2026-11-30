@@ -32,8 +32,8 @@ use typecore_app::export::Finished;
 use typecore_app::export::Form;
 use typecore_app::export::LeftOut;
 use typecore_app::export::LeftOutKind;
+use typecore_app::export::PageFault;
 use typecore_app::export::Run;
-use typecore_app::export::SlideFault;
 use typecore_app::export::Stage;
 use typecore_app::export::cause_text;
 use typecore_app::hosts::ExportDialog;
@@ -219,9 +219,9 @@ fn a_failed_answer_names_the_cause_and_offers_the_same_export_again() {
     let mut v = viewer();
     let (answers, _cancel) = running(&mut v, 1, 2);
     answers
-        .send(Err(ExportCause::Slide {
+        .send(Err(ExportCause::Page {
             number: 3,
-            fault: SlideFault::Picture,
+            fault: PageFault::Picture,
         }))
         .unwrap();
     let mut w = window(v);
@@ -327,7 +327,7 @@ fn the_buttons_of_the_saved_bar_ask_the_system_and_a_refusal_is_said_in_the_stat
 #[test]
 fn every_cause_reads_as_a_sentence_in_every_language_and_never_as_a_key_or_an_error_text() {
     let causes = [
-        ExportCause::NoSlides,
+        ExportCause::NoPages,
         ExportCause::NotBuilt,
         ExportCause::Fonts,
         ExportCause::Document,
@@ -342,14 +342,14 @@ fn every_cause_reads_as_a_sentence_in_every_language_and_never_as_a_key_or_an_er
     .into_iter()
     .chain(
         [
-            SlideFault::Content,
-            SlideFault::Picture,
-            SlideFault::Effect,
-            SlideFault::Link,
-            SlideFault::Face,
+            PageFault::Content,
+            PageFault::Picture,
+            PageFault::Effect,
+            PageFault::Link,
+            PageFault::Face,
         ]
         .into_iter()
-        .map(|fault| ExportCause::Slide { number: 7, fault }),
+        .map(|fault| ExportCause::Page { number: 7, fault }),
     );
     let mut v = viewer();
     for cause in causes {
@@ -363,7 +363,7 @@ fn every_cause_reads_as_a_sentence_in_every_language_and_never_as_a_key_or_an_er
             );
             assert!(!text.contains('{'), "{cause:?} in {language:?}: {text}");
             assert!(text.ends_with('.'), "{cause:?} in {language:?}: {text}");
-            if matches!(cause, ExportCause::Slide { .. }) {
+            if matches!(cause, ExportCause::Page { .. }) {
                 assert!(text.contains('7'), "{cause:?} in {language:?}: {text}");
             }
             seen.push(text);
@@ -428,9 +428,9 @@ fn a_page_that_cannot_be_written_is_named_by_its_slide_in_the_deck_not_by_its_pa
     });
     assert_eq!(
         snapshot.cause_of(&link),
-        ExportCause::Slide {
+        ExportCause::Page {
             number: 3,
-            fault: SlideFault::Link
+            fault: PageFault::Link
         }
     );
     let past_the_end = PdfExportError::Pdf(PdfError::UnsafeLink {
@@ -441,9 +441,9 @@ fn a_page_that_cannot_be_written_is_named_by_its_slide_in_the_deck_not_by_its_pa
     let all = v.pdf_snapshot(true).unwrap();
     assert_eq!(
         all.cause_of(&link),
-        ExportCause::Slide {
+        ExportCause::Page {
             number: 2,
-            fault: SlideFault::Link
+            fault: PageFault::Link
         },
         "with the hidden slide exported, page 2 is slide 2"
     );
@@ -542,9 +542,9 @@ fn the_bars_of_the_export_fit_their_window_in_every_language() {
                 }),
                 Stage::Failed(Failed {
                     form: form(),
-                    cause: ExportCause::Slide {
+                    cause: ExportCause::Page {
                         number: 3,
-                        fault: SlideFault::Picture,
+                        fault: PageFault::Picture,
                     },
                 }),
             ];
@@ -613,7 +613,7 @@ fn a_presentation_opened_from_a_path_names_the_export_and_one_handed_over_takes_
         slideglance_doc::ENTRY,
         Some(common::app_fonts()),
     ));
-    assert_eq!(v.presentation_name(), None);
+    assert_eq!(v.document_name(), None);
     v.begin_pdf_export();
     let form = dialog_form(&v);
     assert_eq!(form.name, "분기 보고.pdf");

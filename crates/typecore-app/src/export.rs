@@ -47,7 +47,7 @@ pub trait ExportHost: Send + Sync {
     /// the viewer reads itself ([`App::open_path`]). Without one the user names the file.
     fn defaults(&self) -> ExportDefaults {
         ExportDefaults {
-            deck_name: String::new(),
+            document_name: String::new(),
             folder: None,
         }
     }
@@ -92,7 +92,7 @@ pub enum Location {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportDefaults {
     /// The document's name, which the file name starts as (`<name>.pdf`).
-    pub deck_name: String,
+    pub document_name: String,
     /// The folder the location starts as when none was used before; `None` leaves the
     /// location to the user.
     pub folder: Option<PathBuf>,
@@ -102,17 +102,17 @@ pub struct ExportDefaults {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExportCause {
     /// There is no page to export.
-    NoSlides,
+    NoPages,
     /// No document has built.
     NotBuilt,
     /// The document's fonts could not be read.
     Fonts,
     /// A page could not be drawn into the PDF.
-    Slide {
+    Page {
         /// The page, from 1.
         number: usize,
         /// What about it.
-        fault: SlideFault,
+        fault: PageFault,
     },
     /// The PDF document could not be put together.
     Document,
@@ -153,7 +153,7 @@ pub struct LeftOut {
 
 /// What stopped a page from being drawn into the PDF.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SlideFault {
+pub enum PageFault {
     /// The page's content could not be drawn.
     Content,
     /// A picture could not be read.
@@ -536,19 +536,19 @@ fn take_location(form: &mut Form, chosen: &Path) {
 
 /// The failure bar's cause in the UI language.
 pub fn cause_text(l10n: &Localizer, texts: &AppTexts, cause: &ExportCause) -> ScreenText {
-    let slide =
+    let page =
         |key, number: usize| l10n.text_with(key, &Args::new().number("number", number as f64));
     match cause {
-        ExportCause::NoSlides => l10n.text(texts.pdf_cause_no_slides),
+        ExportCause::NoPages => l10n.text(texts.pdf_cause_no_pages),
         ExportCause::NotBuilt => l10n.text(texts.pdf_cause_not_built),
         ExportCause::Fonts => l10n.text(texts.pdf_cause_fonts),
-        ExportCause::Slide { number, fault } => slide(
+        ExportCause::Page { number, fault } => page(
             match fault {
-                SlideFault::Content => texts.pdf_cause_slide,
-                SlideFault::Picture => texts.pdf_cause_picture,
-                SlideFault::Effect => texts.pdf_cause_effect,
-                SlideFault::Link => texts.pdf_cause_link,
-                SlideFault::Face => texts.pdf_cause_face,
+                PageFault::Content => texts.pdf_cause_page,
+                PageFault::Picture => texts.pdf_cause_picture,
+                PageFault::Effect => texts.pdf_cause_effect,
+                PageFault::Link => texts.pdf_cause_link,
+                PageFault::Face => texts.pdf_cause_face,
             },
             *number,
         ),

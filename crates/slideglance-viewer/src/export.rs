@@ -17,8 +17,8 @@ use typecore_app::export::Failed;
 use typecore_app::export::Form;
 use typecore_app::export::LeftOut;
 use typecore_app::export::LeftOutKind;
+use typecore_app::export::PageFault;
 use typecore_app::export::Run;
-use typecore_app::export::SlideFault;
 use typecore_app::export::Stage;
 use typecore_app::export::write_whole;
 use typecore_app::hosts::ExportDialog;
@@ -41,9 +41,9 @@ impl Viewer {
         if self.app.hosts().dialogs.current().is_some() {
             return;
         }
-        let defaults = match (self.opened(), self.presentation_name()) {
-            (Some((path, _)), Some(deck_name)) => ExportDefaults {
-                deck_name,
+        let defaults = match (self.opened(), self.document_name()) {
+            (Some((path, _)), Some(document_name)) => ExportDefaults {
+                document_name,
                 folder: path.parent().map(Path::to_path_buf),
             },
             _ => host.defaults(),
@@ -54,7 +54,7 @@ impl Viewer {
             .hosts_mut()
             .dialogs
             .open(ViewerDialog::Export(ExportDialog::Form(Form {
-                name: pdf_file_name(&defaults.deck_name),
+                name: pdf_file_name(&defaults.document_name),
                 folder,
                 hidden: self.slides.settings.pdf_hidden,
                 replace: false,
@@ -206,8 +206,8 @@ impl PdfSnapshot {
 
     /// The failure bar's cause for an export error.
     fn cause_of(&self, error: &PdfExportError) -> ExportCause {
-        let at = |page: usize, fault: SlideFault| match self.slide_of_page(page) {
-            Some(slide) => ExportCause::Slide {
+        let at = |page: usize, fault: PageFault| match self.slide_of_page(page) {
+            Some(slide) => ExportCause::Page {
                 number: slide + 1,
                 fault,
             },
@@ -216,16 +216,16 @@ impl PdfSnapshot {
         match error {
             PdfExportError::NotBuilt => ExportCause::NotBuilt,
             PdfExportError::Fonts(_) => ExportCause::Fonts,
-            PdfExportError::Render { slide, .. } => ExportCause::Slide {
+            PdfExportError::Render { slide, .. } => ExportCause::Page {
                 number: slide + 1,
-                fault: SlideFault::Content,
+                fault: PageFault::Content,
             },
-            PdfExportError::Pdf(PdfError::NoPages) => ExportCause::NoSlides,
-            PdfExportError::Pdf(PdfError::Invalid { page, .. }) => at(*page, SlideFault::Content),
-            PdfExportError::Pdf(PdfError::NoFace { page, .. }) => at(*page, SlideFault::Face),
-            PdfExportError::Pdf(PdfError::Image { page, .. }) => at(*page, SlideFault::Picture),
-            PdfExportError::Pdf(PdfError::Raster { page, .. }) => at(*page, SlideFault::Effect),
-            PdfExportError::Pdf(PdfError::UnsafeLink { page, .. }) => at(*page, SlideFault::Link),
+            PdfExportError::Pdf(PdfError::NoPages) => ExportCause::NoPages,
+            PdfExportError::Pdf(PdfError::Invalid { page, .. }) => at(*page, PageFault::Content),
+            PdfExportError::Pdf(PdfError::NoFace { page, .. }) => at(*page, PageFault::Face),
+            PdfExportError::Pdf(PdfError::Image { page, .. }) => at(*page, PageFault::Picture),
+            PdfExportError::Pdf(PdfError::Raster { page, .. }) => at(*page, PageFault::Effect),
+            PdfExportError::Pdf(PdfError::UnsafeLink { page, .. }) => at(*page, PageFault::Link),
             PdfExportError::Cancelled => ExportCause::Document,
         }
     }

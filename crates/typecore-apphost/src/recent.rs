@@ -74,14 +74,14 @@ impl RecentEntry {
     /// without its extension.
     #[must_use]
     pub fn name(&self) -> String {
-        presentation_name(&self.path, self.kind)
+        document_name(&self.path, self.kind)
     }
 }
 
 /// The name a document at `path` of `kind` is shown by: a folder's name, or a file's name
 /// without its extension.
 #[must_use]
-pub fn presentation_name(path: &Path, kind: RecentKind) -> String {
+pub fn document_name(path: &Path, kind: RecentKind) -> String {
     let name = match kind.folder {
         true => path.file_name(),
         false => path.file_stem(),
@@ -255,7 +255,7 @@ mod tests {
         // 「매출」 as macOS file systems hand it out: its jamo, one after another.
         let decomposed = "\u{1106}\u{1162}\u{110e}\u{116e}\u{11af}";
         let path = PathBuf::from(format!("/tmp/{decomposed}.pptx"));
-        assert_eq!(presentation_name(&path, FILE), "매출");
+        assert_eq!(document_name(&path, FILE), "매출");
         assert_eq!(
             shown(OsStr::new(&format!("{decomposed}.xlsx"))),
             "매출.xlsx"

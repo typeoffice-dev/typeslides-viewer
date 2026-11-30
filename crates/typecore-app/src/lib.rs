@@ -289,7 +289,7 @@ impl App {
     /// Whether the window shows a document or is opening one, as opposed to the start
     /// page.
     #[must_use]
-    pub fn shows_presentation(&self) -> bool {
+    pub fn shows_document(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         if self.pending.is_some() {
             return true;

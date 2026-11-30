@@ -112,7 +112,7 @@ pub trait ShellCore: AppHooks {
             return Some(name);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        return self.app().presentation_name();
+        return self.app().document_name();
         #[cfg(target_arch = "wasm32")]
         None
     }

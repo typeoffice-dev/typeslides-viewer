@@ -45,7 +45,7 @@ use typecore_apphost::recent::RecentEntry;
 use typecore_apphost::recent::RecentKind;
 use typecore_apphost::recent::RecentList;
 use typecore_apphost::recent::RecentRow;
-use typecore_apphost::recent::presentation_name;
+use typecore_apphost::recent::document_name;
 use typecore_apphost::recent::rows;
 
 /// The start page's rows written in one language on one day.
@@ -108,7 +108,7 @@ pub trait OpeningCore: AppHooks {
     /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
     /// no document to open.
     fn open_startup(&mut self) {
-        if self.app_settings().startup() == Startup::LastPresentation {
+        if self.app_settings().startup() == Startup::LastDocument {
             self.open_recent(0);
         }
     }
@@ -126,7 +126,7 @@ pub trait OpeningCore: AppHooks {
         }
         // The document being opened names the window from the moment it was chosen.
         let opening = || self.app().being_read().map(|reading| reading.name.clone());
-        match self.app().presentation_name().or_else(opening) {
+        match self.app().document_name().or_else(opening) {
             Some(name) => self.app().l10n.text_with(
                 keys::VIEWER_WINDOW_TITLE_OPEN,
                 &Args::new().text("name", name),
@@ -154,7 +154,7 @@ pub trait OpeningCore: AppHooks {
             .start_open(opener, path.clone(), kind, Unlocking::default())
         {
             self.app_mut().refuse(OpenRefusal::UnreadableFolder {
-                name: presentation_name(&path, kind),
+                name: document_name(&path, kind),
             });
         }
     }
@@ -298,9 +298,8 @@ impl App {
     /// The name of the document shown: its folder's name, or its file's name without the
     /// extension.
     #[must_use]
-    pub fn presentation_name(&self) -> Option<String> {
-        self.opened()
-            .map(|(path, kind)| presentation_name(path, kind))
+    pub fn document_name(&self) -> Option<String> {
+        self.opened().map(|(path, kind)| document_name(path, kind))
     }
 
     /// Lists the document just opened from `opened` (`kind`) first among the recent

@@ -74,7 +74,7 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         mockup: "vwKeys (.vw-ktab .vw-kg)",
     },
     ViewerWidget {
-        widget: "SlideScrollBars",
+        widget: "PageScrollBars",
         parts: &[],
         mockup: "「뷰어 · 확대」's .vw-sb",
     },

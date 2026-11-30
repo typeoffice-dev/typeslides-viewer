@@ -58,7 +58,7 @@ use crate::refusal::RefusalCore;
 use typecore_apphost::names::shown;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_apphost::recent::RecentKind;
-use typecore_apphost::recent::presentation_name;
+use typecore_apphost::recent::document_name;
 
 /// Where a package waiting for its password is read from, so it can be opened again.
 #[derive(Clone, Debug)]
@@ -234,7 +234,7 @@ pub trait UnlockingCore: AppHooks {
                 {
                     // As `open_path` answers a thread that did not start.
                     self.app_mut().refuse(OpenRefusal::UnreadableFolder {
-                        name: presentation_name(&path, kind),
+                        name: document_name(&path, kind),
                     });
                 }
             }
@@ -250,7 +250,7 @@ pub trait UnlockingCore: AppHooks {
                 package,
                 start,
             } => {
-                let opened = self.open_pptx_unlocked(
+                let opened = self.open_imported_unlocked(
                     origin,
                     &limits,
                     fonts,
@@ -260,7 +260,7 @@ pub trait UnlockingCore: AppHooks {
                 );
                 if opened && let Some(file) = &package {
                     let kind = self.file_kind();
-                    self.app_mut().named = Some(presentation_name(Path::new(file), kind));
+                    self.app_mut().named = Some(document_name(Path::new(file), kind));
                 }
             }
         }

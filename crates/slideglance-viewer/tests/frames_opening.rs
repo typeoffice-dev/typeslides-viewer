@@ -228,7 +228,7 @@ const FRAMES: &[(&str, MakeState)] = &[
 ];
 
 #[test]
-fn no_presentation() {
+fn no_document() {
     let mut h = harness(no_presentation_state(&scratch("frame-no-presentation")));
     assert!(h.state().viewer.presentation().is_none());
     assert_eq!(h.state_mut().viewer.recent_rows().len(), 3);

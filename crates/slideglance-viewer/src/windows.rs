@@ -12,7 +12,7 @@ impl Viewer {
         };
         let request = WindowRequest::NewWindow {
             path: path.to_path_buf(),
-            slide: self.slides.deck_view.slide,
+            page: self.slides.deck_view.slide,
         };
         self.app.windows_mut().requests.push(request);
     }
