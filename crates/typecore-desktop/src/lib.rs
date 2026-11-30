@@ -16,8 +16,12 @@ pub mod colour;
 #[cfg(target_os = "macos")]
 pub mod dialog_language;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod dialogs;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod editor;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod export;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod motion;

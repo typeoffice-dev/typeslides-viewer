@@ -20,12 +20,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use slideglance_font::{AppFonts, InstalledFonts};
-use slideglance_viewer::VIEWER;
-use slideglance_viewer::keys;
 use typecore_app::font_store::{FETCHED_FOLDER, FontStore};
 use typecore_app::keys::{VIEWER_FONTS_NO_FACE, VIEWER_FONTS_UNREAD};
 use typecore_apphost::app_data::AppData;
-use typecore_l10n::Message;
+use typecore_apphost::identity::AppIdentity;
+use typecore_l10n::{Key, Message};
 
 /// The folder of the app font set: the one `env` names (`$SLIDEGLANCE_FONTS`), else the one
 /// packaged with the executable at `exe` when it exists ([`packaged_fonts`]).
@@ -51,8 +50,8 @@ pub fn packaged_fonts(exe: &Path) -> Option<PathBuf> {
 /// The store of the app font set: the essential groups read from `dir`, the app's font folder,
 /// and the groups fetched on confirmation kept in the app data's font folder; `None` when the
 /// lock does not read.
-pub fn font_store(dir: Option<PathBuf>) -> Option<FontStore> {
-    let fetched = AppData::system(VIEWER).map(|data| data.dir().join(FETCHED_FOLDER));
+pub fn font_store(identity: &AppIdentity, dir: Option<PathBuf>) -> Option<FontStore> {
+    let fetched = AppData::system(*identity).map(|data| data.dir().join(FETCHED_FOLDER));
     FontStore::desktop(dir, fetched)
         .map_err(|why| log::warn!("the app font set's lock does not read: {why}"))
         .ok()
@@ -66,6 +65,7 @@ pub fn font_store(dir: Option<PathBuf>) -> Option<FontStore> {
 pub fn desktop_fonts(
     store: Option<FontStore>,
     installed: Option<Arc<InstalledFonts>>,
+    installed_only: Key,
 ) -> (Option<Arc<AppFonts>>, Option<Message>) {
     let Some(Ok(set)) = store.map(AppFonts::new) else {
         return (None, Some(Message::from(VIEWER_FONTS_UNREAD)));
@@ -78,10 +78,7 @@ pub fn desktop_fonts(
     if own {
         (Some(Arc::new(set)), None)
     } else if set.reads_a_face() {
-        (
-            Some(Arc::new(set)),
-            Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY)),
-        )
+        (Some(Arc::new(set)), Some(Message::from(installed_only)))
     } else {
         (None, Some(Message::from(VIEWER_FONTS_NO_FACE)))
     }
@@ -132,6 +129,9 @@ mod tests {
 
     use super::*;
 
+    /// The message a product shows when the set reads none of its faces; any key does.
+    const INSTALLED_ONLY: Key = VIEWER_FONTS_UNREAD;
+
     /// A folder of its own for one test, removed after.
     struct Folder(PathBuf);
 
@@ -167,9 +167,7 @@ mod tests {
     #[test]
     fn the_variable_names_the_folder_before_the_packaged_one() {
         let folder = Folder::new("variable");
-        let exe = folder
-            .0
-            .join("SlideGlance Viewer.app/Contents/MacOS/slideglance-viewer");
+        let exe = folder.0.join("Example.app/Contents/MacOS/example");
         let packaged = packaged_fonts(&exe).expect("the executable has a folder");
         fs::create_dir_all(&packaged).expect("the packaged folder is made");
         assert_eq!(
@@ -186,15 +184,11 @@ mod tests {
     #[test]
     fn a_packaged_app_reads_the_folder_beside_its_executable() {
         let folder = Folder::new("packaged");
-        let exe = folder
-            .0
-            .join("SlideGlance Viewer.app/Contents/MacOS/slideglance-viewer");
+        let exe = folder.0.join("Example.app/Contents/MacOS/example");
         let expected = if cfg!(target_os = "macos") {
-            folder
-                .0
-                .join("SlideGlance Viewer.app/Contents/Resources/fonts")
+            folder.0.join("Example.app/Contents/Resources/fonts")
         } else {
-            folder.0.join("SlideGlance Viewer.app/Contents/MacOS/fonts")
+            folder.0.join("Example.app/Contents/MacOS/fonts")
         };
         assert_eq!(packaged_fonts(&exe), Some(expected.clone()));
         // Not packaged (a build in `target/release`): no folder, so no set folder.
@@ -207,8 +201,11 @@ mod tests {
     #[test]
     fn a_readable_set_is_used_with_the_installed_fonts_and_says_nothing() {
         let installed = Arc::new(InstalledFonts::in_directories(Vec::new()));
-        let (set, message) =
-            desktop_fonts(store(Some(app_font_set())), Some(Arc::clone(&installed)));
+        let (set, message) = desktop_fonts(
+            store(Some(app_font_set())),
+            Some(Arc::clone(&installed)),
+            INSTALLED_ONLY,
+        );
         let set = set.expect("the app font set reads");
         assert!(message.is_none(), "{message:?}");
         assert!(set.reads_an_own_face());
@@ -226,28 +223,26 @@ mod tests {
                 .with_last_resort(&["Liberation Sans"]),
         );
         let missing = folder.0.join("no-such-folder");
-        let (set, message) = desktop_fonts(store(Some(missing)), Some(Arc::clone(&installed)));
-        let set = set.expect("the installed fonts end the chain");
-        assert_eq!(
-            message,
-            Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY))
+        let (set, message) = desktop_fonts(
+            store(Some(missing)),
+            Some(Arc::clone(&installed)),
+            INSTALLED_ONLY,
         );
+        let set = set.expect("the installed fonts end the chain");
+        assert_eq!(message, Some(Message::from(INSTALLED_ONLY)));
         assert!(!set.reads_an_own_face());
         assert_eq!(set.last_resort_faces().len(), 1);
 
         // No folder at all reads the same way.
-        let (set, message) = desktop_fonts(store(None), Some(installed));
+        let (set, message) = desktop_fonts(store(None), Some(installed), INSTALLED_ONLY);
         assert!(set.is_some());
-        assert_eq!(
-            message,
-            Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY))
-        );
+        assert_eq!(message, Some(Message::from(INSTALLED_ONLY)));
     }
 
     /// With 「컴퓨터에 설치된 글꼴 사용」 off the set reads no installed face.
     #[test]
     fn a_set_with_the_installed_fonts_off_reads_none() {
-        let (set, message) = desktop_fonts(store(Some(app_font_set())), None);
+        let (set, message) = desktop_fonts(store(Some(app_font_set())), None, INSTALLED_ONLY);
         let set = set.expect("the app font set reads");
         assert!(message.is_none(), "{message:?}");
         assert!(set.installed().is_none());
@@ -260,6 +255,7 @@ mod tests {
         let (set, message) = desktop_fonts(
             store(Some(folder.0.join("no-such-folder"))),
             Some(installed),
+            INSTALLED_ONLY,
         );
         assert!(set.is_none());
         assert_eq!(message, Some(Message::from(VIEWER_FONTS_NO_FACE)));

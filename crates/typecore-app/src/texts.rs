@@ -140,4 +140,6 @@ pub struct AppTexts {
     pub settings_a11y_motion: Key,
     /// The key of the app's settings language text.
     pub settings_language: Key,
+    /// The key of the name the open dialog gives the files it opens.
+    pub open_dialog_filter: Key,
 }

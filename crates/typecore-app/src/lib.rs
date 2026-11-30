@@ -355,6 +355,12 @@ impl App {
         self.l10n.language()
     }
 
+    /// The keys of the product's sentences.
+    #[must_use]
+    pub fn texts(&self) -> &'static AppTexts {
+        self.texts
+    }
+
     /// The UI language's text, for the apps around the viewer.
     #[must_use]
     pub fn localizer(&self) -> &Localizer {

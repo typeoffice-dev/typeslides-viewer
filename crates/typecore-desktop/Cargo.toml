@@ -22,6 +22,10 @@ typecore-app.workspace = true
 typecore-l10n.workspace = true
 eframe.workspace = true
 log.workspace = true
+rfd.workspace = true
+notify.workspace = true
+slideglance-font.workspace = true
+typecore-apphost.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation.workspace = true

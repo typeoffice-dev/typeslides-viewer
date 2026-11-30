@@ -2,7 +2,6 @@
 # recent list's states (viewer.md 「열기」, 「상태의 소유와 한도」).
 
 ## The open dialog
-viewer-open-dialog-title = Open
 viewer-open-dialog-filter = Presentations
 
 ## What cannot be opened
