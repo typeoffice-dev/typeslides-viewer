@@ -48,11 +48,10 @@ use crate::keys::{
     VIEWER_SETTINGS_LANGUAGE_SYSTEM, VIEWER_SETTINGS_PDF_HIDDEN,
     VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION, VIEWER_SETTINGS_SECTION_ABOUT,
     VIEWER_SETTINGS_SECTION_ACCESSIBILITY, VIEWER_SETTINGS_SECTION_FONTS,
-    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF, VIEWER_SETTINGS_SECTION_SHOW,
-    VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SECTIONS,
+    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTIONS,
 };
 use crate::settings::SettingsCore;
-use crate::settings::{Appearance, Motion, Section};
+use crate::settings::{Appearance, Motion, PDF_SECTION, SHOW_SECTION, Section, VIEW_SECTION};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
 use crate::settings_fonts::FontIntent;
@@ -129,24 +128,20 @@ impl Section {
     fn label(self) -> Key {
         match self {
             Section::General => VIEWER_SETTINGS_SECTION_GENERAL,
-            Section::View => VIEWER_SETTINGS_SECTION_VIEW,
-            Section::Show => VIEWER_SETTINGS_SECTION_SHOW,
             Section::Fonts => VIEWER_SETTINGS_SECTION_FONTS,
-            Section::PdfExport => VIEWER_SETTINGS_SECTION_PDF,
             Section::Accessibility => VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
             Section::About => VIEWER_SETTINGS_SECTION_ABOUT,
+            Section::Product(section) => section.label,
         }
     }
 
     fn icon(self) -> Icon {
         match self {
             Section::General => Icon::Settings,
-            Section::View => Icon::SlideText,
-            Section::Show => Icon::SlidePlay,
             Section::Fonts => Icon::TextFont,
-            Section::PdfExport => Icon::ArrowExport,
             Section::Accessibility => Icon::Accessibility,
             Section::About => Icon::Info,
+            Section::Product(section) => section.icon,
         }
     }
 }
@@ -161,18 +156,18 @@ impl Viewer {
         intents: &mut Vec<Intent>,
     ) {
         match section {
-            Section::View => intents.extend(
+            VIEW_SECTION => intents.extend(
                 self.view_rows(ui)
                     .into_iter()
                     .map(|intent| slides_intent(SlidesIntent::View(intent))),
             ),
-            Section::Show => intents.extend(
+            SHOW_SECTION => intents.extend(
                 self.show_rows(ui)
                     .into_iter()
                     .map(|intent| slides_intent(SlidesIntent::Show(intent))),
             ),
-            Section::PdfExport => self.pdf_rows(ui, intents),
-            Section::General | Section::Fonts | Section::Accessibility | Section::About => {}
+            PDF_SECTION => self.pdf_rows(ui, intents),
+            _ => {}
         }
     }
 
@@ -459,7 +454,9 @@ pub(crate) trait SettingsUiCore: AppHooks {
         self.title_bar(&ctx, &mut layout);
         {
             let (look, l10n) = (&self.app().look, &self.app().l10n);
-            let menu = App::settings_menu(look, l10n, self.app().about.is_some(), section);
+            let sections = self.settings_sections();
+            let menu =
+                App::settings_menu(look, l10n, sections, self.app().about.is_some(), section);
             // The narrow layout has no room for the menu beside the page: the menu is a page of
             // its own across the window, and a section's page names its way back in a
             // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
@@ -492,7 +489,7 @@ pub(crate) trait SettingsUiCore: AppHooks {
                         ui.add(PageTitle(l10n.text(section.label())));
                         scrolled(ui, "slideglance-viewer-settings", |ui| match section {
                             Section::General => self.general_rows(ui, &mut intents),
-                            Section::View | Section::Show | Section::PdfExport => {
+                            Section::Product(_) => {
                                 self.product_settings_rows(ui, section, &mut intents);
                             }
                             Section::Fonts => self.font_rows(ui, &mut intents),
@@ -563,13 +560,14 @@ pub(crate) trait SettingsUiCore: AppHooks {
         let mut layout = WindowLayout::new(ui, "settings");
         self.title_bar(&ctx, &mut layout);
         {
+            let sections = self.settings_sections();
             let App {
                 look,
                 l10n,
                 licenses,
                 ..
             } = self.app_mut();
-            let menu = App::settings_menu(look, l10n, true, Section::About);
+            let menu = App::settings_menu(look, l10n, sections, true, Section::About);
             if let Some(answer) =
                 layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
             {
@@ -647,13 +645,14 @@ impl App {
     fn settings_menu<'a>(
         look: &'a Look,
         l10n: &Localizer,
+        sections: &[Section],
         about: bool,
         chosen: Section,
     ) -> SideMenu<'a, Section> {
         let row = |section: Section| {
             SideMenuEntry::Row(section, section.icon(), l10n.text(section.label()))
         };
-        let mut entries: Vec<_> = Section::SETTINGS.into_iter().map(row).collect();
+        let mut entries: Vec<_> = sections.iter().copied().map(row).collect();
         if about {
             entries.push(SideMenuEntry::Separator);
             entries.push(row(Section::About));

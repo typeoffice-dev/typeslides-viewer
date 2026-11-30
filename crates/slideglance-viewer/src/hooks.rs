@@ -135,6 +135,9 @@ pub trait AppHooks {
     /// says a text field has the keyboard.
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize>;
 
+    /// The sections of the settings page above the menu's separator, in the menu's order.
+    fn settings_sections(&self) -> &'static [Section];
+
     /// Draws the rows of the product's own settings `section`, adding what they changed to
     /// `intents`.
     fn product_settings_rows(&self, ui: &mut Ui, section: Section, intents: &mut Vec<Intent>);

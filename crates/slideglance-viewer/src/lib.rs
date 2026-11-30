@@ -666,6 +666,10 @@ impl AppHooks for Viewer {
         self.presentation_keys(ctx, events, typing)
     }
 
+    fn settings_sections(&self) -> &'static [Section] {
+        &settings::SLIDES_SECTIONS
+    }
+
     fn product_settings_rows(&self, ui: &mut Ui, section: Section, intents: &mut Vec<Intent>) {
         self.presentation_settings_rows(ui, section, intents);
     }
