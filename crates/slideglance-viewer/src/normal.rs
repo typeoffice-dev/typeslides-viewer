@@ -1206,41 +1206,6 @@ impl App {
             });
     }
 
-    /// The slide list while a presentation's first build runs: once it knows how many slides
-    /// it makes, that many hatched previews of a 16:9 slide (viewer.md 「상태와 문구」 빌드하는 중).
-    fn pending_list(&mut self, ui: &mut Ui, across: bool) {
-        let Some(count) = self.pending_slides() else {
-            return;
-        };
-        let preview = match across {
-            true => touch::STRIP_PREVIEW.x,
-            false => THUMBNAIL_WIDTH,
-        };
-        let size = vec2(preview, preview * 9.0 / 16.0);
-        let sections = [ListSection::rows(count)];
-        let l10n = &self.l10n;
-        let (extent, place) = match across {
-            true => (preview + touch::STRIP_GAP, NumberPlace::BelowCentred),
-            false => (size.y + LIST_GAP, NumberPlace::Beside),
-        };
-        let mut list = SectionedList::new(&self.look, "pending list", &sections, extent);
-        match across {
-            true => list = list.across().inset(touch::STRIP_INSET),
-            false => {
-                let (top, gap) = list_leading(false);
-                list = list.top(top).header_gap(gap);
-            }
-        }
-        list.show(ui, |ui, row| {
-            let number = l10n.number(row.index as f64 + 1.0, Some(0));
-            ui.add(
-                SlideTile::new(None, size, number)
-                    .pending(true)
-                    .number_place(place),
-            );
-        });
-    }
-
     /// What the slide area says with nothing open. The desktop shows the start page instead;
     /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
     /// 받는 중」).
@@ -1264,5 +1229,42 @@ impl App {
             ));
         #[cfg(not(target_arch = "wasm32"))]
         Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE)).icon(&self.look, Icon::FolderOpen)
+    }
+}
+
+impl Viewer {
+    /// The slide list while a presentation's first build runs: once it knows how many slides
+    /// it makes, that many hatched previews of a 16:9 slide (viewer.md 「상태와 문구」 빌드하는 중).
+    fn pending_list(&mut self, ui: &mut Ui, across: bool) {
+        let Some(count) = self.pending_slides() else {
+            return;
+        };
+        let preview = match across {
+            true => touch::STRIP_PREVIEW.x,
+            false => THUMBNAIL_WIDTH,
+        };
+        let size = vec2(preview, preview * 9.0 / 16.0);
+        let sections = [ListSection::rows(count)];
+        let l10n = &self.app.l10n;
+        let (extent, place) = match across {
+            true => (preview + touch::STRIP_GAP, NumberPlace::BelowCentred),
+            false => (size.y + LIST_GAP, NumberPlace::Beside),
+        };
+        let mut list = SectionedList::new(&self.app.look, "pending list", &sections, extent);
+        match across {
+            true => list = list.across().inset(touch::STRIP_INSET),
+            false => {
+                let (top, gap) = list_leading(false);
+                list = list.top(top).header_gap(gap);
+            }
+        }
+        list.show(ui, |ui, row| {
+            let number = l10n.number(row.index as f64 + 1.0, Some(0));
+            ui.add(
+                SlideTile::new(None, size, number)
+                    .pending(true)
+                    .number_place(place),
+            );
+        });
     }
 }

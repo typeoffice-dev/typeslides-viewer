@@ -5,6 +5,7 @@
 use slideglance_model::deck::DocumentFile;
 
 use crate::App;
+use crate::Viewer;
 
 /// A diagnostic of the build, where the files do not build.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,7 +50,9 @@ impl App {
             })
             .collect()
     }
+}
 
+impl Viewer {
     /// The document properties the package states; `None` for a deck that carries none (a
     /// folder deck) or is not built.
     #[must_use]

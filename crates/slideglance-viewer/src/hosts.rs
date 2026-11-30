@@ -437,7 +437,7 @@ pub trait HostsCore: AppHooks {
             }
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Export, BarOutcome::Action(BarCommand::Export(action))) => {
-                self.app_mut().export_bar_pressed(action, ctx);
+                self.export_bar_action(action, ctx);
             }
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Export, BarOutcome::Closed) => self.app_mut().close_export_bar(),

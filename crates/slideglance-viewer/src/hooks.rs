@@ -26,6 +26,8 @@ use typecore_session::Opener;
 use typecore_session::Session;
 
 use crate::App;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::export_ui::ExportBarAction;
 use crate::hosts::{BarCommand, Source};
 use crate::refusal::{DocumentBuild, OpenRefusal};
 use crate::settings::AppSettings;
@@ -222,6 +224,10 @@ pub trait AppHooks {
 
     /// Writes what a settings row changed into the product's settings.
     fn apply_settings_intent(&mut self, intent: Intent);
+
+    /// Does what a button of the export's bar asks: show, open or export the file again.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn export_bar_action(&mut self, action: ExportBarAction, ctx: &Context);
 
     /// Adds the product's bars to `bars`, in their order.
     fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>);

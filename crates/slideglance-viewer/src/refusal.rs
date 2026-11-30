@@ -20,7 +20,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use slideglance_doc::{BuildProgress, ENTRY};
+use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use typecore_doc::DocError;
 use typecore_doc::Files;
@@ -30,6 +30,7 @@ use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 use typecore_panels::unlocking::wrong_password;
 use typecore_registry::BuildPhase;
+use typecore_registry::BuildProgress;
 use typecore_session::BuildState;
 use typecore_session::Session;
 
@@ -504,20 +505,22 @@ impl App {
             (true, Some(_)) => making(Message::from(keys::VIEWER_MAKING_RUNNING), ReadingBar::Busy),
         })
     }
+}
 
+impl Viewer {
     /// The name a PDF exported from the presentation shown takes, as the desktop names it:
     /// the name of the folder or PPTX file it was opened from ([`presentation_name`]) and
     /// `.pdf`; `None` for a presentation handed over from no file or folder.
     #[must_use]
     pub fn pdf_name(&self) -> Option<String> {
-        if let Some(name) = &self.download_name {
+        if let Some(name) = &self.app.download_name {
             return Some(name.clone());
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(name) = self.presentation_name() {
             return Some(pdf_file_name(&name));
         }
-        self.named.as_deref().map(pdf_file_name)
+        self.app.named.as_deref().map(pdf_file_name)
     }
 }
 
