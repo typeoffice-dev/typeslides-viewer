@@ -26,7 +26,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, UsedBy};
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::settings::Section;
+use slideglance_viewer::settings::{PDF_SECTION, Section};
 use slideglance_viewer::{Page, View, Viewer};
 use support::{common, scratch};
 use typecore_commands::CoreCommand;
@@ -233,7 +233,7 @@ fn screens(dir: &Path) -> Vec<(&'static str, Harness<'static, Viewer>)> {
     }
     for (name, page) in [
         ("settings: general", Page::Settings(Section::General)),
-        ("settings: PDF", Page::Settings(Section::PdfExport)),
+        ("settings: PDF", Page::Settings(PDF_SECTION)),
         (
             "settings: accessibility",
             Page::Settings(Section::Accessibility),

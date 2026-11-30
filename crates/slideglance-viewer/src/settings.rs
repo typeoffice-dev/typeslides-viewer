@@ -19,8 +19,9 @@ pub use slideglance_panels::show::prefs::{
 };
 pub use typecore_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE_SCHEMA};
 use typecore_canvas::ZOOM_STEPS;
-use typecore_l10n::{Language, Message, choose};
+use typecore_l10n::{Key, Language, Message, choose};
 use typecore_look::form::StatusBarSize;
+use typecore_look::icons::Icon;
 
 use crate::App;
 use crate::AppCore;
@@ -390,47 +391,72 @@ fn reset_message(fallback: &Fallback) -> Message {
     }
 }
 
-/// The sections of the settings page this build shows, in the menu's order. A section is in
-/// this list only when the viewer has behaviour it changes.
+/// A section of the settings page: the app's own, or one of the product's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
     /// Language, start-up and the recent list.
     General,
-    /// What a presentation opens with and how outside changes are shown.
-    View,
-    /// How a slide show plays.
-    Show,
     /// Whether the fonts installed on the machine are read (desktop).
     Fonts,
-    /// The values the PDF export starts from.
-    PdfExport,
-    /// How a show plays its motion.
+    /// How motion plays and what a screen reader is told.
     Accessibility,
     /// The app's name, version and licenses.
     About,
+    /// A section of the product's own settings.
+    Product(ProductSection),
 }
 
-impl Section {
-    /// The sections above the menu's separator. The browser reads no installed fonts and has
-    /// no 「글꼴」.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub const SETTINGS: [Section; 6] = [
-        Section::General,
-        Section::View,
-        Section::Show,
-        Section::Fonts,
-        Section::PdfExport,
-        Section::Accessibility,
-    ];
-    #[cfg(target_arch = "wasm32")]
-    pub const SETTINGS: [Section; 5] = [
-        Section::General,
-        Section::View,
-        Section::Show,
-        Section::PdfExport,
-        Section::Accessibility,
-    ];
+/// A section of the product's own settings: its number, its name in the menu and its icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ProductSection {
+    /// The number the product reads the section by.
+    pub id: u8,
+    /// The section's name.
+    pub label: Key,
+    /// The section's icon in the menu.
+    pub icon: Icon,
 }
+
+/// 「보기」: what a presentation opens with and how outside changes are shown.
+pub const VIEW_SECTION: Section = Section::Product(ProductSection {
+    id: 0,
+    label: keys::VIEWER_SETTINGS_SECTION_VIEW,
+    icon: Icon::SlideText,
+});
+
+/// 「슬라이드 쇼」: how a slide show plays.
+pub const SHOW_SECTION: Section = Section::Product(ProductSection {
+    id: 1,
+    label: keys::VIEWER_SETTINGS_SECTION_SHOW,
+    icon: Icon::SlidePlay,
+});
+
+/// 「PDF 내보내기」: the values the PDF export starts from.
+pub const PDF_SECTION: Section = Section::Product(ProductSection {
+    id: 2,
+    label: keys::VIEWER_SETTINGS_SECTION_PDF,
+    icon: Icon::ArrowExport,
+});
+
+/// The presentation's settings sections above the menu's separator, in the menu's order. The
+/// browser reads no installed fonts and has no 「글꼴」.
+#[cfg(not(target_arch = "wasm32"))]
+pub const SLIDES_SECTIONS: [Section; 6] = [
+    Section::General,
+    VIEW_SECTION,
+    SHOW_SECTION,
+    Section::Fonts,
+    PDF_SECTION,
+    Section::Accessibility,
+];
+#[cfg(target_arch = "wasm32")]
+pub const SLIDES_SECTIONS: [Section; 5] = [
+    Section::General,
+    VIEW_SECTION,
+    SHOW_SECTION,
+    PDF_SECTION,
+    Section::Accessibility,
+];
 
 impl Viewer {
     /// The settings in force.

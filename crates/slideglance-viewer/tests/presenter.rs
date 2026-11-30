@@ -391,7 +391,7 @@ fn with_the_black_end_off_the_show_ends_after_its_last_slide() {
 fn the_slide_show_settings_snapshot() {
     let dir = scratch("settings-show");
     let mut v = opened(&dir, TWO);
-    v.open_page(Page::Settings(slideglance_viewer::settings::Section::Show));
+    v.open_page(Page::Settings(slideglance_viewer::settings::SHOW_SECTION));
     let mut h = drawn(v, (1280.0, 800.0));
     h.snapshot("settings_show");
     h.get_by_label("쇼를 띄울 디스플레이");

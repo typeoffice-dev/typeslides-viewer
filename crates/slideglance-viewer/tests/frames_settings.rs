@@ -39,7 +39,7 @@ use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::settings::{
-    Appearance, Motion, OpenView, OpenZoom, PdfFolder, Section, Startup,
+    Appearance, Motion, OpenView, OpenZoom, PDF_SECTION, PdfFolder, Section, Startup, VIEW_SECTION,
 };
 use slideglance_viewer::{Page, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, framed, scratch};
@@ -212,11 +212,11 @@ fn language_list_state(
 }
 
 fn view_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
-    page_at(dir, Page::Settings(Section::View), language, size)
+    page_at(dir, Page::Settings(VIEW_SECTION), language, size)
 }
 
 fn pdf_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
-    page_at(dir, Page::Settings(Section::PdfExport), language, size)
+    page_at(dir, Page::Settings(PDF_SECTION), language, size)
 }
 
 fn accessibility_page(
@@ -349,7 +349,7 @@ fn view() {
 fn the_view_section_changes_the_values_a_presentation_opens_with() {
     let dir = scratch("settings-page-view");
     let mut v = viewer_with_about(&dir, &[]);
-    v.open_page(Page::Settings(Section::View));
+    v.open_page(Page::Settings(VIEW_SECTION));
     let mut h = framed(v, Language::Korean, WINDOW);
     h.get_by_label("보기: 기본").click();
     h.run();
@@ -387,7 +387,7 @@ fn a_tap_on_a_drop_down_its_item_and_a_check_box_does_what_a_click_does() {
         });
         let mut v = viewer_with_about(&dir, &[]);
         v.set_touch_input(touch);
-        v.open_page(Page::Settings(Section::View));
+        v.open_page(Page::Settings(VIEW_SECTION));
         let mut h = framed(v, Language::Korean, WINDOW);
         for label in ["보기: 기본", "여러 슬라이드", "발표자 노트 창 표시"] {
             match touch {
