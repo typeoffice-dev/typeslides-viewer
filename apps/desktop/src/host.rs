@@ -55,10 +55,12 @@ use typecore_l10n::Message;
 
 use crate::desktop;
 #[cfg(target_os = "macos")]
-use crate::menu::{ListedWindow, MenuBar, MenuChoice};
+use slideglance_viewer::commands::{MENU_BAR, ViewerCommand, system_label};
 use typecore_desktop::colour;
 use typecore_desktop::dialogs::{Answered, FileDialogs, Rfd, take_ask};
 use typecore_desktop::fonts::{FontWatch, desktop_fonts};
+#[cfg(target_os = "macos")]
+use typecore_desktop::menu::{ListedWindow, MenuBar, MenuChoice, MenuTable};
 use typecore_desktop::motion::SystemMotion;
 
 thread_local! {
@@ -186,7 +188,7 @@ impl Placement {
 /// What stands for the menu bar in a host: the bar on macOS, which the system draws once for
 /// the whole app, and nothing elsewhere.
 #[cfg(target_os = "macos")]
-pub type MenuSlot = Option<MenuBar>;
+pub type MenuSlot = Option<MenuBar<ViewerCommand>>;
 /// What stands for the menu bar in a host: the bar on macOS, which the system draws once for
 /// the whole app, and nothing elsewhere.
 #[cfg(not(target_os = "macos"))]
@@ -220,7 +222,11 @@ impl Seams {
 /// without it and `first` says why in its status line.
 #[cfg(target_os = "macos")]
 fn system_menu(ctx: &Context, first: &mut Viewer) -> MenuSlot {
-    match MenuBar::new(ctx, first) {
+    let table = MenuTable {
+        bar: MENU_BAR,
+        system_label,
+    };
+    match MenuBar::new(ctx, &*first, table) {
         Ok(menu) => Some(menu),
         Err(_) => {
             first.notify(Message::from(VIEWER_MENU_FAILED));

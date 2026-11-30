@@ -1244,7 +1244,7 @@ const SOURCES: &[(&str, &str)] = &[
     ),
     (
         "desktop/menu.rs",
-        include_str!("../../../apps/desktop/src/menu.rs"),
+        include_str!("../../typecore-desktop/src/menu.rs"),
     ),
     (
         "desktop/host.rs",
@@ -1360,9 +1360,9 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         );
     }
 
-    // The menu bar asks the viewer of the window in front for enablement, check marks, the
-    // language and the recent rows; the window host runs what is chosen in that window's frame
-    // through Viewer::run, or Viewer::run_recent for a recent row.
+    // The menu bar asks the app of the window in front for its rows, enablement, check marks,
+    // the language and the recent rows; the window host runs what is chosen in that window's
+    // frame through Viewer::run, or Viewer::run_recent for a recent row.
     let menu = SOURCES
         .iter()
         .find(|(f, _)| *f == "desktop/menu.rs")
@@ -1370,17 +1370,30 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         .1;
     let mut asked = BTreeSet::new();
     for line in code_lines(menu) {
-        for (at, _) in line.match_indices("viewer.") {
-            let rest = &line[at + "viewer.".len()..];
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            asked.insert(name);
+        for receiver in ["app.", "app().", "app_mut()."] {
+            for (at, _) in line.match_indices(receiver) {
+                let rest = &line[at + receiver.len()..];
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if name != "app" && name != "app_mut" {
+                    asked.insert(name);
+                }
+            }
         }
     }
     let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
-    assert_eq!(asked, ["checked", "enabled", "localizer", "recent_rows"]);
+    assert_eq!(
+        asked,
+        [
+            "checked",
+            "command_spec",
+            "enabled",
+            "localizer",
+            "recent_rows"
+        ]
+    );
     let host = SOURCES
         .iter()
         .find(|(f, _)| *f == "desktop/host.rs")

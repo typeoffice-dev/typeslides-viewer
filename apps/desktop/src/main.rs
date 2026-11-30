@@ -19,9 +19,6 @@
 //! ([`host`], viewer.md 「여러 창」); the paths given on the command line open as 「열기」 opens
 //! them, the first in the first window and each next one in a window of its own.
 
-#[cfg(target_os = "macos")]
-mod menu;
-
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
