@@ -685,6 +685,14 @@ impl AppHooks for Viewer {
         self.show_keep_ink_dialog(ctx);
     }
 
+    fn document_zoom(&self) -> Zoom {
+        self.slides.deck_view.canvas.zoom
+    }
+
+    fn zoom_document(&mut self, zoom: Zoom) {
+        self.zoom_presentation(zoom);
+    }
+
     fn title_view(&self) -> TitleView {
         self.presentation_title_view()
     }
