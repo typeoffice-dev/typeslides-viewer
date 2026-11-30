@@ -17,6 +17,7 @@ serde.workspace = true
 sha2.workspace = true
 slideglance-font.workspace = true
 typecore-apphost.workspace = true
+typecore-look.workspace = true
 typecore-panels.workspace = true
 url.workspace = true
 

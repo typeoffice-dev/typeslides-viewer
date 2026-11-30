@@ -25,7 +25,7 @@ impl Viewer {
         let env = PanelEnv {
             look: &self.look,
             l10n: &self.l10n,
-            form: self.form,
+            form: self.window_form.form(),
             waits: &self.font_downloads,
         };
         let answer = notes_pane(layout, shown, &mut self.deck_view, &env, fixed);
@@ -40,7 +40,7 @@ impl Viewer {
         let env = PanelEnv {
             look: &self.look,
             l10n: &self.l10n,
-            form: self.form,
+            form: self.window_form.form(),
             waits: &self.font_downloads,
         };
         let answer = notes_body(ui, shown, &mut self.deck_view, &env);

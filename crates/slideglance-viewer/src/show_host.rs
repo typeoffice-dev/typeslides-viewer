@@ -431,7 +431,7 @@ impl Viewer {
             }
         });
         ShowOptions {
-            touch: self.touch_input,
+            touch: self.window_form.touch_input(),
             reduced_motion: self.reduced_motion(),
             frameless: self.frame.on,
             keep_pointer: self.frame.keep_pointer,
@@ -551,7 +551,7 @@ impl Viewer {
                 slide: parts.slide,
                 look: &self.look,
                 l10n: &self.l10n,
-                form: self.form,
+                form: self.window_form.form(),
                 prefs: &mut prefs,
                 opts: &opts,
                 rows: &rows,

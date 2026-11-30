@@ -76,7 +76,7 @@ impl Viewer {
         let env = PanelEnv {
             look: &self.look,
             l10n: &self.l10n,
-            form: self.form,
+            form: self.window_form.form(),
             waits: &self.font_downloads,
         };
         if let Some(FindAnswer::ShowHit(i)) = find_results(ui, &mut self.deck_view, &env, place) {

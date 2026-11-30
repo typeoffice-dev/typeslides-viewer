@@ -131,7 +131,7 @@ impl Viewer {
             }
         });
         // Drawing with a finger is a choice only where there is a touch screen.
-        if self.touch_input {
+        if self.window_form.touch_input() {
             SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_DRAW)).show(ui, |ui| {
                 let mut touch = s.touch_draw;
                 SettingRow::new(l10n.text(VIEWER_SETTINGS_TOUCH_DRAW))

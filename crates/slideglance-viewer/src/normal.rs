@@ -329,7 +329,7 @@ impl Viewer {
         let env = PanelEnv {
             look: &self.look,
             l10n: &self.l10n,
-            form: self.form,
+            form: self.window_form.form(),
             waits: &self.font_downloads,
         };
         let answers = status_bar(
@@ -835,7 +835,7 @@ impl Viewer {
         let env = PanelEnv {
             look: &self.look,
             l10n,
-            form: self.form,
+            form: self.window_form.form(),
             waits: &self.font_downloads,
         };
         let options = SlideListOptions {
