@@ -13,6 +13,7 @@ use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_viewer::Viewer;
 use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::commands::{Command, commands};
+use slideglance_viewer::hooks::AppHooks;
 use slideglance_viewer::settings::Startup;
 use typecore_app::font_store::FontStore;
 use typecore_app::window_place::WindowPlaces;
@@ -410,7 +411,7 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
         let mut first = bare_viewer(Some(Arc::clone(&fonts)), None);
         first.set_app_data(AppData::new(VIEWER, data.clone()));
         first.change_settings(|s| s.startup = startup);
-        first.open_startup();
+        first.core().open_startup();
         let mut again = Host::with_seams(
             &ctx,
             first,

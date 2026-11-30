@@ -33,6 +33,7 @@ use typecore_panels::shown::Shown;
 
 use crate::App;
 use crate::Viewer;
+use crate::hooks::AppHooks;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::keys;
 use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
@@ -394,7 +395,7 @@ impl Viewer {
             _ => host.defaults(),
         };
         self.app.export.stage = Stage::Idle;
-        let folder = self.export_start_folder(defaults.folder);
+        let folder = self.core().export_start_folder(defaults.folder);
         self.app
             .hosts
             .dialogs
@@ -404,18 +405,6 @@ impl Viewer {
                 hidden: self.slides.settings.pdf_hidden,
                 replace: false,
             })));
-    }
-
-    /// The folder the export dialog's location starts as: what the settings ask for (the
-    /// last folder a PDF was saved in, the documents folder, or the folder the presentation's
-    /// own folder is in), the folder `beside` names when the setting's folder is not known.
-    fn export_start_folder(&self, beside: Option<PathBuf>) -> Option<PathBuf> {
-        let last = self.app.export.last_folder.clone();
-        match self.slides.settings.pdf_folder {
-            PdfFolder::Last => last.or(beside),
-            PdfFolder::Documents => dirs::document_dir().or(last).or(beside),
-            PdfFolder::Beside => beside.or(last),
-        }
     }
 
     /// Takes the end of a running export, and asks for the next look while it runs.
@@ -431,7 +420,7 @@ impl Viewer {
             return;
         };
         self.app.export.stage = match end {
-            JobEnd::Done(left_out) => self.finished(run.form, left_out),
+            JobEnd::Done(left_out) => self.core().finished(run.form, left_out),
             JobEnd::Failed(cause) => Stage::Failed(Failed {
                 form: run.form,
                 cause,
@@ -441,6 +430,20 @@ impl Viewer {
                 cause: ExportCause::Interrupted,
             }),
         };
+    }
+}
+
+impl dyn AppHooks + '_ {
+    /// The folder the export dialog's location starts as: what the settings ask for (the
+    /// last folder a PDF was saved in, the documents folder, or the folder the presentation's
+    /// own folder is in), the folder `beside` names when the setting's folder is not known.
+    fn export_start_folder(&self, beside: Option<PathBuf>) -> Option<PathBuf> {
+        let last = self.app().export.last_folder.clone();
+        match self.app_settings().pdf_folder() {
+            PdfFolder::Last => last.or(beside),
+            PdfFolder::Documents => dirs::document_dir().or(last).or(beside),
+            PdfFolder::Beside => beside.or(last),
+        }
     }
 
     fn finished(&mut self, form: Form, left_out: Vec<LeftOut>) -> Stage {
@@ -459,9 +462,9 @@ impl Viewer {
                 )
             })
             .unwrap_or_default();
-        self.app.export.last_folder = form.folder.clone();
-        if self.slides.settings.pdf_open {
-            self.open_export(&path, &file);
+        self.app_mut().export.last_folder = form.folder.clone();
+        if self.app_settings().pdf_open() {
+            self.app_mut().open_export(&path, &file);
         }
         Stage::Saved(Finished {
             path,

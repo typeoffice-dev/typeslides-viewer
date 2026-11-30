@@ -6,14 +6,13 @@ use egui::{Context, Vec2};
 use typecore_look::form::Form;
 
 use crate::App;
-use crate::Viewer;
+use crate::hooks::AppHooks;
 
-impl Viewer {
+impl dyn AppHooks + '_ {
     /// Reads the form from `ctx`'s window and hands it to the look's widgets.
     pub(crate) fn read_form(&mut self, ctx: &Context) {
-        self.app
-            .window_form
-            .read(ctx, self.slides.settings.status_bar);
+        let status_bar = self.app_settings().status_bar();
+        self.app_mut().window_form.read(ctx, status_bar);
     }
 }
 

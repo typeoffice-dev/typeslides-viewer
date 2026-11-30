@@ -42,6 +42,7 @@ use typecore_session::Session;
 use crate::App;
 use crate::commands::Command;
 use crate::commands::{ViewerCommand, ViewerCommands};
+use crate::hooks::AppHooks;
 use crate::keys;
 use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
@@ -155,15 +156,6 @@ impl Opening {
 }
 
 impl Viewer {
-    /// Opens the presentation the settings ask for at start-up: the one opened last when
-    /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
-    /// no presentation to open.
-    pub fn open_startup(&mut self) {
-        if self.slides.settings.startup == Startup::LastPresentation {
-            self.open_recent(0);
-        }
-    }
-
     /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
     /// what its user asked: 「찾아보기…」 asks for the open dialog, a row opens its entry.
     pub(crate) fn start_page(&mut self, ui: &mut Ui) {
@@ -220,6 +212,17 @@ impl Viewer {
                 &Args::new().text("name", name),
             ),
             None => self.app.l10n.text(keys::VIEWER_WINDOW_TITLE),
+        }
+    }
+}
+
+impl dyn AppHooks + '_ {
+    /// Opens the presentation the settings ask for at start-up: the one opened last when
+    /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
+    /// no presentation to open.
+    pub fn open_startup(&mut self) {
+        if self.app_settings().startup() == Startup::LastPresentation {
+            self.app_mut().open_recent(0);
         }
     }
 }

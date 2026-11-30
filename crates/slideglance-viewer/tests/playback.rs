@@ -27,6 +27,7 @@ use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::SlidesSession;
+use slideglance_viewer::hooks::AppHooks;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
@@ -1012,7 +1013,7 @@ fn reduced_motion_draws_each_step_at_its_end_and_skips_the_transitions() {
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-reduced");
     v.change_settings(|s| s.motion = Motion::Reduce);
-    assert!(v.reduced_motion());
+    assert!(v.core_ref().reduced_motion());
     v.set_view(View::Show);
     frame_at(&ctx, &mut v, 0, Vec::new());
     frame_at(&ctx, &mut v, 10, key(Key::Space));
@@ -1041,7 +1042,7 @@ fn reduced_motion_draws_each_step_at_its_end_and_skips_the_transitions() {
     let mut v = viewer(&MotionDeck::default(), "play-system");
     assert_eq!(v.settings().motion, Motion::System);
     v.set_system_motion(true);
-    assert!(v.reduced_motion());
+    assert!(v.core_ref().reduced_motion());
     v.set_view(View::Show);
     frame_at(&ctx, &mut v, 0, Vec::new());
     frame_at(&ctx, &mut v, 10, key(Key::Space));
