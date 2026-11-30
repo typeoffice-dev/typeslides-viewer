@@ -1,6 +1,6 @@
-//! What a browser page tells the viewer about its canvas and its input, as the web app and the
+//! What a browser page tells the app about its canvas and its input, as the web app and the
 //! embedding both read it: the canvas kept at its size on the screen, the click counts the
-//! browser gives, the keyboard handed over on a tap, the keys the viewer claims from the
+//! browser gives, the keyboard handed over on a tap, the keys the app claims from the
 //! browser, and the page's preferences. Each listener takes a closure for the page state it
 //! reads or writes, so the page chooses where that lives, and is removed when its [`Listener`]
 //! is dropped.
@@ -36,7 +36,7 @@ impl Drop for Listener {
 }
 
 /// Listens for `event` on `target` in the capture phase, so the page's own handlers on the way
-/// down do not hide it from the viewer.
+/// down do not hide it from the app.
 fn listen<E: JsCast + FromWasmAbi + 'static>(
     target: &EventTarget,
     event: &'static str,
@@ -58,7 +58,7 @@ fn listen<E: JsCast + FromWasmAbi + 'static>(
 }
 
 /// Keeps the backing store of `canvas` at its size on the screen times the device pixel ratio,
-/// so a point of the UI is a CSS pixel at every ratio and the viewer fills the canvas: eframe
+/// so a point of the UI is a CSS pixel at every ratio and the app fills the canvas: eframe
 /// takes the store's size from the browser's device-pixel box, which some browsers report wrongly
 /// at load, after a reload or when the ratio changes (another display, a rotation, the
 /// browser's zoom). A store that was off is set and the next frame drawn at the size; one that
@@ -152,7 +152,7 @@ pub fn count_clicks(
 /// pressure from its touch events, and a mouse has none.
 ///
 /// eframe's web backend hands egui only the button and the position of a pointer, so a pen's
-/// pressure (`PointerEvent.pressure`) and the fact that it is a pen reach the viewer only here.
+/// pressure (`PointerEvent.pressure`) and the fact that it is a pen reach the app only here.
 pub fn track_pen(
     canvas: &web_sys::HtmlCanvasElement,
     tracked: impl Fn(Option<f32>) + Clone + 'static,
@@ -181,9 +181,9 @@ pub fn track_pen(
 }
 
 /// Keeps the browser's own action for a key from running when `claims` says the key gives a
-/// command that runs now ([`crate::Viewer::claims_key`]): find in page for ⌘F, switching tabs for
-/// ⌘1, the page's zoom for ⌘+. The key still reaches the viewer, read as eframe reads it (the
-/// key's name, else its code; ⌘ or Ctrl as the command modifier), and every key the viewer does
+/// command that runs now ([`crate::dispatch::DispatchCore::claims_key`]): find in page for ⌘F, switching tabs for
+/// ⌘1, the page's zoom for ⌘+. The key still reaches the app, read as eframe reads it (the
+/// key's name, else its code; ⌘ or Ctrl as the command modifier), and every key the app does
 /// not take is left to the browser. A browser that keeps a key for itself (closing the tab)
 /// never hands it to the page. `target` is what hears the keys: the window for an app that owns
 /// the page, the canvas for one that shares it.
@@ -233,7 +233,7 @@ pub fn watch_visibility(changed: impl Fn(bool) + 'static) -> Option<Listener> {
 }
 
 /// Whether the browser asks for reduced motion (`prefers-reduced-motion: reduce`), which the
-/// viewer's 「애니메이션과 화면 전환」 follows while it is set to follow the system; `None` when
+/// app's 「애니메이션과 화면 전환」 follows while it is set to follow the system; `None` when
 /// the page cannot ask.
 #[must_use]
 pub fn reduced_motion() -> Option<bool> {
@@ -243,7 +243,7 @@ pub fn reduced_motion() -> Option<bool> {
     Some(query.matches())
 }
 
-/// Whether the page's main pointer is a finger (`pointer: coarse`): the viewer then draws its
+/// Whether the page's main pointer is a finger (`pointer: coarse`): the app then draws its
 /// widgets at their touch sizes; `None` when the page cannot ask.
 #[must_use]
 pub fn coarse_pointer() -> Option<bool> {

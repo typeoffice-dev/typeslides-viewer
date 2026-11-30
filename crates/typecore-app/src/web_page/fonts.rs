@@ -1,6 +1,6 @@
 //! The app font set in a browser page: its first face fetched from a folder URL, the other files
 //! as the builds ask for them, the groups the user confirmed fetched on request and kept in the
-//! browser's storage, and everything handed to the [`Viewer`] a frame at a time ([`Fonts::pump`]).
+//! browser's storage, and everything handed to the app a frame at a time ([`Fonts::pump`]).
 //!
 //! The web app and the embedding run this one copy; they differ in the folder URL.
 
@@ -35,7 +35,7 @@ struct Inbox {
     /// The app font set, once its first face arrived.
     fonts: Option<Arc<AppFonts>>,
     /// Where the fetched files arrive, each checked against the lock; the set reads through a
-    /// clone of it, and so does the viewer, which fetches the groups the user confirms.
+    /// clone of it, and so does the app, which fetches the groups the user confirms.
     source: Option<FontStore>,
     /// How far the group being fetched is: its id and the bytes received.
     group_received: Option<(String, u64)>,
@@ -66,7 +66,7 @@ pub struct Fonts {
     base: Rc<str>,
     /// The faces the page's host serves, which the set reads where it reads installed faces.
     hosted: Arc<HostedFonts>,
-    /// The set's generation the deck was last built at.
+    /// The set's generation the document was last built at.
     built_at: u64,
     /// The set's generation the UI fonts were last made at.
     ui_fonts_at: Option<u64>,
@@ -76,15 +76,15 @@ pub struct Fonts {
     place: FontPlace,
     /// The urls of the hosted index, whose domains the page contacts too.
     hosted_urls: Vec<String>,
-    /// Whether the viewer was told where its confirmed groups are fetched from.
+    /// Whether the app was told where its confirmed groups are fetched from.
     placed: bool,
 }
 
 impl Fonts {
     /// Starts fetching the font set from the folder `base` (with or without its trailing `/`),
     /// beginning with its first face, and reads back the groups the user confirmed on an
-    /// earlier visit. `hosted` indexes the faces the page's host serves; a file of it is
-    /// fetched, from the url the page gave and no other, when the deck's text first asks for it.
+    /// earlier visit from the browser's cache `kept`. `hosted` indexes the faces the page's host serves; a file of it is
+    /// fetched, from the url the page gave and no other, when the document's text first asks for it.
     #[must_use]
     pub fn start(base: &str, hosted: Vec<HostedFace>, kept: &'static str) -> Fonts {
         let base: Rc<str> = match base.ends_with('/') || base.is_empty() {
@@ -160,7 +160,7 @@ impl Fonts {
         self.place().bases()
     }
 
-    /// The store the files arrive in, for the viewer's own fetches of groups.
+    /// The store the files arrive in, for the app's own fetches of groups.
     #[must_use]
     pub fn store(&self) -> Option<FontStore> {
         self.inbox.borrow().source.clone()
@@ -196,7 +196,7 @@ impl Fonts {
         inbox.fetching
     }
 
-    /// Notes that a deck was built from the set at `generation`.
+    /// Notes that a document was built from the set at `generation`.
     pub fn built_at(&mut self, generation: u64) {
         self.built_at = generation;
     }
@@ -249,9 +249,9 @@ impl Fonts {
         ctx.request_repaint();
     }
 
-    /// Replaces the index of the faces the page's host serves. The deck is built again, laying
-    /// out only the slides that measured a family the new index answers otherwise, and the
-    /// slides drawn in such a family are drawn again; the files already supplied stay supplied.
+    /// Replaces the index of the faces the page's host serves. The document is built again, laying
+    /// out only the pages that measured a family the new index answers otherwise, and the
+    /// pages drawn in such a family are drawn again; the files already supplied stay supplied.
     /// Nothing happens when the index is the one held.
     pub fn set_hosted<H: AppHooks>(&mut self, app: &mut H, faces: Vec<HostedFace>) {
         self.hosted_urls = faces.iter().map(|face| face.file().to_owned()).collect();
@@ -390,7 +390,7 @@ fn unread(cause: &impl std::fmt::Debug) -> Message {
 }
 
 /// The message that the first face of the app font set, `file`, could not be fetched, so no
-/// face draws a slide's text (viewer.md 「웹」 앱 글꼴을 받지 못함); the cause and the file go
+/// face draws a page's text (viewer.md 「웹」 앱 글꼴을 받지 못함); the cause and the file go
 /// to the console.
 fn unfetched(file: &str, cause: &Fetched, place: &FontPlace) -> Message {
     let reason = match cause {
@@ -469,7 +469,7 @@ async fn fetch_first(
 }
 
 /// Fetches one file of the app font set a build asked for, and asks for the frame that builds
-/// the deck again with it.
+/// the document again with it.
 async fn fetch_face(base: Rc<str>, file: String, inbox: Rc<RefCell<Inbox>>, ctx: Context) {
     let fetched = fetch(&format!("{base}{file}")).await;
     let mut inbox = inbox.borrow_mut();
@@ -486,8 +486,8 @@ async fn fetch_face(base: Rc<str>, file: String, inbox: Rc<RefCell<Inbox>>, ctx:
 }
 
 /// Fetches the hosted file at `url`, which the host gave and the page passes on untouched, and
-/// supplies it to the index; a file that cannot be fetched is given up, so its slide is drawn
-/// without it. Asks for the frame that builds the deck again.
+/// supplies it to the index; a file that cannot be fetched is given up, so its page is drawn
+/// without it. Asks for the frame that builds the document again.
 async fn fetch_hosted(
     url: String,
     hosted: Arc<HostedFonts>,
@@ -505,7 +505,7 @@ async fn fetch_hosted(
     ctx.request_repaint();
 }
 
-/// Fetches the files of the group the viewer asks for, one at a time: each checked against the
+/// Fetches the files of the group the app asks for, one at a time: each checked against the
 /// lock and kept in the store and in the browser's storage, the bytes received reported; ends at
 /// the first that fails or when cancelled.
 async fn fetch_group(
