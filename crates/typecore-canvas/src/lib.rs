@@ -1,8 +1,13 @@
-//! What every document canvas shares, whatever the product: the surface a product lends the
-//! canvas (its pages, their keys and how they are arranged), the map from a page to the screen,
-//! the look of edit mode's overlay and the handles it draws, where a dragged element goes in a
-//! laid-out page, what a screen reader reads of a page, and the font chain a document's words
-//! are drawn with.
+//! What every document canvas shares, whatever the product: the egui widget that draws a page
+//! in view, read and edit mode ([`Canvas`], with its state [`PageState`]), edit mode's state and
+//! the intents it hands back ([`edit`]), the words of an input method drawn before they are
+//! built ([`composed`]), the picture cache of the pages drawn and its drawing threads
+//! ([`PageCache`], [`ahead`]), the surface a product lends the canvas (its pages, their keys and
+//! how they are arranged), the map from a page to the screen, the look of edit mode's overlay
+//! and the handles it draws, where a dragged element goes in a laid-out page, what a screen
+//! reader reads of a page, and the font chain a document's words are drawn with. A product
+//! gives the canvas its pages ([`PageDrawer`] and [`Surface`]) and the store of their drawings
+//! ([`PageStore`]); a page it plays is a [`Scene`].
 
 pub mod ahead;
 pub mod canvas;

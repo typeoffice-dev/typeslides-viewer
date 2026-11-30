@@ -1,6 +1,6 @@
 //! Smart guides (「스마트 가이드」): while elements are moved, an edge or the middle of what
 //! moves that comes within [`REACH`] screen points of an edge or the middle of another element
-//! on the slide, or of the slide itself, is pulled onto it, and a line is drawn along every
+//! on the page, or of the page itself, is pulled onto it, and a line is drawn along every
 //! edge or middle the two then share. PowerPoint 16.114 behaves so (measured): the nearest of
 //! the left, middle and right (top, middle and bottom) stops wins on each axis, and the line
 //! runs across both boxes and [`OVERHANG`] screen points past them.

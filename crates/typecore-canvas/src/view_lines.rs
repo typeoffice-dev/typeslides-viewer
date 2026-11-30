@@ -1,9 +1,9 @@
-//! The lines edit mode draws over the slide that are no part of it: the grid's lines
+//! The lines edit mode draws over the page that are no part of it: the grid's lines
 //! (「눈금선」) and the drawing guides (「안내선」). Both are the owner's to name each frame and
-//! cost a line each, however large the deck.
+//! cost a line each, however large the document.
 //!
 //! Gridlines are drawn every `k` spacings, `k` the first of 1, 2, 5, 10, 20, 50, … that puts them
-//! at least [`MIN_GAP`] screen points apart, so they thin out as the slide is zoomed out
+//! at least [`MIN_GAP`] screen points apart, so they thin out as the page is zoomed out
 //! (PowerPoint 16.114 drew them every ten spacings, two centimetres, at 119 %). A guide is drawn
 //! across the whole edit area, as PowerPoint draws it.
 

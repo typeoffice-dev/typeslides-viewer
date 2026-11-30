@@ -1,4 +1,4 @@
-//! Read mode ([`crate::Mode::Read`]): edit mode's selection used to read a slide, never to
+//! Read mode ([`crate::Mode::Read`]): edit mode's selection used to read a page, never to
 //! change it. A press selects one element at a time, at the level edit mode selects it (a
 //! group first, then its member); a press on drawn characters places a text anchor there and a
 //! drag selects the words up to the pointer; a double click selects the word under the

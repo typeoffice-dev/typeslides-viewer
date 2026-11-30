@@ -2,9 +2,9 @@
 //! menu then acts on, as PowerPoint 16.114 does (measured with its shape menu): a press on an
 //! element outside the selection selects that element alone, a press on an element already
 //! selected keeps the selection as it is, a press inside the words being edited keeps them edited
-//! with the caret where it was, and a press on the slide where no element is clears the
+//! with the caret where it was, and a press on the page where no element is clears the
 //! selection. A press on a member of a selected group keeps the group, which a primary press
-//! would step into. It starts no drag, places no caret and changes nothing of the deck: the
+//! would step into. It starts no drag, places no caret and changes nothing of the document: the
 //! intents it hands back are view state only.
 
 use super::{EditState, Intent, Trigger, inside_element};

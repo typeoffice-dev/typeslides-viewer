@@ -6,11 +6,11 @@
 //! with `hit`, an arrow key moves by the unit and the heading the body's writing gives it
 //! (`Writing::arrow`), Backspace and Delete take the grapheme `move_caret` steps over. Edit
 //! mode counts places only to put the caret after the text it asked to write, so the caret
-//! stands there when the slide comes back built.
+//! stands there when the page comes back built.
 //!
 //! A composition is read by the [`Composer`] every text field of the apps reads it with, and
 //! committed with the texts it showed on its way ([`Steps`]): PowerPoint's undo takes a Hangul
-//! composition back one of them at a time, and the owner of the deck records one step of its
+//! composition back one of them at a time, and the owner of the document records one step of its
 //! history for each.
 
 use egui::{Event, ImeEvent, Key, Modifiers};

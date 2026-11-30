@@ -1,6 +1,6 @@
 //! The grid shapes snap to while it is on, as PowerPoint 16.114 snaps them (measured):
 //!
-//! - its lines stand at the slide's centre and every spacing either side of it;
+//! - its lines stand at the page's centre and every spacing either side of it;
 //! - a move puts the top-left corner of the element pressed on the nearest grid point (the
 //!   others selected move as far), from the
 //!   whole distance the pointer went (a drag in one step or in twenty lands alike);

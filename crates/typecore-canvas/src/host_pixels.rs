@@ -1,13 +1,13 @@
 //! Slides rastered for a host that draws them itself: the pixels of a slide at a width a host
-//! asked for (`SlideCache::want_pixels`), in place of a texture on the screen.
+//! asked for (`PageCache::want_pixels_by`), in place of a texture on the screen.
 //!
-//! A request waits until a frame with nothing else to draw (`SlideCache::pump`) takes the one
+//! A request waits until a frame with nothing else to draw (`PageCache::pump_by`) takes the one
 //! with the lowest priority number, oldest first, draws the slide the way the screens'
 //! pictures are drawn (the same raster call and decoded pictures) and answers every request for
 //! that slide at that width. The pixels are kept for the next request for the same slide at the
 //! same width, within the picture budget together with the pictures (the one used longest ago
 //! goes first), and are dropped with the slide when a build changes it
-//! (`SlideCache::invalidate`); a request that waits then is drawn from the new build.
+//! (`PageCache::invalidate`); a request that waits then is drawn from the new build.
 //!
 //! Bound: the requests not yet answered, and the pixels kept, whose bytes count toward the
 //! picture budget.
