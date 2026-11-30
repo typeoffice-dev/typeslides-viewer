@@ -163,7 +163,7 @@ impl Viewer {
     /// Starts the show of the linked presentation just put on top, in the view the show that
     /// linked it runs in.
     fn start_linked_show(&mut self) {
-        let view = self.view;
+        let view = self.slides.view;
         let start = self.show_start();
         self.with_show(None, |cx| cx.set_view(view, &start));
     }

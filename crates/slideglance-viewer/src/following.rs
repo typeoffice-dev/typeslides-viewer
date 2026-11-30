@@ -92,7 +92,7 @@ impl Viewer {
         let kind = self.opened().map(|(_, kind)| kind);
         if kind == Some(PPTX) {
             Some(RefreshReason::Pptx)
-        } else if matches!(self.view, View::Show | View::Presenter) {
+        } else if matches!(self.slides.view, View::Show | View::Presenter) {
             Some(RefreshReason::Show)
         } else if !self.slides.settings.auto_apply {
             Some(RefreshReason::Manual)

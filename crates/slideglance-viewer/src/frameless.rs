@@ -546,7 +546,7 @@ impl Viewer {
         if on {
             self.answer_open();
             self.page = None;
-            if self.view == View::Presenter {
+            if self.slides.view == View::Presenter {
                 self.set_view(View::Normal);
             }
         }
@@ -584,7 +584,7 @@ impl Viewer {
         // frameless viewer never draws: a call for a tool opens it, as 「그리기」 does.
         if is_ink_tool(command)
             && command != Command::Product(ViewerCommand::Draw)
-            && self.view == View::Normal
+            && self.slides.view == View::Normal
             && !self.enabled(command)
             && self.enabled(Command::Product(ViewerCommand::Draw))
         {
@@ -730,7 +730,7 @@ impl Viewer {
     /// events. What [`Viewer::show`] does in a frameless viewer.
     pub(crate) fn show_frameless(&mut self, ui: &mut Ui) {
         self.begin_frame(ui);
-        match self.view {
+        match self.slides.view {
             View::Normal => self.frameless_normal(ui),
             View::Sorter => self.frameless_sorter(ui),
             View::Reading | View::Show | View::Presenter => self.show_view(ui),

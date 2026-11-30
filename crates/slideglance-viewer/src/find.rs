@@ -49,7 +49,9 @@ impl Viewer {
     /// Marks on the canvas the hits on the slide shown, the current one outlined, and the
     /// element a comment points at; a show marks none.
     pub(crate) fn mark_hits(&mut self) {
-        self.slides.deck_view.mark(self.theme, self.view.is_show());
+        self.slides
+            .deck_view
+            .mark(self.theme, self.slides.view.is_show());
     }
 
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.
@@ -70,7 +72,7 @@ impl Viewer {
     /// The results list in `place`, or at the slide area's top right; under the touch tablet's
     /// find popup while it is open (viewer.md 「너비 등급과 터치 배치」 도구 막대).
     pub(crate) fn find_results_in(&mut self, ui: &mut Ui, place: Option<ScreenRect>) {
-        if self.view != View::Normal {
+        if self.slides.view != View::Normal {
             return;
         }
         let env = PanelEnv {

@@ -803,7 +803,7 @@ impl Viewer {
                     })));
                 }
                 // The zoom control stands in the normal view.
-                Slot::Zoom if self.view == View::Normal => {
+                Slot::Zoom if self.slides.view == View::Normal => {
                     cells.push(StatusCell::Zoom(ZoomCell {
                         shown: self.shown_scale(),
                         percent: self.zoom_scale(),

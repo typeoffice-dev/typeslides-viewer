@@ -90,7 +90,7 @@ impl Viewer {
     /// [`EffectsError`] when the normal view is not shown or the slide shown has no effect for
     /// the shape.
     pub fn select_effect(&mut self, shape: Option<&str>) -> Result<(), EffectsError> {
-        if self.view != View::Normal {
+        if self.slides.view != View::Normal {
             return Err(EffectsError::NotNormal);
         }
         match shape {
@@ -116,7 +116,7 @@ impl Viewer {
     /// [`EffectsError`] when the normal view is not shown, the slide has no animation or no
     /// effect `from`, or its timeline cannot be read.
     pub fn play_effects(&mut self, from: Option<usize>) -> Result<(), EffectsError> {
-        if self.view != View::Normal {
+        if self.slides.view != View::Normal {
             return Err(EffectsError::NotNormal);
         }
         let effects = self.slide_effects();

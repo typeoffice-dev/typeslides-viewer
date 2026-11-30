@@ -253,7 +253,7 @@ impl Viewer {
     /// normal view's for strokes that go to the host.
     pub(crate) fn holds_strokes(&self) -> Option<&ShowInk> {
         match (
-            self.view.is_show(),
+            self.slides.view.is_show(),
             self.slides.ink_target == InkTarget::Host,
         ) {
             (true, _) => self.show_ink(),

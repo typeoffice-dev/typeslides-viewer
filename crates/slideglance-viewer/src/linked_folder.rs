@@ -109,7 +109,7 @@ impl Viewer {
                     self.slides.linked_folder.pop();
                     return;
                 }
-                let view = self.view;
+                let view = self.slides.view;
                 let start = self.show_start();
                 self.with_show(None, |cx| cx.set_view(view, &start));
                 // A presentation whose first build made no deck has no show to play.

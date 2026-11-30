@@ -78,7 +78,7 @@ impl Viewer {
             || (self.frame.on && frameless::is_frame_command(command))
             || !spec.on_this_platform()
             || (self.page.is_some() && !when.over_pages)
-            || !when.views.contains(&self.view)
+            || !when.views.contains(&self.slides.view)
         {
             return false;
         }
@@ -109,11 +109,11 @@ impl Viewer {
             }
             Need::Presenter => self.presenter_need(command),
             Need::Drawable => {
-                self.slide_count() > 0 && !(self.view == View::Normal && self.form().phone)
+                self.slide_count() > 0 && !(self.slides.view == View::Normal && self.form().phone)
             }
             Need::Draw => {
                 self.slide_count() > 0
-                    && (self.view != View::Normal
+                    && (self.slides.view != View::Normal
                         || (self.bar_open(Bar::Ink) && !self.form().phone))
             }
             Need::Ink => self.has_ink(),
@@ -207,12 +207,12 @@ impl Viewer {
             return false;
         }
         match command {
-            Command::Product(ViewerCommand::Normal) => self.view == View::Normal,
-            Command::Product(ViewerCommand::Sorter) => self.view == View::Sorter,
-            Command::Product(ViewerCommand::Reading) => self.view == View::Reading,
+            Command::Product(ViewerCommand::Normal) => self.slides.view == View::Normal,
+            Command::Product(ViewerCommand::Sorter) => self.slides.view == View::Sorter,
+            Command::Product(ViewerCommand::Reading) => self.slides.view == View::Reading,
             Command::Product(ViewerCommand::ShowHidden) => self.slides.settings.show_hidden,
             Command::Product(ViewerCommand::Notes) => {
-                self.view == View::Normal && self.notes_open_here()
+                self.slides.view == View::Normal && self.notes_open_here()
             }
             Command::Product(ViewerCommand::SlideList) => self.slides.drawer_open,
             Command::Product(ViewerCommand::Comments) => {
@@ -220,7 +220,7 @@ impl Viewer {
                     && !self.slides.deck_view.comments.threads.is_empty()
             }
             Command::Product(ViewerCommand::Animations) => {
-                self.view == View::Normal && self.slides.animations.open
+                self.slides.view == View::Normal && self.slides.animations.open
             }
             Command::Product(ViewerCommand::Pen)
             | Command::Product(ViewerCommand::Highlighter)
@@ -237,19 +237,22 @@ impl Viewer {
             | Command::Product(ViewerCommand::SegmentEraser)
             | Command::Product(ViewerCommand::StraightLine) => self.tool_on(command),
             Command::Product(ViewerCommand::InkBar) => {
-                matches!(self.view, View::Normal | View::Show | View::Presenter)
-                    && self.bar_open(Bar::Ink)
+                matches!(
+                    self.slides.view,
+                    View::Normal | View::Show | View::Presenter
+                ) && self.bar_open(Bar::Ink)
             }
             Command::Product(ViewerCommand::ToolsBar) => {
-                self.view.is_show() && self.bar_open(Bar::Controls)
+                self.slides.view.is_show() && self.bar_open(Bar::Controls)
             }
             Command::Product(ViewerCommand::ViewBar) => {
-                self.view == View::Normal && self.bar_open(Bar::View)
+                self.slides.view == View::Normal && self.bar_open(Bar::View)
             }
             Command::Product(ViewerCommand::Draw) => {
-                self.view == View::Normal && self.slides.drawing.ink.tools.tool != Tool::Arrow
+                self.slides.view == View::Normal
+                    && self.slides.drawing.ink.tools.tool != Tool::Arrow
             }
-            Command::Product(ViewerCommand::PartEraser) => match self.view {
+            Command::Product(ViewerCommand::PartEraser) => match self.slides.view {
                 View::Normal if !self.bar_open(Bar::Ink) => self.slides.ink.erasing,
                 _ => self.tool_on(command),
             },
@@ -393,7 +396,7 @@ impl Viewer {
             Command::Product(ViewerCommand::FirstSlide)
             | Command::Product(ViewerCommand::LastSlide) => {
                 let last = command == Command::Product(ViewerCommand::LastSlide);
-                match self.view.is_show() {
+                match self.slides.view.is_show() {
                     true => self.step_to_end(last),
                     false => self.go_to(if last { usize::MAX } else { 0 }),
                 }
@@ -480,7 +483,7 @@ impl Viewer {
             | Command::Product(ViewerCommand::Ruler)
             | Command::Product(ViewerCommand::SegmentEraser)
             | Command::Product(ViewerCommand::StraightLine) => {
-                return match self.view {
+                return match self.slides.view {
                     View::Normal => self.run_draw_tool(command),
                     _ => self.run_show_tool(command),
                 };
@@ -499,7 +502,7 @@ impl Viewer {
             Command::Product(ViewerCommand::CopyInk) => return self.copy_picked_ink(ctx),
             Command::Product(ViewerCommand::PasteInk) => return self.paste_ink(),
             Command::Product(ViewerCommand::ToolsBar) => self.toggle_bar(Bar::Controls),
-            Command::Product(ViewerCommand::PartEraser) => match self.view {
+            Command::Product(ViewerCommand::PartEraser) => match self.slides.view {
                 View::Normal if self.bar_open(Bar::Ink) => return self.run_draw_tool(command),
                 View::Normal => self.slides.ink.erasing = !self.slides.ink.erasing,
                 _ => return self.run_show_tool(command),
@@ -537,7 +540,7 @@ impl Viewer {
         commands()
             .filter(|s| s.chords().any(|c| c.matches(key, modifiers)))
             .map(|s| s.command)
-            .filter(|c| !(self.view == View::Normal && SHOW_ONLY_KEYS.contains(c)))
+            .filter(|c| !(self.slides.view == View::Normal && SHOW_ONLY_KEYS.contains(c)))
             .find(|c| self.enabled(*c))
     }
 
@@ -572,11 +575,12 @@ impl Viewer {
         // or a press focused (a button, a list row) takes only the keys that press it, Space
         // and Return, outside a show, whose screen holds no such control.
         let typing = ctx.text_edit_focused();
-        let control = !typing && !self.view.is_show() && ctx.memory(|m| m.focused().is_some());
+        let control =
+            !typing && !self.slides.view.is_show() && ctx.memory(|m| m.focused().is_some());
         self.typing = typing;
         // A menu of the show tools open takes Escape: it closes the menu, not the show; the
         // normal view's bar menus close the same way, not turning the drawing tool off.
-        if (self.view.is_show() || self.view == View::Normal)
+        if (self.slides.view.is_show() || self.slides.view == View::Normal)
             && Popup::is_any_open(&ctx)
             && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -585,7 +589,7 @@ impl Viewer {
         }
         let events = ui.input(|i| i.events.clone());
         // The show reads its own keys first: digits, a blank screen, Escape over a tool.
-        let mut taken = match self.view.is_show() {
+        let mut taken = match self.slides.view.is_show() {
             true => self.show_keys(&ctx, &events),
             false if !typing => self.draw_keys(&events),
             false => Vec::new(),
@@ -709,7 +713,7 @@ impl Viewer {
     /// Keeps the normal view or the sorter as the view a presentation opens in under
     /// 「마지막으로 쓴 보기」.
     pub(crate) fn remember_view(&mut self) {
-        let last = match self.view {
+        let last = match self.slides.view {
             View::Normal => OpenView::Normal,
             View::Sorter => OpenView::Sorter,
             View::Reading | View::Show | View::Presenter => return,

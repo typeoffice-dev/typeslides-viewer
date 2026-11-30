@@ -451,7 +451,7 @@ impl Viewer {
     /// ([`Viewer::take_pdf`]). Nothing happens while an export runs, while no slide exists,
     /// or in a show view.
     pub fn begin_pdf_export(&mut self) {
-        if !self.pdf_export_available() || self.view.is_show() {
+        if !self.pdf_export_available() || self.slides.view.is_show() {
             return;
         }
         let Some(host) = self.export.host.clone() else {

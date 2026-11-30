@@ -51,7 +51,7 @@ impl Viewer {
 
     /// The edit controls of the pane for `selected`, the index of the selected row.
     pub(super) fn edit_pane(&self, selected: Option<usize>) -> Option<EditPane> {
-        if !self.slides.animations.editing || self.view != View::Normal {
+        if !self.slides.animations.editing || self.slides.view != View::Normal {
             return None;
         }
         let names = effect_edit_names(&self.l10n);
