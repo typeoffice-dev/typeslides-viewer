@@ -45,17 +45,18 @@ use super::prefs::ShowDisplay;
 use super::rows::ShowSlot;
 use super::state::{View, clock};
 use super::view::ShowStart;
+use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_PRESENTER_CLOCK_NAME, VIEWER_PRESENTER_ELAPSED_NAME,
     VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
     VIEWER_PRESENTER_PROGRESS_NAME, VIEWER_SHOW_AT_END, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_SHOWN,
 };
 use crate::list::shown_in_show;
-use crate::shown::Shown;
 use crate::widgets::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
 };
+use typecore_panels::shown::Shown;
 
 /// The presenter view's bottom tools, left to right.
 const PRESENTER_BOTTOM: [ShowSlot; 5] = [

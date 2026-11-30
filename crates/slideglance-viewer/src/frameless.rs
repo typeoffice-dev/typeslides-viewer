@@ -58,6 +58,7 @@ use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::font_fetch::After;
 use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
+use slideglance_panels::SlidesShownOf;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input};
 

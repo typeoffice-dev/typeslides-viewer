@@ -18,6 +18,8 @@ use typecore_canvas::SlideTransform;
 use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_registry::Source;
 
+use crate::DeckView;
+use crate::SlidesShownOf;
 use crate::comments::element_found;
 use crate::keys::{
     VIEWER_ANIMATIONS_ADD, VIEWER_ANIMATIONS_DELAY, VIEWER_ANIMATIONS_DELETE,
@@ -33,8 +35,8 @@ use crate::keys::{
     VIEWER_ANIMATIONS_TAG, VIEWER_ANIMATIONS_TAG_AUTO, VIEWER_ANIMATIONS_TIMING,
 };
 use crate::widgets::{AnimationTag, EffectEditNames, EffectItem, tag_places};
-use crate::{DeckView, Shown};
 use typecore_canvas::Answers;
+use typecore_panels::shown::Shown;
 
 /// An effect of a slide with the shape it targets.
 #[derive(Clone, Debug)]

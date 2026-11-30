@@ -27,6 +27,7 @@ use typecore_l10n::{Args, DateTime, Localizer, parse_date_time};
 use typecore_look::tokens::window::COMMENTS_WIDTH;
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 
+use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_COMMENTS_AUTHOR_UNKNOWN, VIEWER_COMMENTS_CLOSE, VIEWER_COMMENTS_NEXT,
     VIEWER_COMMENTS_PANE_NAME, VIEWER_COMMENTS_PREVIOUS, VIEWER_COMMENTS_RESOLVED,
@@ -38,10 +39,11 @@ use crate::keys::{
 use crate::widgets::{
     CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard, element_mark,
 };
-use crate::{DeckView, Panel, Shown};
+use crate::{DeckView, Panel};
 use slideglance_registry::kinds::SLIDE;
 use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
+use typecore_panels::shown::Shown;
 use typecore_registry::part::PartChanges;
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in

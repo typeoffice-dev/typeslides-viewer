@@ -27,7 +27,8 @@ use super::replay::Replay;
 use super::rows::{Gesture, ShowRows, ShowSlot};
 use super::state::{ShowState, View};
 use super::strokes::ShowInk;
-use crate::shown::Shown;
+use crate::SlidesShownOf;
+use typecore_panels::shown::Shown;
 
 /// The show's settings (설정 › 슬라이드 쇼, and what the show's bars and menus keep): the app
 /// hands its values and keeps what the show changed.

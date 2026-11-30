@@ -14,6 +14,8 @@ workspace = true
 egui.workspace = true
 typecore-look.workspace = true
 typecore-doc.workspace = true
+typecore-session.workspace = true
+slideglance-font.workspace = true
 typecore-l10n = { workspace = true, features = ["egui"] }
 typecore-model.workspace = true
 typecore-package.workspace = true

@@ -34,7 +34,8 @@ use slideglance_playback::PlayerId;
 
 use super::media_frame::{HostCommand, MediaHost};
 use super::state::{ShowState, View};
-use crate::shown::Shown;
+use crate::SlidesShownOf;
+use typecore_panels::shown::Shown;
 
 /// How many linked shows may stand over the show of the presentation shown: a link pressed in
 /// the deepest one opens nothing. Each linked presentation is read within the read limits of a

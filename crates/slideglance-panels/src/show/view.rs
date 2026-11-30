@@ -50,14 +50,15 @@ use super::rows::ShowSlot;
 use super::state::{ShowState, View, playing_of};
 use super::strokes::Tool;
 use super::tools::ToolsShown;
+use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
     VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
-use crate::shown::Shown;
 use crate::widgets::{ClickHighlight, EndScreen, ShowToolButton, ShowTools, TriggerSpot};
 use typecore_canvas::Answers;
 use typecore_look::widgets::{CommandButton, FailedPage, Place};
+use typecore_panels::shown::Shown;
 
 /// How long the show stands still before it draws ahead, in ms.
 const AHEAD_AFTER_MS: u32 = 150;

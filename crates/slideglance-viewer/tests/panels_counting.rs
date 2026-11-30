@@ -25,13 +25,14 @@ use slideglance_doc::read_folder;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_model::deck::Deck;
+use slideglance_panels::SlidesShownOf;
 use slideglance_panels::keys::{VIEWER_REASON_SLIDE, VIEWER_SLIDES_STATE_PENDING};
 use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{
     AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
     ShowStart, ShowState, View, WindowScreen,
 };
-use slideglance_panels::{DeckView, STILL_AFTER, Shown, SlideListOptions, slide_list};
+use slideglance_panels::{DeckView, STILL_AFTER, SlideListOptions, slide_list};
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_viewer::reason::doc_error;
@@ -43,6 +44,7 @@ use typecore_l10n::{Language, Localizer, Message};
 use typecore_look::Look;
 use typecore_look::form::Form;
 use typecore_look::widgets::MenuKind;
+use typecore_panels::shown::Shown;
 use typecore_panels::{FontWaits, PanelEnv};
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;

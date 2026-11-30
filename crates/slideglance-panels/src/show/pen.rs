@@ -42,6 +42,7 @@ use super::rows::{Gesture, ShowSlot};
 use super::state::View;
 use super::strokes::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
 use crate::ListMotion;
+use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH, VIEWER_SHOW_ALL_HIDDEN,
     VIEWER_SHOW_ALL_TITLE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
@@ -50,13 +51,13 @@ use crate::keys::{
     VIEWER_SHOW_WIDTH_THIN,
 };
 use crate::list::shown_in_show;
-use crate::shown::Shown;
 use crate::widgets::ShowToolButton;
 use crate::widgets::{
     BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
     show_menu, tool_menu,
 };
 use typecore_canvas::Answers;
+use typecore_panels::shown::Shown;
 
 /// The names of the pen's colours, in the order of `crate::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [

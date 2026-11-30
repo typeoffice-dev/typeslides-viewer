@@ -1,5 +1,5 @@
 //! The deck panels the viewer and the editor both place (viewer.md 「공용 패널」). Each app holds
-//! its own session; what the two share is here: the build a window shows ([`Shown`]), the view
+//! its own session; what the two share is here: the build a window shows ([`typecore_panels::shown::Shown`]), the view
 //! state its panels read together ([`DeckView`]), what the app hands them besides
 //! ([`typecore_panels::PanelEnv`]), and the panels, which draw from those three and return answers the app applies
 //! to its own session. A panel changes on its own only the view state no app reacts to (scroll,
@@ -10,7 +10,7 @@
 //! command type: a menu row or a status cell is a value the app gives, and the answer hands its
 //! identifier back. A test reads every source of the crate for the names it must not use.
 //!
-//! **Live editing.** One edit reaches the panels as one snapshot: [`Shown::update`] makes the
+//! **Live editing.** One edit reaches the panels as one snapshot: [`typecore_panels::shown::Shown::update`] makes the
 //! deck's faces through the faces kept by content, makes the section runs again only when the
 //! slides' keys or the sections changed, and counts one generation; [`DeckView::rebuilt`] has
 //! the canvas drop the slides the build changed. Nothing a frame draws is made from the whole
@@ -67,7 +67,7 @@ pub use list::{
 };
 pub use notes::{NotesAnswer, NotesPane, POINTS_PER_PX, notes_body, notes_pane};
 pub use sections::{SlideRun, slide_runs};
-pub use shown::{Shown, ShownBuilt};
+pub use shown::{ShownBuilt, SlidesShown, SlidesShownOf};
 pub use start::{recent_texts, start_texts};
 pub use status::{
     AppCell, StatusAnswer, StatusCell, ZoomCell, ZoomStep, error_count, language_name, status_bar,
