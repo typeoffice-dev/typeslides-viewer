@@ -1190,8 +1190,11 @@ const SOURCES: &[(&str, &str)] = &[
     ("web/main.rs", include_str!("../../../apps/web/src/main.rs")),
     ("commands.rs", include_str!("../src/commands.rs")),
     ("dispatch.rs", include_str!("../src/dispatch.rs")),
+    ("slides/dispatch.rs", include_str!("../src/slides/dispatch.rs")),
     ("gestures.rs", include_str!("../src/gestures.rs")),
+    ("slides/gestures.rs", include_str!("../src/slides/gestures.rs")),
     ("export.rs", include_str!("../src/export.rs")),
+    ("slides/export.rs", include_str!("../src/slides/export.rs")),
     ("normal.rs", include_str!("../src/normal.rs")),
     ("hiding.rs", include_str!("../src/hiding.rs")),
     ("pdf.rs", include_str!("../src/pdf.rs")),
@@ -1228,12 +1231,15 @@ const SOURCES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The files of `Viewer::run`: the app's dispatch and the presentation's commands it runs.
+const DISPATCH: &[&str] = &["dispatch.rs", "slides/dispatch.rs"];
+
 /// What `Viewer::run` does for a command, as the code that does it is written, and the files
 /// besides `dispatch.rs` that may write it, each for a reason that is no command.
 const ACTIONS: &[(&str, &[(&str, &str)])] = &[
     (
         ".begin_download(",
-        &[("export.rs", "an export with no app to save it")],
+        &[("slides/export.rs", "an export with no app to save it")],
     ),
     (".next_hit(", &[]),
     ("find_focus = true", &[]),
@@ -1312,7 +1318,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         let mut used = BTreeSet::new();
         for (file, source) in SOURCES {
             let calls = code_lines(source).filter(|l| l.contains(action)).count();
-            if calls == 0 || *file == "dispatch.rs" {
+            if calls == 0 || DISPATCH.contains(file) {
                 continue;
             }
             assert!(
@@ -1324,9 +1330,11 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         for (file, reason) in *allowed {
             assert!(used.contains(file), "{action} in {file} ({reason}) is gone");
         }
-        let dispatch = SOURCES.iter().find(|(f, _)| *f == "dispatch.rs").unwrap().1;
         assert!(
-            code_lines(dispatch).any(|l| l.contains(action)),
+            SOURCES
+                .iter()
+                .filter(|(f, _)| DISPATCH.contains(f))
+                .any(|(_, source)| code_lines(source).any(|l| l.contains(action))),
             "{action} is not in Viewer::run"
         );
     }
@@ -1372,7 +1380,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("normal.rs", "StatusPress::Command(command) => {"),
         ("normal.rs", "self.run(ctx, command)"),
         ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
-        ("gestures.rs", "Some(command) => self.run(ctx, command)"),
+        ("slides/gestures.rs", "Some(command) => self.run(ctx, command)"),
         (
             "sorter.rs",
             "self.run(ui.ctx(), Command::Product(ViewerCommand::Normal))",
