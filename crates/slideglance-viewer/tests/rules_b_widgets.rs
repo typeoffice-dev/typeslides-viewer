@@ -1,7 +1,7 @@
 //! How the apps' widgets are kept (viewer.md 「모양」 위젯): written once, in the look when both
-//! apps use them, in the shared panels' widget module when the panels draw them, and in the
-//! viewer's component module when only the viewer does, each named in a catalogue with the mockup
-//! drawing it follows, and UI text laid out by egui alone.
+//! apps use them, in a panels' widget module (the shared panels' or the presentation's) when the
+//! panels draw them, and in the viewer's component module when only the viewer does, each named
+//! in a catalogue with the mockup drawing it follows, and UI text laid out by egui alone.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -9,6 +9,7 @@ use std::path::Path;
 use slideglance_panels::widgets::CATALOGUE as PANELS;
 use slideglance_viewer::components::CATALOGUE as VIEWER;
 use typecore_look::widgets::CATALOGUE as LOOK;
+use typecore_panels::widgets::CATALOGUE as CORE_PANELS;
 
 fn root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
@@ -46,7 +47,11 @@ fn types_of(folder: &Path) -> BTreeSet<String> {
 #[test]
 fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
     let look = types_of(&root().join("typecore-look/src/widgets"));
-    let panels = types_of(&root().join("slideglance-panels/src/widgets"));
+    let mut panels = types_of(&root().join("slideglance-panels/src/widgets"));
+    let core_panels = types_of(&root().join("typecore-panels/src/widgets"));
+    let twice: Vec<&String> = panels.intersection(&core_panels).collect();
+    assert!(twice.is_empty(), "defined in both panels crates: {twice:?}");
+    panels.extend(core_panels);
     let viewer = types_of(&root().join("slideglance-viewer/src/components"));
     assert!(
         look.len() > 20 && panels.len() > 5 && viewer.len() > 5,
@@ -64,7 +69,7 @@ fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
         assert!(twice.is_empty(), "defined in {what}: {twice:?}");
     }
     let in_look: BTreeSet<&str> = LOOK.iter().map(|e| e.widget).collect();
-    let in_panels: BTreeSet<&str> = PANELS.iter().map(|e| e.widget).collect();
+    let in_panels: BTreeSet<&str> = PANELS.iter().chain(CORE_PANELS).map(|e| e.widget).collect();
     let in_viewer: BTreeSet<&str> = VIEWER.iter().map(|e| e.widget).collect();
     assert_eq!(
         in_look.len(),
@@ -73,7 +78,7 @@ fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
     );
     assert_eq!(
         in_panels.len(),
-        PANELS.len(),
+        PANELS.len() + CORE_PANELS.len(),
         "a widget listed twice in the panels"
     );
     assert_eq!(
@@ -101,7 +106,7 @@ fn every_widget_names_the_mockup_drawing_it_follows() {
             entry.widget
         );
     }
-    for entry in PANELS {
+    for entry in PANELS.iter().chain(CORE_PANELS) {
         assert!(
             entry.mockup.trim().len() > 8,
             "the panels' {} names no mockup drawing",
@@ -121,7 +126,12 @@ fn every_widget_names_the_mockup_drawing_it_follows() {
 /// builder's text layout, which lays out slide text only.
 #[test]
 fn ui_text_is_laid_out_by_egui_and_only_slide_text_by_the_builder() {
-    for krate in ["typecore-look", "slideglance-panels", "slideglance-viewer"] {
+    for krate in [
+        "typecore-look",
+        "typecore-panels",
+        "slideglance-panels",
+        "slideglance-viewer",
+    ] {
         let manifest = std::fs::read_to_string(root().join(krate).join("Cargo.toml")).unwrap();
         let dependencies = manifest
             .split("[dev-dependencies]")

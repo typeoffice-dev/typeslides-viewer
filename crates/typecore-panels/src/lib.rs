@@ -19,6 +19,7 @@ pub mod shown;
 pub mod stepping;
 pub mod unlocking;
 pub mod web_address;
+pub mod widgets;
 
 mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));

@@ -26,15 +26,13 @@ use typecore_l10n::Args;
 
 use crate::DeckView;
 use crate::SlidesShownOf;
-use crate::keys::{
-    VIEWER_FIND_RESULT_NOTES, VIEWER_FIND_RESULT_SLIDE, VIEWER_FIND_RESULTS_NAME,
-    VIEWER_FIND_RESULTS_TITLE,
-};
-use crate::widgets::{FindResults, ResultRow, hit_mark};
+use crate::keys::{VIEWER_FIND_RESULT_NOTES, VIEWER_FIND_RESULT_SLIDE};
 use slideglance_registry::kinds::SLIDE;
 use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
+use typecore_panels::keys::{VIEWER_FIND_RESULTS_NAME, VIEWER_FIND_RESULTS_TITLE};
 use typecore_panels::shown::Shown;
+use typecore_panels::widgets::{FindResults, ResultRow, hit_mark};
 use typecore_registry::part::PartChanges;
 
 /// Both places a search looks.

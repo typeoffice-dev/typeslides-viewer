@@ -6,9 +6,6 @@
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
-//! - [`CommentsList`]: the comments pane's header, steps and thread cards.
-//! - [`FindResults`]: the find's results list over the slide area; [`hit_mark`] and
-//!   [`element_mark`]: the marks the find and a comment's element put on the slide.
 //! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`],
 //!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
 //!   controls, which the viewer's pane and the editor's pane each compose.
@@ -18,6 +15,9 @@
 //!   [`BlankScreen`], the black or white screen; [`ShowGrid`], the all-slides grid; [`show_menu`]
 //!   and [`tool_menu`], the pen menu, the 「기타 슬라이드 쇼 옵션」 menu and the ink menu;
 //!   [`InkPick`], the picked stroke's outline.
+//!
+//! The comments list and the find's results list are the shared panels' widgets
+//! (`typecore_panels::widgets`).
 //!
 //! The show's end screen, tools bar and buttons, a medium's controls, the presenter view's parts,
 //! a command's button and a failed slide's card are the look's widgets (`typecore_look::widgets`).
@@ -30,8 +30,6 @@
 )]
 
 mod animation_parts;
-mod comments_list;
-mod find_results;
 mod ink;
 mod media_bar;
 mod notes_view;
@@ -60,8 +58,6 @@ pub use animation_parts::{
     EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField, class_color,
     class_icon, tag_places,
 };
-pub use comments_list::{CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard};
-pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use notes_view::NotesView;
 pub use presenter::PresenterLayout;
@@ -83,18 +79,7 @@ pub use show_parts::{
 };
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height};
 
-/// One widget of this module, as the look's catalogue lists its own: the widget, the values that
-/// shape it, and the mockup helper drawing the same part. The module's gallery test draws every
-/// one and fails when a widget this module defines is missing here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PanelWidget {
-    /// The widget.
-    pub widget: &'static str,
-    /// The values a caller passes to shape it.
-    pub parts: &'static [&'static str],
-    /// The mockup helper drawing the same part (editor `docs/design/mockup/parts/70-viewer.js`).
-    pub mockup: &'static str,
-}
+use typecore_panels::widgets::PanelWidget;
 
 /// Every widget of this module.
 pub const CATALOGUE: &[PanelWidget] = &[
@@ -112,21 +97,6 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "NotesView",
         parts: &[],
         mockup: "vwNotes (.notes.ro)",
-    },
-    PanelWidget {
-        widget: "CommentsList",
-        parts: &[
-            "ThreadCard",
-            "CommentsAnswer",
-            "CommentWriting",
-            "DraftCard",
-        ],
-        mockup: "vgComments (.pn-pane, .pn-th)",
-    },
-    PanelWidget {
-        widget: "FindResults",
-        parts: &["ResultRow"],
-        mockup: "「뷰어 · 슬라이드에서 찾기」's .vw-fres",
     },
     PanelWidget {
         widget: "AnimationTag",
