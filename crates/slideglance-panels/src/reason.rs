@@ -60,25 +60,7 @@ impl ProductReasons for SlidesReasons {
 /// Why a slide could not be drawn.
 #[must_use]
 pub fn canvas_error(error: &CanvasError) -> Message {
-    match error {
-        CanvasError::Render(e) => render_error(e),
-        CanvasError::NoSlide(_)
-        | CanvasError::MissingFace(_)
-        | CanvasError::Raster(_)
-        | CanvasError::Stopped
-        // Only edit mode's words drawn before they are built fail so.
-        | CanvasError::Merge(_)
-        // Only edit mode's picture drawn from the pixels of its corrections' drag fails so.
-        | CanvasError::Retouch(_)
-        | CanvasError::ImageTable
-        // Only a host's request for pixels fails so; no screen draws it.
-        | CanvasError::BadWidth(_)
-        | CanvasError::NoSize
-        | CanvasError::Busy
-        // The presentation's own refusals: a position of the show, a layout only a layout
-        // gallery asks for.
-        | CanvasError::Product(_) => Message::from(keys::VIEWER_REASON_SLIDE),
-    }
+    shared::canvas_error(error, &REASON_TEXTS)
 }
 
 /// Why the renderer refused a slide.

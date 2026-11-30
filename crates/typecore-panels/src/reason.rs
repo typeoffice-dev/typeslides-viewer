@@ -7,6 +7,7 @@
 //! refuses of its own is told by the product ([`ProductReasons`]), and the sentences that name the
 //! product's documents are keys of the product's own strings ([`ReasonTexts`]).
 
+use typecore_canvas::CanvasError;
 use typecore_doc::DocError;
 use typecore_l10n::{Args, Key, Message};
 use typecore_package::{CryptoError, Limit, LimitExceeded};
@@ -38,6 +39,29 @@ pub trait ProductReasons {
 
     /// Why the product refused `error` of its own (`DocError::Product`).
     fn product_error(&self, error: &DocError) -> Message;
+}
+
+/// Why a page could not be drawn.
+#[must_use]
+pub fn canvas_error(error: &CanvasError, texts: &ReasonTexts) -> Message {
+    match error {
+        CanvasError::Render(e) => render_error(e, texts),
+        CanvasError::NoSlide(_)
+        | CanvasError::MissingFace(_)
+        | CanvasError::Raster(_)
+        | CanvasError::Stopped
+        // Only edit mode's words drawn before they are built fail so.
+        | CanvasError::Merge(_)
+        // Only edit mode's picture drawn from the pixels of its corrections' drag fails so.
+        | CanvasError::Retouch(_)
+        | CanvasError::ImageTable
+        // Only a host's request for pixels fails so; no screen draws it.
+        | CanvasError::BadWidth(_)
+        | CanvasError::NoSize
+        | CanvasError::Busy
+        // The product's own refusals: a page it does not draw for the place asked.
+        | CanvasError::Product(_) => Message::from(texts.page_unreadable),
+    }
 }
 
 /// Why the renderer refused a page.
