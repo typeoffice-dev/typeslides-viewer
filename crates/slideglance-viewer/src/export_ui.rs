@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use egui::{Context, Ui, Widget};
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Key, Localizer, Message, ScreenText};
 use typecore_look::Look;
 use typecore_look::tokens::dialog::EXPORT_WIDTH;
@@ -16,9 +17,9 @@ use typecore_look::widgets::{
 
 use crate::App;
 use crate::Viewer;
+use crate::commands::{Command, ViewerCommands};
 use crate::download::download_spec;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
-use crate::font_fetch::After;
 use crate::fonts_ui::fonts_spec;
 use crate::hosts::{ExportDialog, SlidesDialog, ViewerDialog, failure_body, failure_spec};
 use crate::keys::{
@@ -113,10 +114,10 @@ impl Viewer {
                     Some(SlidesDialog::KeepInk) | None => keep_ink_spec(l10n),
                 },
                 ViewerDialog::Failure(_) => failure_spec(l10n),
-                ViewerDialog::Fonts(id) => match After::from_id(id) {
-                    Some(after) => fonts_spec(l10n, after),
-                    None => fonts_spec(l10n, After::Pdf),
-                },
+                ViewerDialog::Fonts(id) => fonts_spec(
+                    l10n,
+                    Command::from_id(id).is_none_or(|c| c == Command::Core(CoreCommand::ExportPdf)),
+                ),
                 ViewerDialog::Download(form) => download_spec(l10n, form),
                 ViewerDialog::Password(_) => password_spec(l10n),
                 ViewerDialog::Unverified(_) => unverified_spec(l10n),

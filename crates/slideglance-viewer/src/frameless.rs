@@ -57,7 +57,7 @@ use crate::App;
 use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::dispatch::DispatchCore;
-use crate::font_fetch::After;
+use crate::fonts_ui::FontsUiCore;
 use crate::refusal::{OpenRefusal, SlidesRefusal};
 use crate::{View, Viewer};
 use slideglance_panels::SlidesShownOf;
@@ -673,7 +673,7 @@ impl Viewer {
     /// groups that were not fetched, the viewer asks first (a `fonts` prompt) and this answers
     /// `false`; once the question is answered [`App::take_pdf_ready`] says the host may go on.
     pub fn begin_pdf(&mut self) -> bool {
-        !self.ask_fonts_before(After::Pdf)
+        !self.ask_fonts_before(Command::Core(CoreCommand::ExportPdf))
     }
 
     /// How many steps the slide the show stands on has; 0 with no show or on its end screen.

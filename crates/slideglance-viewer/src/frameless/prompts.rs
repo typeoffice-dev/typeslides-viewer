@@ -8,8 +8,9 @@ use egui::Context;
 use super::CallError;
 use super::args::CallArgs;
 use crate::Viewer;
-use crate::font_fetch::After;
+use crate::dispatch::DispatchCore;
 use crate::fonts_ui::FontChoice;
+use crate::fonts_ui::FontsUiCore;
 use crate::hosts::{SlidesDialog, ViewerDialog};
 
 /// Which question the viewer asks.
@@ -185,7 +186,7 @@ impl Viewer {
             (PromptKind::KeepInk, Reply::Cancel) => self.answer_keep_ink(false),
             (PromptKind::Fonts, Reply::Fonts(choice)) => {
                 if let ViewerDialog::Fonts(id) = dialog
-                    && let Some(after) = After::from_id(id)
+                    && let Some(after) = self.command_of(id)
                 {
                     self.answer_fonts(ctx, after, choice);
                 }
