@@ -1428,7 +1428,7 @@ checksum = "9eb1aa714776b75c7e67e1da744b81a129b3ff919c8712b5e1b32252c1f07cc7"
 [[package]]
 name = "emf-core"
 version = "0.1.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "embedded-io 0.7.1",
  "snafu",
@@ -2905,7 +2905,7 @@ dependencies = [
 [[package]]
 name = "kurbo"
 version = "0.13.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "arrayvec",
  "euclid",
@@ -5191,7 +5191,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "slideglance-author"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "oxc",
  "schemars",
@@ -5210,57 +5210,35 @@ dependencies = [
  "egui_kittest",
  "image",
  "libm",
- "slideglance-color",
  "slideglance-doc",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-image",
- "slideglance-layout",
  "slideglance-model",
  "slideglance-playback",
- "slideglance-raster",
  "slideglance-registry",
  "slideglance-render",
  "slideglance-session",
  "slideglance-text",
- "slideglance-units",
  "sysinfo",
  "typecore-canvas",
+ "typecore-color",
  "typecore-compose",
  "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
+ "typecore-layout",
  "typecore-model",
+ "typecore-raster",
  "typecore-registry",
  "typecore-render",
  "typecore-session",
  "typecore-text",
-]
-
-[[package]]
-name = "slideglance-color"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "libm",
-]
-
-[[package]]
-name = "slideglance-data"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "csv",
- "encoding_rs",
- "flate2",
- "quick-xml 0.42.0",
- "serde_json",
- "slideglance-ooxml",
- "zip",
+ "typecore-units",
 ]
 
 [[package]]
 name = "slideglance-doc"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "base64",
  "libm",
@@ -5272,36 +5250,25 @@ dependencies = [
  "serde_json",
  "sha2",
  "slideglance-author",
- "slideglance-color",
- "slideglance-data",
- "slideglance-font",
- "slideglance-layout",
- "slideglance-math",
  "slideglance-model",
- "slideglance-ooxml",
  "slideglance-pptx",
  "slideglance-registry",
  "slideglance-script",
  "slideglance-text",
- "slideglance-units",
  "typecore-author",
+ "typecore-color",
+ "typecore-data",
  "typecore-doc",
+ "typecore-font",
+ "typecore-layout",
+ "typecore-math",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-package",
  "typecore-registry",
  "typecore-script",
  "typecore-text",
-]
-
-[[package]]
-name = "slideglance-draw"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "kurbo",
- "libm",
- "slideglance-color",
- "slideglance-units",
+ "typecore-units",
 ]
 
 [[package]]
@@ -5311,153 +5278,53 @@ dependencies = [
  "eframe",
  "egui",
  "js-sys",
- "slideglance-font",
  "slideglance-viewer",
  "typecore-app",
  "typecore-commands",
  "typecore-embed",
+ "typecore-font",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
 ]
 
 [[package]]
-name = "slideglance-emf"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "emf-core",
-]
-
-[[package]]
-name = "slideglance-font"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "rustybuzz",
- "self_cell",
- "sha2",
- "slideglance-units",
- "ttf-parser",
- "unicode-bidi",
- "unicode-normalization",
- "unicode-segmentation",
- "wuff",
-]
-
-[[package]]
-name = "slideglance-formulary"
-version = "0.3.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "harfrust 0.14.0",
- "read-fonts 0.45.1",
- "roxmltree",
- "skrifa 0.48.0",
-]
-
-[[package]]
-name = "slideglance-image"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "gif",
- "image",
- "libm",
- "openreadout-jpegxr",
- "png",
- "roxmltree",
- "slideglance-color",
- "slideglance-draw",
- "tiff",
- "usvg",
- "zune-jpeg",
-]
-
-[[package]]
 name = "slideglance-lang"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "schemars",
  "serde",
  "serde_json",
  "sha2",
  "slideglance-author",
- "slideglance-color",
- "slideglance-data",
  "slideglance-doc",
- "slideglance-font",
- "slideglance-layout",
  "slideglance-model",
- "slideglance-ooxml",
  "slideglance-pptx",
  "slideglance-registry",
- "slideglance-units",
  "typecore-author",
+ "typecore-color",
+ "typecore-data",
  "typecore-doc",
+ "typecore-font",
  "typecore-lang",
+ "typecore-layout",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-registry",
-]
-
-[[package]]
-name = "slideglance-layout"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "libm",
- "slideglance-ooxml",
- "slideglance-units",
- "taffy",
- "typecore-model",
- "typecore-text",
-]
-
-[[package]]
-name = "slideglance-math"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "pulldown-latex",
- "quick-xml 0.42.0",
- "regex",
- "roxmltree",
- "slideglance-formulary",
- "slideglance-ooxml",
- "slideglance-units",
- "thiserror 2.0.21",
- "ttf-parser",
+ "typecore-units",
 ]
 
 [[package]]
 name = "slideglance-model"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "quick-xml 0.42.0",
- "slideglance-color",
- "slideglance-ooxml",
- "slideglance-ooxml-derive",
+ "typecore-color",
  "typecore-model",
-]
-
-[[package]]
-name = "slideglance-ooxml"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "quick-xml 0.42.0",
-]
-
-[[package]]
-name = "slideglance-ooxml-derive"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.9",
+ "typecore-ooxml",
+ "typecore-ooxml-derive",
 ]
 
 [[package]]
@@ -5473,10 +5340,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slideglance-canvas",
- "slideglance-color",
  "slideglance-doc",
- "slideglance-draw",
- "slideglance-font",
  "slideglance-model",
  "slideglance-playback",
  "slideglance-pptx",
@@ -5484,7 +5348,10 @@ dependencies = [
  "slideglance-render",
  "slideglance-session",
  "typecore-canvas",
+ "typecore-color",
  "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
@@ -5501,38 +5368,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "slideglance-pdf"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "libm",
- "miniz_oxide 0.9.1",
- "pdf-writer",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-image",
- "slideglance-raster",
- "subsetter",
- "ttf-parser",
- "typecore-text",
-]
-
-[[package]]
 name = "slideglance-playback"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "libm",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-image",
  "slideglance-model",
- "slideglance-ooxml",
  "slideglance-render",
  "slideglance-text",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-render",
  "typecore-text",
 ]
@@ -5540,7 +5389,7 @@ dependencies = [
 [[package]]
 name = "slideglance-pptx"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "aes",
  "base64",
@@ -5552,37 +5401,19 @@ dependencies = [
  "quick-xml 0.42.0",
  "sha1",
  "sha2",
- "slideglance-color",
  "slideglance-model",
- "slideglance-ooxml",
- "slideglance-units",
+ "typecore-color",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-package",
+ "typecore-units",
  "zip",
-]
-
-[[package]]
-name = "slideglance-raster"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
-dependencies = [
- "blake3",
- "fearless_simd 0.7.0",
- "libm",
- "png",
- "sha2",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-image",
- "typecore-text",
- "vello_cpu 0.3.0",
 ]
 
 [[package]]
 name = "slideglance-registry"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "libm",
  "quick-xml 0.42.0",
@@ -5590,41 +5421,41 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "slideglance-color",
- "slideglance-image",
- "slideglance-layout",
  "slideglance-model",
- "slideglance-ooxml",
- "slideglance-units",
+ "typecore-color",
+ "typecore-image",
+ "typecore-layout",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-registry",
+ "typecore-units",
 ]
 
 [[package]]
 name = "slideglance-render"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "libm",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-image",
  "slideglance-model",
- "slideglance-ooxml",
  "slideglance-registry",
  "slideglance-text",
- "slideglance-units",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-registry",
  "typecore-render",
  "typecore-text",
+ "typecore-units",
 ]
 
 [[package]]
 name = "slideglance-script"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "slideglance-author",
  "slideglance-registry",
@@ -5644,8 +5475,6 @@ dependencies = [
  "sha2",
  "slideglance-author",
  "slideglance-doc",
- "slideglance-font",
- "slideglance-image",
  "slideglance-lang",
  "slideglance-model",
  "slideglance-pptx",
@@ -5653,6 +5482,8 @@ dependencies = [
  "typecore-apphost",
  "typecore-author",
  "typecore-doc",
+ "typecore-font",
+ "typecore-image",
  "typecore-lang",
  "typecore-model",
  "typecore-package",
@@ -5669,27 +5500,22 @@ dependencies = [
 [[package]]
 name = "slideglance-text"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "icu_provider_blob",
  "icu_segmenter",
  "libm",
  "sha2",
- "slideglance-draw",
- "slideglance-font",
  "slideglance-model",
- "slideglance-units",
  "ttf-parser",
+ "typecore-draw",
+ "typecore-font",
  "typecore-model",
  "typecore-text",
+ "typecore-units",
  "unicode-normalization",
  "unicode-segmentation",
 ]
-
-[[package]]
-name = "slideglance-units"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
 
 [[package]]
 name = "slideglance-viewer"
@@ -5715,13 +5541,9 @@ dependencies = [
  "sha2",
  "slideglance-author",
  "slideglance-canvas",
- "slideglance-color",
  "slideglance-doc",
- "slideglance-draw",
- "slideglance-font",
  "slideglance-model",
  "slideglance-panels",
- "slideglance-pdf",
  "slideglance-playback",
  "slideglance-pptx",
  "slideglance-registry",
@@ -5730,14 +5552,18 @@ dependencies = [
  "typecore-app",
  "typecore-apphost",
  "typecore-canvas",
+ "typecore-color",
  "typecore-commands",
  "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
  "typecore-model",
  "typecore-package",
  "typecore-panels",
+ "typecore-pdf",
  "typecore-registry",
  "typecore-render",
  "typecore-session",
@@ -5766,7 +5592,6 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "opener",
  "rfd",
- "slideglance-font",
  "slideglance-session",
  "slideglance-viewer",
  "sys-locale",
@@ -5776,6 +5601,7 @@ dependencies = [
  "typecore-apphost",
  "typecore-commands",
  "typecore-desktop",
+ "typecore-font",
  "typecore-l10n",
  "typecore-look",
  "windows",
@@ -5790,7 +5616,6 @@ dependencies = [
  "js-sys",
  "log",
  "slideglance-doc",
- "slideglance-font",
  "slideglance-session",
  "slideglance-viewer",
  "typecore-about-build",
@@ -5798,6 +5623,7 @@ dependencies = [
  "typecore-apphost",
  "typecore-commands",
  "typecore-doc",
+ "typecore-font",
  "typecore-l10n",
  "typecore-look",
  "typecore-web",
@@ -6320,7 +6146,7 @@ dependencies = [
 [[package]]
 name = "ttf-parser"
 version = "0.25.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "core_maths",
  "libm",
@@ -6358,11 +6184,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "slideglance-font",
  "typecore-apphost",
  "typecore-canvas",
  "typecore-commands",
  "typecore-doc",
+ "typecore-font",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
@@ -6398,7 +6224,7 @@ dependencies = [
 [[package]]
 name = "typecore-author"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "oxc",
  "schemars",
@@ -6413,18 +6239,26 @@ version = "0.1.0-preview.23"
 dependencies = [
  "egui",
  "libm",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-layout",
- "slideglance-raster",
- "slideglance-units",
+ "typecore-color",
  "typecore-compose",
  "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-layout",
  "typecore-model",
+ "typecore-raster",
  "typecore-registry",
  "typecore-render",
  "typecore-text",
+ "typecore-units",
+]
+
+[[package]]
+name = "typecore-color"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "libm",
 ]
 
 [[package]]
@@ -6440,7 +6274,21 @@ name = "typecore-compose"
 version = "0.1.0-preview.23"
 dependencies = [
  "egui",
- "slideglance-font",
+ "typecore-font",
+]
+
+[[package]]
+name = "typecore-data"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "csv",
+ "encoding_rs",
+ "flate2",
+ "quick-xml 0.42.0",
+ "serde_json",
+ "typecore-ooxml",
+ "zip",
 ]
 
 [[package]]
@@ -6456,11 +6304,11 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "rfd",
- "slideglance-font",
  "tempfile",
  "typecore-app",
  "typecore-apphost",
  "typecore-commands",
+ "typecore-font",
  "typecore-l10n",
  "windows",
 ]
@@ -6468,22 +6316,33 @@ dependencies = [
 [[package]]
 name = "typecore-doc"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "nix",
  "schemars",
  "serde",
  "serde_json",
  "sha2",
- "slideglance-data",
- "slideglance-font",
- "slideglance-units",
  "typecore-author",
+ "typecore-data",
+ "typecore-font",
  "typecore-model",
  "typecore-package",
  "typecore-registry",
  "typecore-script",
  "typecore-text",
+ "typecore-units",
+]
+
+[[package]]
+name = "typecore-draw"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "kurbo",
+ "libm",
+ "typecore-color",
+ "typecore-units",
 ]
 
 [[package]]
@@ -6493,12 +6352,65 @@ dependencies = [
  "eframe",
  "egui",
  "js-sys",
- "slideglance-font",
  "typecore-app",
  "typecore-commands",
+ "typecore-font",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "typecore-emf"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "emf-core",
+]
+
+[[package]]
+name = "typecore-font"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "rustybuzz",
+ "self_cell",
+ "sha2",
+ "ttf-parser",
+ "typecore-units",
+ "unicode-bidi",
+ "unicode-normalization",
+ "unicode-segmentation",
+ "wuff",
+]
+
+[[package]]
+name = "typecore-formulary"
+version = "0.3.0"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "harfrust 0.14.0",
+ "read-fonts 0.45.1",
+ "roxmltree",
+ "skrifa 0.48.0",
+]
+
+[[package]]
+name = "typecore-image"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "gif",
+ "image",
+ "libm",
+ "openreadout-jpegxr",
+ "png",
+ "roxmltree",
+ "tiff",
+ "typecore-color",
+ "typecore-draw",
+ "usvg",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -6528,20 +6440,33 @@ dependencies = [
 [[package]]
 name = "typecore-lang"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "erased-serde",
  "roxmltree",
  "schemars",
  "serde",
  "serde_json",
- "slideglance-data",
- "slideglance-font",
  "typecore-author",
+ "typecore-data",
  "typecore-doc",
+ "typecore-font",
  "typecore-model",
  "typecore-registry",
  "zip",
+]
+
+[[package]]
+name = "typecore-layout"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "libm",
+ "taffy",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-text",
+ "typecore-units",
 ]
 
 [[package]]
@@ -6554,9 +6479,9 @@ dependencies = [
  "image",
  "libm",
  "serde_json",
- "slideglance-font",
  "typecore-apphost",
  "typecore-compose",
+ "typecore-font",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
@@ -6566,9 +6491,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "typecore-math"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "pulldown-latex",
+ "quick-xml 0.42.0",
+ "regex",
+ "roxmltree",
+ "thiserror 2.0.21",
+ "ttf-parser",
+ "typecore-formulary",
+ "typecore-ooxml",
+ "typecore-units",
+]
+
+[[package]]
 name = "typecore-model"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "blake3",
  "kurbo",
@@ -6576,16 +6517,34 @@ dependencies = [
  "linesweeper",
  "quick-xml 0.42.0",
  "regex",
- "slideglance-color",
- "slideglance-ooxml",
- "slideglance-ooxml-derive",
- "slideglance-units",
+ "typecore-color",
+ "typecore-ooxml",
+ "typecore-ooxml-derive",
+ "typecore-units",
+]
+
+[[package]]
+name = "typecore-ooxml"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "quick-xml 0.42.0",
+]
+
+[[package]]
+name = "typecore-ooxml-derive"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
 ]
 
 [[package]]
 name = "typecore-package"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "aes",
  "base64",
@@ -6596,8 +6555,8 @@ dependencies = [
  "quick-xml 0.42.0",
  "sha1",
  "sha2",
- "slideglance-ooxml",
  "typecore-model",
+ "typecore-ooxml",
  "zip",
 ]
 
@@ -6610,10 +6569,10 @@ dependencies = [
  "jiff",
  "libc",
  "rustix 1.1.5",
- "slideglance-draw",
- "slideglance-font",
  "typecore-canvas",
  "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
@@ -6627,47 +6586,83 @@ dependencies = [
 ]
 
 [[package]]
+name = "typecore-pdf"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "libm",
+ "miniz_oxide 0.9.1",
+ "pdf-writer",
+ "subsetter",
+ "ttf-parser",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
+ "typecore-raster",
+ "typecore-text",
+]
+
+[[package]]
+name = "typecore-raster"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
+dependencies = [
+ "blake3",
+ "fearless_simd 0.7.0",
+ "libm",
+ "png",
+ "sha2",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
+ "typecore-text",
+ "vello_cpu 0.3.0",
+]
+
+[[package]]
 name = "typecore-registry"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "quick-xml 0.42.0",
  "schemars",
  "serde",
  "serde_json",
- "slideglance-color",
- "slideglance-image",
- "slideglance-layout",
- "slideglance-ooxml",
- "slideglance-units",
+ "typecore-color",
+ "typecore-image",
+ "typecore-layout",
  "typecore-model",
+ "typecore-ooxml",
+ "typecore-units",
 ]
 
 [[package]]
 name = "typecore-render"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "base64",
  "gltf",
  "libm",
  "roxmltree",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-emf",
- "slideglance-font",
- "slideglance-image",
- "slideglance-math",
- "slideglance-ooxml",
- "slideglance-units",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-emf",
+ "typecore-font",
+ "typecore-image",
+ "typecore-math",
  "typecore-model",
+ "typecore-ooxml",
  "typecore-text",
+ "typecore-units",
 ]
 
 [[package]]
 name = "typecore-script"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "rquickjs",
  "typecore-author",
@@ -6683,10 +6678,10 @@ dependencies = [
  "log",
  "notify",
  "sha2",
- "slideglance-font",
- "slideglance-image",
  "typecore-apphost",
  "typecore-doc",
+ "typecore-font",
+ "typecore-image",
  "typecore-lang",
  "typecore-model",
  "typecore-package",
@@ -6700,23 +6695,28 @@ dependencies = [
 [[package]]
 name = "typecore-text"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "icu_provider_blob",
  "icu_segmenter",
  "libm",
  "sha2",
- "slideglance-color",
- "slideglance-draw",
- "slideglance-font",
- "slideglance-math",
- "slideglance-ooxml",
- "slideglance-units",
  "ttf-parser",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-math",
  "typecore-model",
+ "typecore-ooxml",
+ "typecore-units",
  "unicode-normalization",
  "unicode-segmentation",
 ]
+
+[[package]]
+name = "typecore-units"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 
 [[package]]
 name = "typecore-web"
@@ -7827,7 +7827,7 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5e31abe05edf1a63a730edc168328e875d3b3c54#5e31abe05edf1a63a730edc168328e875d3b3c54"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=62dd4527d3f9add698f64caffeec5358735c7d44#62dd4527d3f9add698f64caffeec5358735c7d44"
 dependencies = [
  "ahash",
  "android-activity",
