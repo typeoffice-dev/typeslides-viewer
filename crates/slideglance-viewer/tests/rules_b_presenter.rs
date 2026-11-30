@@ -10,11 +10,11 @@ use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::VIEWER_PRESENTER_NEXT_HEADING;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::{View, resources};
 use support::{Framed, deck_in, framed_stepping, scratch, settle, viewer_in};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

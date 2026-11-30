@@ -26,10 +26,10 @@ use typecore_session::BuildState;
 #[path = "../tests/support/board.rs"]
 mod board;
 
-use crate::AppCore;
 use crate::Viewer;
 use crate::components::test_app_fonts;
-use crate::refusal::Reading;
+use typecore_app::AppCore;
+use typecore_app::refusal::Reading;
 
 struct State {
     viewer: Viewer,
@@ -43,7 +43,7 @@ fn building() {
     let mut viewer = Viewer::default();
     viewer.set_language(Language::Korean);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
-    viewer.app.reading = Some(Reading {
+    *viewer.app.reading_mut() = Some(Reading {
         name: "분기 보고".to_owned(),
         kind: FOLDER,
         read: 0,
@@ -94,7 +94,7 @@ fn touch_frame(making: bool, size: (f32, f32)) -> Harness<'static, State> {
     let mut viewer = Viewer::default();
     viewer.set_language(Language::Korean);
     viewer.set_touch_input(true);
-    viewer.app.reading = Some(Reading {
+    *viewer.app.reading_mut() = Some(Reading {
         // The web page reads a file the browser names, with its extension.
         name: "2026 사업계획.pptx".to_owned(),
         kind: PPTX,

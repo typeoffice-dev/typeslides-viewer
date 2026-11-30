@@ -12,16 +12,16 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use image::RgbaImage;
 use slideglance_panels::keys::VIEWER_ANIMATIONS_ROW;
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{
     CallArgs, CallError, EffectInfo, EffectsEnd, EffectsError, FrameEvent,
 };
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, settle, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_session::Session;
 

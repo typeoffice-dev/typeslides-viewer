@@ -14,13 +14,13 @@ use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::media::HostCommand;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, rewrite, with_presentation_properties};
 use support::media::{CLIP, Recorder, TONE};
 use support::{Framed, framed, scratch, settle, viewer_in};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 use typecore_session::Session;
 

@@ -5,7 +5,6 @@
 //! panels', which this module re-exports.
 //!
 //! - [`AnimationList`]: the viewer's animation pane.
-//! - [`FontGroupTable`]: the font groups of the fonts page.
 //! - [`ShortcutSheet`]: the keyboard shortcuts page.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
@@ -16,13 +15,9 @@
 )]
 
 mod animations;
-mod font_table;
-mod scroll_bars;
 mod shortcut_sheet;
 
 pub use animations::{AnimationList, AnimationNames, AnimationsAnswer, EditPane, PaneEdit};
-pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
-pub use scroll_bars::SlideScrollBars;
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub use slideglance_panels::widgets::{
     BarContent, BarGrip, BarRule, BlankScreen, GridKey, GridSlide, InkDotButton, InkLayer, InkPick,
@@ -35,10 +30,8 @@ pub use slideglance_panels::widgets::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     ShowToolButton, ShowTools, StripTile, TriggerSpot, allocate_item, named_extra,
 };
-pub(crate) use typecore_look::widgets::{
-    AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
-};
 pub use typecore_look::widgets::{BuildFailure, CommandButton, ErrorRow, FailedPage, Place};
+pub(crate) use typecore_look::widgets::{PageTitle, SettingGroup};
 
 #[cfg(test)]
 mod gallery;

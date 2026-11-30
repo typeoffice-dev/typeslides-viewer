@@ -29,7 +29,9 @@ use typecore_look::pace::ask_next_frame;
 use typecore_look::widgets::{Edge, Sheet, Surface, WindowLayout};
 
 use crate::Viewer;
-use crate::components::{AnimationList, AnimationNames, AnimationsAnswer};
+use crate::components::AnimationList;
+use crate::components::AnimationNames;
+use crate::components::AnimationsAnswer;
 use crate::frameless::{EffectsEnd, EffectsError, FrameEvent};
 use crate::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_LEFT_OUT,

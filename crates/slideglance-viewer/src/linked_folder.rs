@@ -23,7 +23,10 @@ use typecore_l10n::{Args, Message};
 use typecore_panels::shown::Shown;
 use typecore_panels::stepping::step_for_a_frame;
 
-use crate::{Viewer, keys, reason, render_language};
+use crate::Viewer;
+use crate::keys;
+use crate::reason;
+use typecore_app::render_language;
 
 /// The last segment of a path below the folder shown.
 fn name_of(path: &str) -> String {

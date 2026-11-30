@@ -19,8 +19,9 @@ use std::task::{Context as TaskContext, Poll, Wake, Waker};
 use eframe::egui::Context;
 use rfd::AsyncFileDialog;
 use slideglance_session::PPTX_EXTENSIONS;
+use slideglance_viewer::Viewer;
 use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
-use slideglance_viewer::{LocationRequest, Viewer};
+use typecore_app::export::LocationRequest;
 
 /// The answer of a dialog shown: the path the user chose, or `None` when they cancelled.
 pub type Answer = Pin<Box<dyn Future<Output = Option<PathBuf>>>>;
@@ -206,7 +207,7 @@ mod tests {
     use std::rc::Rc;
 
     use slideglance_viewer::commands::Command;
-    use slideglance_viewer::dispatch::DispatchCore;
+    use typecore_app::dispatch::DispatchCore;
     use typecore_commands::CoreCommand;
 
     use super::*;

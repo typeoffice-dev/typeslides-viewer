@@ -24,14 +24,14 @@ use egui::{
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
-use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
     readable_fonts, resources,
 };
+use typecore_app::AppCore;
+use typecore_app::refusal::RefusalCore;
 use typecore_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
 use typecore_l10n::{Language, Localizer, Message};
 use typecore_package::deferred::PackageOrigin;

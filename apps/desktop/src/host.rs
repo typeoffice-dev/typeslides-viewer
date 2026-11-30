@@ -34,20 +34,20 @@ use eframe::egui::{
     Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, ViewportInfo,
 };
 use slideglance_font::{AppFonts, InstalledFonts};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
 #[cfg(target_os = "macos")]
 use slideglance_viewer::keys::VIEWER_MENU_FAILED;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::recent::RecentEntry;
 use slideglance_viewer::settings::Settings;
-use slideglance_viewer::settings::SettingsCore;
-use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_app::font_store::FontStore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::settings::SettingsCore;
 use typecore_app::window_place::{Display, WindowPlaces, WindowTracker, read_places};
+use typecore_app::windows::WindowRequest;
 use typecore_app::windows::{OpenIn, OpenWindow, next_window, open_in};
+use typecore_apphost::recent::RecentEntry;
 use typecore_l10n::Language;
 #[cfg(target_os = "macos")]
 use typecore_l10n::Message;

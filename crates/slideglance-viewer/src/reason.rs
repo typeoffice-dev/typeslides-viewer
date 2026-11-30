@@ -24,6 +24,7 @@ pub use slideglance_panels::reason::{
 
 use crate::keys;
 use crate::pptx_export::PptxExportError;
+use typecore_app::keys::{VIEWER_REASON_FOLDER_UNREADABLE, VIEWER_REASON_WRITE};
 
 /// Why the presentation could not be exported as PPTX.
 #[must_use]
@@ -44,9 +45,9 @@ pub fn session_error(error: &SessionError) -> Message {
         SessionError::Locked { .. } => Message::from(keys::VIEWER_REASON_LOCKED),
         // A browser folder the browser refused to read or write.
         #[cfg(target_arch = "wasm32")]
-        SessionError::Browser { .. } => Message::from(keys::VIEWER_REASON_FOLDER_UNREADABLE),
+        SessionError::Browser { .. } => Message::from(VIEWER_REASON_FOLDER_UNREADABLE),
         #[cfg(not(target_arch = "wasm32"))]
-        SessionError::Io { .. } => Message::from(keys::VIEWER_REASON_FOLDER_UNREADABLE),
+        SessionError::Io { .. } => Message::from(VIEWER_REASON_FOLDER_UNREADABLE),
         #[cfg(not(target_arch = "wasm32"))]
         SessionError::Watch(_) => Message::from(keys::VIEWER_REASON_FOLDER_WATCH),
         SessionError::Asset(_) => Message::from(keys::VIEWER_REASON_ASSET),
@@ -107,7 +108,7 @@ pub fn ink_error(error: &SessionError) -> Message {
 pub fn write_error(error: &Error) -> Message {
     match error.kind() {
         ErrorKind::PermissionDenied => Message::from(keys::VIEWER_REASON_WRITE_DENIED),
-        _ => Message::from(keys::VIEWER_REASON_WRITE),
+        _ => Message::from(VIEWER_REASON_WRITE),
     }
 }
 
@@ -157,7 +158,7 @@ mod tests {
         );
         assert_eq!(
             ink_error(&io(ErrorKind::StorageFull)),
-            Message::from(keys::VIEWER_REASON_WRITE)
+            Message::from(VIEWER_REASON_WRITE)
         );
         assert_eq!(
             ink_error(&SlidesError::Unverified.into()),

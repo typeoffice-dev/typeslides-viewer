@@ -9,11 +9,12 @@ use egui::{Key, Modifiers, Role, Theme};
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::settings::{Appearance, Settings};
+use slideglance_viewer::settings::Settings;
 use slideglance_viewer::{View, Viewer, resources};
 use support::show::{key, run, show_in, viewer};
 use support::{frame_deck, framed, scratch, settle, viewer_in};
+use typecore_app::opening::OpeningCore;
+use typecore_apphost::appearance::Appearance;
 use typecore_l10n::{Language, Localizer};
 
 /// A press on a slide of the list with ⌘ held adds the slide to the picked ones, and one with ⇧

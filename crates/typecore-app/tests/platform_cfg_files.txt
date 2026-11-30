@@ -3,6 +3,22 @@
 # listed, or a listed file without one, fails the viewer's rules_a_screens, which reads this list
 # beside its own.
 # file | category
+app_data.rs | files
+dispatch.rs | window
+export/tests.rs | test
 font_fetch.rs | files
 font_store.rs | files
+fonts_ui.rs | availability
+hooks.rs | availability
+hosts.rs | dialog
 lib.rs | files
+normal.rs | availability
+refusal.rs | threads
+settings.rs | availability
+settings_fonts.rs | availability
+settings_ui.rs | availability
+shell.rs | files
+stepped.rs | threads
+test_app.rs | test
+unlocking.rs | files
+windows.rs | window

@@ -19,7 +19,9 @@ use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_panels::shown::Shown;
 use typecore_render::RenderError;
 
+use crate::keys::VIEWER_FONTS_MISSING_TITLE;
 use crate::{Viewer, keys, reason, shown_in_show};
+use typecore_app::keys::VIEWER_PDF_FAILURE;
 
 /// Why the deck could not be exported.
 #[derive(Debug)]
@@ -74,7 +76,7 @@ impl Notices {
         let titles = (0..count)
             .map(|i| {
                 l10n.text_with(
-                    keys::VIEWER_FONTS_MISSING_TITLE,
+                    VIEWER_FONTS_MISSING_TITLE,
                     &Args::new().number("number", (i + 1) as f64),
                 )
                 .as_str()
@@ -229,7 +231,7 @@ impl PdfExportError {
     #[must_use]
     pub fn message(&self) -> Message {
         Message::new(
-            keys::VIEWER_PDF_FAILURE,
+            VIEWER_PDF_FAILURE,
             Args::new().message("reason", self.reason()),
         )
     }

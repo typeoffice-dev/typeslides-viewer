@@ -7,12 +7,12 @@ use egui::Context;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::settings::OpenView;
-use slideglance_viewer::settings::SettingsCore;
-use slideglance_viewer::windows::WindowRequest;
 use support::{deck_in, framed, scratch, viewer_in};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::settings::SettingsCore;
+use typecore_app::windows::WindowRequest;
 use typecore_commands::CoreCommand;
 use typecore_l10n::Language;
 

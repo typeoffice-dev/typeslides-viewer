@@ -10,9 +10,9 @@ use std::fs;
 use std::path::Path;
 
 use slideglance_viewer::VIEWER;
-use slideglance_viewer::app_data::AppData;
 use typecore_app::app_log::{AppLog, LOG_FILES_KEPT, log_file};
 use typecore_app::window_place::{WindowPlaces, WindowTracker};
+use typecore_apphost::app_data::AppData;
 
 /// The file bound the test installs the log with, small enough to roll it over many times.
 const BOUND: u64 = 4096;

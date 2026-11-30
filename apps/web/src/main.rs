@@ -52,29 +52,33 @@ mod web {
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use js_sys::{Function, Promise, Reflect};
     use slideglance_session::{FOLDER, PPTX};
-    use slideglance_viewer::AppCore;
+    use slideglance_viewer::AheadLimits;
     use slideglance_viewer::VIEWER;
-    use slideglance_viewer::app_data::AppData;
+    use slideglance_viewer::View;
+    use slideglance_viewer::Viewer;
     use slideglance_viewer::commands::{Command, ViewerCommand};
-    use slideglance_viewer::dispatch::DispatchCore;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
         VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
         VIEWER_WEB_OPEN_FOLDER,
     };
-    use slideglance_viewer::recent::RecentKind;
-    use slideglance_viewer::refusal::RefusalCore;
-    use slideglance_viewer::settings::SettingsCore;
+    use slideglance_viewer::pptx_download_notice;
     use slideglance_viewer::web_media::WebMedia;
     use slideglance_viewer::web_page::fonts::Fonts;
     use slideglance_viewer::web_page::input::{
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
         fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
     };
-    use slideglance_viewer::{
-        AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
-    };
+    use typecore_app::AppCore;
+    use typecore_app::dispatch::DispatchCore;
+    use typecore_app::dispatch::OpenRequest;
+    use typecore_app::fonts_ui::place_message;
+    use typecore_app::refusal::OpenAgain;
+    use typecore_app::refusal::RefusalCore;
+    use typecore_app::settings::SettingsCore;
     use typecore_app::wheel::WheelEnds;
+    use typecore_apphost::app_data::AppData;
+    use typecore_apphost::recent::RecentKind;
     use typecore_commands::Chord;
     use typecore_commands::CoreCommand;
     use typecore_doc::Files;

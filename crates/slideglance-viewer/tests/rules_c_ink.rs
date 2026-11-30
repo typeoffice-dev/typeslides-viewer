@@ -5,14 +5,14 @@
 
 mod support;
 
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use support::draw::{drawing, opened, run, traces, until};
 use support::pointer::{drag, line};
 use support::viewer_in;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 
 /// The window's close waits for the write it asked: a stroke drawn and the window dropped at
 /// once is in the file when the file is opened again.

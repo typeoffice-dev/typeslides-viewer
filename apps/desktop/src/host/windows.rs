@@ -10,16 +10,16 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{Context, ViewportId};
 use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::VIEWER;
 use slideglance_viewer::Viewer;
-use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, commands};
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::settings::Startup;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_app::font_store::FontStore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::settings::Startup;
 use typecore_app::window_place::WindowPlaces;
+use typecore_apphost::app_data::AppData;
 use typecore_commands::CoreCommand;
 
 use crate::dialogs::Answered;

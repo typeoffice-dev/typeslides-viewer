@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use egui::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_STATE_HIDDEN;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{THUMBNAIL_WIDTH, resources};
 use support::{Framed, deck_in, framed, framed_unrun, scratch, settle, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer};
 
 /// The first list item's height: the preview of the first slide (its number beside it).

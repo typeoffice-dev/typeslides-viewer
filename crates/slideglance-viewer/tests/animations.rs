@@ -13,18 +13,18 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_PANE_NAME,
     VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_COMMAND_ANIMATIONS, VIEWER_SETTINGS_OPEN_ANIMATIONS,
 };
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
 

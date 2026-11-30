@@ -6,9 +6,9 @@ mod support;
 use egui::{Rect, Theme};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);

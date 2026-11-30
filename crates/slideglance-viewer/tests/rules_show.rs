@@ -11,10 +11,10 @@ use slideglance_panels::keys::{VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEW
 use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::resources;
 use support::Framed;
 use support::show::{key, run, show_in, viewer};
+use typecore_app::dispatch::DispatchCore;
 use typecore_l10n::{Language, Localizer};
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);

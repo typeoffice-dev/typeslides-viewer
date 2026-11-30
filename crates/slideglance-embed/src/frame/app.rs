@@ -8,20 +8,20 @@ use std::sync::Arc;
 
 use eframe::{App, Frame};
 use egui::{Context, Ui, vec2};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::{Command, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent, PromptKind, player_name};
 use slideglance_viewer::media::MediaHost;
-use slideglance_viewer::refusal::RefusalCore;
-use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::web_media::{Layout, WebMedia};
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{
     coarse_pointer, fine_pointer, fit_canvas, reduced_motion,
 };
 use slideglance_viewer::{AheadLimits, Viewer};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_app::online_video::OnlineVideo;
+use typecore_app::refusal::RefusalCore;
+use typecore_app::settings::SettingsCore;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 

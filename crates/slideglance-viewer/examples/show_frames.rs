@@ -17,8 +17,8 @@ use egui::{Context, Event, Key, Modifiers, RawInput, Rect, ViewportId, pos2, vec
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_playback::Position;
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::{READ_LIMITS, View, Viewer};
+use typecore_app::AppCore;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::Session;
 

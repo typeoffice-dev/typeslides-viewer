@@ -13,18 +13,28 @@ use slideglance_doc::ENTRY;
 use slideglance_pptx::PptxError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::SLIDES_TEXTS;
+use slideglance_viewer::SlidesRefusal;
+use slideglance_viewer::View;
+use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentList};
-use slideglance_viewer::refusal::RefusalCore;
-use slideglance_viewer::{
-    BarCommand, OpenAgain, OpenRefusal, SlidesRefusal, View, Viewer, keys, reason, resources,
-};
+use slideglance_viewer::keys;
+use slideglance_viewer::reason;
+use slideglance_viewer::resources;
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::hosts::BarCommand;
+use typecore_app::hosts::HostsCore;
+use typecore_app::keys::{VIEWER_FONTS_PLACE_PAGE, VIEWER_OPEN_OTHER_FOLDER};
+use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::OpenAgain;
+use typecore_app::refusal::OpenRefusal;
+use typecore_app::refusal::RefusalCore;
+use typecore_apphost::recent::RECENT_MAX;
+use typecore_apphost::recent::RECENT_SCHEMA;
+use typecore_apphost::recent::RECENT_SHOWN;
+use typecore_apphost::recent::RecentList;
 use typecore_commands::CoreCommand;
 use typecore_doc::DocError;
 use typecore_l10n::{Args, Language, Localizer, Message};
@@ -458,7 +468,7 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
     support::opened(&mut v);
     // The editor records b in the same file while this window holds its list.
     let mut list = stored(&dir);
-    list.record(slideglance_viewer::recent::RecentEntry {
+    list.record(typecore_apphost::recent::RecentEntry {
         path: b.clone(),
         kind: FOLDER,
         opened: 1,
@@ -714,7 +724,7 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     support::opened(&mut v);
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Error);
-    assert_eq!(bar.actions[0].text, keys::VIEWER_OPEN_OTHER_FOLDER);
+    assert_eq!(bar.actions[0].text, VIEWER_OPEN_OTHER_FOLDER);
     v.bar_pressed(
         &Context::default(),
         BarOutcome::Action(BarCommand::OpenAgain),
@@ -849,7 +859,7 @@ fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
             .message(
                 "place",
                 Message::new(
-                    keys::VIEWER_FONTS_PLACE_PAGE,
+                    VIEWER_FONTS_PLACE_PAGE,
                     Args::new().text("address", "https://viewer.example.org/fonts/"),
                 ),
             ),

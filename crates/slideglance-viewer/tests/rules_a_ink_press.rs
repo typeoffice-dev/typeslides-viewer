@@ -5,13 +5,13 @@ mod support;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use support::Framed;
 use support::draw::{drawing, run, traces, until};
 use support::pointer::{drag, line};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 
 fn press(h: &mut Harness<'static, Framed>, at: Pos2) {
     h.event(Event::PointerMoved(at));

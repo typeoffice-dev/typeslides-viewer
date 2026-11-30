@@ -17,8 +17,8 @@ use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::{View, Viewer, keys};
+use typecore_app::AppCore;
 use typecore_l10n::{Args, Language, Message};
 use typecore_session::Session;
 
@@ -27,6 +27,7 @@ mod pseudo;
 mod support;
 
 use support::{common, status_bar, status_right};
+use typecore_app::keys::VIEWER_PDF_DONE;
 
 /// The windows a screen is drawn in: the largest, a laptop and the smallest the viewer opens.
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
@@ -118,7 +119,7 @@ fn the_reading_view_the_show_and_the_presenter_view_fit() {
 fn the_status_line_fits_with_each_kind_of_message() {
     fits("a notice that names a file and a folder", |v| {
         v.notify(Message::new(
-            keys::VIEWER_PDF_DONE,
+            VIEWER_PDF_DONE,
             Args::new()
                 .text("file", "Quarterly results.pdf")
                 .text("folder", "Documents"),

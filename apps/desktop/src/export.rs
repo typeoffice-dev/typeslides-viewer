@@ -8,7 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use slideglance_viewer::{ExportHost, LinkHost};
+use slideglance_viewer::LinkHost;
+use typecore_app::export::ExportHost;
 
 /// The system's part of the export. The name and the folder a new export starts from are
 /// the viewer's, read from the presentation it opened.

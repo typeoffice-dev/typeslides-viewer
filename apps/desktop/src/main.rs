@@ -35,7 +35,7 @@ mod click_counts;
 use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_viewer::opening::OpeningCore;
+use typecore_app::opening::OpeningCore;
 
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::egui::{Context, RawInput, Ui, ViewportId};
@@ -175,8 +175,8 @@ mod desktop {
     use eframe::icon_data::from_png_bytes;
     use slideglance_font::{AppFonts, InstalledFonts};
     use slideglance_viewer::Viewer;
-    use slideglance_viewer::opening::OpeningCore;
-    use slideglance_viewer::settings::SettingsCore;
+    use typecore_app::opening::OpeningCore;
+    use typecore_app::settings::SettingsCore;
     use typecore_look::tokens::window::MIN_WINDOW;
     #[cfg(target_os = "macos")]
     use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -185,12 +185,12 @@ mod desktop {
     use crate::dialog_language;
     use slideglance_viewer::APP_ICON_PNG;
     use slideglance_viewer::VIEWER;
-    use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::font_fetch::FONT_USER_AGENT;
     use typecore_app::app_log::AppLog;
     use typecore_app::font_fetch::HttpTransport;
     use typecore_app::font_store::FontStore;
     use typecore_app::window_place::{WindowPlaces, read_places};
+    use typecore_apphost::app_data::AppData;
 
     use crate::about::ABOUT;
     use crate::displays::Displays;
@@ -326,7 +326,7 @@ mod desktop {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use slideglance_viewer::commands::Command;
-    use slideglance_viewer::dispatch::DispatchCore;
+    use typecore_app::dispatch::DispatchCore;
     use typecore_app::window_place::WindowPlaces;
     use typecore_commands::CoreCommand;
 

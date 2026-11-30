@@ -11,10 +11,10 @@ use std::collections::BTreeSet;
 use slideglance_panels::Panel;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, Viewer};
 use support::live::{Live, replace_in};
 use support::{commented_deck, scratch};
+use typecore_app::dispatch::DispatchCore;
 
 /// The panels that drew, each with the generation it drew, all equal to the build shown's.
 fn drew_one_build(viewer: &Viewer, what: &str) -> u64 {

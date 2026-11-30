@@ -3,11 +3,11 @@
 //! show; 「최근 사용한 파일 열기」 stays disabled.
 
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, Viewer};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_commands::CoreCommand;
 
 fn press_cmd(ctx: &Context, v: &mut Viewer, key: Key) {

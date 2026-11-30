@@ -26,8 +26,8 @@ use egui::{
 use serde_json::Value;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
+use typecore_app::AppCore;
 use typecore_session::Session;
 
 /// The slowest frame allowed while the list scrolls, at the 95th percentile and at most: a

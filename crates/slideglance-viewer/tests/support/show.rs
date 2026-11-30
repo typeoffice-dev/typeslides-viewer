@@ -4,9 +4,9 @@
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 
 use super::{Framed, deck_in, framed, framed_stepping, scratch, settle, viewer_in};

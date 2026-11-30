@@ -174,7 +174,7 @@ pub struct Tracked {
 
 /// How far the window has come since it opened.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Stage {
+pub enum Stage {
     /// Opened at the place of `placed_for` (or at the default place), not yet reported.
     Opening { placed_for: Option<Display> },
     /// Moved onto the main display after it landed on none; waiting for it to report again.

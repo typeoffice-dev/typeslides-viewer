@@ -8,9 +8,9 @@
 mod copy_rules;
 mod support;
 
-use slideglance_viewer::opening::OpeningCore;
 use std::collections::BTreeSet;
 use std::path::Path;
+use typecore_app::opening::OpeningCore;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;

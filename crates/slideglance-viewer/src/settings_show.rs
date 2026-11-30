@@ -28,9 +28,13 @@ use crate::keys::{
     VIEWER_SETTINGS_SHOW_DISPLAY__DESCRIPTION, VIEWER_SETTINGS_SHOW_DISPLAY_AUTO,
     VIEWER_SETTINGS_SHOW_DISPLAY_NAMED, VIEWER_SETTINGS_START_TIMER,
 };
+use crate::settings::BarSize;
+use crate::settings::InkColour;
+use crate::settings::LaserColour;
+use crate::settings::Settings;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::ShowDisplay;
-use crate::settings::{BarSize, InkColour, LaserColour, Settings, ToolsBar};
+use crate::settings::ToolsBar;
 use slideglance_panels::keys::{
     VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE, VIEWER_SHOW_COLOR_GREEN,
     VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE, VIEWER_SHOW_COLOR_YELLOW,

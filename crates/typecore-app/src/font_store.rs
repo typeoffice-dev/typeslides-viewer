@@ -336,7 +336,7 @@ impl AppFontSource for FontStore {
 
 /// Writes `bytes` as `file` in `dir` through a temporary file renamed over it.
 #[cfg(not(target_arch = "wasm32"))]
-fn write_whole(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
+pub fn write_whole(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let temporary = dir.join(format!(".{file}.{}.tmp", std::process::id()));
     if let Err(e) = std::fs::write(&temporary, bytes) {

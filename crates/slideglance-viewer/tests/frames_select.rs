@@ -27,15 +27,15 @@ use egui_kittest::kittest::Queryable;
 use slideglance_doc::{Locator, LocatorElement};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT,
     VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND,
 };
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, deck_in, framed, framed_stepping, pptx_in, scratch, viewer_in};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::widgets::MessageKind;

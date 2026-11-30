@@ -5,7 +5,6 @@
 viewer-reason-asset = A picture or other file of the presentation could not be loaded.
 
 ## A presentation folder
-viewer-reason-folder-unreadable = Check that the folder exists and can be read.
 viewer-reason-folder-watch = Changes made later are not shown.
 viewer-reason-locked = Another program is writing the presentation.
 
@@ -26,13 +25,9 @@ viewer-reason-ink-authored = Slide { $number } was written by hand, not imported
 
 ## Fonts
 viewer-reason-deck-font = A font of the presentation cannot be read.
-viewer-reason-download = The font file could not be downloaded. Check the network connection.
-viewer-reason-download-missing = The server has no such font file.
-viewer-reason-download-corrupt = The downloaded font file is damaged.
 
 ## The PDF
 viewer-reason-pdf-no-slides = There is no slide to export.
 viewer-reason-pdf-slide = Slide { $number } could not be drawn. { $reason }
 viewer-reason-pdf-page = Page { $number } holds a drawing, picture or link the PDF cannot hold.
-viewer-reason-write = The file could not be written. Check that the folder exists and can be written to.
 viewer-reason-write-denied = The folder cannot be written to. Choose another folder.

@@ -10,11 +10,12 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_session::PPTX_EXTENSIONS;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::{Viewer, keys};
+use slideglance_viewer::Viewer;
 use support::{deck_in, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::keys::VIEWER_REFRESH_UPDATED;
+use typecore_app::opening::OpeningCore;
 
 fn frame(ctx: &Context, v: &mut Viewer) {
     let input = RawInput {
@@ -52,7 +53,7 @@ fn the_notice_of_a_change_taken_stands_three_seconds() {
     std::fs::write(&file, text.replace("Quarterly report", "Annual report")).unwrap();
     frames_until(&ctx, &mut v, |v| v.refresh_updated());
     let bar = v.bar().expect("the information bar");
-    assert_eq!(bar.message.key, keys::VIEWER_REFRESH_UPDATED);
+    assert_eq!(bar.message.key, VIEWER_REFRESH_UPDATED);
     let now = Instant::now();
     v.logic_at(&ctx, now + Duration::from_millis(2500));
     assert!(v.refresh_updated(), "still there before the three seconds");
@@ -60,7 +61,7 @@ fn the_notice_of_a_change_taken_stands_three_seconds() {
     assert!(!v.refresh_updated(), "gone after them");
     assert!(
         v.bar()
-            .is_none_or(|b| b.message.key != keys::VIEWER_REFRESH_UPDATED),
+            .is_none_or(|b| b.message.key != VIEWER_REFRESH_UPDATED),
         "and the bar goes with it"
     );
 }
@@ -95,7 +96,7 @@ mod repair {
     use typecore_l10n::{Language, Localizer};
 
     use super::support::{self, Framed, damaged_pptx_in, framed, scratch, viewer_in};
-    use slideglance_viewer::opening::OpeningCore;
+    use typecore_app::opening::OpeningCore;
 
     const WINDOW: (f32, f32) = (1280.0, 800.0);
 
