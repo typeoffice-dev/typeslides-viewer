@@ -4,6 +4,7 @@
 use crate::App;
 use crate::dispatch::DispatchCore;
 use crate::fonts_ui::FontsUiCore;
+use crate::hosts::HostsCore;
 use crate::shell::ShellCore;
 use crate::show_host::command_of;
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;

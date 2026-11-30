@@ -34,6 +34,7 @@ use crate::components::{
     AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
 };
 use crate::hooks::AppHooks;
+use crate::hosts::HostsCore;
 use crate::keys::{
     VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_REPOSITORY,
     VIEWER_SETTINGS_A11Y_ANNOUNCE, VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,

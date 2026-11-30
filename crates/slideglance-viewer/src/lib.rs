@@ -83,7 +83,7 @@ mod frames_building;
 mod gestures;
 mod hiding;
 pub mod hooks;
-mod hosts;
+pub mod hosts;
 mod ink_edit;
 pub use ink_edit::SLIDE_STROKES;
 mod inking;
@@ -165,7 +165,7 @@ use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, Scr
 use typecore_look::Look;
 use typecore_look::gesture::{DoublePressReader, SwipeReader};
 use typecore_look::wheel::WheelPager;
-use typecore_look::widgets::{MessageKind, focus_ring};
+use typecore_look::widgets::{Bar, MessageKind, focus_ring};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
 use typecore_panels::comments::CommentsPane;
@@ -191,11 +191,13 @@ use crate::font_fetch::FontDownloads;
 use crate::fonts_ui::FontsUiCore;
 use crate::form::FormCore;
 use crate::hooks::AppHooks;
+use crate::hosts::HostsCore;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::hosts::SlidesDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 
+use crate::hosts::Source;
 use crate::settings::{AppSettings, OpenView, OpenZoom, Section, Settings};
 use crate::shell::TitleView;
 use slideglance_registry::kinds::SLIDE;
@@ -651,6 +653,36 @@ impl AppHooks for Viewer {
 
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize> {
         self.presentation_keys(ctx, events, typing)
+    }
+
+    fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>) {
+        for (source, bar) in [
+            (Source::Hidden, &self.slides.hide_bar),
+            (Source::Skipped, &self.slides.skipped_bar),
+            (Source::Ink, &self.slides.ink_bar),
+        ] {
+            if let Some((kind, message)) = bar {
+                bars.push((source, Bar::new(*kind, message.clone()).closable()));
+            }
+        }
+    }
+
+    fn product_bar_closed(&mut self, source: Source) {
+        match source {
+            Source::Hidden => self.slides.hide_bar = None,
+            Source::Skipped => self.slides.skipped_bar = None,
+            Source::Ink => self.slides.ink_bar = None,
+            _ => {}
+        }
+    }
+
+    fn show_product_dialogs(&mut self, ctx: &Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.show_export_dialogs(ctx);
+            self.show_link_dialogs(ctx);
+        }
+        self.show_keep_ink_dialog(ctx);
     }
 
     fn title_view(&self) -> TitleView {

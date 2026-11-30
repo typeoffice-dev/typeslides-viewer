@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_session::PPTX_EXTENSIONS;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::{Viewer, keys};
 use support::{deck_in, scratch, viewer_in};
 

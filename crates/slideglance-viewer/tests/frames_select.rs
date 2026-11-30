@@ -28,6 +28,7 @@ use slideglance_doc::{Locator, LocatorElement};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT,
     VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND,

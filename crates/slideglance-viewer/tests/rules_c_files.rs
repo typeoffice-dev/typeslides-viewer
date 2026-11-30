@@ -7,6 +7,7 @@ mod support;
 use std::path::Path;
 
 use slideglance_viewer::Viewer;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::settings::SettingsCore;
 use support::scratch;
 use typecore_l10n::Language;

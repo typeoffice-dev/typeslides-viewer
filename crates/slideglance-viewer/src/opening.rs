@@ -44,6 +44,7 @@ use crate::commands::Command;
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::dispatch::DispatchCore;
 use crate::hooks::AppHooks;
+use crate::hosts::HostsCore;
 use crate::keys;
 use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,

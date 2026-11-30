@@ -18,6 +18,7 @@ use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::fonts_ui::FontsUiCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::{BarCommand, Viewer, keys};
 use typecore_app::font_fetch::{FetchFailure, FontTransport};
 use typecore_app::font_store::FontStore;

@@ -12,6 +12,7 @@ use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_RULER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PEN,
     VIEWER_SIGNATURE_DROPPED,

@@ -32,6 +32,7 @@ use slideglance_viewer::commands::{
 };
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommandSpec, ViewerCommands};
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;

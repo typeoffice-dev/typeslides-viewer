@@ -22,6 +22,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, SlidesRefusal, Viewer, keys,
