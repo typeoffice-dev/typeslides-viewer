@@ -230,16 +230,13 @@ impl Viewer {
             Command::Product(ViewerCommand::Sorter) => self.set_view(View::Sorter),
             Command::Product(ViewerCommand::Reading) => self.set_view(View::Reading),
             Command::Core(CoreCommand::ZoomIn) | Command::Core(CoreCommand::ZoomOut) => {
-                self.slides.deck_view.canvas.zoom = Zoom::step(
+                let zoom = Zoom::step(
                     self.shown_scale(),
                     command == Command::Core(CoreCommand::ZoomIn),
                 );
-                self.remember_zoom();
+                self.zoom_presentation(zoom);
             }
-            Command::Core(CoreCommand::ZoomFit) => {
-                self.slides.deck_view.canvas.zoom = Zoom::Fit;
-                self.remember_zoom();
-            }
+            Command::Core(CoreCommand::ZoomFit) => self.zoom_presentation(Zoom::Fit),
             Command::Product(ViewerCommand::NextSlide) => {
                 self.go_to(self.slides.deck_view.slide + 1)
             }
@@ -395,15 +392,6 @@ impl Viewer {
         )
     }
 
-    /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
-    /// the last frame; 100 % before the slide was first drawn fitted.
-    pub(crate) fn shown_scale(&self) -> f32 {
-        match self.slides.deck_view.canvas.zoom {
-            Zoom::Scale(scale) => scale,
-            Zoom::Fit => self.app.fitted.unwrap_or(1.0),
-        }
-    }
-
     /// Draws the button of `command` at `place` (on the dark tools when `dark`), under `label`
     /// or its own name, on when the command is on and disabled when it does not run, its keys
     /// shown on hover, and says whether it was pressed; the bar runs the command pressed
@@ -430,28 +418,10 @@ impl Viewer {
         ui.add(button).clicked()
     }
 
-    /// Shows the slide at the zoom step `scale` the status bar's slider was dragged to, when
-    /// 「확대」 runs: the slider is that command's control.
-    pub(crate) fn zoom_to(&mut self, scale: f32) -> bool {
-        if !self.enabled(Command::Core(CoreCommand::ZoomIn)) {
-            return false;
-        }
-        self.slides.deck_view.canvas.zoom = Zoom::Scale(scale);
-        self.remember_zoom();
-        true
-    }
-
-    /// Keeps the normal view's zoom as the one a presentation opens at under 「마지막 배율」.
-    /// Shows the slide of the normal view at `scale` (screen points per slide pixel, kept within
-    /// the zoom steps' ends), or fitted to the area for `None`; what the zoom commands set.
-    pub fn set_zoom(&mut self, scale: Option<f32>) {
-        self.slides.deck_view.canvas.zoom = match scale {
-            Some(scale) if scale.is_finite() => {
-                let (first, last) = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
-                Zoom::Scale(scale.clamp(first, last))
-            }
-            _ => Zoom::Fit,
-        };
+    /// Shows the normal view's slide at `zoom` and keeps it as the one a presentation opens at
+    /// under 「마지막 배율」.
+    pub(crate) fn zoom_presentation(&mut self, zoom: Zoom) {
+        self.slides.deck_view.canvas.zoom = zoom;
         self.remember_zoom();
     }
 
@@ -708,6 +678,39 @@ pub trait DispatchCore: AppHooks {
                 });
             });
         }
+    }
+
+    /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
+    /// the last frame; 100 % before the slide was first drawn fitted.
+    fn shown_scale(&self) -> f32 {
+        match self.document_zoom() {
+            Zoom::Scale(scale) => scale,
+            Zoom::Fit => self.app().fitted.unwrap_or(1.0),
+        }
+    }
+
+    /// Shows the slide at the zoom step `scale` the status bar's slider was dragged to, when
+    /// 「확대」 runs: the slider is that command's control.
+    fn zoom_to(&mut self, scale: f32) -> bool {
+        if !self.enabled(SharedCommand::Core(CoreCommand::ZoomIn)) {
+            return false;
+        }
+        self.zoom_document(Zoom::Scale(scale));
+        true
+    }
+
+    /// Keeps the normal view's zoom as the one a presentation opens at under 「마지막 배율」.
+    /// Shows the slide of the normal view at `scale` (screen points per slide pixel, kept within
+    /// the zoom steps' ends), or fitted to the area for `None`; what the zoom commands set.
+    fn set_zoom(&mut self, scale: Option<f32>) {
+        let zoom = match scale {
+            Some(scale) if scale.is_finite() => {
+                let (first, last) = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+                Zoom::Scale(scale.clamp(first, last))
+            }
+            _ => Zoom::Fit,
+        };
+        self.zoom_document(zoom);
     }
 }
 

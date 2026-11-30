@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use js_sys::{Promise, Reflect};
 use slideglance_viewer::Viewer;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{
     Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap, track_pen,

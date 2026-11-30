@@ -33,6 +33,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::AppCore;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::editor::EditorHost;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::{PdfExportError, Viewer, resources};

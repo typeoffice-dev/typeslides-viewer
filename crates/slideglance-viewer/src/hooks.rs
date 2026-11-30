@@ -21,6 +21,7 @@ use crate::App;
 use crate::hosts::{BarCommand, Source};
 use crate::settings::AppSettings;
 use crate::shell::TitleView;
+use typecore_canvas::Zoom;
 use typecore_look::widgets::Bar;
 
 /// The product's side of the app.
@@ -139,6 +140,12 @@ pub trait AppHooks {
 
     /// Draws the product's dialog open over the window, and acts on what the user did with it.
     fn show_product_dialogs(&mut self, ctx: &Context);
+
+    /// The zoom the document is shown at.
+    fn document_zoom(&self) -> Zoom;
+
+    /// Shows the document at `zoom` and keeps it as the product's settings ask.
+    fn zoom_document(&mut self, zoom: Zoom);
 
     /// How the window's title bar stands for the view shown.
     fn title_view(&self) -> TitleView;
