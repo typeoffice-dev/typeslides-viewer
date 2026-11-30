@@ -22,13 +22,12 @@ use crate::download::download_spec;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
 use crate::fonts_ui::fonts_spec;
 use crate::hosts::{ExportDialog, SlidesDialog, ViewerDialog, failure_body, failure_spec};
+use crate::keys;
 use crate::keys::{
-    VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
-    VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
-    VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT, VIEWER_PDF_LEFT_OUT_BOTH,
-    VIEWER_PDF_LEFT_OUT_SVG, VIEWER_PDF_LEFT_OUT_TEXT, VIEWER_PDF_LOCATION,
-    VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_PAGE,
-    VIEWER_PDF_REPLACE, VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
+    VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT,
+    VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT,
+    VIEWER_PDF_LOCATION, VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_REPLACE,
+    VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
 use crate::links::{link_body_ui, link_spec};
 use crate::recent::shown_name;
@@ -195,12 +194,12 @@ impl App {
                     .text("file", &done.file)
                     .text("folder", &done.folder);
                 let (kind, message) = if done.left_out.is_empty() {
-                    (MessageKind::Info, Message::new(VIEWER_PDF_DONE, args))
+                    (MessageKind::Info, Message::new(keys::VIEWER_PDF_DONE, args))
                 } else {
                     (
                         MessageKind::Warning,
                         Message::new(
-                            VIEWER_PDF_DONE_PARTLY,
+                            keys::VIEWER_PDF_DONE_PARTLY,
                             args.message("reason", self.left_out_message(&done.left_out)),
                         ),
                     )
@@ -209,18 +208,18 @@ impl App {
                     kind,
                     message,
                     actions: vec![
-                        (VIEWER_PDF_REVEAL, ExportBarAction::Reveal),
-                        (VIEWER_PDF_OPEN, ExportBarAction::Open),
+                        (keys::VIEWER_PDF_REVEAL, ExportBarAction::Reveal),
+                        (keys::VIEWER_PDF_OPEN, ExportBarAction::Open),
                     ],
                 })
             }
             Stage::Failed(failed) => Some(ExportBar {
                 kind: MessageKind::Error,
                 message: Message::new(
-                    VIEWER_PDF_FAILURE,
+                    keys::VIEWER_PDF_FAILURE,
                     Args::new().text("reason", cause_text(&self.l10n, &failed.cause)),
                 ),
-                actions: vec![(VIEWER_PDF_RETRY, ExportBarAction::Retry)],
+                actions: vec![(keys::VIEWER_PDF_RETRY, ExportBarAction::Retry)],
             }),
             _ => None,
         }
@@ -236,7 +235,7 @@ impl App {
                     .map(|number| {
                         self.l10n
                             .text_with(
-                                VIEWER_PDF_PAGE,
+                                keys::VIEWER_PDF_PAGE,
                                 &Args::new().number("number", *number as f64),
                             )
                             .to_string()
@@ -247,16 +246,18 @@ impl App {
         };
         match (pages(LeftOutKind::Text), pages(LeftOutKind::SvgPicture)) {
             (Some(text), Some(svg)) => Message::new(
-                VIEWER_PDF_LEFT_OUT_BOTH,
+                keys::VIEWER_PDF_LEFT_OUT_BOTH,
                 Args::new().text("text_pages", text).text("svg_pages", svg),
             ),
-            (Some(text), None) => {
-                Message::new(VIEWER_PDF_LEFT_OUT_TEXT, Args::new().text("pages", text))
-            }
-            (None, Some(svg)) => {
-                Message::new(VIEWER_PDF_LEFT_OUT_SVG, Args::new().text("pages", svg))
-            }
-            (None, None) => Message::new(VIEWER_PDF_DONE, Args::new()),
+            (Some(text), None) => Message::new(
+                keys::VIEWER_PDF_LEFT_OUT_TEXT,
+                Args::new().text("pages", text),
+            ),
+            (None, Some(svg)) => Message::new(
+                keys::VIEWER_PDF_LEFT_OUT_SVG,
+                Args::new().text("pages", svg),
+            ),
+            (None, None) => Message::new(keys::VIEWER_PDF_DONE, Args::new()),
         }
     }
 

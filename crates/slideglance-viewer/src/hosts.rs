@@ -196,10 +196,7 @@ impl App {
     /// that the last one was taken.
     #[cfg(not(target_arch = "wasm32"))]
     fn refresh_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
-        use crate::keys::{
-            VIEWER_REFRESH_CHANGED, VIEWER_REFRESH_DETAILS, VIEWER_REFRESH_FAILED,
-            VIEWER_REFRESH_RELOAD, VIEWER_REFRESH_UPDATED, VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
-        };
+        let texts = self.texts;
 
         if self.rebuild_problem().is_some() {
             // The slide being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
@@ -210,26 +207,33 @@ impl App {
                 .and_then(|shown| shown.errors().iter().find_map(|e| e.slide));
             let message = match fixing {
                 Some(number) => Message::new(
-                    VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
+                    texts.rebuild_broken_message,
                     Args::new().number("number", number as f64),
                 ),
-                None => Message::from(VIEWER_REFRESH_FAILED),
+                None => Message::from(keys::VIEWER_REFRESH_FAILED),
             };
             let bar = Bar::new(MessageKind::Warning, message)
-                .action(VIEWER_REFRESH_DETAILS, BarCommand::Details);
+                .action(keys::VIEWER_REFRESH_DETAILS, BarCommand::Details);
             return Some((Source::Failed, bar));
         }
         // A slide show, a PPTX file and 「파일이 수정되면 자동으로 새로 고침」 off all wait for
         // the same button.
         if self.refresh_waiting() {
-            let bar = Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_CHANGED))
-                .primary_action(VIEWER_REFRESH_RELOAD, BarCommand::Refresh);
+            let bar = Bar::new(
+                MessageKind::Info,
+                Message::from(keys::VIEWER_REFRESH_CHANGED),
+            )
+            .primary_action(keys::VIEWER_REFRESH_RELOAD, BarCommand::Refresh);
             return Some((Source::Refresh, bar));
         }
         self.refresh_updated().then(|| {
             (
                 Source::Updated,
-                Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_UPDATED)).closable(),
+                Bar::new(
+                    MessageKind::Info,
+                    Message::from(keys::VIEWER_REFRESH_UPDATED),
+                )
+                .closable(),
             )
         })
     }
@@ -238,13 +242,14 @@ impl App {
     /// opened (「폴더가 없어짐」 · 「PPTX 파일이 없어짐」), unless its bar was closed since it went.
     #[cfg(not(target_arch = "wasm32"))]
     fn gone_message(&self) -> Option<Message> {
+        let texts = self.texts;
         let shown = self.shown.as_ref()?;
         if shown.source() != SourceState::Gone || self.gone_closed {
             return None;
         }
         Some(Message::from(match self.opened() {
-            Some((_, kind)) if !kind.folder => keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
-            _ => keys::VIEWER_EXTERNAL_FOLDER_MISSING_MESSAGE,
+            Some((_, kind)) if !kind.folder => texts.external_file_missing_message,
+            _ => texts.external_folder_missing_message,
         }))
     }
 
@@ -303,6 +308,7 @@ pub trait HostsCore: AppHooks {
     /// The bar the window shows now and what it tells of: every bar the state calls for, in
     /// the order of [`Source`], the first of the most urgent kind.
     fn shown_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
+        let texts = self.app().texts;
         let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
         if let Some(refusal) = self.app().open_refusal() {
             let bar = Bar::new(MessageKind::Error, refusal.message());
@@ -386,7 +392,7 @@ pub trait HostsCore: AppHooks {
         if self.app().slow_origin {
             bars.push((
                 Source::SlowOrigin,
-                Bar::new(MessageKind::Warning, keys::VIEWER_WEB_SLOW_ORIGIN).closable(),
+                Bar::new(MessageKind::Warning, texts.web_slow_origin).closable(),
             ));
         }
         if let Some(message) = self.app().data_notices.fallen() {

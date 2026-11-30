@@ -452,6 +452,7 @@ pub trait FontsUiCore: AppHooks {
     /// confirmation while a group the presentation needs was not fetched and 「나중에」 was not
     /// pressed.
     fn font_bar(&self) -> Option<FontBar> {
+        let texts = self.app().texts;
         if let Some((group, why)) = self.app().font_downloads.failure() {
             let bytes = self.app().group_bytes(group);
             let args = group_args(group, bytes, place_message(&self.app().group_place(group)))
@@ -491,7 +492,7 @@ pub trait FontsUiCore: AppHooks {
         .text("slides", slide_numbers(&first.slides))
         .number("count", first.slides.len() as f64);
         Some(FontBar::Confirm(Message::new(
-            keys::VIEWER_FONTS_DOWNLOAD_MESSAGE,
+            texts.fonts_download_message,
             args,
         )))
     }

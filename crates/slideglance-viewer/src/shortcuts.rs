@@ -9,7 +9,7 @@ use crate::commands::ViewerCommands;
 use crate::commands::{Need, Notation, sheet, shortcut_text};
 use crate::components::{SheetGroup, SheetRow, ShortcutSheet};
 use crate::hooks::AppHooks;
-use crate::keys::{VIEWER_SHORTCUTS_BACK, VIEWER_SHORTCUTS_TITLE};
+use crate::keys;
 use crate::shell::ShellCore;
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
@@ -35,8 +35,8 @@ pub(crate) trait ShortcutsCore: AppHooks {
             })
             .collect();
         let page = ShortcutSheet {
-            back: self.app_mut().l10n.text(VIEWER_SHORTCUTS_BACK),
-            title: self.app_mut().l10n.text(VIEWER_SHORTCUTS_TITLE),
+            back: self.app_mut().l10n.text(keys::VIEWER_SHORTCUTS_BACK),
+            title: self.app_mut().l10n.text(keys::VIEWER_SHORTCUTS_TITLE),
             groups,
         };
         let ctx = ui.ctx().clone();

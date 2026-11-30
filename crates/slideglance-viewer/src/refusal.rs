@@ -408,6 +408,7 @@ impl App {
     /// What the status line says of the presentation being read: the bytes read, then the
     /// step its first build is at (viewer.md 「빌드하는 중」).
     pub(crate) fn reading_status(&self) -> Option<Message> {
+        let texts = self.texts;
         let reading = self.reading.as_ref()?;
         if !reading.making {
             return Some(Message::new(
@@ -423,7 +424,7 @@ impl App {
                 done,
                 total,
             }) if total > 0 => Message::new(
-                keys::VIEWER_STATUS_BUILDING,
+                texts.status_building,
                 Args::new()
                     .number("number", done as f64)
                     .number("count", total as f64),
@@ -431,10 +432,10 @@ impl App {
             Some(BuildState::Building {
                 phase: BuildPhase::LayingOut,
                 ..
-            }) => Message::from(keys::VIEWER_STATUS_LAYING_OUT),
+            }) => Message::from(texts.status_laying_out),
             _ => match reading.kind.folder {
-                false => Message::from(keys::VIEWER_STATUS_IMPORTING),
-                true => Message::from(keys::VIEWER_STATUS_RUNNING),
+                false => Message::from(texts.status_importing),
+                true => Message::from(texts.status_running),
             },
         })
     }
@@ -452,20 +453,21 @@ impl App {
     }
 
     pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
+        let texts = self.texts;
         let reading = self.reading.as_ref()?;
         let opening = |bar| {
             let sentence = match reading.kind.folder {
-                false => keys::VIEWER_OPENING_FILE,
-                true => keys::VIEWER_OPENING_FOLDER,
+                false => texts.opening_file,
+                true => texts.opening_folder,
             };
             ReadingNotice {
-                title: Message::from(keys::VIEWER_OPENING_TITLE),
+                title: Message::from(texts.opening_title),
                 hint: Message::new(sentence, Args::new().text("name", &reading.name)),
                 bar,
             }
         };
         let making = |hint, bar| ReadingNotice {
-            title: Message::from(keys::VIEWER_MAKING_TITLE),
+            title: Message::from(texts.making_title),
             hint,
             bar,
         };
@@ -485,7 +487,7 @@ impl App {
                 }),
             ) if total > 0 => making(
                 Message::new(
-                    keys::VIEWER_MAKING_SLIDES,
+                    texts.making_pages,
                     Args::new()
                         .number("number", done as f64)
                         .number("count", total as f64),
@@ -498,11 +500,8 @@ impl App {
                     phase: BuildPhase::LayingOut,
                     ..
                 }),
-            ) => making(
-                Message::from(keys::VIEWER_MAKING_LAYING_OUT),
-                ReadingBar::Busy,
-            ),
-            (true, Some(_)) => making(Message::from(keys::VIEWER_MAKING_RUNNING), ReadingBar::Busy),
+            ) => making(Message::from(texts.making_laying_out), ReadingBar::Busy),
+            (true, Some(_)) => making(Message::from(texts.making_running), ReadingBar::Busy),
         })
     }
 }

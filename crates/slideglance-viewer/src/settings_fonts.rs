@@ -50,6 +50,7 @@ impl App {
         ui: &mut Ui,
         first: impl FnOnce(&mut Ui),
     ) -> Vec<FontIntent> {
+        let texts = self.texts;
         let mut intents = Vec::new();
         let Some(store) = self.font_downloads.store() else {
             // Without the store of the app font set there are no groups to list.
@@ -102,7 +103,7 @@ impl App {
                     });
                 });
             SettingRow::new(l10n.text(keys::VIEWER_SETTINGS_FETCH_ALL))
-                .description(l10n.text(keys::VIEWER_SETTINGS_FETCH_ALL__DESCRIPTION))
+                .description(l10n.text(texts.settings_fetch_all_description))
                 .show(ui, |ui| {
                     let all = Button::secondary(
                         look,
