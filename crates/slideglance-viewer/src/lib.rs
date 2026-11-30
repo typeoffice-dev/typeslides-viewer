@@ -104,10 +104,10 @@ pub mod reason;
 pub mod recent;
 pub mod refusal;
 pub mod settings;
-mod settings_fonts;
-mod settings_show;
-mod settings_ui;
-mod settings_view;
+pub mod settings_fonts;
+pub mod settings_show;
+pub mod settings_ui;
+pub mod settings_view;
 pub mod shell;
 mod shortcuts;
 mod show_host;
@@ -198,9 +198,12 @@ use crate::hosts::HostsCore;
 use crate::hosts::SlidesDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
+use crate::settings_ui::SettingsUiCore;
+use crate::shortcuts::ShortcutsCore;
 
 use crate::hosts::Source;
 use crate::settings::{AppSettings, OpenView, OpenZoom, Section, Settings};
+use crate::settings_ui::Intent;
 use crate::shell::TitleView;
 use slideglance_registry::kinds::SLIDE;
 use typecore_registry::part::PartChanges;
@@ -655,6 +658,14 @@ impl AppHooks for Viewer {
 
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize> {
         self.presentation_keys(ctx, events, typing)
+    }
+
+    fn product_settings_rows(&self, ui: &mut Ui, section: Section, intents: &mut Vec<Intent>) {
+        self.presentation_settings_rows(ui, section, intents);
+    }
+
+    fn apply_settings_intent(&mut self, intent: Intent) {
+        self.write_settings_intent(intent);
     }
 
     fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>) {

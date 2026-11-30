@@ -62,7 +62,7 @@ use typecore_commands::CoreCommand;
 
 /// What the user did on a page of the settings.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Intent {
+pub enum Intent {
     /// Pressed 「설정」 in the narrow page's breadcrumb: the menu page again.
     Menu,
     /// Chose the display language, `None` for the system language.
@@ -137,109 +137,46 @@ impl Section {
 }
 
 impl Viewer {
-    /// The settings page at `section`, over the whole window.
-    pub(crate) fn settings_page(&mut self, ui: &mut Ui, section: Section) {
-        let mut intents = Vec::new();
-        let mut bars = self.take_bars();
-        let mut pressed = None;
-        let ctx = ui.ctx().clone();
-        let mut layout = WindowLayout::new(ui, "settings");
-        // The page runs under the macOS window buttons as the normal view does.
-        self.title_bar(&ctx, &mut layout);
-        {
-            let (look, l10n) = (&self.app.look, &self.app.l10n);
-            let menu = App::settings_menu(look, l10n, self.app.about.is_some(), section);
-            // The narrow layout has no room for the menu beside the page: the menu is a page of
-            // its own across the window, and a section's page names its way back in a
-            // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
-            let narrow = self.app.window_form.form().narrow();
-            if narrow && self.app.settings_menu_page {
-                if let Some(answer) = layout.body(Surface::Menu, |ui| menu.show(ui)) {
-                    intents.push(menu_intent(answer));
-                }
-            } else {
-                if !narrow
-                    && let Some(answer) =
-                        layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
-                {
-                    intents.push(menu_intent(answer));
-                }
-                layout.body(Surface::Panel, |ui| {
-                    // The window's bar stands at the top of the page and moves the page below it.
-                    pressed = bars.show_in_flow(ui, look, l10n);
-                    info_page(ui, |ui| {
-                        if narrow {
-                            let crumb = Crumb::new(
-                                look,
-                                l10n.text(Command::Core(CoreCommand::Options).spec().label),
-                                l10n.text(section.label()),
-                            );
-                            if crumb.show(ui) {
-                                intents.push(Intent::Menu);
-                            }
-                        }
-                        ui.add(PageTitle(l10n.text(section.label())));
-                        scrolled(ui, "slideglance-viewer-settings", |ui| match section {
-                            Section::General => self.general_rows(ui, &mut intents),
-                            Section::View => {
-                                intents.extend(self.view_rows(ui).into_iter().map(Intent::View));
-                            }
-                            Section::Show => {
-                                intents.extend(self.show_rows(ui).into_iter().map(Intent::Show));
-                            }
-                            Section::Fonts => self.font_rows(ui, &mut intents),
-                            Section::PdfExport => self.pdf_rows(ui, &mut intents),
-                            Section::Accessibility => self.accessibility_rows(ui, &mut intents),
-                            Section::About => self.about_card(ui, look, &mut intents),
-                        });
-                    });
-                });
-            }
+    /// The rows of the presentation's own settings sections: 「보기」, 「슬라이드 쇼」 and
+    /// 「PDF 내보내기」.
+    pub(crate) fn presentation_settings_rows(
+        &self,
+        ui: &mut Ui,
+        section: Section,
+        intents: &mut Vec<Intent>,
+    ) {
+        match section {
+            Section::View => intents.extend(self.view_rows(ui).into_iter().map(Intent::View)),
+            Section::Show => intents.extend(self.show_rows(ui).into_iter().map(Intent::Show)),
+            Section::PdfExport => self.pdf_rows(ui, intents),
+            Section::General | Section::Fonts | Section::Accessibility | Section::About => {}
         }
-        self.app.hosts.bars = bars;
-        if let Some(outcome) = pressed {
-            self.bar_pressed(ui.ctx(), outcome);
-        }
-        self.apply_intents(ui.ctx(), intents);
     }
 
-    /// Posts the bar the window calls for and takes the bar host out of the viewer, so a page can
-    /// draw the bar while the rest of the viewer is borrowed; the page puts the host back.
-    fn take_bars(&mut self) -> MessageHost<BarCommand> {
-        self.post_bar();
-        std::mem::take(&mut self.app.hosts.bars)
-    }
-
-    /// 「일반」: the display language and, on the desktop, start-up and the recent list.
-    fn general_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_LANGUAGE)).show(ui, |ui| {
-            let system = l10n.text_with(
-                VIEWER_SETTINGS_LANGUAGE_SYSTEM,
-                &Args::new().text("name", self.system_language().native_name()),
-            );
-            let mut options = vec![(None, system)];
-            for language in Language::CHOOSABLE {
-                options.push((Some(language), l10n.language_name(language)));
-            }
-            let chosen = options
-                .iter()
-                .position(|(language, _)| *language == self.chosen_language())
-                .unwrap_or(0);
-            let name = l10n.text(VIEWER_SETTINGS_LANGUAGE);
-            let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
-                .show(ui, |ui| {
-                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
-                });
-            if let Some(language) = picked {
-                intents.push(Intent::Language(language));
-            }
-        });
-        self.appearance_rows(ui, intents);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.start_rows(ui, intents);
+    /// Writes what a settings row changed into the presentation's settings.
+    pub(crate) fn write_settings_intent(&mut self, intent: Intent) {
+        match intent {
+            #[cfg(not(target_arch = "wasm32"))]
+            Intent::Startup(startup) => self.change_settings(|s| s.startup = startup),
+            #[cfg(not(target_arch = "wasm32"))]
+            Intent::RecentCount(count) => self.change_settings(|s| s.recent_count = count),
+            #[cfg(not(target_arch = "wasm32"))]
+            Intent::PdfFolder(folder) => self.change_settings(|s| s.pdf_folder = folder),
+            Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
+            Intent::Show(intent) => self.apply_show_intent(intent),
+            #[cfg(not(target_arch = "wasm32"))]
+            Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
+            #[cfg(not(target_arch = "wasm32"))]
+            Intent::AutoApply(on) => self.change_settings(|s| s.auto_apply = on),
+            #[cfg(not(target_arch = "wasm32"))]
+            Intent::InstalledFonts(on) => self.change_settings(|s| s.installed_fonts = on),
+            Intent::Appearance(appearance) => self.change_settings(|s| s.appearance = appearance),
+            Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
+            Intent::View(intent) => self.apply_view_intent(intent),
+            Intent::Announce(on) => self.change_settings(|s| s.announce = on),
+            Intent::FocusAlways(on) => self.change_settings(|s| s.focus_always = on),
+            _ => {}
+        }
     }
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.
@@ -259,114 +196,6 @@ impl Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             self.pdf_open_row(ui, intents);
         });
-    }
-
-    /// The open-source license list under 「정보」, over the whole window.
-    pub(crate) fn licenses_page(&mut self, ui: &mut Ui) {
-        let mut intents = Vec::new();
-        self.write_license_rows();
-        if self.app.about.is_none() {
-            self.app.page = None;
-            return;
-        }
-        let mut bars = self.take_bars();
-        let mut pressed = None;
-        let ctx = ui.ctx().clone();
-        let mut layout = WindowLayout::new(ui, "settings");
-        self.title_bar(&ctx, &mut layout);
-        {
-            let App {
-                look,
-                l10n,
-                licenses,
-                ..
-            } = &mut self.app;
-            let menu = App::settings_menu(look, l10n, true, Section::About);
-            if let Some(answer) =
-                layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
-            {
-                intents.push(menu_intent(answer));
-            }
-            layout.body(Surface::Panel, |ui| {
-                pressed = bars.show_in_flow(ui, look, l10n);
-                info_page(ui, |ui| {
-                    let crumb = Crumb::new(
-                        look,
-                        l10n.text(VIEWER_SETTINGS_SECTION_ABOUT),
-                        l10n.text(ABOUT_LICENSES_HEADING),
-                    );
-                    if crumb.show(ui) {
-                        intents.push(Intent::Section(Section::About));
-                    }
-                    ui.add(PageTitle(l10n.text(ABOUT_LICENSES_HEADING)));
-                    let table = LicenseTable {
-                        headers: [
-                            l10n.text(ABOUT_LICENSES_COLUMN_NAME),
-                            l10n.text(ABOUT_LICENSES_COLUMN_LICENSE),
-                            l10n.text(ABOUT_LICENSES_COLUMN_USED_BY),
-                        ],
-                        rows: &licenses.rows,
-                        no_text: l10n.text(ABOUT_LICENSES_NO_TEXT),
-                    };
-                    let bodies = &licenses.bodies;
-                    table.show(ui, &mut licenses.open, |index| {
-                        bodies.get(index).map(String::as_str)
-                    });
-                });
-            });
-        }
-        self.app.hosts.bars = bars;
-        if let Some(outcome) = pressed {
-            self.bar_pressed(ui.ctx(), outcome);
-        }
-        self.apply_intents(ui.ctx(), intents);
-    }
-
-    /// Does what the user did on the page, after the page was drawn.
-    fn apply_intents(&mut self, ctx: &Context, intents: Vec<Intent>) {
-        for intent in intents {
-            match intent {
-                Intent::Language(language) => self.choose_language(language),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::Startup(startup) => self.change_settings(|s| s.startup = startup),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::RecentCount(count) => self.change_settings(|s| s.recent_count = count),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::ClearRecent => self.clear_recent(),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::PdfFolder(folder) => self.change_settings(|s| s.pdf_folder = folder),
-                Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
-                Intent::Show(intent) => self.apply_show_intent(intent),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::AutoApply(on) => self.change_settings(|s| s.auto_apply = on),
-                #[cfg(not(target_arch = "wasm32"))]
-                Intent::InstalledFonts(on) => self.change_settings(|s| s.installed_fonts = on),
-                Intent::Fonts(intent) => self.apply_font_intent(intent),
-                Intent::Appearance(appearance) => {
-                    self.change_settings(|s| s.appearance = appearance);
-                }
-                Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
-                Intent::View(intent) => self.apply_view_intent(intent),
-                Intent::Announce(on) => self.change_settings(|s| s.announce = on),
-                Intent::FocusAlways(on) => self.change_settings(|s| s.focus_always = on),
-                Intent::Section(section) => {
-                    self.app.settings_menu_page = false;
-                    self.open_page(Page::Settings(section));
-                }
-                Intent::Menu => self.app.settings_menu_page = true,
-                Intent::Back => self.close_page(),
-                Intent::ShowLicenses => self.open_page(Page::Licenses),
-                Intent::CopyVersion => {
-                    if let Some(about) = &self.app.about {
-                        ctx.copy_text(about.version_text(APP_NAME));
-                        self.app.version_copied = true;
-                    }
-                }
-                Intent::OpenRepository => ctx.open_url(OpenUrl::new_tab(REPOSITORY)),
-            }
-        }
     }
 }
 
@@ -589,6 +418,196 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 intents.push(Intent::AutoApply(on));
             }
         });
+    }
+
+    /// The settings page at `section`, over the whole window.
+    fn settings_page(&mut self, ui: &mut Ui, section: Section) {
+        let mut intents = Vec::new();
+        let mut bars = self.take_bars();
+        let mut pressed = None;
+        let ctx = ui.ctx().clone();
+        let mut layout = WindowLayout::new(ui, "settings");
+        // The page runs under the macOS window buttons as the normal view does.
+        self.title_bar(&ctx, &mut layout);
+        {
+            let (look, l10n) = (&self.app().look, &self.app().l10n);
+            let menu = App::settings_menu(look, l10n, self.app().about.is_some(), section);
+            // The narrow layout has no room for the menu beside the page: the menu is a page of
+            // its own across the window, and a section's page names its way back in a
+            // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
+            let narrow = self.app().window_form.form().narrow();
+            if narrow && self.app().settings_menu_page {
+                if let Some(answer) = layout.body(Surface::Menu, |ui| menu.show(ui)) {
+                    intents.push(menu_intent(answer));
+                }
+            } else {
+                if !narrow
+                    && let Some(answer) =
+                        layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
+                {
+                    intents.push(menu_intent(answer));
+                }
+                layout.body(Surface::Panel, |ui| {
+                    // The window's bar stands at the top of the page and moves the page below it.
+                    pressed = bars.show_in_flow(ui, look, l10n);
+                    info_page(ui, |ui| {
+                        if narrow {
+                            let crumb = Crumb::new(
+                                look,
+                                l10n.text(Command::Core(CoreCommand::Options).spec().label),
+                                l10n.text(section.label()),
+                            );
+                            if crumb.show(ui) {
+                                intents.push(Intent::Menu);
+                            }
+                        }
+                        ui.add(PageTitle(l10n.text(section.label())));
+                        scrolled(ui, "slideglance-viewer-settings", |ui| match section {
+                            Section::General => self.general_rows(ui, &mut intents),
+                            Section::View | Section::Show | Section::PdfExport => {
+                                self.product_settings_rows(ui, section, &mut intents);
+                            }
+                            Section::Fonts => self.font_rows(ui, &mut intents),
+                            Section::Accessibility => self.accessibility_rows(ui, &mut intents),
+                            Section::About => self.app().about_card(ui, look, &mut intents),
+                        });
+                    });
+                });
+            }
+        }
+        self.app_mut().hosts.bars = bars;
+        if let Some(outcome) = pressed {
+            self.bar_pressed(ui.ctx(), outcome);
+        }
+        self.apply_intents(ui.ctx(), intents);
+    }
+
+    /// Posts the bar the window calls for and takes the bar host out of the viewer, so a page can
+    /// draw the bar while the rest of the viewer is borrowed; the page puts the host back.
+    fn take_bars(&mut self) -> MessageHost<BarCommand> {
+        self.post_bar();
+        std::mem::take(&mut self.app_mut().hosts.bars)
+    }
+
+    /// 「일반」: the display language and, on the desktop, start-up and the recent list.
+    fn general_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let (look, l10n) = (&self.app().look, &self.app().l10n);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_LANGUAGE)).show(ui, |ui| {
+            let system = l10n.text_with(
+                VIEWER_SETTINGS_LANGUAGE_SYSTEM,
+                &Args::new().text("name", self.app().system_language().native_name()),
+            );
+            let mut options = vec![(None, system)];
+            for language in Language::CHOOSABLE {
+                options.push((Some(language), l10n.language_name(language)));
+            }
+            let chosen = options
+                .iter()
+                .position(|(language, _)| *language == self.app().chosen_language())
+                .unwrap_or(0);
+            let name = l10n.text(VIEWER_SETTINGS_LANGUAGE);
+            let (_, picked) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
+                .show(ui, |ui| {
+                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                });
+            if let Some(language) = picked {
+                intents.push(Intent::Language(language));
+            }
+        });
+        self.appearance_rows(ui, intents);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.start_rows(ui, intents);
+    }
+
+    /// The open-source license list under 「정보」, over the whole window.
+    fn licenses_page(&mut self, ui: &mut Ui) {
+        let mut intents = Vec::new();
+        self.app_mut().write_license_rows();
+        if self.app_mut().about.is_none() {
+            self.app_mut().page = None;
+            return;
+        }
+        let mut bars = self.take_bars();
+        let mut pressed = None;
+        let ctx = ui.ctx().clone();
+        let mut layout = WindowLayout::new(ui, "settings");
+        self.title_bar(&ctx, &mut layout);
+        {
+            let App {
+                look,
+                l10n,
+                licenses,
+                ..
+            } = self.app_mut();
+            let menu = App::settings_menu(look, l10n, true, Section::About);
+            if let Some(answer) =
+                layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
+            {
+                intents.push(menu_intent(answer));
+            }
+            layout.body(Surface::Panel, |ui| {
+                pressed = bars.show_in_flow(ui, look, l10n);
+                info_page(ui, |ui| {
+                    let crumb = Crumb::new(
+                        look,
+                        l10n.text(VIEWER_SETTINGS_SECTION_ABOUT),
+                        l10n.text(ABOUT_LICENSES_HEADING),
+                    );
+                    if crumb.show(ui) {
+                        intents.push(Intent::Section(Section::About));
+                    }
+                    ui.add(PageTitle(l10n.text(ABOUT_LICENSES_HEADING)));
+                    let table = LicenseTable {
+                        headers: [
+                            l10n.text(ABOUT_LICENSES_COLUMN_NAME),
+                            l10n.text(ABOUT_LICENSES_COLUMN_LICENSE),
+                            l10n.text(ABOUT_LICENSES_COLUMN_USED_BY),
+                        ],
+                        rows: &licenses.rows,
+                        no_text: l10n.text(ABOUT_LICENSES_NO_TEXT),
+                    };
+                    let bodies = &licenses.bodies;
+                    table.show(ui, &mut licenses.open, |index| {
+                        bodies.get(index).map(String::as_str)
+                    });
+                });
+            });
+        }
+        self.app_mut().hosts.bars = bars;
+        if let Some(outcome) = pressed {
+            self.bar_pressed(ui.ctx(), outcome);
+        }
+        self.apply_intents(ui.ctx(), intents);
+    }
+
+    /// Does what the user did on the page, after the page was drawn.
+    fn apply_intents(&mut self, ctx: &Context, intents: Vec<Intent>) {
+        for intent in intents {
+            match intent {
+                Intent::Language(language) => self.choose_language(language),
+                #[cfg(not(target_arch = "wasm32"))]
+                Intent::ClearRecent => self.app_mut().clear_recent(),
+                Intent::Fonts(intent) => self.app_mut().apply_font_intent(intent),
+                Intent::Section(section) => {
+                    self.app_mut().settings_menu_page = false;
+                    self.app_mut().open_page(Page::Settings(section));
+                }
+                Intent::Menu => self.app_mut().settings_menu_page = true,
+                Intent::Back => self.app_mut().close_page(),
+                Intent::ShowLicenses => self.app_mut().open_page(Page::Licenses),
+                Intent::CopyVersion => {
+                    if let Some(about) = &self.app_mut().about {
+                        ctx.copy_text(about.version_text(APP_NAME));
+                        self.app_mut().version_copied = true;
+                    }
+                }
+                Intent::OpenRepository => ctx.open_url(OpenUrl::new_tab(REPOSITORY)),
+                // The settings document is the product's: it writes every value.
+                intent => self.apply_settings_intent(intent),
+            }
+        }
     }
 }
 

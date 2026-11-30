@@ -22,7 +22,7 @@ use typecore_app::font_fetch::{FontPlace, GroupState};
 
 /// What the user did in the 「글꼴」 section beside the installed fonts row.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum FontIntent {
+pub enum FontIntent {
     /// 「받기」 on a group's row.
     Fetch(String),
     /// 「지우기」 on a group's row.
