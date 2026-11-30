@@ -9,6 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::COMMANDS;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::resources;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};

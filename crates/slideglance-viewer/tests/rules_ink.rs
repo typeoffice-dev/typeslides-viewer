@@ -7,6 +7,7 @@ use egui::{Key, vec2};
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use support::draw::{WINDOW, drawing, run, traces, until};
 use support::framed;
 use support::pointer::{drag, line};

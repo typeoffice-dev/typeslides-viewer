@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Key, Modifiers};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{Viewer, resources};
 use support::show::{key, run, show_in, viewer};

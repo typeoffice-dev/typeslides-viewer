@@ -24,6 +24,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, commented_deck, deck_in, framed, scratch, settle, status_bar, viewer_in};
 use typecore_canvas::Zoom;

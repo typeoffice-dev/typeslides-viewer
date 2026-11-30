@@ -206,6 +206,7 @@ mod tests {
     use std::rc::Rc;
 
     use slideglance_viewer::commands::Command;
+    use slideglance_viewer::dispatch::DispatchCore;
     use typecore_commands::CoreCommand;
 
     use super::*;

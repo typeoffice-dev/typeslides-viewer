@@ -4,6 +4,7 @@
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, Viewer};
 use typecore_l10n::Language;
 

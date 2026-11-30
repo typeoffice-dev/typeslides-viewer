@@ -20,6 +20,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_doc::import_pptx;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{LinkHost, View};
 use support::link_deck::{link_package, rewrite};
 use support::{Framed, common, encrypted, framed, scratch, settle, viewer_in};

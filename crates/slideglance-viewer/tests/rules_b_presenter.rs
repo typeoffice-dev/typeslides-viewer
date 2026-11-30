@@ -10,6 +10,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::VIEWER_PRESENTER_NEXT_HEADING;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::{View, resources};
 use support::{Framed, deck_in, framed_stepping, scratch, settle, viewer_in};

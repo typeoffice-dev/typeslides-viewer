@@ -24,6 +24,7 @@ use super::{
     cause_text, create_new, create_part, left_out, write_whole,
 };
 use crate::commands::Command;
+use crate::dispatch::DispatchCore;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::{PdfExportError, Viewer};
 use typecore_app::jobs::waker;

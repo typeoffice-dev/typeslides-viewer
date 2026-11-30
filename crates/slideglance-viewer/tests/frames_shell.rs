@@ -32,6 +32,7 @@ use egui::{
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
     VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,

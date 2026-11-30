@@ -26,6 +26,7 @@ use crate::App;
 use crate::Viewer;
 use crate::commands::Command;
 use crate::components::FailedPage;
+use crate::dispatch::DispatchCore;
 use crate::font_fetch::{After, FontDownloads, fetch_reason};
 use crate::hosts::ViewerDialog;
 use crate::keys;

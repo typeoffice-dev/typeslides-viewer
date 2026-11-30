@@ -5,6 +5,7 @@
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, Viewer};
 use typecore_commands::CoreCommand;
 

@@ -7,6 +7,7 @@ mod support;
 
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use support::draw::{drawing, opened, run, traces, until};
 use support::pointer::{drag, line};
 use support::viewer_in;

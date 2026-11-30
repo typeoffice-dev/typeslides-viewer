@@ -16,6 +16,7 @@ use slideglance_doc::read_folder;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent};
 use support::{Framed, common, framed, pptx_in, scratch, viewer_in};
 use typecore_l10n::Language;

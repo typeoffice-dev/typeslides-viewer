@@ -321,6 +321,7 @@ mod desktop {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use slideglance_viewer::commands::Command;
+    use slideglance_viewer::dispatch::DispatchCore;
     use typecore_app::window_place::WindowPlaces;
     use typecore_commands::CoreCommand;
 

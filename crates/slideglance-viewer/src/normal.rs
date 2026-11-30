@@ -2,6 +2,7 @@
 //! slide list and the slide, and the find across the slides.
 
 use crate::App;
+use crate::dispatch::DispatchCore;
 use crate::show_host::command_of;
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use slideglance_panels::show::replayed_deck;

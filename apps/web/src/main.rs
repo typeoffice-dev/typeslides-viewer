@@ -54,6 +54,7 @@ mod web {
     use slideglance_session::{FOLDER, PPTX};
     use slideglance_viewer::app_data::{AppData, VIEWER};
     use slideglance_viewer::commands::{Command, ViewerCommand};
+    use slideglance_viewer::dispatch::DispatchCore;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
         VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,

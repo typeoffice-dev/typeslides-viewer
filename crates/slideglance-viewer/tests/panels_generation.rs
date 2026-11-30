@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use slideglance_panels::Panel;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, Viewer};
 use support::live::{Live, replace_in};
 use support::{commented_deck, scratch};

@@ -17,6 +17,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::commands::ViewerCommands;
 use slideglance_viewer::commands::{Command, commands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, ShowEnd, ShowScreen,
     is_frame_command,

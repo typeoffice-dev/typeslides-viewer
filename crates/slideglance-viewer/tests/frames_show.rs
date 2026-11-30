@@ -28,6 +28,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use support::show::{FRAME_SCREEN, key, long_show, point, press, run, show, viewer};
 use support::{Framed, settle};
 

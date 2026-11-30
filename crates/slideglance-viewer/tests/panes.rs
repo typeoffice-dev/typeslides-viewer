@@ -15,6 +15,7 @@ use slideglance_doc::DeckModel;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::settings::{OpenView, OpenZoom};
 use slideglance_viewer::{HitPlace, View, Viewer};
 use support::{commented_deck, common, deck_in, scratch, viewer_in};
