@@ -131,7 +131,7 @@ enum Kind {
 /// The app's one host of the system's file dialogs, for windows named `W`.
 ///
 /// Bound: one dialog shown, and one waiting request per window that asked while it is up (a
-/// window asks again only after its viewer's frame, and a viewer keeps one request of each
+/// window asks again only after its app's frame, and an app keeps one request of each
 /// kind).
 pub struct FileDialogs<S, W> {
     system: S,
