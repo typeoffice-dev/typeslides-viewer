@@ -23,12 +23,12 @@ use std::sync::{Condvar, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
 use std::thread::JoinHandle;
 
+use crate::error::CanvasError;
+use crate::page::{Need, PageDrawing, PageSource};
 #[cfg(not(target_arch = "wasm32"))]
 use egui::ViewportId;
 use egui::{ColorImage, Context};
 use slideglance_raster::ImageCache;
-use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::{Need, PageDrawing, PageSource};
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
 /// large page that takes long and three for the list's small ones beside it. The raster
@@ -193,27 +193,20 @@ impl<D> Landed<D> {
 
 /// A product's own work the drawing threads run beside its pages (a show's played layers):
 /// `run` once, told from others by `id`, a large drawing when its target takes `bytes`.
-#[cfg_attr(
-    target_arch = "wasm32",
-    expect(
-        dead_code,
-        reason = "only drawing threads run a task, and wasm32 has none"
-    )
-)]
-pub(crate) struct Task {
+pub struct Task {
     pub id: u64,
     pub bytes: usize,
     pub run: Box<dyn FnOnce() -> Box<dyn Any + Send> + Send>,
 }
 
 /// A task done: its id and what it answered, [`CanvasError::Stopped`] when it panicked.
-pub(crate) struct TaskLanded {
+pub struct TaskLanded {
     pub id: u64,
     pub done: Result<Box<dyn Any + Send>, CanvasError>,
 }
 
 /// The pages a source draws, shared with the drawing threads.
-pub(crate) type Source<D> = Arc<dyn PageSource<Drawing = D>>;
+pub type Source<D> = Arc<dyn PageSource<Drawing = D>>;
 
 /// What a drawing thread is handed.
 #[cfg(not(target_arch = "wasm32"))]
@@ -260,18 +253,18 @@ pub(crate) fn draw_job<D: PageDrawing>(
 }
 
 /// The drawing threads and what is in flight.
-pub(crate) struct Drawers<D> {
+pub struct Drawers<D> {
     /// The source requests are drawn from, set by the document's owner.
-    pub source: Option<Source<D>>,
+    pub(crate) source: Option<Source<D>>,
     /// What this frame asked for, most needed first once sorted.
-    pub wanted: Vec<Request>,
+    pub(crate) wanted: Vec<Request>,
     /// What the threads draw now.
-    pub in_flight: Vec<Job<D>>,
+    pub(crate) in_flight: Vec<Job<D>>,
     /// How many pages the last frame asked for that were neither drawn nor in flight.
-    pub asked: usize,
+    pub(crate) asked: usize,
     /// Decoded pictures shared by every raster the cache makes, so a photo is decoded once
     /// across edits and sizes; a changed picture has a new key.
-    pub images: Arc<ImageCache>,
+    pub(crate) images: Arc<ImageCache>,
     /// The ids of the tasks the threads run now.
     pub tasks_in_flight: Vec<u64>,
     /// The tasks done and not yet taken ([`Drawers::take_tasks`]).
@@ -313,7 +306,7 @@ impl<D: PageDrawing + 'static> Drawers<D> {
     /// Asks for `request` this frame, unless it is in flight or asked already. A page in
     /// flight at another size is asked for again once it lands, whose landing wakes the
     /// window: the job then takes the drawing kept, and the page is laid out once.
-    pub fn want(&mut self, request: Request) {
+    pub(crate) fn want(&mut self, request: Request) {
         if self
             .in_flight
             .iter()
@@ -336,7 +329,10 @@ impl<D: PageDrawing + 'static> Drawers<D> {
     /// The jobs this frame asked for, most needed first, every size asked for a page in the
     /// job of its first request; the requests are cleared for the next frame. `kept` gives
     /// the drawing the cache keeps of a page.
-    pub fn take_jobs(&mut self, kept: impl Fn(&str, usize) -> Option<Arc<D>>) -> Vec<Job<D>> {
+    pub(crate) fn take_jobs(
+        &mut self,
+        kept: impl Fn(&str, usize) -> Option<Arc<D>>,
+    ) -> Vec<Job<D>> {
         let mut wanted = std::mem::take(&mut self.wanted);
         // A stable sort keeps the order a screen asked in within each need.
         wanted.sort_by_key(|r| r.need);
@@ -366,7 +362,7 @@ impl<D: PageDrawing + 'static> Drawers<D> {
     /// Draws from now on through `images`, decoded pictures shared with other caches (the
     /// app's other windows). Threads started over the cache's own pictures end, and what they
     /// had in flight is asked for again by the next frame.
-    pub fn share_images(&mut self, images: Arc<ImageCache>) {
+    pub(crate) fn share_images(&mut self, images: Arc<ImageCache>) {
         self.images = images;
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -383,7 +379,12 @@ impl<D: PageDrawing + 'static> Drawers<D> {
     ///
     /// The job, when no drawing thread could be started or every one has ended.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn send(&mut self, ctx: &Context, source: Source<D>, job: Job<D>) -> Result<(), Job<D>> {
+    pub(crate) fn send(
+        &mut self,
+        ctx: &Context,
+        source: Source<D>,
+        job: Job<D>,
+    ) -> Result<(), Job<D>> {
         if self.threads.is_none() {
             self.threads = Threads::start(ctx, &self.images);
         }
@@ -434,10 +435,6 @@ impl<D: PageDrawing + 'static> Drawers<D> {
 
     /// No task is handed to a thread where none runs.
     #[cfg(target_arch = "wasm32")]
-    #[expect(
-        clippy::unused_self,
-        reason = "the same call as the targets with threads"
-    )]
     pub fn send_task(&mut self, _ctx: &Context, task: Task) -> Result<(), Task> {
         Err(task)
     }
@@ -476,7 +473,7 @@ impl<D: PageDrawing + 'static> Drawers<D> {
 
     /// Whether drawn pages wait for a frame to upload them ([`Drawers::landed`]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn waiting_to_land(&self) -> bool {
+    pub(crate) fn waiting_to_land(&self) -> bool {
         !self.pages_landed.is_empty()
     }
 
@@ -485,7 +482,7 @@ impl<D: PageDrawing + 'static> Drawers<D> {
     /// the next call, so a burst of large pictures reaches the screen's memory one frame at a
     /// time, not all in one frame.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn landed(&mut self, budget: usize) -> Vec<Landed<D>> {
+    pub(crate) fn landed(&mut self, budget: usize) -> Vec<Landed<D>> {
         self.receive();
         let count = within_budget(self.pages_landed.iter().map(Landed::upload_bytes), budget);
         let landed: Vec<Landed<D>> = self.pages_landed.drain(..count).collect();
@@ -591,10 +588,10 @@ fn drawer<D: PageDrawing>(
 mod tests {
     use std::time::{Duration, Instant};
 
+    use crate::hit::Answers;
+    use crate::page::DrawnFor;
     use slideglance_draw::{DisplayList, ImageData, NodeKey};
     use slideglance_font::{DrawingFonts, FontFace};
-    use typecore_canvas::hit::Answers;
-    use typecore_canvas::page::DrawnFor;
     use typecore_registry::part::PartKind;
     use typecore_render::boxes::ElementBox;
     use typecore_render::boxes::edit::ElementGeometry;

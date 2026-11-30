@@ -6,7 +6,7 @@ mod harness;
 
 use egui::Modifiers;
 use harness::{click, elements, harness, off_words};
-use slideglance_canvas::Mode;
+use typecore_canvas::Mode;
 
 #[test]
 fn default_overlay_matches_its_reference() {

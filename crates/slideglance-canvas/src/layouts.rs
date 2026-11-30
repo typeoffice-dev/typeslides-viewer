@@ -20,8 +20,8 @@ use typecore_model::assets::AssetId;
 use typecore_model::relationship::{RelTarget, Relationship};
 use typecore_model::schema::a;
 
-use crate::drawn::{picture_scale, pixels};
 use crate::slide_error::SlideError;
+use typecore_canvas::drawn::{picture_scale, pixels};
 use typecore_canvas::error::CanvasError;
 
 /// What a layout's picture is drawn from: its master's own parts, the layout and the contents

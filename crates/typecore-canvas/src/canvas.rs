@@ -3,7 +3,7 @@
 //! do, with pointer and key input turned into [`Intent`]s. Both modes draw the same picture.
 //! View mode reports the element whose box is under the pointer; edit mode draws the slide
 //! with its edit geometry and takes presses by each element's outline under the hit rule
-//! (`typecore_canvas::hit`).
+//! (`crate::hit`).
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -19,24 +19,24 @@ use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_raster::ImageCache;
 
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
+use crate::drag_tip::{self, TipLabels};
 use crate::drawn::PageStore;
 use crate::drawn::{Ahead, picture_scale};
 use crate::edit::{Asked, Drag, Dragged, EditState, Intent, Trigger, Words, box_of, top_level};
+use crate::error::CanvasError;
+use crate::handle::Handle;
+use crate::handle::handles;
+use crate::highlight::{Highlight, MarkSlot};
+use crate::hit::{Answers, Laid};
 use crate::linked_marks::{self, LinkedMark};
+use crate::page::{DrawnFor, Need, PageDrawer, PageDrawing};
+use crate::place::{Mark, SlideLayout};
+use crate::pointed::{Pointed, lands};
 use crate::scene::{Prepared, Scene};
+use crate::style::{HandleShape, OverlayStyle};
+use crate::surface::Surface;
+use crate::transform::{Arrangement, SlideTransform, Zoom};
 use crate::view_lines::{self, ViewLines};
-use typecore_canvas::drag_tip::{self, TipLabels};
-use typecore_canvas::error::CanvasError;
-use typecore_canvas::handle::Handle;
-use typecore_canvas::handle::handles;
-use typecore_canvas::highlight::{Highlight, MarkSlot};
-use typecore_canvas::hit::{Answers, Laid};
-use typecore_canvas::page::{DrawnFor, Need, PageDrawer, PageDrawing};
-use typecore_canvas::place::{Mark, SlideLayout};
-use typecore_canvas::pointed::{Pointed, lands};
-use typecore_canvas::style::{HandleShape, OverlayStyle};
-use typecore_canvas::surface::Surface;
-use typecore_canvas::transform::{Arrangement, SlideTransform, Zoom};
 use typecore_registry::part::PartChanges;
 
 /// What the canvas does with input.

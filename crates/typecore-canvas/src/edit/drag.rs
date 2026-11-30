@@ -1,6 +1,6 @@
 //! A drag in edit mode: what it does, what it would leave where the pointer is, and the edit
 //! it hands back on release. A drag adds the pointer's movement to the answers read off the
-//! drawing (`typecore_canvas::handle`) and the slide's layout (`typecore_canvas::place`), and draws and builds
+//! drawing (`crate::handle`) and the slide's layout (`crate::place`), and draws and builds
 //! nothing until it is released.
 
 use std::slice;
@@ -15,10 +15,10 @@ use super::{
     Attach, DRAW_CLICK, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks,
     point, spanned, top_level,
 };
-use typecore_canvas::drag_tip::DragTip;
-use typecore_canvas::handle::{adjusted, end_point, reframed, resized, rotated};
-use typecore_canvas::hit::Answers;
-use typecore_canvas::place::{Drop, LEAVE_REACH};
+use crate::drag_tip::DragTip;
+use crate::handle::{adjusted, end_point, reframed, resized, rotated};
+use crate::hit::Answers;
+use crate::place::{Drop, LEAVE_REACH};
 
 /// What a drag in progress does. Every place is a slide point, where the press was.
 #[derive(Clone, Debug, PartialEq)]

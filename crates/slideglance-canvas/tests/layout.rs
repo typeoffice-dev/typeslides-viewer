@@ -14,8 +14,7 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
-    Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, PlanKey, SlideCache,
-    SlideDrawer, slide_layout,
+    Canvas, CanvasState, DeckFonts, PlanKey, SlideCache, SlideDrawer, slide_layout,
 };
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
@@ -23,6 +22,7 @@ use slideglance_registry::kinds::SLIDE as SLIDE_UNIT;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::Answers;
+use typecore_canvas::{EditState, Flip, Intent, Mode, Overlay};
 use typecore_canvas::{Place, SlideLayout, SlideTransform};
 use typecore_session::Session;
 use typecore_session::SourcePatch;

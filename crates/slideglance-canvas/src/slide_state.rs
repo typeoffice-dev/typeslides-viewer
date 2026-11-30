@@ -6,10 +6,10 @@ use std::ops::{Deref, DerefMut};
 
 use typecore_registry::part::PartChanges;
 
-use crate::canvas::PageState;
 use crate::notes::NotesCache;
 use crate::played::PlayedCache;
 use crate::slide_cache::SlideCache;
+use typecore_canvas::canvas::PageState;
 
 /// The canvas's state with the notes and the show's played slides a presentation keeps beside
 /// it. It reads as the canvas's state ([`PageState`]) through `Deref`.

@@ -6,8 +6,8 @@ use typecore_render::boxes::{ElementBox, element_at};
 use typecore_text::editing::{Cursor, Placed, TextPos};
 
 use super::*;
+use crate::hit::Target;
 use crate::view_lines::Guide;
-use typecore_canvas::hit::Target;
 
 /// A slide of boxes alone: no edit geometry and no words, what a unit test can build. The
 /// press lands on the smallest box around the point.

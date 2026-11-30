@@ -1,25 +1,24 @@
-//! A retouched picture is drawn as the build draws the picture with those pixels: the slide's
-//! picture with the retouched box laid over it equals, pixel for pixel, the slide of the deck
-//! whose picture holds the corrections the pixels show, built.
+//! A retouched picture is drawn as the build draws the picture with those pixels: the canvas in
+//! edit mode showing the slide with a picture retouched shows, pixel for pixel, the slide of the
+//! deck whose picture holds the corrections the pixels show, built; a retouch's crop is scaled
+//! to its pixels; and each step of a drag rasters the box again. The drawing the canvas keeps
+//! for a retouch and the box it rasters are the canvas's, proved by its unit tests.
+
+mod screen;
 
 use std::sync::Arc;
 
+use egui::vec2;
+use screen::{SCREEN_LEVELS, app, deck_files, differing, screen};
+use slideglance_canvas::{DeckFonts, DrawnSlide, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::{Alpha, ImageData, Item, NodeKey, Rect as SlideRect};
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_image::corrections::{Corrections, correct_file, encode_png};
-use slideglance_raster::{ImageCache, render_cached};
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
+use typecore_canvas::{PageDrawing, Retouched, Zoom};
 use typecore_doc::Files;
 use typecore_session::Session;
-
-use super::tests::{deck_files, font_dir};
-use super::{ComposedSlide, device_box, raster_box};
-use crate::edit::Retouched;
-use crate::fonts::DeckFonts;
-use crate::slide_drawn::{DrawnSlide, SlideDrawer, draw_slide, drawn_for};
-use typecore_canvas::page::PageDrawing;
 
 const FILE: &str = "slides/bodies.tsx";
 
@@ -74,11 +73,7 @@ fn drawn(session: &Session) -> Arc<DrawnSlide> {
         edit_geometry: true,
         ..fonts.options()
     };
-    Arc::new(draw_slide(deck, 0, &options).unwrap())
-}
-
-fn fonts() -> Arc<AppFonts> {
-    Arc::new(AppFonts::new(DirectorySource::new(font_dir())).unwrap())
+    SlideCache::default().drawn(deck, 0, &options).unwrap()
 }
 
 /// The pixels of the corrected picture the build computes, decoded.
@@ -113,95 +108,51 @@ fn source_of(items: &[Item], key: &str, inside: bool) -> Option<SlideRect> {
 
 #[test]
 fn a_retouched_picture_draws_what_the_build_with_its_corrections_draws() {
-    let app = fonts();
-    let before = Session::from_files(files(None), ENTRY, Some(Arc::clone(&app)));
-    let after = Session::view_files(files(Some(r#"brightness: "30%""#)), ENTRY, Some(app));
-    let base = drawn(&before);
-    let committed = drawn(&after);
-    let deck = Arc::clone(&DeckModel::of(before.built().unwrap()).deck);
-    let fonts = DeckFonts::new(&deck, before.files(), before.fonts()).unwrap();
-    let options = RenderOptions {
-        edit_geometry: true,
-        ..fonts.options()
-    };
-    let retouched = Retouched {
-        key: picture_key(&base),
+    let before = Session::from_files(files(None), ENTRY, Some(app()));
+    let after = Session::view_files(files(Some(r#"brightness: "30%""#)), ENTRY, Some(app()));
+    let key = picture_key(&drawn(&before));
+    let zoom = Zoom::Scale(1.5);
+    let mut shown = screen(before, 0, zoom, vec2(0.0, 0.0));
+    shown.run();
+    let plain = shown.render().unwrap();
+    let rastered = shown.state().canvas.compose_work().rastered;
+    shown.state_mut().canvas.edit.retouched = Some(Retouched {
+        key,
         image: corrected_pixels(),
-    };
-    let mut composed = ComposedSlide::default();
-    let made = composed
-        .drawn(
-            &SlideDrawer::new(&deck, &options),
-            0,
-            &base,
-            drawn_for(&options),
-            (Vec::new(), None, Some(&retouched)),
-        )
-        .unwrap();
-    let scale = 1.5;
-    let raster = |d: &DrawnSlide| {
-        let r = render_cached(d.list(), d.rendered.faces.as_slice(), scale, None).unwrap();
-        (
-            r.premultiplied().to_vec(),
-            [r.width() as usize, r.height() as usize],
-        )
-    };
-    let (mut shown, size) = raster(&base);
-    let (want, want_size) = raster(&committed);
-    assert_eq!(size, want_size);
-    let reach = composed.made.as_ref().and_then(|m| m.reach).unwrap();
-    let target = device_box(reach, scale, size).unwrap();
-    let patch = raster_box(
-        made.list(),
-        &*made,
-        scale,
-        target,
-        &ImageCache::new(1 << 24),
-    )
-    .unwrap();
-    let width = target[2] - target[0];
-    for y in target[1]..target[3] {
-        for x in target[0]..target[2] {
-            let to = (y * size[0] + x) * 4;
-            let p = patch.pixels[(y - target[1]) * width + x - target[0]];
-            shown[to..to + 4].copy_from_slice(&p.to_array());
-        }
-    }
-    let differing = shown
-        .chunks(4)
-        .zip(want.chunks(4))
-        .filter(|(a, b)| a != b)
-        .count();
-    assert_eq!(differing, 0, "pixels differing from the committed build");
-    assert_ne!(shown, raster(&base).0, "the retouch shows");
-    // The same retouch is the drawing made before; ending it gives the build's own.
-    let again = composed
-        .drawn(
-            &SlideDrawer::new(&deck, &options),
-            0,
-            &base,
-            drawn_for(&options),
-            (Vec::new(), None, Some(&retouched)),
-        )
-        .unwrap();
-    assert!(Arc::ptr_eq(&again, &made));
-    let ended = composed
-        .drawn(
-            &SlideDrawer::new(&deck, &options),
-            0,
-            &base,
-            drawn_for(&options),
-            (Vec::new(), None, None),
-        )
-        .unwrap();
-    assert!(Arc::ptr_eq(&ended, &base));
+    });
+    shown.run();
+    let retouched = shown.render().unwrap();
+    assert_eq!(
+        shown.state().canvas.compose_work().rastered - rastered,
+        1,
+        "the retouched box is rastered once"
+    );
+    let mut built = screen(after, 0, zoom, vec2(0.0, 0.0));
+    built.run();
+    let want = built.render().unwrap();
+    assert_eq!(
+        differing(&retouched, &want, SCREEN_LEVELS),
+        0,
+        "pixels differing from the committed build"
+    );
+    assert!(differing(&retouched, &plain, 0) > 0, "the retouch shows");
+    // The same retouch draws nothing again; ending it shows the build's own picture.
+    shown.run();
+    assert_eq!(
+        shown.state().canvas.compose_work().rastered - rastered,
+        1,
+        "the same retouch rasters nothing again"
+    );
+    shown.state_mut().canvas.edit.retouched = None;
+    shown.run();
+    assert_eq!(differing(&shown.render().unwrap(), &plain, 0), 0);
 }
 
 /// A retouch of other pixels than the picture's own size draws the same part of them: the crop
 /// is scaled to the retouch's pixels.
 #[test]
 fn a_retouchs_crop_is_scaled_to_its_pixels() {
-    let session = Session::from_files(files(None), ENTRY, Some(fonts()));
+    let session = Session::from_files(files(None), ENTRY, Some(app()));
     let base = drawn(&session);
     let key = picture_key(&base);
     let half = ImageData::rgba8(
@@ -228,21 +179,11 @@ fn a_retouchs_crop_is_scaled_to_its_pixels() {
 /// texture is rastered again for each, never kept from the step before.
 #[test]
 fn each_step_of_a_retouch_rasters_its_box_again() {
-    let session = Session::from_files(files(None), ENTRY, Some(fonts()));
-    let base = drawn(&session);
-    let deck = Arc::clone(&DeckModel::of(session.built().unwrap()).deck);
-    let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
-    let options = RenderOptions {
-        edit_geometry: true,
-        ..fonts.options()
-    };
-    let key = picture_key(&base);
-    let ctx = egui::Context::default();
-    let cache = ImageCache::new(1 << 24);
-    let (w, h) = base.size();
-    let scale = 1.0;
-    let size = [w.ceil() as usize, h.ceil() as usize];
-    let mut composed = ComposedSlide::default();
+    let session = Session::from_files(files(None), ENTRY, Some(app()));
+    let key = picture_key(&drawn(&session));
+    let mut h = screen(session, 0, Zoom::Scale(1.0), vec2(0.0, 0.0));
+    h.run();
+    let start = h.state().canvas.compose_work().rastered;
     let mut step = |level: u8| {
         let (pw, ph) = SIZE;
         let image = ImageData::rgba8(
@@ -252,25 +193,12 @@ fn each_step_of_a_retouch_rasters_its_box_again() {
             Arc::from(vec![level; (pw * ph * 4) as usize]),
         )
         .unwrap();
-        let retouched = Retouched {
+        h.state_mut().canvas.edit.retouched = Some(Retouched {
             key: key.clone(),
             image,
-        };
-        composed
-            .drawn(
-                &SlideDrawer::new(&deck, &options),
-                0,
-                &base,
-                drawn_for(&options),
-                (Vec::new(), None, Some(&retouched)),
-            )
-            .unwrap();
-        let (_texture, place) = composed
-            .picture(&ctx, (scale, size), SlideRect::new(0.0, 0.0, w, h), &cache)
-            .unwrap()
-            .expect("the retouched box is laid over the picture");
-        assert!(place.width() > 0.0);
-        composed.work().rastered
+        });
+        h.run();
+        h.state().canvas.compose_work().rastered - start
     };
     assert_eq!(step(40), 1);
     assert_eq!(step(200), 2, "other pixels raster the box again");

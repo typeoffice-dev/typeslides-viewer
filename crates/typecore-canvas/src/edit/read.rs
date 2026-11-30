@@ -10,7 +10,7 @@ use egui::{Event, Key, Modifiers};
 use slideglance_draw::NodeKey;
 
 use super::{Drag, EditState, Intent, Trigger, Words, inside_element, linked, point};
-use typecore_canvas::hit::{Answers, Target};
+use crate::hit::{Answers, Target};
 
 impl EditState {
     /// A press at the slide point `at` in read mode, with `modifiers` held; `target` is the

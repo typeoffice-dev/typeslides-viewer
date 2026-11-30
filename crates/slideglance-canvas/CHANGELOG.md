@@ -49,6 +49,14 @@ breaking change to it. Versions follow the workspace's.
   over `SlideDrawer` and `SlideCache`. `Scene` takes the canvas's pages and store as its type
   arguments, and its `paint` and `prepare_played` receive what the drawing records (`DrawnFor`)
   in place of the options. `Prepared` is defined beside `Scene`.
+- The canvas widget, its state, edit mode and its intents, the composing of words not built yet,
+  the picture cache and its drawing threads, the view lines, the linked marks and the scene are in
+  `typecore-canvas` and imported from there: `CanvasOutput`, `Mode`, `Overlay`, `Ghost`,
+  `AheadLimits`, `HANDLE_REACH`, `PageCache`, `PageStore`, `Ahead`, `CacheWork`, `DRAWN_LIMIT`,
+  `PICTURE_BUDGET`, `DRAWERS`, `IMAGE_BUDGET`, `ComposeWork`, `Intent`, `EditState` and the rest
+  of edit mode's types, `LinkedMark`, `Prepared`, `Scene`, `Guide`, `ViewLines`, `MIN_GAP` and
+  `gridline_step`. `Canvas` and `PageState` here name the shared ones over `SlideDrawer` and
+  `SlideCache`.
 - The items every document canvas shares live in the crate `typecore-canvas` and are imported from
   there, not from `slideglance_canvas`: `Surface`, `PageId`, `PageBox`, `Arrangement`, `Zoom`,
   `ZOOM_STEPS`, `SlideTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,

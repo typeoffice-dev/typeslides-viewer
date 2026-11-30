@@ -23,14 +23,13 @@ use egui::{Context, Event, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchI
 use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use harness::{State, state};
-use slideglance_canvas::{
-    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, PICTURE_BUDGET, SlideCache, SlideDrawer,
-};
+use slideglance_canvas::{Canvas, DrawSource, SlideCache, SlideDrawer};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
 use typecore_canvas::Need;
 use typecore_canvas::Zoom;
+use typecore_canvas::{Ahead, DRAWERS, DRAWN_LIMIT, Mode, PICTURE_BUDGET};
 use typecore_registry::part::PartChanges;
 
 /// The source the drawing threads draw the state's deck from.

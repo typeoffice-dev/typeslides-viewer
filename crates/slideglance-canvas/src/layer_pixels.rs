@@ -1,5 +1,5 @@
 //! The pixels of a played layer: the cut of what its items cover inside the box they reach
-//! ([`crate::reach`]), an element folded onto the pixels a layer holds, and the upload of a cut
+//! ([`typecore_canvas::reach`]), an element folded onto the pixels a layer holds, and the upload of a cut
 //! as a texture.
 
 use egui::{ColorImage, Context, Rect, TextureHandle, TextureOptions, pos2};
@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use typecore_canvas::error::CanvasError;
 
-use crate::reach::PixelBox;
+use typecore_canvas::reach::PixelBox;
 
 /// Pixels of a place's target, premultiplied RGBA: the box of `size` pixels whose top left
 /// corner stands `at` pixels into the target.

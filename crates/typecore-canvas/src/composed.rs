@@ -51,10 +51,10 @@ use typecore_text::editing::{TextPos, TextSpan};
 
 use self::band::{Change, changed, items_within};
 use crate::edit::{EditState, Retouched};
+use crate::error::CanvasError;
+use crate::page::{DrawnFor, PageDrawer, PageDrawing};
+use crate::place::SlideLayout;
 use crate::reach::{PixelBox, box_bytes, items_reaching, reach_of_key};
-use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing};
-use typecore_canvas::place::SlideLayout;
 
 /// The edits of one element's words drawn before they are built: the element, its table
 /// cell, and each edit's range and text in order.
@@ -478,9 +478,5 @@ fn intersect(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
 }
 
 mod band;
-#[cfg(test)]
-mod memo_tests;
-#[cfg(test)]
-mod retouch_tests;
 #[cfg(test)]
 mod tests;

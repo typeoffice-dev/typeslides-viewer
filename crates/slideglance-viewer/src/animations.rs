@@ -6,7 +6,7 @@
 //! frame they are drawn, so an edit of the timing shows in them with the slide's next build; the
 //! viewer keeps no list of effects. A press on a row, or on a tag, selects the shape on the
 //! canvas, and a shape selected on the canvas lights its rows and its tags: one selection
-//! (`slideglance_canvas::EditState::selected`) serves the canvas, the tags and the rows.
+//! (`typecore_canvas::EditState::selected`) serves the canvas, the tags and the rows.
 //!
 //! Cost: a frame reads the one slide's timing tree and draws its tags and rows; nothing grows
 //! with the deck.
