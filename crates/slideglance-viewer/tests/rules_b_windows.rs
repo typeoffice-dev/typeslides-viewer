@@ -33,21 +33,21 @@ fn a_new_window_shows_the_slide_of_the_window_in_front_in_the_normal_view() {
     v.go_to(2);
     assert!(v.run(&ctx, Command::Core(CoreCommand::NewWindow)));
     let requests = v.take_window_requests();
-    let [WindowRequest::NewWindow { path, slide }] = requests.as_slice() else {
+    let [WindowRequest::NewWindow { path, page }] = requests.as_slice() else {
         panic!("one request for a new window");
     };
-    assert_eq!(*slide, 2, "the slide the window in front shows");
+    assert_eq!(*page, 2, "the slide the window in front shows");
     // The window the host opens takes the request's slide.
     let mut second = viewer_in(&dir);
     second.change_settings(|s| s.open_view = OpenView::Sorter);
-    second.start_at_slide(*slide);
+    second.start_at_page(*page);
     second.open_path(path);
     support::opened(&mut second);
     assert_eq!(second.slide(), 2);
     assert_eq!(second.view(), View::Normal, "the normal view");
     assert_eq!(
-        second.presentation_path(),
-        v.presentation_path(),
+        second.document_path(),
+        v.document_path(),
         "the same presentation"
     );
     // A window opened any other way shows the first slide in the view the setting names.

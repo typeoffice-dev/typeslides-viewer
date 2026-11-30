@@ -112,7 +112,7 @@ fn shown_package(package: Vec<u8>, frameless: bool, open: Option<bool>) -> (Cont
         panic!("the linked deck does not open: {e:?}");
     }
     let mut v = Viewer::default();
-    v.open_pptx(
+    v.open_imported(
         PackageOrigin::Memory(package.into()),
         &DESKTOP_READ_LIMITS,
         Some(app()),
@@ -212,7 +212,7 @@ fn with_the_black_end_off_a_link_that_ends_the_show_leaves_it() {
     let ctx = Context::default();
     let package = linked("ppaction://hlinkshowjump?jump=endshow");
     let mut v = Viewer::default();
-    v.open_pptx(
+    v.open_imported(
         PackageOrigin::Memory(package.into()),
         &DESKTOP_READ_LIMITS,
         Some(app()),

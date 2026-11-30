@@ -270,7 +270,7 @@ fn the_settings_are_kept_with_a_schema_and_read_at_the_next_start_within_their_b
     let mut v = viewer_with_about(&dir, &[]);
     assert_eq!(*v.settings(), Settings::default());
     v.change_settings(|s| {
-        s.startup = Startup::LastPresentation;
+        s.startup = Startup::LastDocument;
         s.recent_count = 20;
         s.pdf_folder = PdfFolder::Documents;
         s.pdf_hidden = true;
@@ -432,7 +432,7 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     );
 
     let mut last = viewer_with_about(&dir, &[]);
-    last.change_settings(|s| s.startup = Startup::LastPresentation);
+    last.change_settings(|s| s.startup = Startup::LastDocument);
     let mut next = viewer_with_about(&dir, &[]);
     next.open_startup();
     support::opened(&mut next);
@@ -440,12 +440,12 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
         next.presentation().is_some(),
         "the presentation opened last"
     );
-    assert_eq!(next.presentation_name().as_deref(), Some("quarterly"));
+    assert_eq!(next.document_name().as_deref(), Some("quarterly"));
 
     // With nothing in the list there is nothing to open.
     let empty = scratch("settings-startup-empty");
     let mut v = viewer_with_about(&empty, &[]);
-    v.change_settings(|s| s.startup = Startup::LastPresentation);
+    v.change_settings(|s| s.startup = Startup::LastDocument);
     v.open_startup();
     assert!(v.presentation().is_none());
     std::fs::remove_dir_all(&dir).unwrap();

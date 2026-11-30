@@ -56,7 +56,7 @@ fn pressed(package: Vec<u8>, frame: &str) -> Harness<'static, Framed> {
 /// [`pressed`] in `language`.
 fn pressed_in(package: Vec<u8>, frame: &str, language: Language) -> Harness<'static, Framed> {
     let mut viewer = Viewer::default();
-    viewer.open_pptx(
+    viewer.open_imported(
         PackageOrigin::Memory(package.into()),
         &DESKTOP_READ_LIMITS,
         Some(common::app_fonts()),

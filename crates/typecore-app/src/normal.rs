@@ -226,7 +226,7 @@ impl App {
     /// What the page area says with nothing open. The desktop shows the start page instead;
     /// the web page, which has none, says where a document chosen is read (「뷰어 웹 · 글꼴
     /// 받는 중」).
-    pub fn no_presentation(&self) -> Notice<'_> {
+    pub fn no_document(&self) -> Notice<'_> {
         let texts = self.texts;
         #[cfg(target_arch = "wasm32")]
         if self.fonts_problem().is_some() {

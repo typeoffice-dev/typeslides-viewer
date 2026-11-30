@@ -37,7 +37,7 @@ use crate::refusal::{OpenRefusal, Reading};
 use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_apphost::recent::RecentKind;
-use typecore_apphost::recent::presentation_name;
+use typecore_apphost::recent::document_name;
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
@@ -58,9 +58,9 @@ pub struct PendingOpen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RefreshReason {
     /// The product shows the document in a view of its own.
-    Show,
+    OwnView,
     /// The document is an imported file: it is imported again only when asked.
-    Pptx,
+    Imported,
     /// 「변경 내용 자동 반영」 is off.
     Manual,
 }
@@ -134,7 +134,7 @@ impl App {
             return false;
         };
         self.reading = Some(Reading {
-            name: presentation_name(&path, kind),
+            name: document_name(&path, kind),
             kind,
             read: 0,
             total: 0,
@@ -161,9 +161,9 @@ pub trait FollowingCore: AppHooks {
         // A document opened from a file, not a folder, is imported again only when asked.
         let file = self.app().opened().is_some_and(|(_, kind)| !kind.folder);
         if file {
-            Some(RefreshReason::Pptx)
+            Some(RefreshReason::Imported)
         } else if self.holds_outside_changes() {
-            Some(RefreshReason::Show)
+            Some(RefreshReason::OwnView)
         } else if !self.app_settings().auto_apply() {
             Some(RefreshReason::Manual)
         } else {
@@ -298,7 +298,7 @@ pub trait FollowingCore: AppHooks {
                 self.app_mut().opened_from(path, kind);
             }
             Err(error) => {
-                let name = presentation_name(&path, kind);
+                let name = document_name(&path, kind);
                 match error {
                     OpenError::Doc(e) => {
                         self.refuse_package(&e, LockedFrom::Path { path, kind }, unlocking);

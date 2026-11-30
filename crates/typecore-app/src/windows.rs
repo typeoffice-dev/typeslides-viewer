@@ -130,7 +130,7 @@ pub enum WindowRequest {
     OpenInNewWindow(PathBuf),
     /// Open this window's document once more in a second window at this window's place and
     /// size, on the page this window shows (「새 창」).
-    NewWindow { path: PathBuf, slide: usize },
+    NewWindow { path: PathBuf, page: usize },
     /// Bring the next window forward (「다음 창」).
     NextWindow,
 }
@@ -151,14 +151,14 @@ pub struct Windows {
     count: usize,
     pub requests: Vec<WindowRequest>,
     /// The page the next document opened shows first, in place of the first.
-    start_slide: Option<usize>,
+    start_page: Option<usize>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Windows {
     /// The page the document being opened shows first, taken once.
-    pub fn take_start_slide(&mut self) -> Option<usize> {
-        self.start_slide.take()
+    pub fn take_start_page(&mut self) -> Option<usize> {
+        self.start_page.take()
     }
 }
 
@@ -197,8 +197,8 @@ impl App {
     /// Shows the page `slide` (from 0) first when the document being opened arrives, in
     /// place of the first: what a window opened by 「새 창」 shows. A page past the last shows
     /// the last.
-    pub fn start_at_slide(&mut self, slide: usize) {
-        self.windows.start_slide = Some(slide);
+    pub fn start_at_page(&mut self, page: usize) {
+        self.windows.start_page = Some(page);
     }
 
     /// 「새 창에서 열기」 on the recent entry `index` of the start page's rows: asks the window
@@ -223,7 +223,7 @@ impl App {
     /// The canonical path of the document the window shows or is opening, if it came from
     /// a path: what the window host matches a chosen document against.
     #[must_use]
-    pub fn presentation_path(&self) -> Option<PathBuf> {
+    pub fn document_path(&self) -> Option<PathBuf> {
         if let Some(pending) = &self.pending {
             return Some(
                 std::fs::canonicalize(&pending.path).unwrap_or_else(|_| pending.path.clone()),
@@ -236,7 +236,7 @@ impl App {
     /// nothing else: the window host closes such a window and shows the refusal in the window
     /// the document was chosen in, which keeps what it shows (viewer.md 「열기」 여는 방법).
     pub fn take_refusal(&mut self) -> Option<HandedRefusal> {
-        if self.shows_presentation() {
+        if self.shows_document() {
             return None;
         }
         self.refusal.take().map(HandedRefusal)

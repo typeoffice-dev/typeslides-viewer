@@ -32,7 +32,7 @@ fn showing() -> (Context, Viewer) {
     let files = slideglance_doc::read_folder(&folder).expect("the deck reads");
     let package = slideglance_doc::export_pptx(&files, ENTRY, Some(&app())).expect("exported");
     let mut v = Viewer::default();
-    v.open_pptx(
+    v.open_imported(
         PackageOrigin::Memory(package.into()),
         &DESKTOP_READ_LIMITS,
         Some(app()),

@@ -41,7 +41,7 @@ use crate::hooks::AppHooks;
 use crate::unlocking::LockedFrom;
 use crate::unlocking::UnlockingCore;
 use typecore_apphost::recent::RecentKind;
-use typecore_apphost::recent::presentation_name;
+use typecore_apphost::recent::document_name;
 
 /// The seconds the rest of a build waits for the page shown first to be drawn.
 const COMPLETION_WAIT_SECONDS: f64 = 1.5;
@@ -177,7 +177,7 @@ pub trait SteppedCore: AppHooks {
                 if let Some((_, unlocking)) = &open.locked {
                     self.app_mut().tell_if_repaired(unlocking, name.clone());
                 }
-                self.app_mut().named = Some(presentation_name(Path::new(&name), kind));
+                self.app_mut().named = Some(document_name(Path::new(&name), kind));
             }
             Err(e) => match open.locked {
                 Some((from, unlocking)) => self.refuse_package(&e, from, unlocking),
@@ -334,7 +334,7 @@ mod tests {
     /// stand-in, a step that ran already, or a page asked for (which ends the wait for the one
     /// shown before: the jump clears it) do not wait.
     #[test]
-    fn the_first_step_waits_for_the_slide_shown_first_to_be_drawn_for_a_while() {
+    fn the_first_step_waits_for_the_page_shown_first_to_be_drawn_for_a_while() {
         let mut since = None;
         // Waits while the page is drawn, from the first frame that waits.
         assert!(defers(true, true, &mut since, 10.0));

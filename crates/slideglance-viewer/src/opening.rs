@@ -27,8 +27,8 @@ use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::OpenRefusal;
 use typecore_apphost::names::shown;
 use typecore_apphost::recent::RecentKind;
+use typecore_apphost::recent::document_name;
 use typecore_apphost::recent::local_date_time;
-use typecore_apphost::recent::presentation_name;
 use typecore_commands::CoreCommand;
 use typecore_package::Unlocking;
 use typecore_session::Opener;
@@ -113,7 +113,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let kind = if pptx { PPTX } else { FOLDER };
             return Err(OpenRefusal::NotFound {
-                name: presentation_name(path, kind),
+                name: document_name(path, kind),
                 kind,
                 listed: false,
             });
@@ -125,12 +125,12 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         }
         Err(_) => {
             return Err(OpenRefusal::UnreadableFolder {
-                name: presentation_name(path, FOLDER),
+                name: document_name(path, FOLDER),
             });
         }
     };
     if meta.is_dir() {
-        let name = || presentation_name(path, FOLDER);
+        let name = || document_name(path, FOLDER);
         // A folder that cannot be read is told as such, not as a folder without the module.
         return match std::fs::metadata(path.join(ENTRY)) {
             Ok(entry) if entry.is_file() => Ok(Target::Folder(path.to_path_buf())),

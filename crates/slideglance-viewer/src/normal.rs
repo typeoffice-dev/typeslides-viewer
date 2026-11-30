@@ -44,7 +44,7 @@ use slideglance_panels::{
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use typecore_app::components::scroll_bars::SlideScrollBars;
+use typecore_app::components::scroll_bars::PageScrollBars;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::hosts::HostsCore;
@@ -84,7 +84,7 @@ impl Viewer {
         // no toolbar, list or status bar (mockup 「뷰어 태블릿 · 시작 쪽」).
         #[cfg(target_arch = "wasm32")]
         if self.app.shown().is_none() && self.app.reading().is_none() && self.form().touch() {
-            let notice = self.no_presentation();
+            let notice = self.no_document();
             layout.body(Surface::Workspace, |ui| ui.add(notice));
             return;
         }
@@ -134,7 +134,7 @@ impl Viewer {
             }
             // The strip stands while it has previews to show: a file still being read has none.
             if place.list == ListPlace::Strip
-                && (self.app.shown().is_some() || self.pending_slides().is_some())
+                && (self.app.shown().is_some() || self.pending_pages().is_some())
             {
                 center.pane(Edge::Bottom, touch::STRIP, Surface::Panel, |ui| {
                     self.slide_list(ui, true)
@@ -686,7 +686,7 @@ impl Viewer {
                         ReadingBar::Busy => notice.busy(),
                     })
                 }
-                (None, None) => Some(self.no_presentation()),
+                (None, None) => Some(self.no_document()),
                 (Some(shown), _) if shown.build() == BuildState::Failed => {
                     let rows: Vec<ErrorRow> = shown
                         .errors()
@@ -841,7 +841,7 @@ impl Viewer {
                 .cache()
                 .size_ahead(&deck_now, self.slides.deck_view.slide);
             let scrolled =
-                SlideScrollBars::new(out.response.rect, t.slide_rect(size.into())).show(ui);
+                PageScrollBars::new(out.response.rect, t.slide_rect(size.into())).show(ui);
             if scrolled != Vec2::ZERO {
                 self.slides.deck_view.canvas.pan += scrolled;
             }
@@ -977,7 +977,7 @@ impl Viewer {
     /// The slide list while a presentation's first build runs: once it knows how many slides
     /// it makes, that many hatched previews of a 16:9 slide (viewer.md 「상태와 문구」 빌드하는 중).
     fn pending_list(&mut self, ui: &mut Ui, across: bool) {
-        let Some(count) = self.pending_slides() else {
+        let Some(count) = self.pending_pages() else {
             return;
         };
         let preview = match across {

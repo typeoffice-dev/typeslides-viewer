@@ -25,7 +25,7 @@ pub trait EditorHost: Send + Sync {
     /// # Errors
     ///
     /// The error of the system call that failed.
-    fn open(&self, deck: &Path) -> io::Result<()>;
+    fn open(&self, folder: &Path) -> io::Result<()>;
 }
 
 impl App {
@@ -49,15 +49,15 @@ impl App {
     /// 「편집기에서 열기」: hands the folder shown to the editor; a failure is a bar.
     pub fn open_in_editor(&mut self) {
         let texts = self.texts;
-        let (Some(host), Some(deck)) = (self.editor.clone(), self.editor_target()) else {
+        let (Some(host), Some(folder)) = (self.editor.clone(), self.editor_target()) else {
             return;
         };
-        if host.open(&deck).is_err() {
+        if host.open(&folder).is_err() {
             self.open_notice = Some((
                 MessageKind::Error,
                 Message::new(
                     texts.editor_open_failed,
-                    Args::new().text("name", self.presentation_name().unwrap_or_default()),
+                    Args::new().text("name", self.document_name().unwrap_or_default()),
                 ),
             ));
         }

@@ -92,7 +92,7 @@ impl Viewer {
 
 impl Viewer {
     /// The name a PDF exported from the presentation shown takes, as the desktop names it:
-    /// the name of the folder or PPTX file it was opened from ([`presentation_name`]) and
+    /// the name of the folder or PPTX file it was opened from ([`document_name`]) and
     /// `.pdf`; `None` for a presentation handed over from no file or folder.
     #[must_use]
     pub fn pdf_name(&self) -> Option<String> {
@@ -100,7 +100,7 @@ impl Viewer {
             return Some(name.clone());
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(name) = self.presentation_name() {
+        if let Some(name) = self.document_name() {
             return Some(pdf_file_name(&name));
         }
         self.app.named().as_deref().map(pdf_file_name)

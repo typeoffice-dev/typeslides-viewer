@@ -138,7 +138,7 @@ fn closing_a_window_lets_go_of_its_viewer_and_its_session() {
         .windows
         .iter()
         .skip(1)
-        .map(|w| w.viewer.presentation_path())
+        .map(|w| w.viewer.document_path())
         .collect();
     assert!(
         shown.iter().all(Option::is_some),
@@ -245,7 +245,7 @@ fn host_without_a_window(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path, deck
     let mut host = host_with_data(ctx, fonts, data);
     host.open_given(ctx, deck);
     until_open(&mut host, ctx);
-    assert!(host.windows[0].viewer.shows_presentation());
+    assert!(host.windows[0].viewer.shows_document());
     host.close(ctx, 0);
     host
 }
@@ -264,7 +264,7 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
     assert!(!host.root_shown, "no window is shown");
     assert!(host.shown().next().is_none());
     assert_eq!(host.windows.len(), 1, "the host and its list stay");
-    assert!(!host.windows[0].viewer.shows_presentation());
+    assert!(!host.windows[0].viewer.shows_document());
     let start = host.viewer();
     for spec in commands() {
         assert_eq!(
@@ -299,7 +299,7 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
         "a recent entry opens in a window it brings back"
     );
     assert_eq!(host.windows.len(), 1);
-    assert_eq!(host.windows[0].viewer.presentation_path(), Some(deck));
+    assert_eq!(host.windows[0].viewer.document_path(), Some(deck));
 }
 
 /// A press on the Dock icon with no window shown opens the start page's window, and with a
@@ -314,10 +314,7 @@ fn the_dock_icon_opens_the_start_page_only_when_no_window_is_shown() {
     let mut host = host_without_a_window(&ctx, &fonts, &dir.path().join("app-data"), &deck);
     host.reopen(&ctx);
     assert!(host.root_shown);
-    assert!(
-        !host.windows[0].viewer.shows_presentation(),
-        "the start page"
-    );
+    assert!(!host.windows[0].viewer.shows_document(), "the start page");
     host.reopen(&ctx);
     assert_eq!(
         host.shown().count(),
@@ -343,7 +340,7 @@ fn the_paths_on_the_command_line_open_in_the_order_given() {
         host.open_given(&ctx, deck);
         until_open(&mut host, &ctx);
     }
-    let shown: Vec<_> = host.shown().map(|w| w.viewer.presentation_path()).collect();
+    let shown: Vec<_> = host.shown().map(|w| w.viewer.document_path()).collect();
     assert_eq!(
         shown,
         decks.iter().cloned().map(Some).collect::<Vec<_>>(),
@@ -380,7 +377,7 @@ fn a_dialog_answered_after_its_window_closed_opens_nothing() {
     until_open(&mut host, &ctx);
     assert!(
         host.shown()
-            .any(|w| w.viewer.presentation_path() == Some(other.clone())),
+            .any(|w| w.viewer.document_path() == Some(other.clone())),
         "an answer for a window still open is taken"
     );
 }
@@ -409,7 +406,7 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
 
     for (startup, shows) in [
         (Startup::StartPage, None),
-        (Startup::LastPresentation, Some(last.clone())),
+        (Startup::LastDocument, Some(last.clone())),
     ] {
         let mut first = bare_viewer(Some(Arc::clone(&fonts)), None);
         first.set_app_data(AppData::new(VIEWER, data.clone()));
@@ -428,6 +425,6 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
             1,
             "one window, not the three of before"
         );
-        assert_eq!(again.windows[0].viewer.presentation_path(), shows);
+        assert_eq!(again.windows[0].viewer.document_path(), shows);
     }
 }

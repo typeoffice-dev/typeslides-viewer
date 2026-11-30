@@ -16,12 +16,12 @@ use typecore_look::widgets::Surface;
 
 use super::{CATALOGUE, SheetGroup, SheetRow, ShortcutSheet, test_app_fonts};
 use crate::resources;
-use typecore_app::components::scroll_bars::SlideScrollBars;
+use typecore_app::components::scroll_bars::PageScrollBars;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
-    ("viewer_scroll_bars", &["SlideScrollBars"]),
+    ("viewer_scroll_bars", &["PageScrollBars"]),
 ];
 
 struct State {
@@ -103,7 +103,7 @@ fn scroll_bars_snapshot() {
                 ui.set_min_size(ui.available_size());
                 let area = ui.max_rect();
                 let slide = Rect::from_min_size(area.min - vec2(80.0, 40.0), area.size() * 2.0);
-                SlideScrollBars::new(area, slide).show(ui);
+                PageScrollBars::new(area, slide).show(ui);
             });
     });
     h.snapshot("viewer_scroll_bars");

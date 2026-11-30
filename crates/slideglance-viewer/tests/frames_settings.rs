@@ -554,10 +554,7 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     h.run();
     h.get_by_label("마지막으로 연 프레젠테이션 열기").click();
     h.run();
-    assert_eq!(
-        h.state().viewer.settings().startup,
-        Startup::LastPresentation
-    );
+    assert_eq!(h.state().viewer.settings().startup, Startup::LastDocument);
 
     h.get_by_label("최근 프레젠테이션 수: 10").click();
     h.run();
