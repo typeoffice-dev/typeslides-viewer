@@ -14,10 +14,10 @@
 mod pseudo;
 mod support;
 
-use slideglance_panels::keys::VIEWER_COMMENTS_PANE_NAME;
-use slideglance_panels::keys::VIEWER_FIND_RESULTS_NAME;
 use slideglance_panels::keys::{VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
 use std::path::Path;
+use typecore_panels::keys::VIEWER_COMMENTS_PANE_NAME;
+use typecore_panels::keys::VIEWER_FIND_RESULTS_NAME;
 
 use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;

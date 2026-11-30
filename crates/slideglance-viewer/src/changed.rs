@@ -24,11 +24,9 @@ impl Viewer {
             return;
         };
         if self.settings.mark_changed {
-            self.deck_view.changed.mark(
-                SLIDE,
-                deck.slides.iter().map(|s| s.key.as_str()),
-                changes,
-            );
+            self.deck_view
+                .changed
+                .mark(SLIDE, deck.slides.iter().map(|s| s.key.as_str()), changes);
         }
         let shown_changed = deck
             .slides

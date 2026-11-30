@@ -3,10 +3,10 @@
 
 use egui::Context;
 use slideglance_panels::comments_pane;
-use slideglance_panels::widgets::CommentsAnswer;
 pub use slideglance_panels::{Note, Thread, element_found, element_key, has_comments, threads};
 use typecore_look::widgets::WindowLayout;
 use typecore_panels::PanelEnv;
+use typecore_panels::widgets::CommentsAnswer;
 
 use crate::Viewer;
 

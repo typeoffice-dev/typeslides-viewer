@@ -8,7 +8,6 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 use slideglance_draw::Rect as SlideRect;
-use slideglance_render::boxes::search::SearchExcerpt;
 use typecore_canvas::Highlight;
 use typecore_l10n::ScreenText;
 use typecore_look::Look;
@@ -22,6 +21,7 @@ use typecore_look::tokens::find::{
 };
 use typecore_look::tokens::{LINE_WIDTH, SELECTION_OPACITY};
 use typecore_look::widgets::{Surface, rule};
+use typecore_render::boxes::search::SearchExcerpt;
 
 /// One row of the results list: where the hit stands and the words around it.
 #[derive(Clone, Debug, PartialEq)]

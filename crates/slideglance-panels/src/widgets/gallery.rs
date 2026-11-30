@@ -3,9 +3,7 @@
 //! (`UPDATE_SNAPSHOTS=1` writes them anew), and a widget this module defines but the catalogue
 //! or the gallery lacks fails a test.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use egui::{Color32, ColorImage, Frame, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2};
@@ -13,7 +11,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
-use slideglance_render::boxes::search::SearchExcerpt;
 use typecore_canvas::Highlight;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::Icon;
@@ -24,11 +21,9 @@ use typecore_look::{Look, tokens};
 use slideglance_model::effects::{EffectClass, EffectStart};
 
 use super::{
-    AnimationTag, BlankScreen, CATALOGUE, CommentWriting, CommentsAnswer, CommentsList, DraftCard,
-    EffectAddList, EffectDetail, EffectItem, EffectItemRow, EffectSettings, EffectTools,
-    FindResults, GridSlide, InkLayer, NotesView, NumberPlace, PendingSlide, ResultRow,
-    SecondsField, ShowGrid, ShowMenuRow, SlideTile, ThreadCard, show_menu, test_app_fonts,
-    test_resources,
+    AnimationTag, BlankScreen, CATALOGUE, EffectAddList, EffectDetail, EffectItem, EffectItemRow,
+    EffectSettings, EffectTools, GridSlide, InkLayer, NotesView, NumberPlace, PendingSlide,
+    SecondsField, ShowGrid, ShowMenuRow, SlideTile, show_menu, test_app_fonts, test_resources,
 };
 use crate::effect_edit_names;
 use crate::widgets::ShowToolButton;
@@ -36,9 +31,7 @@ use crate::widgets::ShowToolButton;
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
-    ("viewer_find_results", &["FindResults"]),
     ("viewer_notes_view", &["NotesView"]),
-    ("viewer_comments_list", &["CommentsList"]),
     ("viewer_show_ink", &["InkLayer"]),
     ("viewer_blank_screen", &["BlankScreen"]),
     ("viewer_show_grid", &["ShowGrid"]),
@@ -66,10 +59,6 @@ const GALLERY: &[(&str, &[&str])] = &[
     (
         "viewer_media_parts",
         &["MediaBar", "CaptionLine", "ClickHighlight"],
-    ),
-    (
-        "viewer_comments_writing",
-        &["CommentsList", "CommentWriting", "DraftCard"],
     ),
     (
         "viewer_animation_parts",
@@ -191,52 +180,6 @@ fn slide_tiles_snapshot() {
     h.snapshot("viewer_slide_tiles");
 }
 
-fn excerpt(before: &str, matched: &str, after: &str) -> SearchExcerpt {
-    SearchExcerpt {
-        before: before.to_owned(),
-        matched: matched.to_owned(),
-        after: after.to_owned(),
-        cut_before: false,
-        cut_after: true,
-    }
-}
-
-#[test]
-fn find_results_snapshot() {
-    let mut h = harness(420.0, 260.0, |ui, s| {
-        let l10n = &s.l10n;
-        let place = |key: &'static str, n: f64| {
-            l10n.text_with(Key::message(key), &Args::new().number("number", n))
-        };
-        let rows = vec![
-            ResultRow {
-                place: place("viewer-find-result-slide", 2.0),
-                excerpt: excerpt("", "매출", " 412억 원, 전년 같은 분기보다"),
-            },
-            ResultRow {
-                place: place("viewer-find-result-slide", 3.0),
-                excerpt: excerpt("3분기 ", "매출", "은 신규 계약"),
-            },
-            ResultRow {
-                place: place("viewer-find-result-notes", 3.0),
-                excerpt: excerpt("", "매출", "은 신규 계약 34건이"),
-            },
-        ];
-        let title = l10n.text_with(
-            Key::message("viewer-find-results-title"),
-            &Args::new().text("name", "매출").number("count", 3.0),
-        );
-        let name = l10n.text(Key::message("viewer-find-results-name"));
-        Frame::new()
-            .fill(Surface::Workspace.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                FindResults::new(&s.look, name, title, &rows, Some(1)).show(ui);
-            });
-    });
-    h.snapshot("viewer_find_results");
-}
-
 #[test]
 fn notes_view_snapshot() {
     let mut h = harness(640.0, 200.0, |ui, s| {
@@ -267,204 +210,6 @@ fn notes_view_snapshot() {
         });
     });
     h.snapshot("viewer_notes_view");
-}
-
-#[test]
-fn comments_list_snapshot() {
-    let mut h = harness(320.0, 420.0, |ui, s| {
-        let l10n = &s.l10n;
-        let text = |key: &'static str| l10n.text(Key::message(key));
-        let place = l10n.text_with(
-            Key::message("viewer-slides-location"),
-            &Args::new().number("number", 3.0).text("name", "매출"),
-        );
-        let cards = vec![
-            ThreadCard {
-                author: "박서연".to_owned(),
-                initials: None,
-                when: Some(l10n.number(2026.0, Some(0))),
-                place: place.clone(),
-                text: "412억은 결산 확정치인가요?".to_owned(),
-                replies: vec![("김민준".to_owned(), None, "확정치입니다.".to_owned())],
-                resolved: false,
-            },
-            ThreadCard {
-                author: "최도윤".to_owned(),
-                initials: Some("CD".to_owned()),
-                when: None,
-                place,
-                text: "요약을 고쳐 주세요.".to_owned(),
-                replies: Vec::new(),
-                resolved: true,
-            },
-        ];
-        Frame::new()
-            .fill(Surface::Pane.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                CommentsList::new(
-                    &s.look,
-                    text("viewer-comments-pane-name"),
-                    text("viewer-comments-close"),
-                    [
-                        text("viewer-comments-previous"),
-                        text("viewer-comments-next"),
-                    ],
-                    &cards,
-                    Some(0),
-                )
-                .show(ui);
-            });
-    });
-    h.snapshot("viewer_comments_list");
-}
-
-/// The pane of an app that writes comments, with a comment being written: 「새 메모」 before the
-/// steps, and the new comment's card above the threads holding the words typed so far.
-fn writing_pane(ui: &mut Ui, s: &mut State, draft: &mut String, answers: &mut Vec<CommentsAnswer>) {
-    let l10n = &s.l10n;
-    let text = |key: &'static str| l10n.text(Key::message(key));
-    let place = l10n.text_with(
-        Key::message("viewer-slides-location-slide"),
-        &Args::new().number("number", 3.0),
-    );
-    let cards = [ThreadCard {
-        author: "최도윤".to_owned(),
-        initials: Some("CD".to_owned()),
-        when: None,
-        place: place.clone(),
-        text: "요약을 고쳐 주세요.".to_owned(),
-        replies: Vec::new(),
-        resolved: false,
-    }];
-    Frame::new()
-        .fill(Surface::Pane.fill(colors(ui)))
-        .show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            let list = CommentsList::new(
-                &s.look,
-                text("viewer-comments-pane-name"),
-                text("viewer-comments-close"),
-                [
-                    text("viewer-comments-previous"),
-                    text("viewer-comments-next"),
-                ],
-                &cards,
-                None,
-            )
-            .headless()
-            .writing(CommentWriting {
-                new_comment: text("viewer-comments-new"),
-                draft: Some(DraftCard {
-                    author: "박서연".to_owned(),
-                    initials: None,
-                    place,
-                    text: draft,
-                    field: text("viewer-comments-field"),
-                    post: text("viewer-comments-post"),
-                    cancel: text("viewer-comments-cancel"),
-                    focus: false,
-                }),
-            });
-            answers.extend(list.show(ui));
-        });
-}
-
-#[test]
-fn comments_writing_snapshot() {
-    let mut draft = "12%는 잠정치인가요?".to_owned();
-    let mut h = harness(320.0, 420.0, move |ui, s| {
-        writing_pane(ui, s, &mut draft, &mut Vec::new());
-    });
-    h.run();
-    h.snapshot("viewer_comments_writing");
-}
-
-/// 「게시」 waits for words; with words it answers `Post`, and 「취소」 answers `Cancel`.
-#[test]
-fn the_comment_written_is_posted_once_it_holds_words() {
-    let answers = Rc::new(RefCell::new(Vec::new()));
-    let words = Rc::new(RefCell::new(String::new()));
-    let (a, w) = (answers.clone(), words.clone());
-    let mut h = harness(320.0, 420.0, move |ui, s| {
-        let mut out = Vec::new();
-        writing_pane(ui, s, &mut w.borrow_mut(), &mut out);
-        a.borrow_mut().extend(out);
-    });
-    let post = h.state().l10n.text(Key::message("viewer-comments-post"));
-    let cancel = h.state().l10n.text(Key::message("viewer-comments-cancel"));
-    h.get_by_label(post.as_str()).click();
-    h.run();
-    assert!(
-        answers.borrow().is_empty(),
-        "an empty comment is not posted"
-    );
-    words.borrow_mut().push_str("확인했습니다");
-    h.run();
-    h.get_by_label(post.as_str()).click();
-    h.run();
-    assert_eq!(answers.borrow().as_slice(), [CommentsAnswer::Post]);
-    h.get_by_label(cancel.as_str()).click();
-    h.run();
-    assert_eq!(
-        answers.borrow().as_slice(),
-        [CommentsAnswer::Post, CommentsAnswer::Cancel]
-    );
-}
-
-/// Without its header the list keeps its steps and cards and draws no name and no close button
-/// of its own: a host's header (the editor's right pane) names and closes it.
-#[test]
-fn the_comments_list_without_its_header_keeps_its_steps_and_cards() {
-    for headless in [false, true] {
-        let h = harness(320.0, 300.0, move |ui, s| {
-            let text = |key: &'static str| s.l10n.text(Key::message(key));
-            let cards = [ThreadCard {
-                author: "김민준".to_owned(),
-                initials: None,
-                when: None,
-                place: text("viewer-comments-pane-name"),
-                text: "확정치입니다.".to_owned(),
-                replies: Vec::new(),
-                resolved: false,
-            }];
-            let list = CommentsList::new(
-                &s.look,
-                text("viewer-comments-pane-name"),
-                text("viewer-comments-close"),
-                [
-                    text("viewer-comments-previous"),
-                    text("viewer-comments-next"),
-                ],
-                &cards,
-                None,
-            );
-            match headless {
-                true => list.headless().show(ui),
-                false => list.show(ui),
-            };
-        });
-        let close = h.state().l10n.text(Key::message("viewer-comments-close"));
-        let previous = h
-            .state()
-            .l10n
-            .text(Key::message("viewer-comments-previous"));
-        assert_eq!(
-            h.query_by_label(close.as_str()).is_some(),
-            !headless,
-            "the close button stands only in the list's own header"
-        );
-        assert!(
-            h.query_all_by_label_contains(previous.as_str())
-                .next()
-                .is_some()
-        );
-        assert!(
-            h.query_all_by_label_contains("확정치입니다.")
-                .next()
-                .is_some()
-        );
-    }
 }
 
 #[test]
@@ -890,9 +635,7 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
     let source = [
         include_str!("mod.rs"),
         include_str!("slide_tile.rs"),
-        include_str!("find_results.rs"),
         include_str!("notes_view.rs"),
-        include_str!("comments_list.rs"),
         include_str!("animation_parts.rs"),
         include_str!("show_bar.rs"),
         include_str!("show_layers.rs"),
@@ -911,9 +654,8 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
             rest.split(|c: char| !c.is_alphanumeric() && c != '_')
                 .next()
         })
-        // The catalogue's own type, and the presenter view's layout, which places its parts and
-        // draws none of them.
-        .filter(|name| !["PanelWidget", "PresenterLayout"].contains(name))
+        // The presenter view's layout, which places its parts and draws none of them.
+        .filter(|name| *name != "PresenterLayout")
         .collect();
     for name in defined {
         assert!(
