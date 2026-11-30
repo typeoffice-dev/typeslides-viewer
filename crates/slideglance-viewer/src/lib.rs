@@ -207,6 +207,7 @@ use crate::opening::OpeningCore;
 use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
+use crate::stepped::SteppedCore;
 use crate::texts::AppTexts;
 use slideglance_doc::ENTRY;
 use slideglance_panels::unlocking::UNLOCKING_TEXTS;
@@ -506,6 +507,9 @@ pub struct App {
     /// What the viewer knows of its app's windows and asked of them.
     #[cfg(not(target_arch = "wasm32"))]
     windows: windows::Windows,
+    /// Whether faces arrived while the rest of the presentation was being built: the deck is
+    /// built again once it is.
+    faces_late: bool,
 }
 
 // The app's part is what the shared library will hold; the presentation's app reads it through
@@ -895,6 +899,43 @@ impl AppHooks for Viewer {
         self.pump_ink();
     }
 
+    fn name_built_package(&mut self, session: &mut Session, file: &str) {
+        session.name_package(file);
+    }
+
+    fn show_page(&mut self, index: usize) {
+        self.go_to(index);
+    }
+
+    fn page_count(&self) -> usize {
+        self.slide_count()
+    }
+
+    fn unreadable_document(&self, error: &DocError) -> OpenRefusal {
+        OpenRefusal::from(SlidesRefusal::UnreadablePptx {
+            reason: reason::doc_error(error),
+        })
+    }
+
+    fn page_still_drawing(&self) -> bool {
+        self.slides.frameless.drawing
+    }
+
+    fn pages_jumped(&mut self, completed: bool) {
+        if completed {
+            self.slides.frameless.completed = true;
+        }
+        // A slide that waited for faces is drawn again, whether or not the build changed it.
+        self.slides.deck_view.canvas.cache_mut().retry_failed();
+        self.forget_ahead();
+        self.rebuilt(true);
+    }
+
+    fn build_completed(&mut self) {
+        self.rebuilt(true);
+        self.slides.frameless.completed = true;
+    }
+
     fn step_document(&mut self, ctx: &Context) {
         self.step_completion(ctx);
         self.step_open(ctx);
@@ -935,9 +976,6 @@ pub(crate) struct SlidesPart {
     pub(crate) double_presses: DoublePressReader,
     /// The file name typed in the download dialog, which the app saves the PDF under.
     pub(crate) download_name: Option<String>,
-    /// Whether faces arrived while the rest of the presentation was being built: the deck is
-    /// built again once it is.
-    pub(crate) faces_late: bool,
     /// The font files under the deck folder's `fonts/` the build shown was measured with, which
     /// the next build's are compared with ([`Viewer::rebuilt`]).
     pub(crate) folder_seen: Vec<FolderFace>,
@@ -1038,6 +1076,7 @@ impl Default for Viewer {
     fn default() -> Self {
         Viewer {
             app: App {
+                faces_late: false,
                 texts: &SLIDES_TEXTS,
                 new_shown: <Shown as SlidesShownOf>::new,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1123,7 +1162,6 @@ impl Default for Viewer {
             slides: SlidesPart {
                 double_presses: DoublePressReader::default(),
                 download_name: None,
-                faces_late: false,
                 folder_seen: Vec::new(),
                 installed_changed: None,
                 theme: Theme::Light,
@@ -1288,8 +1326,7 @@ impl Viewer {
     /// Builds the deck again after faces the app font set was waiting for arrived
     /// ([`Session::faces_arrived`]), keeping the slide and the view shown.
     pub fn faces_arrived(&mut self) {
-        if self.app.completing.is_some() {
-            self.slides.faces_late = true;
+        if self.app.defer_faces() {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -1297,7 +1334,7 @@ impl Viewer {
             // The thread builds and sends the build, which is shown when it lands: the
             // window's own build, no change from outside.
             thread.rebuild();
-            self.app.own_build = true;
+            self.app.expect_own_build(true);
             return;
         }
         if let Some(session) = &mut self.app.session {
@@ -1695,13 +1732,6 @@ impl App {
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
         self.message.as_ref()
-    }
-
-    /// Whether the rest of the presentation is still being built after the slide a host asked
-    /// for was shown ([`Viewer::open_bytes_from`]): no command runs until it is.
-    #[must_use]
-    pub fn is_building(&self) -> bool {
-        self.completing.is_some()
     }
 
     /// What the status line says: why the deck is not shown or not drawn, else what was

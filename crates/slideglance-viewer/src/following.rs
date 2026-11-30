@@ -78,6 +78,19 @@ pub struct Refresh {
 }
 
 impl App {
+    /// Notes whether the next build from the session's thread is this window's own answer to
+    /// what the product asked of it (`own`), which the window does not call a change from
+    /// outside.
+    pub(crate) fn expect_own_build(&mut self, own: bool) {
+        self.own_build = own;
+    }
+
+    /// Keeps the file `file` and how it is unlocked, to ask the integrity question of it again:
+    /// the answer given was for other bytes.
+    pub(crate) fn ask_integrity_of(&mut self, file: PathBuf, unlocking: Unlocking) {
+        self.integrity_again = Some((file, unlocking));
+    }
+
     /// Whether a presentation chosen is being opened on its thread.
     #[must_use]
     pub fn opening_pending(&self) -> bool {

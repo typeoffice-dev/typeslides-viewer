@@ -268,6 +268,28 @@ pub trait AppHooks {
     /// Moves what the product plays to this frame's time.
     fn frame_tick(&mut self, ctx: &Context);
 
+    /// Names the session a package read from memory opened by the file name `file`.
+    fn name_built_package(&mut self, session: &mut Session, file: &str);
+
+    /// Shows the page `index` of the document shown, kept within it.
+    fn show_page(&mut self, index: usize);
+
+    /// How many pages the document shown has.
+    fn page_count(&self) -> usize;
+
+    /// The refusal of a document whose build failed with `error`.
+    fn unreadable_document(&self, error: &DocError) -> OpenRefusal;
+
+    /// Whether the page shown was still being drawn at its last frame.
+    fn page_still_drawing(&self) -> bool;
+
+    /// Follows a build of the pages wanted so far that replaced the one shown; `completed` says
+    /// the rest of the document is built too.
+    fn pages_jumped(&mut self, completed: bool);
+
+    /// Follows the end of the rest of the document's build.
+    fn build_completed(&mut self);
+
     /// Takes the steps of an open that builds the document's pages one at a time.
     fn step_document(&mut self, ctx: &Context);
 
