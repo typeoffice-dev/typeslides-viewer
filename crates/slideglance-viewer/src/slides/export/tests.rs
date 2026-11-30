@@ -83,7 +83,7 @@ fn running(v: &mut Viewer, done: usize, total: usize) -> (Answers, Arc<AtomicBoo
     let seen = Arc::clone(&cancelled);
     let job = v
         .app
-        .export
+        .export_mut()
         .jobs
         .start(
             waker(&Context::default()),
@@ -109,7 +109,7 @@ fn running(v: &mut Viewer, done: usize, total: usize) -> (Answers, Arc<AtomicBoo
         )
         .unwrap();
     saw.recv_timeout(Duration::from_secs(2)).unwrap();
-    v.app.export.stage = Stage::Running(Run {
+    v.app.export_mut().stage = Stage::Running(Run {
         form: form(),
         total,
         job,
@@ -176,7 +176,7 @@ fn an_answer_ends_the_run_in_the_bar_that_says_what_it_made() {
     assert_eq!(w.get_all_by_label("열기").count(), 2);
     shot(&mut w, "pdf-saved");
     assert_eq!(
-        w.state().app.export.last_folder,
+        w.state().app.export().last_folder,
         Some(PathBuf::from("/tmp/문서")),
         "the next dialog starts where this one saved"
     );
@@ -221,7 +221,7 @@ fn a_failed_answer_names_the_cause_and_offers_the_same_export_again() {
     w.get_by_label("PDF를 만들지 못했습니다. 슬라이드 3의 그림을 읽을 수 없습니다.");
     w.get_by_label("다시 시도");
     shot(&mut w, "pdf-failed");
-    let Stage::Failed(failed) = &w.state().app.export.stage else {
+    let Stage::Failed(failed) = &w.state().app.export().stage else {
         panic!("not failed");
     };
     assert_eq!(failed.form, form(), "the settings are kept for the retry");
@@ -269,7 +269,7 @@ fn the_buttons_of_the_saved_bar_ask_the_system_and_a_refusal_is_said_in_the_stat
     let mut v = viewer();
     v.set_export_host(host.clone());
     let path = PathBuf::from("/tmp/문서/분기 보고.pdf");
-    v.app.export.stage = Stage::Saved(Finished {
+    v.app.export_mut().stage = Stage::Saved(Finished {
         path: path.clone(),
         file: "분기 보고.pdf".to_string(),
         folder: "문서".to_string(),
@@ -296,7 +296,7 @@ fn the_buttons_of_the_saved_bar_ask_the_system_and_a_refusal_is_said_in_the_stat
     });
     let mut v = viewer();
     v.set_export_host(refusing);
-    v.app.export.stage = Stage::Saved(Finished {
+    v.app.export_mut().stage = Stage::Saved(Finished {
         path,
         file: "분기 보고.pdf".to_string(),
         folder: "문서".to_string(),
@@ -376,7 +376,7 @@ fn a_failed_export_over_a_deck_that_never_built_says_so_instead_of_starting() {
     );
     let mut v = viewer();
     v.set_export_host(host());
-    v.app.export.stage = Stage::Failed(Failed {
+    v.app.export_mut().stage = Stage::Failed(Failed {
         form: form(),
         cause: ExportCause::NotBuilt,
     });
@@ -486,7 +486,7 @@ fn what_the_document_left_out_is_grouped_by_kind_with_its_pages_in_order() {
 fn the_bar_of_a_partly_saved_pdf_reads_in_english_with_the_same_pages() {
     let mut v = viewer();
     v.set_language(Language::English);
-    v.app.export.stage = Stage::Saved(Finished {
+    v.app.export_mut().stage = Stage::Saved(Finished {
         path: PathBuf::from("/tmp/Docs/q.pdf"),
         file: "q.pdf".to_string(),
         folder: "Docs".to_string(),
@@ -503,7 +503,7 @@ fn the_bar_of_a_partly_saved_pdf_reads_in_english_with_the_same_pages() {
     });
     let bar = v.export_bar().unwrap();
     assert_eq!(
-        v.app.l10n.message(&bar.message).as_str(),
+        v.app.l10n().message(&bar.message).as_str(),
         "Saved the file \u{201c}q.pdf\u{201d} in the Docs folder. Some text on page 3 \u{b7} page 5 is drawn as outlines only, so it cannot be selected or searched in the PDF. Part of an SVG picture on page 4 could not be drawn."
     );
 }
@@ -543,7 +543,7 @@ fn the_bars_of_the_export_fit_their_window_in_every_language() {
             for stage in stages {
                 let mut v = viewer();
                 v.set_language(language);
-                v.app.export.stage = stage;
+                v.app.export_mut().stage = stage;
                 let mut w = window_in_fonts(v, size, pseudo::ui_fonts());
                 w.run();
                 pseudo::assert_fits(w.output(), screen, &format!("bar, {language:?}, {size:?}"));
@@ -574,7 +574,7 @@ fn deck_named(dir: &Path, name: &str) -> PathBuf {
 
 /// The form of the export dialog `v` shows.
 fn dialog_form(v: &Viewer) -> Form {
-    match v.app.hosts.dialogs.current() {
+    match v.app.hosts().dialogs.current() {
         Some(ViewerDialog::Export(ExportDialog::Form(form))) => form.clone(),
         other => panic!("no export dialog: {other:?}"),
     }
@@ -622,7 +622,7 @@ fn the_export_bar_is_an_arm_of_the_window_bar_below_a_refusal_and_closed_through
     let dir = scratch("export-one-bar");
     let mut v = viewer();
     v.set_export_host(host());
-    v.app.export.stage = Stage::Saved(Finished {
+    v.app.export_mut().stage = Stage::Saved(Finished {
         path: PathBuf::from("/tmp/문서/분기 보고.pdf"),
         file: "분기 보고.pdf".to_string(),
         folder: "문서".to_string(),
@@ -646,9 +646,9 @@ fn the_export_bar_is_an_arm_of_the_window_bar_below_a_refusal_and_closed_through
     assert_eq!(v.bar().map(|b| b.kind), Some(MessageKind::Error));
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(v.bar().map(|b| b.kind), Some(MessageKind::Info));
-    assert!(matches!(v.app.export.stage, Stage::Saved(_)));
+    assert!(matches!(v.app.export().stage, Stage::Saved(_)));
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
-    assert!(matches!(v.app.export.stage, Stage::Idle));
+    assert!(matches!(v.app.export().stage, Stage::Idle));
     assert_eq!(v.bar(), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -668,11 +668,11 @@ fn the_export_dialog_starts_as_the_settings_say() {
     v.set_export_host(host());
     v.open_path(&root);
     opened(&mut v);
-    v.app.export.last_folder = Some(last.clone());
+    v.app.export_mut().last_folder = Some(last.clone());
     let started = |v: &mut Viewer| {
         v.begin_pdf_export();
         let form = dialog_form(v);
-        v.app.hosts.dialogs.close();
+        v.app.hosts_mut().dialogs.close();
         form
     };
     // The first values: the last folder, no hidden slides.
@@ -732,11 +732,11 @@ fn the_download_dialog_starts_from_the_settings_and_exports_under_the_name_typed
     for (setting, expected) in [(false, &shown), (true, &all)] {
         v.change_settings(|s| s.pdf_hidden = setting);
         assert!(v.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
-        let Some(ViewerDialog::Download(form)) = v.app.hosts.dialogs.current().cloned() else {
+        let Some(ViewerDialog::Download(form)) = v.app.hosts().dialogs.current().cloned() else {
             panic!("no download dialog");
         };
         assert_eq!(form.hidden, setting);
-        v.app.hosts.dialogs.close();
+        v.app.hosts_mut().dialogs.close();
         v.slides.download_name = Some("분기.pdf".into());
         v.slides.pdf = Some(v.export_pdf(form.hidden));
         assert_eq!(&v.take_pdf().unwrap().unwrap().pdf, expected);

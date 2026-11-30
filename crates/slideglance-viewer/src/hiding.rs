@@ -126,21 +126,16 @@ impl Viewer {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(thread) = &self.app.thread {
+        if let Some(thread) = &self.app.thread() {
             thread.set_slides_hidden(slides, hidden);
             return;
         }
-        let Some(session) = &mut self.app.session else {
+        let Some(session) = self.app.session_mut() else {
             return;
         };
         let result = session.set_slides_hidden(&slides, hidden);
         if result.is_ok() {
-            crate::take_shown(
-                &mut self.app.shown,
-                session,
-                self.app.l10n.language(),
-                self.app.new_shown,
-            );
+            self.app.retake_shown();
             self.rebuilt(true);
         }
         self.hidden_answered(result);

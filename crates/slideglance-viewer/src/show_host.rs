@@ -361,10 +361,10 @@ impl Viewer {
         #[cfg(not(target_arch = "wasm32"))]
         let opened = self.opened().map(|(p, k)| (p.to_path_buf(), k));
         ShowRecords {
-            look: &self.app.look,
-            l10n: &self.app.l10n,
-            font_downloads: &self.app.font_downloads,
-            fonts_problem: self.app.fonts_problem.as_ref(),
+            look: self.app.look(),
+            l10n: self.app.l10n(),
+            font_downloads: self.app.font_downloads(),
+            fonts_problem: self.app.fonts_problem(),
             slide_problem: &mut self.slides.slide_problem,
             skipped_seen: &mut self.slides.skipped_seen,
             skipped_bar: &mut self.slides.skipped_bar,
@@ -421,14 +421,14 @@ impl Viewer {
 
     /// What the viewer tells the show of the window and the device.
     fn show_options(&self) -> ShowOptions {
-        let title_bar = self.app.title_bar.map(|window_buttons| {
+        let title_bar = self.app.title_bar().map(|window_buttons| {
             let name = self.title_name();
             let titled = |key| match &name {
                 Some(name) => self
                     .app
-                    .l10n
+                    .l10n()
                     .text_with(key, &Args::new().text("name", name)),
-                None => self.app.l10n.text(VIEWER_WINDOW_TITLE),
+                None => self.app.l10n().text(VIEWER_WINDOW_TITLE),
             };
             TitleBarSpec {
                 window_buttons,
@@ -437,7 +437,7 @@ impl Viewer {
             }
         });
         ShowOptions {
-            touch: self.app.window_form.touch_input(),
+            touch: self.app.window_form().touch_input(),
             reduced_motion: self.reduced_motion(),
             frameless: self.slides.frameless.on,
             keep_pointer: self.slides.frameless.keep_pointer,
@@ -460,9 +460,9 @@ impl Viewer {
             }
             Some(ShowRow {
                 id: command,
-                label: self.app.l10n.text(label.unwrap_or(spec.label)),
+                label: self.app.l10n().text(label.unwrap_or(spec.label)),
                 icon: command.icon(),
-                keys: shortcut_text(&self.app.l10n, command, notation),
+                keys: shortcut_text(self.app.l10n(), command, notation),
                 enabled: self.enabled(command),
                 checked: self.checked(command),
             })
@@ -531,7 +531,7 @@ impl Viewer {
             let parts = match self.slides.linked.top_mut() {
                 Some(top) => top.parts(),
                 None => ShowParts {
-                    shown: self.app.shown.as_ref(),
+                    shown: self.app.shown(),
                     view: &mut self.slides.view,
                     show,
                     canvas,
@@ -539,10 +539,10 @@ impl Viewer {
                 },
             };
             let mut records = ShowRecords {
-                look: &self.app.look,
-                l10n: &self.app.l10n,
-                font_downloads: &self.app.font_downloads,
-                fonts_problem: self.app.fonts_problem.as_ref(),
+                look: self.app.look(),
+                l10n: self.app.l10n(),
+                font_downloads: self.app.font_downloads(),
+                fonts_problem: self.app.fonts_problem(),
                 slide_problem: &mut self.slides.slide_problem,
                 skipped_seen: &mut self.slides.skipped_seen,
                 skipped_bar: &mut self.slides.skipped_bar,
@@ -555,9 +555,9 @@ impl Viewer {
                 show: parts.show,
                 canvas: parts.canvas,
                 slide: parts.slide,
-                look: &self.app.look,
-                l10n: &self.app.l10n,
-                form: self.app.window_form.form(),
+                look: self.app.look(),
+                l10n: self.app.l10n(),
+                form: self.app.window_form().form(),
                 prefs: &mut prefs,
                 opts: &opts,
                 rows: &rows,
@@ -1011,9 +1011,9 @@ impl Viewer {
         let title = match self.title_name() {
             Some(name) => self
                 .app
-                .l10n
+                .l10n()
                 .text_with(VIEWER_READING_TITLE, &Args::new().text("name", name)),
-            None => self.app.l10n.text(VIEWER_WINDOW_TITLE),
+            None => self.app.l10n().text(VIEWER_WINDOW_TITLE),
         };
         let builder = ViewportBuilder::default()
             .with_title(title.as_str())

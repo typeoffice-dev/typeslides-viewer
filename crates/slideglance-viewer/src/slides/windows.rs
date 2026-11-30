@@ -14,6 +14,6 @@ impl Viewer {
             path: path.to_path_buf(),
             slide: self.slides.deck_view.slide,
         };
-        self.app.windows.requests.push(request);
+        self.app.windows_mut().requests.push(request);
     }
 }

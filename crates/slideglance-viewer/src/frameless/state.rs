@@ -303,7 +303,7 @@ impl Viewer {
             show: self.show_state(),
             show_hidden: self.slides.settings.show_hidden,
             drawing: self.slides.frameless.drawing,
-            problems: self.app.shown.as_ref().map_or(0, |s| s.errors().len()),
+            problems: self.app.shown().map_or(0, |s| s.errors().len()),
             ink: self.ink_state(),
             dirty: self.package_changed(),
             can_undo: self.enabled(Command::Product(ViewerCommand::UndoInk)),

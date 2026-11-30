@@ -86,22 +86,17 @@ impl Viewer {
             return;
         };
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(thread) = &self.app.thread {
+        if let Some(thread) = &self.app.thread() {
             thread.set_slide_ink(asked.slide, asked.edits);
             return;
         }
-        let Some(session) = &mut self.app.session else {
+        let Some(session) = self.app.session_mut() else {
             self.slides.ink.answered(None);
             return;
         };
         let result = session.set_slide_ink(asked.slide, &asked.edits);
         if result.is_ok() {
-            crate::take_shown(
-                &mut self.app.shown,
-                session,
-                self.app.l10n.language(),
-                self.app.new_shown,
-            );
+            self.app.retake_shown();
             self.rebuilt(true);
         }
         self.ink_answered(result);
@@ -121,7 +116,7 @@ impl Viewer {
         // A session on its own thread sends its build after the answer: strokes drawn wait for
         // it, or they would be added to the slide as it was.
         #[cfg(not(target_arch = "wasm32"))]
-        if result.is_ok() && self.app.thread.is_some() {
+        if result.is_ok() && self.app.thread().is_some() {
             self.slides
                 .ink
                 .awaiting_build(self.deck_arc().map(|d| Arc::as_ptr(&d) as usize));
@@ -219,8 +214,8 @@ impl Viewer {
         if self.slides_dialog() != Some(&SlidesDialog::KeepInk) {
             return;
         }
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        let outcome = self.app.hosts.dialogs.show(
+        let (dialogs, look, l10n) = self.app.dialogs_with_look();
+        let outcome = dialogs.show(
             ctx,
             look,
             |_| keep_ink_spec(l10n),
@@ -230,7 +225,7 @@ impl Viewer {
             Some(DialogOutcome::Pressed(_, 1)) => true,
             Some(DialogOutcome::Pressed(..) | DialogOutcome::Dismissed(_)) => false,
             None if ctx.input(|i| i.key_pressed(egui::Key::Enter)) => {
-                self.app.hosts.dialogs.close();
+                self.app.hosts_mut().dialogs.close();
                 true
             }
             None => return,

@@ -190,8 +190,8 @@ impl Viewer {
         let Some(SlidesDialog::Link(open)) = self.slides_dialog().cloned() else {
             return;
         };
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        let outcome = self.app.hosts.dialogs.show(
+        let (dialogs, look, l10n) = self.app.dialogs_with_look();
+        let outcome = dialogs.show(
             ctx,
             look,
             |_| link_spec(l10n, &open),

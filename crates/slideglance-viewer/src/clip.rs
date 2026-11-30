@@ -54,7 +54,7 @@ impl Viewer {
     /// `location`, as its one line of text.
     fn located(&self, location: &[usize]) -> Option<String> {
         let deck = self.deck()?;
-        let sites = self.app.shown.as_ref()?.sites()?;
+        let sites = self.app.shown()?.sites()?;
         let origin = self.origin()?;
         locate_in(deck, sites, self.slides.deck_view.slide, location, &origin)
             .map(|l| l.to_string())
@@ -113,8 +113,7 @@ impl Viewer {
             let deck = self.deck().ok_or(LocatorError::NoSlide)?;
             let sites = self
                 .app
-                .shown
-                .as_ref()
+                .shown()
                 .and_then(|s| s.sites())
                 .ok_or(LocatorError::NoSlide)?;
             let origin = self.origin().ok_or(LocatorError::NoSlide)?;
@@ -180,7 +179,7 @@ impl Viewer {
 impl Viewer {
     /// The origin locators of the presentation shown are written against.
     fn origin(&self) -> Option<DeckOrigin<'_>> {
-        let shown = self.app.shown.as_ref()?;
+        let shown = self.app.shown()?;
         let package = shown
             .package()
             .inspect_err(|e| log::error!("no locator origin: {e}"))

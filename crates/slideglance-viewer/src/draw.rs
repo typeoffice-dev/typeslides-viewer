@@ -122,7 +122,7 @@ impl Viewer {
             None => {
                 return self
                     .app
-                    .l10n
+                    .l10n()
                     .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", number));
             }
             Some(Command::Product(ViewerCommand::Pencil)) => VIEWER_DRAW_AREA_PENCIL,
@@ -137,7 +137,7 @@ impl Viewer {
             self.slides.drawing.ink.tools.ink.strokes(&key).len()
         });
         let held = self.slides.ink.placed_strokes() + pending;
-        self.app.l10n.text_with(
+        self.app.l10n().text_with(
             key,
             &Args::new()
                 .number("number", number)

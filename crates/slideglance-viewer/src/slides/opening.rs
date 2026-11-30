@@ -22,12 +22,12 @@ impl Viewer {
         self.write_rows(now);
         self.show_bar_in_flow(ui);
         let entries = self.app.start_entries();
-        let texts = start_texts(&self.app.l10n);
-        let mut page = StartPage::new(&self.app.look, &self.app.l10n, entries, &texts);
+        let texts = start_texts(self.app.l10n());
+        let mut page = StartPage::new(self.app.look(), self.app.l10n(), entries, &texts);
         // 「새 창에서 열기」 is a row's shortcut menu where the app opens windows.
         if self.enabled(Command::Product(ViewerCommand::OpenInNewWindow)) {
             page = page.row_menu(
-                self.app.l10n.text(
+                self.app.l10n().text(
                     Command::Product(ViewerCommand::OpenInNewWindow)
                         .spec()
                         .label,

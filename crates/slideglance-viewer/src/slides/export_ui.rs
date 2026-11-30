@@ -35,19 +35,18 @@ impl Viewer {
     /// Draws the export's dialog or question while one is open, and acts on what the user did.
     pub(crate) fn show_export_dialogs(&mut self, ctx: &Context) {
         let (hidden, shown) = self.export_counts();
-        let Some(ViewerDialog::Export(open)) = self.app.hosts.dialogs.current().cloned() else {
+        let Some(ViewerDialog::Export(open)) = self.app.hosts().dialogs.current().cloned() else {
             return;
         };
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
         let variant = self
             .app
-            .shown
-            .as_ref()
-            .and_then(|s| combination_name(l10n, s.variants(), s.variant()));
-        let installed = self.app.font_report.export_warnings(l10n);
+            .shown()
+            .and_then(|s| combination_name(self.app.l10n(), s.variants(), s.variant()));
+        let installed = self.app.font_report().export_warnings(self.app.l10n());
+        let (dialogs, look, l10n) = self.app.dialogs_with_look();
         let product = self.slides.dialog.as_ref();
         let mut locate = None;
-        let outcome = self.app.hosts.dialogs.show(
+        let outcome = dialogs.show(
             ctx,
             look,
             |dialog| match dialog {
@@ -120,7 +119,7 @@ impl Viewer {
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.
         if let Some(form) = locate {
-            let title = self.app.l10n.text(VIEWER_PDF_DIALOG);
+            let title = self.app.l10n().text(VIEWER_PDF_DIALOG);
             self.ask_location(ctx, title.as_str(), &form);
         }
         match (outcome, open) {
@@ -130,7 +129,7 @@ impl Viewer {
             (Some(DialogOutcome::Dismissed(ViewerDialog::Export(dialog))), _) => {
                 if let ExportDialog::Overwrite(form) = dialog {
                     self.app
-                        .hosts
+                        .hosts_mut()
                         .dialogs
                         .open(ViewerDialog::Export(ExportDialog::Form(form)));
                 }
@@ -139,10 +138,10 @@ impl Viewer {
                 // Enter runs the export as the primary button does.
                 if ctx.input(|i| i.key_pressed(egui::Key::Enter))
                     && let Some(ViewerDialog::Export(ExportDialog::Form(form))) =
-                        self.app.hosts.dialogs.current().cloned()
+                        self.app.hosts().dialogs.current().cloned()
                     && self.export_form_ready(&form)
                 {
-                    self.app.hosts.dialogs.close();
+                    self.app.hosts_mut().dialogs.close();
                     self.submit_export(form, ctx);
                 }
             }
@@ -166,7 +165,7 @@ impl Viewer {
             (ExportDialog::Form(_), CANCEL) => {}
             (ExportDialog::Form(form), PRIMARY) => self.submit_export(form, ctx),
             (ExportDialog::Overwrite(form), CANCEL) => self
-                .hosts
+                .hosts_mut()
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Form(form))),
             (ExportDialog::Overwrite(mut form), PRIMARY) => {
@@ -181,7 +180,7 @@ impl Viewer {
     pub(crate) fn export_bar_pressed(&mut self, action: ExportBarAction, ctx: &Context) {
         match action {
             ExportBarAction::Reveal | ExportBarAction::Open => {
-                let Stage::Saved(done) = &self.app.export.stage else {
+                let Stage::Saved(done) = &self.app.export().stage else {
                     return;
                 };
                 let (path, file) = (done.path.clone(), done.file.clone());
@@ -191,7 +190,7 @@ impl Viewer {
                 }
             }
             ExportBarAction::Retry => {
-                if let Stage::Failed(failed) = std::mem::take(&mut self.app.export.stage) {
+                if let Stage::Failed(failed) = std::mem::take(&mut self.app.export_mut().stage) {
                     self.submit_export(failed.form, ctx);
                 }
             }

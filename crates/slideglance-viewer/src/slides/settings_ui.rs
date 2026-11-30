@@ -69,7 +69,7 @@ impl Viewer {
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.
     fn pdf_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let (look, l10n) = (&self.app.look(), &self.app.l10n());
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
             #[cfg(not(target_arch = "wasm32"))]

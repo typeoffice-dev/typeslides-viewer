@@ -14,12 +14,12 @@ impl Viewer {
     /// Opens the download dialog, its name the presentation's and its hidden slides as the
     /// settings say.
     pub(crate) fn begin_download(&mut self) {
-        if self.slide_count() == 0 || self.app.hosts.dialogs.current().is_some() {
+        if self.slide_count() == 0 || self.app.hosts().dialogs.current().is_some() {
             return;
         }
         let name = self.pdf_name().unwrap_or_else(|| DOWNLOAD_NAME.to_string());
         self.app
-            .hosts
+            .hosts_mut()
             .dialogs
             .open(ViewerDialog::Download(DownloadForm {
                 name,
@@ -29,17 +29,16 @@ impl Viewer {
 
     /// The download dialog while it is open; 「내보내기」 makes the PDF.
     pub(crate) fn show_download_dialog(&mut self, ctx: &Context) {
-        let Some(ViewerDialog::Download(_)) = self.app.hosts.dialogs.current() else {
+        let Some(ViewerDialog::Download(_)) = self.app.hosts().dialogs.current() else {
             return;
         };
         let counts = self.slide_counts();
         let variant = self
             .app
-            .shown
-            .as_ref()
-            .and_then(|s| combination_name(&self.app.l10n, s.variants(), s.variant()));
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        let outcome = self.app.hosts.dialogs.show(
+            .shown()
+            .and_then(|s| combination_name(self.app.l10n(), s.variants(), s.variant()));
+        let (dialogs, look, l10n) = self.app.dialogs_with_look();
+        let outcome = dialogs.show(
             ctx,
             look,
             |dialog| match dialog {

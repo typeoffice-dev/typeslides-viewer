@@ -131,7 +131,7 @@ impl Viewer {
     /// The question the viewer's dialog asks now, as a [`Prompt`]; `None` when no dialog is
     /// open or the dialog is none of the questions.
     pub(super) fn open_prompt(&self) -> Option<Prompt> {
-        let (kind, file) = match self.app.hosts.dialogs.current()? {
+        let (kind, file) = match self.app.hosts().dialogs.current()? {
             ViewerDialog::Password(form) => (PromptKind::Password, Some(form.name.clone())),
             ViewerDialog::Unverified(name) => (PromptKind::Integrity, Some(name.clone())),
             ViewerDialog::Repair(name) => (PromptKind::Repair, Some(name.clone())),
@@ -168,11 +168,11 @@ impl Viewer {
         let Some(asked) = asked.filter(|asked| kind.is_none_or(|kind| kind == *asked)) else {
             return Err(CallError::NoPrompt(kind));
         };
-        let Some(dialog) = self.app.hosts.dialogs.current().cloned() else {
+        let Some(dialog) = self.app.hosts().dialogs.current().cloned() else {
             return Err(CallError::NoPrompt(kind));
         };
         // The dialog is closed first: the answer may open the next one.
-        self.app.hosts.dialogs.close();
+        self.app.hosts_mut().dialogs.close();
         match (asked, reply) {
             (PromptKind::Password, Reply::Password(password)) => {
                 self.slides.frameless.password_tries += 1;
@@ -195,7 +195,7 @@ impl Viewer {
             (PromptKind::Fonts, Reply::Cancel) => {}
             _ => {
                 // Not this question's reply: the question stays asked.
-                self.app.hosts.dialogs.open(dialog);
+                self.app.hosts_mut().dialogs.open(dialog);
                 return Err(CallError::NoPrompt(kind));
             }
         }

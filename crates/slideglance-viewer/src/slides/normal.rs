@@ -86,14 +86,14 @@ impl Viewer {
         // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」),
         // until a presentation chosen is being read (「여는 중」).
         #[cfg(not(target_arch = "wasm32"))]
-        if self.app.shown.is_none() && self.app.reading.is_none() {
+        if self.app.shown().is_none() && self.app.reading().is_none() {
             layout.body(Surface::Panel, |ui| self.start_page(ui));
             return;
         }
         let now = ctx.input(|i| i.time);
         self.slides.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
-        if self.app.page.is_none()
+        if self.app.page().is_none()
             && !self.slides.deck_view.find.query.is_empty()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -128,7 +128,7 @@ impl Viewer {
             }
             // The strip stands while it has previews to show: a file still being read has none.
             if place.list == ListPlace::Strip
-                && (self.app.shown.is_some() || self.pending_slides().is_some())
+                && (self.app.shown().is_some() || self.pending_slides().is_some())
             {
                 center.pane(Edge::Bottom, touch::STRIP, Surface::Panel, |ui| {
                     self.slide_list(ui, true)
@@ -194,20 +194,20 @@ impl Viewer {
             return;
         }
         let env = PanelEnv {
-            look: &self.app.look,
-            l10n: &self.app.l10n,
-            form: self.app.window_form.form(),
-            waits: &self.app.font_downloads,
+            look: self.app.look(),
+            l10n: self.app.l10n(),
+            form: self.app.window_form().form(),
+            waits: self.app.font_downloads(),
         };
         let answers = status_bar(
             layout,
-            self.app.shown.as_ref(),
+            self.app.shown(),
             &self.slides.deck_view,
             &env,
             self.status_left(),
             self.status_right(),
         );
-        if let Some(shown) = &self.app.shown {
+        if let Some(shown) = &self.app.shown() {
             self.slides.deck_view.drew(Panel::StatusBar, shown);
         }
         let mut presses = Vec::new();
@@ -229,7 +229,7 @@ impl Viewer {
             match press {
                 StatusPress::Missing(response) => {
                     if response.clicked() {
-                        self.app.font_downloads.later = false;
+                        self.app.font_downloads_mut().later = false;
                     }
                 }
                 StatusPress::Fonts(anchor) => self.font_popover(&anchor),
@@ -247,7 +247,7 @@ impl Viewer {
         slots: &[Slot],
         find: FindField<'a>,
     ) -> Vec<ToolbarItem<'a, Pressed>> {
-        let l10n = &self.app.l10n;
+        let l10n = &self.app.l10n();
         let mut find = Some(find);
         slots
             .iter()
@@ -330,7 +330,7 @@ impl Viewer {
     /// The toolbar: the table's slots as the look's toolbar row, which hides names, narrows
     /// the find field and fills 「더 보기」 as the window narrows.
     fn toolbar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
-        let l10n = &self.app.l10n;
+        let l10n = &self.app.l10n();
         let mut after = Vec::new();
         match (
             self.slides.deck_view.find.hits().len(),
@@ -408,7 +408,7 @@ impl Viewer {
                 self.toolbar_items(slots, find)
             }
         };
-        let mut toolbar = Toolbar::new(&self.app.look, &self.app.l10n, items);
+        let mut toolbar = Toolbar::new(self.app.look(), self.app.l10n(), items);
         if form.touch() {
             // Below the wide class a touch screen's find is a button with its popup.
             toolbar = toolbar
@@ -480,10 +480,10 @@ impl Viewer {
         }
         cells.push(StatusCell::Errors);
         cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
-            if let Some(writer) = self.app.shown.as_ref().and_then(Shown::writer) {
-                let text = self.app.l10n.message(&writer_message(writer));
+            if let Some(writer) = self.app.shown().and_then(Shown::writer) {
+                let text = self.app.l10n().message(&writer_message(writer));
                 ui.add(
-                    self.indicator(StatusSegment::indicator(&self.app.look, Icon::Edit, text))
+                    self.indicator(StatusSegment::indicator(self.app.look(), Icon::Edit, text))
                         .state(StatusState::Accent),
                 );
             }
@@ -499,7 +499,7 @@ impl Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(text) = self.export_progress() {
                 ui.add(self.indicator(StatusSegment::indicator(
-                    &self.app.look,
+                    self.app.look(),
                     Icon::ArrowExport,
                     text,
                 )));
@@ -515,7 +515,7 @@ impl Viewer {
                 )));
             }
             if let Some(text) = self.status() {
-                ui.add(StatusSegment::new(&self.app.look, text));
+                ui.add(StatusSegment::new(self.app.look(), text));
             }
             None
         })));
@@ -527,7 +527,7 @@ impl Viewer {
     fn status_right(&self) -> Vec<StatusCell<'_, StatusPress>> {
         // The start page's status bar holds only the status line; a presentation being opened
         // has the groups, its commands dimmed until its slides are there.
-        if self.app.shown.is_none() && self.app.reading.is_none() {
+        if self.app.shown().is_none() && self.app.reading().is_none() {
             return Vec::new();
         }
         let mut cells = Vec::new();
@@ -539,7 +539,7 @@ impl Viewer {
                 // the phone keeps it and the view buttons in 「더 보기」.
                 Slot::Command(Command::Product(ViewerCommand::Comments), _)
                     if (self.slides.deck_view.comments.threads.is_empty()
-                        && self.app.reading.is_none())
+                        && self.app.reading().is_none())
                         || phone => {}
                 // 「애니메이션」 stands where the slide shown has animations, or while its
                 // display is on, so it can be turned off (viewer.md 「애니메이션 표시」).
@@ -577,9 +577,9 @@ impl Viewer {
                     cells.push(StatusCell::Zoom(ZoomCell {
                         shown: self.shown_scale(),
                         percent: self.zoom_scale(),
-                        zoom_out: self.app.l10n.text(VIEWER_COMMAND_ZOOM_OUT),
-                        zoom_in: self.app.l10n.text(VIEWER_COMMAND_ZOOM_IN),
-                        fit: self.app.l10n.text(VIEWER_COMMAND_ZOOM_FIT),
+                        zoom_out: self.app.l10n().text(VIEWER_COMMAND_ZOOM_OUT),
+                        zoom_in: self.app.l10n().text(VIEWER_COMMAND_ZOOM_IN),
+                        fit: self.app.l10n().text(VIEWER_COMMAND_ZOOM_FIT),
                     }));
                 }
                 Slot::Zoom
@@ -597,23 +597,23 @@ impl Viewer {
     /// presentation's first build runs; `across`, it is the strip under the slide. A press on a
     /// preview picks it ([`Viewer::pick_slide`]); a row of its menu runs through the command table.
     pub(crate) fn slide_list(&mut self, ui: &mut Ui, across: bool) {
-        let Some(shown) = &self.app.shown else {
+        let Some(shown) = &self.app.shown() else {
             self.pending_list(ui, across);
             return;
         };
         let copy = self.enabled(Command::Product(ViewerCommand::CopySlideLocation));
         let notation = Notation::of(ui.ctx());
-        let l10n = &self.app.l10n;
+        let l10n = &self.app.l10n();
         let deck = shown.built().map(|b| Arc::clone(&b.deck));
         let menu = |targets: &BTreeSet<usize>| match &deck {
             Some(deck) => slide_menu_rows(l10n, notation, deck, targets, copy),
             None => Vec::new(),
         };
         let env = PanelEnv {
-            look: &self.app.look,
+            look: self.app.look(),
             l10n,
-            form: self.app.window_form.form(),
-            waits: &self.app.font_downloads,
+            form: self.app.window_form().form(),
+            waits: self.app.font_downloads(),
         };
         let options = SlideListOptions {
             across,
@@ -656,8 +656,8 @@ impl Viewer {
             self.keep_selection_on(&key);
         }
         let (Some(session), Some(Ok(fonts))) = (
-            &self.app.shown,
-            self.app.shown.as_ref().and_then(Shown::deck_fonts),
+            &self.app.shown(),
+            self.app.shown().and_then(Shown::deck_fonts),
         ) else {
             // The notices and the list of build errors are the frame's: a frameless viewer
             // draws none, and says it in its events and state.
@@ -670,11 +670,11 @@ impl Viewer {
             #[cfg(target_arch = "wasm32")]
             let editor_offered = false;
             let mut open_in_editor = false;
-            let notice = match (&self.app.shown, self.reading_notice()) {
+            let notice = match (&self.app.shown(), self.reading_notice()) {
                 (None, Some(reading)) => {
-                    let notice = Notice::new(self.app.l10n.message(&reading.title))
-                        .icon(&self.app.look, Icon::ArrowSync)
-                        .hint(self.app.l10n.message(&reading.hint));
+                    let notice = Notice::new(self.app.l10n().message(&reading.title))
+                        .icon(self.app.look(), Icon::ArrowSync)
+                        .hint(self.app.l10n().message(&reading.hint));
                     Some(match reading.bar {
                         ReadingBar::Done(done) => notice.progress(done),
                         ReadingBar::Busy => notice.busy(),
@@ -686,24 +686,25 @@ impl Viewer {
                         .errors()
                         .iter()
                         .map(|e| ErrorRow {
-                            sentence: self.app.l10n.message(&e.sentence),
-                            place: e.place.as_ref().map(|p| self.app.l10n.message(p)),
+                            sentence: self.app.l10n().message(&e.sentence),
+                            place: e.place.as_ref().map(|p| self.app.l10n().message(p)),
                         })
                         .collect();
                     let mut failure = BuildFailure::new(
-                        &self.app.look,
-                        self.app.l10n.text(VIEWER_SLIDES_BUILD_FAILED_TITLE),
-                        self.app.l10n.text(VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT),
+                        self.app.look(),
+                        self.app.l10n().text(VIEWER_SLIDES_BUILD_FAILED_TITLE),
+                        self.app.l10n().text(VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT),
                         &rows,
                     );
                     if editor_offered {
-                        failure = failure.action(self.app.l10n.text(VIEWER_SLIDES_OPEN_IN_EDITOR));
+                        failure =
+                            failure.action(self.app.l10n().text(VIEWER_SLIDES_OPEN_IN_EDITOR));
                     }
                     open_in_editor = failure.show(ui).1;
                     None
                 }
                 (Some(_), _) => Some(Notice::new(
-                    self.app.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE),
+                    self.app.l10n().text(VIEWER_SLIDES_NOT_BUILT_TITLE),
                 )),
             };
             match notice {
@@ -725,9 +726,9 @@ impl Viewer {
             if self.slides.frameless.on {
                 return;
             }
-            let empty = Notice::new(self.app.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
-                .icon(&self.app.look, Icon::SlideText)
-                .hint(self.app.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
+            let empty = Notice::new(self.app.l10n().text(VIEWER_SLIDES_EMPTY_TITLE))
+                .icon(self.app.look(), Icon::SlideText)
+                .hint(self.app.l10n().text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
             ui.add(empty);
             return;
         }
@@ -807,13 +808,13 @@ impl Viewer {
                 .canvas
                 .cache()
                 .size_ahead(&deck_now, self.slides.deck_view.slide);
-            let title = self.app.l10n.text_with(
+            let title = self.app.l10n().text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
                 &Args::new().number("number", self.slides.deck_view.slide as f64 + 1.0),
             );
-            let reason = self.app.l10n.message(&reason::canvas_error(error));
+            let reason = self.app.l10n().message(&reason::canvas_error(error));
             ui.add(FailedPage::new(
-                &self.app.look,
+                self.app.look(),
                 title,
                 reason,
                 t.slide_rect(size.into()),
@@ -954,13 +955,13 @@ impl Viewer {
         let rows: Vec<ContextRow> = commands
             .iter()
             .map(|c| ContextRow {
-                text: self.app.l10n.text(c.spec().label),
-                shortcut: shortcut_text(&self.app.l10n, *c, notation),
+                text: self.app.l10n().text(c.spec().label),
+                shortcut: shortcut_text(self.app.l10n(), *c, notation),
                 enabled: self.enabled(*c),
                 reason: None,
             })
             .collect();
-        if let Some(i) = context_menu(&self.app.look, response, &rows) {
+        if let Some(i) = context_menu(self.app.look(), response, &rows) {
             self.run(ctx, commands[i]);
         }
     }
@@ -979,12 +980,12 @@ impl Viewer {
         };
         let size = vec2(preview, preview * 9.0 / 16.0);
         let sections = [ListSection::rows(count)];
-        let l10n = &self.app.l10n;
+        let l10n = &self.app.l10n();
         let (extent, place) = match across {
             true => (preview + touch::STRIP_GAP, NumberPlace::BelowCentred),
             false => (size.y + LIST_GAP, NumberPlace::Beside),
         };
-        let mut list = SectionedList::new(&self.app.look, "pending list", &sections, extent);
+        let mut list = SectionedList::new(self.app.look(), "pending list", &sections, extent);
         match across {
             true => list = list.across().inset(touch::STRIP_INSET),
             false => {
