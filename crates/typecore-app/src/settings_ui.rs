@@ -712,8 +712,13 @@ mod tests {
     use typecore_l10n::Language;
     use typecore_look::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 
+    use egui::{Context, OutputCommand};
+
+    use super::{Intent, SettingsUiCore};
     use crate::dispatch::Page;
-    use crate::test_app::test_app;
+    use crate::hooks::AppHooks;
+    use crate::settings::Section;
+    use crate::test_app::{test_app, test_product};
 
     const LICENSES: &[License] = &[
         License {
@@ -842,5 +847,31 @@ mod tests {
                     && app.licenses.open.is_none()
             );
         }
+    }
+
+    /// 「버전 정보 복사」 puts the version text on the clipboard and the page says it was copied
+    /// until another page or section opens.
+    #[test]
+    fn the_page_says_the_version_was_copied_until_another_section_opens() {
+        let ctx = Context::default();
+        let mut product = test_product();
+        product.app_mut().set_about(ABOUT);
+        product.app_mut().open_page(Page::Settings(Section::About));
+        product.apply_intents(&ctx, vec![Intent::CopyVersion]);
+        let commands = ctx.output(|o| o.commands.clone());
+        let name = product.app().identity.name;
+        assert!(
+            commands.iter().any(|c| matches!(
+                c,
+                OutputCommand::CopyText(text) if *text == ABOUT.version_text(name)
+            )),
+            "{commands:?}"
+        );
+        assert!(product.app().version_copied, "the page says it was copied");
+        product.apply_intents(&ctx, vec![Intent::Section(Section::General)]);
+        assert!(
+            !product.app().version_copied,
+            "and forgets it on another section"
+        );
     }
 }
