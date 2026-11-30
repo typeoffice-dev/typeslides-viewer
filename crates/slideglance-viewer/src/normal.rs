@@ -47,23 +47,17 @@ use crate::components::{
 };
 use crate::hiding::slide_menu_rows;
 use crate::hosts::StatusPopover;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
+use crate::keys;
+#[cfg(target_arch = "wasm32")]
+use crate::keys::VIEWER_STATUS_SNAPSHOT;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_CLOSE,
     VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDES_EMPTY_TITLE,
     VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE,
 };
 use crate::keys::{
-    VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
-    VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_OPEN_IN_EDITOR,
-    VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
-};
-#[cfg(target_arch = "wasm32")]
-use crate::keys::{
-    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_FONTS_FAILED_TITLE,
-    VIEWER_WEB_FONTS_FAILED_TITLE__HINT, VIEWER_WEB_NO_DECK_TITLE, VIEWER_WEB_NO_DECK_TITLE__HINT,
-    VIEWER_WEB_PHONE_HINT,
+    VIEWER_SLIDES_BUILD_FAILED_TITLE, VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT,
+    VIEWER_SLIDES_OPEN_IN_EDITOR,
 };
 use crate::reason;
 use crate::refusal::ReadingBar;
@@ -1125,7 +1119,7 @@ impl App {
             return None;
         }
         let text = self.l10n.text_with(
-            VIEWER_STATUS_FONTS_INSTALLED,
+            keys::VIEWER_STATUS_FONTS_INSTALLED,
             &Args::new().number("count", count as f64),
         );
         let state = match self.hosts.popovers.is_open(&StatusPopover::Installed) {
@@ -1149,7 +1143,7 @@ impl App {
             self.hosts.popovers.toggle(StatusPopover::Installed);
         }
         let sections = self.font_report.installed_sections(&self.l10n);
-        let link = self.l10n.text(VIEWER_FONTS_INSTALLED_TURN_OFF);
+        let link = self.l10n.text(keys::VIEWER_FONTS_INSTALLED_TURN_OFF);
         let look = &self.look;
         let frame = report_frame(colors_of(&anchor.ctx));
         let mut turn_off = false;
@@ -1174,7 +1168,7 @@ impl App {
             return None;
         }
         let text = self.l10n.text_with(
-            VIEWER_STATUS_FONTS_SUBSTITUTED,
+            keys::VIEWER_STATUS_FONTS_SUBSTITUTED,
             &Args::new().number("count", count as f64),
         );
         let state = match self.hosts.popovers.is_open(&StatusPopover::Fonts) {
@@ -1210,25 +1204,26 @@ impl App {
     /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
     /// 받는 중」).
     fn no_presentation(&self) -> Notice<'_> {
+        let texts = self.texts;
         #[cfg(target_arch = "wasm32")]
         if self.fonts_problem().is_some() {
-            return Notice::new(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE))
+            return Notice::new(self.l10n.text(texts.web_fonts_failed_title))
                 .icon(&self.look, Icon::TextFont)
-                .hint(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE__HINT));
+                .hint(self.l10n.text(keys::VIEWER_WEB_FONTS_FAILED_TITLE__HINT));
         }
         #[cfg(target_arch = "wasm32")]
-        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE))
+        return Notice::new(self.l10n.text(texts.web_no_document_title))
             .icon(&self.look, Icon::FolderOpen)
             .hint(self.l10n.text(
                 // A phone takes no drop from another app (viewer.md 「휴대폰 등급」 시작 쪽).
                 match (self.offers_folders(), self.form().phone) {
-                    (_, true) => VIEWER_WEB_PHONE_HINT,
-                    (true, false) => VIEWER_WEB_NO_DECK_TITLE__HINT,
-                    (false, false) => VIEWER_WEB_FILE_ONLY_HINT,
+                    (_, true) => texts.web_phone_hint,
+                    (true, false) => texts.web_no_document_title_hint,
+                    (false, false) => texts.web_file_only_hint,
                 },
             ));
         #[cfg(not(target_arch = "wasm32"))]
-        Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE)).icon(&self.look, Icon::FolderOpen)
+        Notice::new(self.l10n.text(texts.no_document_title)).icon(&self.look, Icon::FolderOpen)
     }
 }
 

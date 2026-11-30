@@ -12,7 +12,6 @@ use typecore_l10n::{Args, Message};
 use typecore_look::widgets::MessageKind;
 
 use crate::App;
-use crate::keys;
 
 /// What the system does to hand a presentation folder to the editor app. The app implements it;
 /// every method may be called from the UI thread.
@@ -49,6 +48,7 @@ impl App {
 
     /// 「편집기에서 열기」: hands the folder shown to the editor; a failure is a bar.
     pub(crate) fn open_in_editor(&mut self) {
+        let texts = self.texts;
         let (Some(host), Some(deck)) = (self.editor.clone(), self.editor_target()) else {
             return;
         };
@@ -56,7 +56,7 @@ impl App {
             self.open_notice = Some((
                 MessageKind::Error,
                 Message::new(
-                    keys::VIEWER_EDITOR_OPEN_FAILED,
+                    texts.editor_open_failed,
                     Args::new().text("name", self.presentation_name().unwrap_or_default()),
                 ),
             ));

@@ -12,9 +12,8 @@ use typecore_look::icons::Icon;
 use crate::App;
 use crate::dispatch::DispatchCore;
 use crate::hooks::AppHooks;
-use crate::keys::{
-    VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
-};
+use crate::keys;
+use crate::keys::{VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE};
 use crate::{View, Viewer};
 use typecore_commands::CoreCommand;
 
@@ -99,12 +98,13 @@ pub(crate) trait ShellCore: AppHooks {
     /// command table in `ctx`, and the presentation's name with 「· 읽기 전용」, or the app's name
     /// with nothing open. Dragging it moves the window and a double click zooms it.
     fn title_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
+        let texts = self.app().texts;
         let Some(window_buttons) = self.app().title_bar else {
             return;
         };
         if let TitleView::Slim { title, dark } = self.title_view() {
             // A document read from files rather than a path has no name: the app's stands.
-            let title = title.unwrap_or_else(|| self.app().l10n.text(VIEWER_WINDOW_TITLE));
+            let title = title.unwrap_or_else(|| self.app().l10n.text(texts.window_title));
             let bar = match dark {
                 false => TitleBar::slim(&self.app().look, window_buttons, title),
                 true => TitleBar::slim_dark(&self.app().look, window_buttons, title),
@@ -122,11 +122,11 @@ pub(crate) trait ShellCore: AppHooks {
         });
         let mut bar = match name {
             Some(name) => TitleBar::written(&self.app().look, window_buttons, name)
-                .state(self.app().l10n.text(VIEWER_TITLE_READ_ONLY)),
+                .state(self.app().l10n.text(keys::VIEWER_TITLE_READ_ONLY)),
             None => TitleBar::new(
                 &self.app().look,
                 window_buttons,
-                self.app().l10n.text(VIEWER_WINDOW_TITLE),
+                self.app().l10n.text(texts.window_title),
             ),
         };
         let open = SharedCommand::Core(CoreCommand::Open);

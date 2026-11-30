@@ -244,6 +244,7 @@ pub trait OpeningCore: AppHooks {
     /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
     #[must_use]
     fn window_title(&self) -> ScreenText {
+        let texts = self.app().texts;
         if let TitleView::Slim {
             title: Some(title), ..
         } = self.title_view()
@@ -257,7 +258,7 @@ pub trait OpeningCore: AppHooks {
                 keys::VIEWER_WINDOW_TITLE_OPEN,
                 &Args::new().text("name", name),
             ),
-            None => self.app().l10n.text(keys::VIEWER_WINDOW_TITLE),
+            None => self.app().l10n.text(texts.window_title),
         }
     }
 

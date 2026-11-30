@@ -39,7 +39,7 @@ use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 
-use crate::{Viewer, keys, reason};
+use crate::{Viewer, reason};
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
@@ -192,6 +192,7 @@ pub trait FollowingCore: AppHooks {
     /// refused, a change built, a change that waits. Asks `ctx` for a frame while the header
     /// says a change was taken, and tells the thread whether to hold changes.
     fn follow_threads(&mut self, ctx: &Context, now: Instant) {
+        let texts = self.app().texts;
         self.take_opened(ctx);
         let hold = self.refresh_reason().is_some();
         let app = self.app_mut();
@@ -246,7 +247,7 @@ pub trait FollowingCore: AppHooks {
                 Event::Waiting => self.app_mut().refresh.waiting = true,
                 Event::Failed(e) => {
                     self.app_mut().message = Some(Message::new(
-                        keys::VIEWER_WATCH_FAILED,
+                        texts.watch_failed,
                         Args::new().message("reason", reason::session_error(&e)),
                     ));
                 }

@@ -113,6 +113,7 @@ mod shortcuts;
 mod show_host;
 mod sorter;
 mod stepped;
+pub mod texts;
 pub mod unlocking;
 mod variants;
 #[cfg(target_arch = "wasm32")]
@@ -205,6 +206,7 @@ use crate::opening::OpeningCore;
 use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
+use crate::texts::AppTexts;
 use slideglance_doc::ENTRY;
 use slideglance_panels::unlocking::UNLOCKING_TEXTS;
 use slideglance_session::{FOLDER, PPTX, SlidesSession};
@@ -337,6 +339,8 @@ pub struct Viewer {
 /// the build shown, the open flow and its questions, the hosts, the look, the language and the
 /// form, the app data, the fonts and the long jobs.
 pub struct App {
+    /// The keys of the app's sentences, in the product's words.
+    texts: &'static AppTexts,
     /// What makes the shown state of a document's first build.
     new_shown: NewShown,
     /// The file a document folder holds its document's entry in, by which the recent rows
@@ -538,6 +542,48 @@ impl DerefMut for Viewer {
 const HIDE_BAR: u8 = 0;
 const SKIPPED_BAR: u8 = 1;
 const INK_BAR: u8 = 2;
+
+/// The presentation's keys of the app's sentences.
+pub(crate) static SLIDES_TEXTS: AppTexts = AppTexts {
+    settings_fetch_all_description: keys::VIEWER_SETTINGS_FETCH_ALL__DESCRIPTION,
+    window_title: keys::VIEWER_WINDOW_TITLE,
+    about_license: keys::VIEWER_ABOUT_LICENSE,
+    document_faces: keys::VIEWER_DECK_FACES,
+    document_problem: keys::VIEWER_DECK_PROBLEM,
+    editor_open_failed: keys::VIEWER_EDITOR_OPEN_FAILED,
+    external_folder_missing_message: keys::VIEWER_EXTERNAL_FOLDER_MISSING_MESSAGE,
+    external_file_missing_message: keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
+    fonts_download_message: keys::VIEWER_FONTS_DOWNLOAD_MESSAGE,
+    making_laying_out: keys::VIEWER_MAKING_LAYING_OUT,
+    making_running: keys::VIEWER_MAKING_RUNNING,
+    making_pages: keys::VIEWER_MAKING_SLIDES,
+    making_title: keys::VIEWER_MAKING_TITLE,
+    opening_file: keys::VIEWER_OPENING_FILE,
+    opening_folder: keys::VIEWER_OPENING_FOLDER,
+    opening_title: keys::VIEWER_OPENING_TITLE,
+    settings_a11y_announce: keys::VIEWER_SETTINGS_A11Y_ANNOUNCE,
+    settings_a11y_announce_description: keys::VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
+    settings_a11y_motion_description: keys::VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
+    settings_installed_fonts_description: keys::VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
+    settings_language_description: keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
+    settings_pdf_folder_beside: keys::VIEWER_SETTINGS_PDF_FOLDER_BESIDE,
+    settings_recent_count: keys::VIEWER_SETTINGS_RECENT_COUNT,
+    settings_recent_count_description: keys::VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION,
+    settings_startup_last: keys::VIEWER_SETTINGS_STARTUP_LAST,
+    no_document_title: keys::VIEWER_SLIDES_NO_DECK_TITLE,
+    rebuild_broken_message: keys::VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
+    status_building: keys::VIEWER_STATUS_BUILDING,
+    status_importing: keys::VIEWER_STATUS_IMPORTING,
+    status_laying_out: keys::VIEWER_STATUS_LAYING_OUT,
+    status_running: keys::VIEWER_STATUS_RUNNING,
+    watch_failed: keys::VIEWER_WATCH_FAILED,
+    web_file_only_hint: keys::VIEWER_WEB_FILE_ONLY_HINT,
+    web_fonts_failed_title: keys::VIEWER_WEB_FONTS_FAILED_TITLE,
+    web_no_document_title: keys::VIEWER_WEB_NO_DECK_TITLE,
+    web_no_document_title_hint: keys::VIEWER_WEB_NO_DECK_TITLE__HINT,
+    web_phone_hint: keys::VIEWER_WEB_PHONE_HINT,
+    web_slow_origin: keys::VIEWER_WEB_SLOW_ORIGIN,
+};
 
 impl AppHooks for Viewer {
     type Command = ViewerCommand;
@@ -989,6 +1035,7 @@ impl Default for Viewer {
     fn default() -> Self {
         Viewer {
             app: App {
+                texts: &SLIDES_TEXTS,
                 new_shown: <Shown as SlidesShownOf>::new,
                 #[cfg(not(target_arch = "wasm32"))]
                 document_entry: ENTRY,
@@ -1657,6 +1704,7 @@ impl App {
     /// What the status line says: why the deck is not shown or not drawn, else what was
     /// done last.
     fn status(&self) -> Option<ScreenText> {
+        let texts = self.texts;
         if let Some(m) = self.reading_status() {
             return Some(self.l10n.message(&m));
         }
@@ -1668,12 +1716,12 @@ impl App {
             // Files that never built have the slide area's list of errors and 「오류 n」.
             if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
                 return Some(self.l10n.text_with(
-                    keys::VIEWER_DECK_PROBLEM,
+                    texts.document_problem,
                     &Args::new().message("reason", problem.clone()),
                 ));
             }
             if let Some(Err(_)) = self.shown.as_ref().and_then(Shown::deck_fonts) {
-                return Some(self.l10n.text(keys::VIEWER_DECK_FACES));
+                return Some(self.l10n.text(texts.document_faces));
             }
         }
         self.notice.as_ref().map(|n| self.l10n.message(n))
@@ -1827,6 +1875,7 @@ pub trait AppCore: AppHooks {
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
     fn logic_at(&mut self, ctx: &Context, now: Instant) {
+        let texts = self.app().texts;
         self.step_document(ctx);
         self.poll_fonts(ctx);
         self.take_dropped(ctx);
@@ -1869,7 +1918,7 @@ pub trait AppCore: AppHooks {
             Ok(false) => {}
             Err(e) => {
                 app.message = Some(Message::new(
-                    keys::VIEWER_WATCH_FAILED,
+                    texts.watch_failed,
                     Args::new().message("reason", reason::session_error(&e)),
                 ));
             }

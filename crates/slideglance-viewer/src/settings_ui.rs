@@ -37,18 +37,11 @@ use crate::components::{
 };
 use crate::hooks::AppHooks;
 use crate::hosts::HostsCore;
+use crate::keys;
 use crate::keys::{
-    VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_REPOSITORY,
-    VIEWER_SETTINGS_A11Y_ANNOUNCE, VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
-    VIEWER_SETTINGS_A11Y_FOCUS, VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION,
-    VIEWER_SETTINGS_A11Y_MOTION, VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
-    VIEWER_SETTINGS_A11Y_MOTION_PLAY, VIEWER_SETTINGS_A11Y_MOTION_REDUCE,
-    VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_BACK, VIEWER_SETTINGS_GROUP_LANGUAGE,
-    VIEWER_SETTINGS_LANGUAGE, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
-    VIEWER_SETTINGS_LANGUAGE_SYSTEM, VIEWER_SETTINGS_PDF_HIDDEN,
-    VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION, VIEWER_SETTINGS_SECTION_ABOUT,
-    VIEWER_SETTINGS_SECTION_ACCESSIBILITY, VIEWER_SETTINGS_SECTION_FONTS,
-    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTIONS,
+    VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
+    VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
+    VIEWER_SETTINGS_SECTION_FONTS, VIEWER_SETTINGS_SECTION_GENERAL,
 };
 use crate::settings::SettingsCore;
 use crate::settings::{Appearance, Motion, PDF_SECTION, SHOW_SECTION, Section, VIEW_SECTION};
@@ -240,22 +233,20 @@ pub(crate) trait SettingsUiCore: AppHooks {
     /// 「글꼴」: whether the fonts installed on the machine are read (desktop; the browser reads
     /// none), then the font groups ([`crate::settings_fonts`]).
     fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let texts = self.app().texts;
         ui.spacing_mut().item_spacing.y = 0.0;
         // The installed fonts row stands first in the section's one group (desktop).
         let mut installed: Option<bool> = None;
         let first = |ui: &mut Ui| {
             #[cfg(not(target_arch = "wasm32"))]
             {
-                use crate::keys::{
-                    VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
-                };
-
                 let mut on = self.app_settings().installed_fonts();
-                SettingRow::new(self.app().l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
+                SettingRow::new(self.app().l10n.text(keys::VIEWER_SETTINGS_INSTALLED_FONTS))
                     .description(
                         self.app()
                             .l10n
-                            .text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION),
+                            .text(texts.settings_installed_fonts_description),
                     )
                     .checkbox(ui, &self.app().look, &mut on);
                 if on != self.app_settings().installed_fonts() {
@@ -276,26 +267,30 @@ pub(crate) trait SettingsUiCore: AppHooks {
     /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
     /// transitions, and when the focus ring is drawn.
     fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let texts = self.app().texts;
         let (look, l10n) = (&self.app().look, &self.app().l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
             let mut announce = self.app_settings().announce();
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE))
-                .description(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION))
+            SettingRow::new(l10n.text(texts.settings_a11y_announce))
+                .description(l10n.text(texts.settings_a11y_announce_description))
                 .checkbox(ui, look, &mut announce);
             if announce != self.app_settings().announce() {
                 intents.push(Intent::Announce(announce));
             }
-            let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
+            let name = l10n.text(keys::VIEWER_SETTINGS_A11Y_MOTION);
             let options = vec![
-                (Motion::Play, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_PLAY)),
+                (
+                    Motion::Play,
+                    l10n.text(keys::VIEWER_SETTINGS_A11Y_MOTION_PLAY),
+                ),
                 (
                     Motion::Reduce,
-                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_REDUCE),
+                    l10n.text(keys::VIEWER_SETTINGS_A11Y_MOTION_REDUCE),
                 ),
                 (
                     Motion::System,
-                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_SYSTEM),
+                    l10n.text(keys::VIEWER_SETTINGS_A11Y_MOTION_SYSTEM),
                 ),
             ];
             let chosen = options
@@ -303,7 +298,7 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 .position(|(motion, _)| *motion == self.app_settings().motion())
                 .unwrap_or(0);
             let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION))
+                .description(l10n.text(texts.settings_a11y_motion_description))
                 .show(ui, |ui| {
                     Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
                 });
@@ -311,8 +306,8 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 intents.push(Intent::Motion(motion));
             }
             let mut focus = self.app_settings().focus_always();
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS))
-                .description(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION))
+            SettingRow::new(l10n.text(keys::VIEWER_SETTINGS_A11Y_FOCUS))
+                .description(l10n.text(keys::VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION))
                 .checkbox(ui, look, &mut focus);
             if focus != self.app_settings().focus_always() {
                 intents.push(Intent::FocusAlways(focus));
@@ -323,23 +318,22 @@ pub(crate) trait SettingsUiCore: AppHooks {
     /// 「저장 위치」 (desktop): where the export dialog starts its location.
     #[cfg(not(target_arch = "wasm32"))]
     fn pdf_folder_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        use crate::keys::{
-            VIEWER_SETTINGS_PDF_FOLDER, VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION,
-            VIEWER_SETTINGS_PDF_FOLDER_BESIDE, VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS,
-            VIEWER_SETTINGS_PDF_FOLDER_LAST,
-        };
+        let texts = self.app().texts;
 
         let (look, l10n) = (&self.app().look, &self.app().l10n);
-        let name = l10n.text(VIEWER_SETTINGS_PDF_FOLDER);
+        let name = l10n.text(keys::VIEWER_SETTINGS_PDF_FOLDER);
         let options = vec![
-            (PdfFolder::Last, l10n.text(VIEWER_SETTINGS_PDF_FOLDER_LAST)),
+            (
+                PdfFolder::Last,
+                l10n.text(keys::VIEWER_SETTINGS_PDF_FOLDER_LAST),
+            ),
             (
                 PdfFolder::Documents,
-                l10n.text(VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS),
+                l10n.text(keys::VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS),
             ),
             (
                 PdfFolder::Beside,
-                l10n.text(VIEWER_SETTINGS_PDF_FOLDER_BESIDE),
+                l10n.text(texts.settings_pdf_folder_beside),
             ),
         ];
         let chosen = options
@@ -347,7 +341,7 @@ pub(crate) trait SettingsUiCore: AppHooks {
             .position(|(folder, _)| *folder == self.app_settings().pdf_folder())
             .unwrap_or(0);
         let (_, picked) = SettingRow::new(name.clone())
-            .description(l10n.text(VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION))
+            .description(l10n.text(keys::VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION))
             .show(ui, |ui| {
                 Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
             });
@@ -359,10 +353,8 @@ pub(crate) trait SettingsUiCore: AppHooks {
     /// 「내보낸 뒤 파일 열기」 (desktop).
     #[cfg(not(target_arch = "wasm32"))]
     fn pdf_open_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        use crate::keys::VIEWER_SETTINGS_PDF_OPEN;
-
         let mut open = self.app_settings().pdf_open();
-        SettingRow::new(self.app().l10n.text(VIEWER_SETTINGS_PDF_OPEN)).checkbox(
+        SettingRow::new(self.app().l10n.text(keys::VIEWER_SETTINGS_PDF_OPEN)).checkbox(
             ui,
             &self.app().look,
             &mut open,
@@ -375,27 +367,21 @@ pub(crate) trait SettingsUiCore: AppHooks {
     /// 「시작」: what the viewer shows when it starts and the recent list (desktop).
     #[cfg(not(target_arch = "wasm32"))]
     fn start_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        use crate::keys::{
-            VIEWER_SETTINGS_AUTO_APPLY, VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION,
-            VIEWER_SETTINGS_GROUP_START, VIEWER_SETTINGS_RECENT_CLEAR,
-            VIEWER_SETTINGS_RECENT_COUNT, VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION,
-            VIEWER_SETTINGS_STARTUP, VIEWER_SETTINGS_STARTUP_LAST,
-            VIEWER_SETTINGS_STARTUP_START_PAGE,
-        };
+        let texts = self.app().texts;
         use crate::settings::RECENT_COUNTS;
         use typecore_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
 
         let (look, l10n) = (&self.app().look, &self.app().l10n);
-        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
-            let name = l10n.text(VIEWER_SETTINGS_STARTUP);
+        SettingGroup::titled(l10n.text(keys::VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
+            let name = l10n.text(keys::VIEWER_SETTINGS_STARTUP);
             let options = vec![
                 (
                     Startup::StartPage,
-                    l10n.text(VIEWER_SETTINGS_STARTUP_START_PAGE),
+                    l10n.text(keys::VIEWER_SETTINGS_STARTUP_START_PAGE),
                 ),
                 (
                     Startup::LastPresentation,
-                    l10n.text(VIEWER_SETTINGS_STARTUP_LAST),
+                    l10n.text(texts.settings_startup_last),
                 ),
             ];
             let chosen = usize::from(self.app_settings().startup() == Startup::LastPresentation);
@@ -405,7 +391,7 @@ pub(crate) trait SettingsUiCore: AppHooks {
             if let Some(startup) = picked {
                 intents.push(Intent::Startup(startup));
             }
-            let name = l10n.text(VIEWER_SETTINGS_RECENT_COUNT);
+            let name = l10n.text(texts.settings_recent_count);
             let options: Vec<(usize, _)> = RECENT_COUNTS
                 .iter()
                 .map(|count| (*count, l10n.number(*count as f64, Some(0))))
@@ -415,14 +401,14 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 .position(|count| *count == self.app_settings().recent_count())
                 .unwrap_or(0);
             let (_, (picked, clear)) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION))
+                .description(l10n.text(texts.settings_recent_count_description))
                 .show(ui, |ui| {
                     let picked =
                         Dropdown::new(look, name, options, chosen, NUMBER_DROPDOWN_WIDTH).show(ui);
                     let clear = ui
                         .add(Button::secondary(
                             look,
-                            l10n.text(VIEWER_SETTINGS_RECENT_CLEAR),
+                            l10n.text(keys::VIEWER_SETTINGS_RECENT_CLEAR),
                         ))
                         .clicked();
                     (picked, clear)
@@ -434,8 +420,8 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 intents.push(Intent::ClearRecent);
             }
             let mut on = self.app_settings().auto_apply();
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_AUTO_APPLY))
-                .description(l10n.text(VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
+            SettingRow::new(l10n.text(keys::VIEWER_SETTINGS_AUTO_APPLY))
+                .description(l10n.text(keys::VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
                 .checkbox(ui, look, &mut on);
             if on != self.app_settings().auto_apply() {
                 intents.push(Intent::AutoApply(on));
@@ -516,11 +502,12 @@ pub(crate) trait SettingsUiCore: AppHooks {
 
     /// 「일반」: the display language and, on the desktop, start-up and the recent list.
     fn general_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let texts = self.app().texts;
         let (look, l10n) = (&self.app().look, &self.app().l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
-        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_LANGUAGE)).show(ui, |ui| {
+        SettingGroup::titled(l10n.text(keys::VIEWER_SETTINGS_GROUP_LANGUAGE)).show(ui, |ui| {
             let system = l10n.text_with(
-                VIEWER_SETTINGS_LANGUAGE_SYSTEM,
+                keys::VIEWER_SETTINGS_LANGUAGE_SYSTEM,
                 &Args::new().text("name", self.app().system_language().native_name()),
             );
             let mut options = vec![(None, system)];
@@ -531,9 +518,9 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 .iter()
                 .position(|(language, _)| *language == self.app().chosen_language())
                 .unwrap_or(0);
-            let name = l10n.text(VIEWER_SETTINGS_LANGUAGE);
+            let name = l10n.text(keys::VIEWER_SETTINGS_LANGUAGE);
             let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
+                .description(l10n.text(texts.settings_language_description))
                 .show(ui, |ui| {
                     Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
                 });
@@ -578,7 +565,7 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 info_page(ui, |ui| {
                     let crumb = Crumb::new(
                         look,
-                        l10n.text(VIEWER_SETTINGS_SECTION_ABOUT),
+                        l10n.text(keys::VIEWER_SETTINGS_SECTION_ABOUT),
                         l10n.text(ABOUT_LICENSES_HEADING),
                     );
                     if crumb.show(ui) {
@@ -657,13 +644,14 @@ impl App {
             entries.push(SideMenuEntry::Separator);
             entries.push(row(Section::About));
         }
-        SideMenu::new(look, l10n.text(VIEWER_SETTINGS_BACK), entries)
-            .name(l10n.text(VIEWER_SETTINGS_SECTIONS))
+        SideMenu::new(look, l10n.text(keys::VIEWER_SETTINGS_BACK), entries)
+            .name(l10n.text(keys::VIEWER_SETTINGS_SECTIONS))
             .chosen(chosen)
     }
 
     /// 「정보」: the logo, the app's name and version, and the buttons.
     fn about_card(&self, ui: &mut Ui, look: &Look, intents: &mut Vec<Intent>) {
+        let texts = self.texts;
         let l10n = &self.l10n;
         let Some(about) = &self.about else {
             return;
@@ -684,8 +672,8 @@ impl App {
             (l10n.text(ABOUT_LABEL_MADE_BY), l10n.text(ABOUT_MADE_BY)),
             (l10n.text(ABOUT_LABEL_COPYRIGHT), l10n.text(ABOUT_COPYRIGHT)),
             (
-                l10n.text(VIEWER_ABOUT_LABEL_LICENSE),
-                l10n.text(VIEWER_ABOUT_LICENSE),
+                l10n.text(keys::VIEWER_ABOUT_LABEL_LICENSE),
+                l10n.text(texts.about_license),
             ),
         ];
         let logo = Logo::new(
@@ -702,7 +690,10 @@ impl App {
                     intents.push(Intent::ShowLicenses);
                 }
                 if ui
-                    .add(Button::secondary(look, l10n.text(VIEWER_ABOUT_REPOSITORY)))
+                    .add(Button::secondary(
+                        look,
+                        l10n.text(keys::VIEWER_ABOUT_REPOSITORY),
+                    ))
                     .clicked()
                 {
                     intents.push(Intent::OpenRepository);
