@@ -2,7 +2,6 @@
 
 use crate::Viewer;
 use crate::commands::{Command, ViewerCommands};
-use crate::download::download_spec;
 use crate::export::{Form, Stage};
 use crate::export_ui::ExportBarAction;
 use crate::export_ui::folder_name;
@@ -15,6 +14,7 @@ use crate::keys::{
     VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
 use crate::links::{link_body_ui, link_spec};
+use crate::slides::download::download_spec;
 use crate::slides::hosts::SlidesDialog;
 use crate::variants::combination_name;
 use egui::{Context, Ui, Widget};
