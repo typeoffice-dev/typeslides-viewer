@@ -132,7 +132,7 @@ fn the_find_marks_every_hit_on_the_slide_shown_and_walks_them_across_slides() {
     v.search("column");
     let (hits, shown) = v.hits();
     assert_eq!(hits.len(), 2, "{hits:?}");
-    assert!(hits.iter().all(|h| h.slide == 1 && !h.boxes.is_empty()));
+    assert!(hits.iter().all(|h| h.page == 1 && !h.boxes.is_empty()));
     assert_eq!(shown, Some(0));
     assert_eq!(v.slide(), 1, "the first hit's slide is shown");
     let marked: usize = hits.iter().map(|h| h.boxes.len()).sum();

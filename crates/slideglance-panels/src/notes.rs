@@ -23,10 +23,10 @@ use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typecore_panels::PanelEnv;
 
 use crate::SlidesShownOf;
-use crate::find::SearchFailure;
 use crate::keys::{VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
 use crate::widgets::NotesView;
 use crate::{DeckView, Panel};
+use typecore_panels::find::SearchFailure;
 use typecore_panels::shown::Shown;
 
 /// How many screen points one px of the notes drawing takes: the notes are set in points
