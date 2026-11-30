@@ -73,10 +73,10 @@ pub(crate) enum LockedFrom {
     /// A file the desktop opens on a session thread.
     #[cfg(not(target_arch = "wasm32"))]
     Path { path: PathBuf, kind: RecentKind },
-    /// A presentation a link in a show plays as a show of its own, from the slide `slide` (from
-    /// 0) ([`crate::linked_show`]).
+    /// A document the product opens from a link in the one shown, at its page `page` (from 0)
+    /// ([`AppHooks::open_linked`]).
     #[cfg(not(target_arch = "wasm32"))]
-    Linked { path: PathBuf, slide: usize },
+    Linked { path: PathBuf, page: usize },
     /// A package read from memory, with what its open was given: the read limits, the app font
     /// set and the file name a locator names it by.
     Memory {
@@ -243,9 +243,9 @@ pub(crate) trait UnlockingCore: AppHooks {
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
-            LockedFrom::Linked { path, slide } => {
-                let slide = u32::try_from(slide).ok().map(|s| s.saturating_add(1));
-                self.open_linked(path, slide, unlocking);
+            LockedFrom::Linked { path, page } => {
+                let page = u32::try_from(page).ok().map(|p| p.saturating_add(1));
+                self.open_linked(path, page, unlocking);
             }
             LockedFrom::Memory {
                 origin,

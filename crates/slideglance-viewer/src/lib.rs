@@ -644,8 +644,8 @@ impl AppHooks for Viewer {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn open_linked(&mut self, path: PathBuf, slide: Option<u32>, unlocking: Unlocking) {
-        self.open_linked_show(path, slide, unlocking);
+    fn open_linked(&mut self, path: PathBuf, page: Option<u32>, unlocking: Unlocking) {
+        self.open_linked_show(path, page, unlocking);
     }
 
     fn run_command(&mut self, ctx: &Context, command: Command) -> bool {
