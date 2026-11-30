@@ -23,6 +23,7 @@ use typecore_l10n::{Language, Message, choose};
 use typecore_look::form::StatusBarSize;
 
 use crate::App;
+use crate::AppCore;
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
 use crate::hooks::AppHooks;
@@ -438,55 +439,6 @@ impl Viewer {
         &self.slides.settings
     }
 
-    /// Gives the system's languages, most wanted first (desktop: `sys-locale`, web:
-    /// `navigator.languages`), and shows the UI in the language the user chose, or in the one
-    /// they give when the user chose none.
-    pub fn set_system_languages(&mut self, languages: Vec<String>) {
-        self.app.system_languages = languages;
-        self.apply_language();
-    }
-
-    /// Reads the settings and the display language from the app data and applies them.
-    pub(crate) fn settings_loaded(&mut self) {
-        self.slides.settings = self.data_loaded::<Settings>();
-        self.app.language_choice = self.data_loaded::<DisplayLanguage>();
-        // An app that gave no system languages and has no language chosen keeps the language
-        // it set ([`Viewer::set_language`]).
-        if self.app.language_choice.chosen().is_some() || !self.app.system_languages.is_empty() {
-            self.apply_language();
-        }
-        self.apply_recent_count();
-    }
-
-    /// Shows the UI in the language chosen, else the system's.
-    fn apply_language(&mut self) {
-        let language = self
-            .app
-            .language_choice
-            .chosen()
-            .unwrap_or_else(|| self.system_language());
-        if self.language() != language {
-            self.set_language(language);
-        }
-    }
-
-    /// Chooses the display language, `None` for the system language: shown from the next
-    /// frame and kept in the app data.
-    pub fn choose_language(&mut self, language: Option<Language>) {
-        let chosen = DisplayLanguage::of(language);
-        if chosen == self.app.language_choice {
-            return;
-        }
-        self.app.language_choice = chosen;
-        self.apply_language();
-        #[cfg(target_os = "macos")]
-        {
-            self.app.restart_notice = true;
-        }
-        let saved = self.app.language_choice.clone();
-        self.data_saved(&saved);
-    }
-
     /// Changes the settings with `change`, applies them at once and keeps them in the app
     /// data.
     pub fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) {
@@ -508,19 +460,6 @@ impl Viewer {
         }
         let saved = self.slides.settings.clone();
         self.data_saved(&saved);
-    }
-
-    /// Whether the system asks for reduced motion, as the app reads it from the system's
-    /// accessibility settings (desktop: the operating system's 「동작 줄이기」, web:
-    /// `prefers-reduced-motion`); a show playing when it changes follows at once.
-    pub fn set_system_motion(&mut self, reduce: bool) {
-        if self.app.system_motion == Some(reduce) {
-            return;
-        }
-        self.app.system_motion = Some(reduce);
-        if self.slides.settings.motion == Motion::System {
-            self.show_motion();
-        }
     }
 }
 
@@ -544,6 +483,70 @@ pub trait SettingsCore: AppHooks {
         {
             let count = self.app_settings().recent_count();
             self.app_mut().set_recent_shown(count);
+        }
+    }
+
+    /// Gives the system's languages, most wanted first (desktop: `sys-locale`, web:
+    /// `navigator.languages`), and shows the UI in the language the user chose, or in the one
+    /// they give when the user chose none.
+    fn set_system_languages(&mut self, languages: Vec<String>) {
+        self.app_mut().system_languages = languages;
+        self.apply_language();
+    }
+
+    /// Reads the settings and the display language from the app data and applies them.
+    fn settings_loaded(&mut self) {
+        self.load_settings();
+        self.app_mut().language_choice = self.app_mut().data_loaded::<DisplayLanguage>();
+        // An app that gave no system languages and has no language chosen keeps the language
+        // it set ([`Viewer::set_language`]).
+        if self.app_mut().language_choice.chosen().is_some()
+            || !self.app_mut().system_languages.is_empty()
+        {
+            self.apply_language();
+        }
+        self.apply_recent_count();
+    }
+
+    /// Shows the UI in the language chosen, else the system's.
+    fn apply_language(&mut self) {
+        let language = self
+            .app_mut()
+            .language_choice
+            .chosen()
+            .unwrap_or_else(|| self.app_mut().system_language());
+        if self.app_mut().language() != language {
+            self.set_language(language);
+        }
+    }
+
+    /// Chooses the display language, `None` for the system language: shown from the next
+    /// frame and kept in the app data.
+    fn choose_language(&mut self, language: Option<Language>) {
+        let chosen = DisplayLanguage::of(language);
+        if chosen == self.app_mut().language_choice {
+            return;
+        }
+        self.app_mut().language_choice = chosen;
+        self.apply_language();
+        #[cfg(target_os = "macos")]
+        {
+            self.app_mut().restart_notice = true;
+        }
+        let saved = self.app_mut().language_choice.clone();
+        self.app_mut().data_saved(&saved);
+    }
+
+    /// Whether the system asks for reduced motion, as the app reads it from the system's
+    /// accessibility settings (desktop: the operating system's 「동작 줄이기」, web:
+    /// `prefers-reduced-motion`); a show playing when it changes follows at once.
+    fn set_system_motion(&mut self, reduce: bool) {
+        if self.app_mut().system_motion == Some(reduce) {
+            return;
+        }
+        self.app_mut().system_motion = Some(reduce);
+        if self.app_settings().motion() == Motion::System {
+            self.motion_changed();
         }
     }
 }

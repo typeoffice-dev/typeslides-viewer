@@ -48,6 +48,7 @@ use crate::keys::{
     VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF, VIEWER_SETTINGS_SECTION_SHOW,
     VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SECTIONS,
 };
+use crate::settings::SettingsCore;
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
@@ -763,6 +764,7 @@ mod tests {
     use typecore_l10n::Language;
 
     use super::*;
+    use crate::AppCore;
     use crate::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 
     const LICENSES: &[License] = &[

@@ -18,6 +18,7 @@ use slideglance_panels::keys::{
     VIEWER_ANIMATIONS_TIMING,
 };
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;

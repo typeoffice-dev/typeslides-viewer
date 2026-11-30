@@ -79,6 +79,16 @@ pub trait AppHooks {
     /// Shows the document just opened in place of what was shown.
     fn document_opened(&mut self);
 
+    /// Draws the document again after the language the renderer draws its own text in
+    /// changed.
+    fn drawn_language_changed(&mut self);
+
+    /// Reads the product's settings from the app data.
+    fn load_settings(&mut self);
+
+    /// Follows a change of whether motion plays.
+    fn motion_changed(&mut self);
+
     /// Keeps what the product needs of the build shown before a new one replaces it.
     #[cfg(not(target_arch = "wasm32"))]
     fn before_rebuild(&mut self);

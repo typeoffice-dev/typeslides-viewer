@@ -176,6 +176,7 @@ mod desktop {
     use slideglance_font::{AppFonts, InstalledFonts};
     use slideglance_viewer::Viewer;
     use slideglance_viewer::opening::OpeningCore;
+    use slideglance_viewer::settings::SettingsCore;
     use typecore_look::tokens::window::MIN_WINDOW;
     #[cfg(target_os = "macos")]
     use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;

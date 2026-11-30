@@ -9,6 +9,7 @@ use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::settings::OpenView;
+use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::windows::WindowRequest;
 use support::{deck_in, framed, scratch, viewer_in};
 use typecore_commands::CoreCommand;

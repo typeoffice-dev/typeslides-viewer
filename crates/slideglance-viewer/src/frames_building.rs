@@ -26,6 +26,7 @@ use typecore_session::BuildState;
 #[path = "../tests/support/board.rs"]
 mod board;
 
+use crate::AppCore;
 use crate::Viewer;
 use crate::components::test_app_fonts;
 use crate::refusal::Reading;

@@ -18,6 +18,7 @@ use slideglance_font::AppFonts;
 use slideglance_session::SlidesError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;

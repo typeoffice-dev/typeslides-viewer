@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_STATUS_FONTS_INSTALLED};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, StatusPopover, Viewer, resources};
