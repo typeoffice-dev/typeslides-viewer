@@ -20,7 +20,7 @@ pub trait EditorHost: Send + Sync {
     /// is drawn, so it only looks the app up.
     fn installed(&self) -> bool;
 
-    /// Opens the document folder `deck` in the editor.
+    /// Opens the document folder `folder` in the editor.
     ///
     /// # Errors
     ///
