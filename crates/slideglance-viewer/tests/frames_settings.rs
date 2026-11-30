@@ -34,7 +34,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::hooks::AppHooks;
+use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::settings::{
     Appearance, Motion, OpenView, OpenZoom, PdfFolder, Section, Startup,
 };
@@ -583,7 +583,7 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     h.get_by_label("줄이기").click();
     h.run();
     assert_eq!(h.state().viewer.settings().motion, Motion::Reduce);
-    assert!(h.state().viewer.core_ref().reduced_motion());
+    assert!(h.state().viewer.reduced_motion());
     // 「접근성」: what a screen reader is told of the slides and when the focus ring shows.
     assert!(h.state().viewer.settings().announce);
     h.get_by_label("화면 읽기 프로그램에 슬라이드 내용 알리기")

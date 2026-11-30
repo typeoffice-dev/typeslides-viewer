@@ -216,16 +216,19 @@ impl Viewer {
     }
 }
 
-impl dyn AppHooks + '_ {
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub trait OpeningCore: AppHooks {
     /// Opens the presentation the settings ask for at start-up: the one opened last when
     /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
     /// no presentation to open.
-    pub fn open_startup(&mut self) {
+    fn open_startup(&mut self) {
         if self.app_settings().startup() == Startup::LastPresentation {
             self.app_mut().open_recent(0);
         }
     }
 }
+
+impl<H: AppHooks + ?Sized> OpeningCore for H {}
 
 impl App {
     /// Opens every presentation from now on with the app font set `fonts`.

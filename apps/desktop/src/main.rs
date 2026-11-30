@@ -172,7 +172,7 @@ mod desktop {
     use eframe::icon_data::from_png_bytes;
     use slideglance_font::{AppFonts, InstalledFonts};
     use slideglance_viewer::Viewer;
-    use slideglance_viewer::hooks::AppHooks;
+    use slideglance_viewer::opening::OpeningCore;
     use typecore_look::tokens::window::MIN_WINDOW;
     #[cfg(target_os = "macos")]
     use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -307,7 +307,7 @@ mod desktop {
         let (fonts, message) = desktop_fonts(store, installed);
         viewer.set_app_fonts(fonts.clone());
         if startup {
-            viewer.core().open_startup();
+            viewer.open_startup();
         }
         match (&fonts, message) {
             (Some(_), Some(message)) => viewer.notify(message),

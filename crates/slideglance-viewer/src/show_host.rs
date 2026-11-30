@@ -35,13 +35,13 @@ use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, s
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::font_fetch::FontDownloads;
 use crate::frameless::{DrawnAt, FrameEvent, InkTarget, ShowClick, ShowEnd};
-use crate::hooks::AppHooks;
 use crate::keys::{
     VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_PARTIAL,
     VIEWER_WINDOW_TITLE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
+use crate::settings::SettingsCore;
 use crate::{Viewer, reason};
 use slideglance_panels::SlidesShownOf;
 use typecore_commands::CoreCommand;
@@ -436,7 +436,7 @@ impl Viewer {
         });
         ShowOptions {
             touch: self.app.window_form.touch_input(),
-            reduced_motion: self.core_ref().reduced_motion(),
+            reduced_motion: self.reduced_motion(),
             frameless: self.app.frame.on,
             keep_pointer: self.app.frame.keep_pointer,
             keeps_ink: self.slides.ink_target == InkTarget::Deck,
