@@ -6,17 +6,17 @@
 use slideglance_viewer::commands::{MENU_BAR, ViewerCommands};
 use slideglance_viewer::resources;
 use typecore_commands::MenuRow;
-use typecore_desktop::menu::{RECENT_ID, WINDOW_ID, accelerator};
+use typecore_desktop::menu::accelerator;
 use typecore_l10n::{Language, Localizer};
 
-/// No command's row reads as a row of the recent submenu or of the window list.
+/// No command's identifier holds a `:`, which the menu bar's rows of the recent submenu and of
+/// the window list end their prefixes with, so no command's row reads as one of them.
 #[test]
 fn no_command_row_reads_as_a_recent_or_window_row() {
     for spec in MENU_BAR {
         for row in spec.rows {
             if let MenuRow::Command { command, .. } = row {
-                assert!(!command.id().starts_with(RECENT_ID), "{command:?}");
-                assert!(!command.id().starts_with(WINDOW_ID), "{command:?}");
+                assert!(!command.id().contains(':'), "{command:?}");
             }
         }
     }
