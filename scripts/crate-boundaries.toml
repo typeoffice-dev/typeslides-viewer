@@ -38,6 +38,7 @@ neutral = [
     "typecore-script",
     "typecore-session",
     "typecore-text",
+    "typecore-web",
 ]
 
 product = [

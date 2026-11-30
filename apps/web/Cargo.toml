@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 slideglance-viewer.workspace = true
 typecore-app.workspace = true
+typecore-web.workspace = true
 typecore-apphost.workspace = true
 typecore-commands.workspace = true
 slideglance-session.workspace = true
