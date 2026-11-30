@@ -71,6 +71,15 @@ pub trait AppHooks {
     /// Whether `command` runs while a page covers the document.
     fn runs_over_pages(&self, command: Command<Self::Command>) -> bool;
 
+    /// Whether the app is drawn without its frame, for a page embedding it.
+    fn shows_without_frame(&self) -> bool;
+
+    /// Whether an export that waited for the fonts is the page's to make: it is told it may.
+    fn export_waits_for_host(&mut self) -> bool;
+
+    /// Follows a password question asked anew.
+    fn password_asked(&mut self);
+
     /// Whether the page embedding the app without its frame runs `command` itself.
     fn frame_runs(&self, command: Command<Self::Command>) -> bool;
 

@@ -142,7 +142,7 @@ impl Viewer {
             ViewerDialog::Fonts(_) => (PromptKind::Fonts, None),
             _ => return None,
         };
-        let tries = self.app.frame.password_tries;
+        let tries = self.slides.frameless.password_tries;
         let password = kind == PromptKind::Password;
         Some(Prompt {
             kind,
@@ -175,7 +175,7 @@ impl Viewer {
         self.app.hosts.dialogs.close();
         match (asked, reply) {
             (PromptKind::Password, Reply::Password(password)) => {
-                self.app.frame.password_tries += 1;
+                self.slides.frameless.password_tries += 1;
                 self.answer_password(Some(password));
             }
             (PromptKind::Password, Reply::Cancel) => self.answer_password(None),

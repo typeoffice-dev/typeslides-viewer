@@ -513,8 +513,6 @@ pub struct App {
     /// What the viewer knows of its app's windows and asked of them.
     #[cfg(not(target_arch = "wasm32"))]
     windows: windows::Windows,
-    /// What the viewer keeps when it runs without its frame ([`frameless`]).
-    frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     theme: Theme,
 }
@@ -574,7 +572,23 @@ impl AppHooks for Viewer {
     }
 
     fn frame_runs(&self, command: Command) -> bool {
-        frameless::is_frame_command(command)
+        self.slides.frameless.on && frameless::is_frame_command(command)
+    }
+
+    fn shows_without_frame(&self) -> bool {
+        self.slides.frameless.on
+    }
+
+    fn export_waits_for_host(&mut self) -> bool {
+        // A frameless viewer tells its page it may export; the page makes the PDF.
+        if self.slides.frameless.on {
+            self.slides.frameless.pdf_ready = true;
+        }
+        self.slides.frameless.on
+    }
+
+    fn password_asked(&mut self) {
+        self.slides.frameless.password_tries = 0;
     }
 
     fn command_checked(&self, command: Command) -> bool {
@@ -884,6 +898,8 @@ impl AppHooks for Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    /// What a frameless viewer keeps for the page embedding it.
+    pub(crate) frameless: frameless::Frame,
     /// What a frameless viewer keeps of the presentation.
     pub(crate) frame: frameless::SlidesFrame,
     pub(crate) view: View,
@@ -1058,10 +1074,10 @@ impl Default for Viewer {
                 opening: opening::Opening::new(),
                 #[cfg(not(target_arch = "wasm32"))]
                 windows: windows::Windows::default(),
-                frame: frameless::Frame::default(),
                 theme: Theme::Light,
             },
             slides: SlidesPart {
+                frameless: frameless::Frame::default(),
                 frame: frameless::SlidesFrame::default(),
                 view: View::Normal,
                 slide_swipes: SwipeReader::default(),
@@ -1207,16 +1223,16 @@ impl Viewer {
             && !self.slides.deck_view.comments.threads.is_empty();
         // A host of a frameless viewer decides the tags itself and keeps its choice across
         // presentations.
-        if !self.app.frame.on {
+        if !self.slides.frameless.on {
             self.slides.animations.open = self.slides.settings.open_animations;
         }
-        self.app.frame.opened += 1;
+        self.slides.frameless.opened += 1;
         self.slides.frame.forget_effects();
-        self.app.frame.drawn = None;
+        self.slides.frameless.drawn = None;
         self.slides.frame.shown_scale = None;
         self.slides.frame.preparing.clear();
         self.supersede_thumbnails();
-        self.app.frame.password_tries = 0;
+        self.slides.frameless.password_tries = 0;
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
@@ -1405,10 +1421,12 @@ impl Viewer {
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slides.slide_problem = None;
         self.slides.skipped_seen.clear();
-        if self.slides.animations.rebuilt() && self.app.frame.on {
-            self.app.frame.push(frameless::FrameEvent::EffectsEnded(
-                frameless::EffectsEnd::Rebuilt,
-            ));
+        if self.slides.animations.rebuilt() && self.slides.frameless.on {
+            self.slides
+                .frameless
+                .push(frameless::FrameEvent::EffectsEnded(
+                    frameless::EffectsEnd::Rebuilt,
+                ));
         }
         self.slides.skipped_bar = None;
         let rebuilt = self.slides.deck_view.rebuilt(session, &changes);
@@ -1903,7 +1921,7 @@ pub trait AppCore: AppHooks {
     /// slide show runs and gives it back when the show ends, however it ended. The window's
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     fn show(&mut self, ui: &mut Ui) {
-        if self.app_mut().frame.on {
+        if self.shows_without_frame() {
             self.show_without_frame(ui);
             return;
         }

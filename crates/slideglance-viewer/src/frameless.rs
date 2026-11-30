@@ -53,7 +53,6 @@ use typecore_render::RenderError;
 
 pub(crate) use state::Skipped;
 
-use crate::App;
 use crate::AppCore;
 use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
@@ -552,7 +551,7 @@ impl Viewer {
     /// Makes the viewer frameless, or draws its frame again. A frameless viewer answers
     /// 「열기」 as an [`FrameEvent::OpenRequest`] and keeps no page open.
     pub fn set_frameless(&mut self, on: bool) {
-        self.app.frame.on = on;
+        self.slides.frameless.on = on;
         if on {
             self.answer_open();
             self.app.page = None;
@@ -611,9 +610,9 @@ impl Viewer {
             true => ink::InkOptions::of(id, args)?,
             false => ink::InkOptions::default(),
         };
-        self.app.frame.api = true;
+        self.slides.frameless.api = true;
         let ran = self.run(ctx, command);
-        self.app.frame.api = false;
+        self.slides.frameless.api = false;
         if !ran {
             return Err(CallError::Declined(id.to_owned()));
         }
@@ -648,7 +647,7 @@ impl Viewer {
         Some(PresenterData {
             slide,
             step,
-            steps: self.app.frame.steps,
+            steps: self.slides.frameless.steps,
             next,
             notes,
             elapsed_ms: show.show_ms(),
@@ -716,57 +715,57 @@ impl Viewer {
             Some(OpenRefusal::WrongPassword { .. }) => self.ask_password_again(),
             Some(refusal) => {
                 self.app.refusal = None;
-                self.app
-                    .frame
+                self.slides
+                    .frameless
                     .push(FrameEvent::Refused(refusal_of(&refusal)));
             }
             None => {}
         }
         let asking = self.open_prompt();
         let announced = asking.as_ref().map(|p| (p.kind, p.attempt.unwrap_or(0)));
-        if announced != self.app.frame.announced {
-            self.app.frame.announced = announced;
+        if announced != self.slides.frameless.announced {
+            self.slides.frameless.announced = announced;
             if let Some(prompt) = asking {
-                self.app.frame.push(FrameEvent::Prompt(prompt));
+                self.slides.frameless.push(FrameEvent::Prompt(prompt));
             }
         }
         if self.take_open().is_some() {
-            self.app.frame.push(FrameEvent::OpenRequest);
+            self.slides.frameless.push(FrameEvent::OpenRequest);
         }
         let changes = self.take_deck_changes();
         if !changes.is_empty() {
-            self.app.frame.push(FrameEvent::Deck(changes));
+            self.slides.frameless.push(FrameEvent::Deck(changes));
         }
-        if self.app.frame.opened != self.app.frame.opened_announced {
-            self.app.frame.opened_announced = self.app.frame.opened;
+        if self.slides.frameless.opened != self.slides.frameless.opened_announced {
+            self.slides.frameless.opened_announced = self.slides.frameless.opened;
             let slides = self.slide_count();
-            self.app.frame.push(FrameEvent::Opened { slides });
+            self.slides.frameless.push(FrameEvent::Opened { slides });
         }
-        if std::mem::take(&mut self.app.frame.completed) {
+        if std::mem::take(&mut self.slides.frameless.completed) {
             let slides = self.slide_count();
-            self.app.frame.push(FrameEvent::DeckReady { slides });
+            self.slides.frameless.push(FrameEvent::DeckReady { slides });
         }
-        self.app.frame.steps = self.show_steps();
+        self.slides.frameless.steps = self.show_steps();
         self.note_effect_selection();
         let at = match self.show_position() {
             Some(slideglance_playback::Position::Step { slide, step, .. }) => Some((*slide, *step)),
             Some(slideglance_playback::Position::Transition { slide, .. }) => Some((*slide, 0)),
             _ => None,
         };
-        if at != self.app.frame.shown {
-            self.app.frame.shown = at;
+        if at != self.slides.frameless.shown {
+            self.slides.frameless.shown = at;
             if let Some((slide, step)) = at {
-                self.app.frame.push(FrameEvent::Show { slide, step });
+                self.slides.frameless.push(FrameEvent::Show { slide, step });
             }
         }
         let state = self.frame_state();
-        let changed = match &self.app.frame.last {
+        let changed = match &self.slides.frameless.last {
             Some(last) => state.changed(last),
             None => FrameState::FIELDS.to_vec(),
         };
         if !changed.is_empty() {
-            self.app.frame.last = Some(state.clone());
-            self.app.frame.push(FrameEvent::State {
+            self.slides.frameless.last = Some(state.clone());
+            self.slides.frameless.push(FrameEvent::State {
                 changed,
                 state: Box::new(state),
             });
@@ -774,46 +773,50 @@ impl Viewer {
     }
 }
 
-impl App {
+impl Viewer {
     /// Lets a frameless viewer open the web addresses links name, as the framed viewer does
     /// (`links: "open"`), or leaves them to the host, which is told by a `link` event either way
     /// (`links: "host"`, the default).
     pub fn set_links_open(&mut self, open: bool) {
-        self.frame.links_open = open;
+        self.slides.frameless.links_open = open;
     }
 
     /// Whether the viewer is frameless.
     #[must_use]
     pub fn is_frameless(&self) -> bool {
-        self.frame.on
+        self.slides.frameless.on
     }
 
     /// Whether the pointer stays visible over a show while it rests (it hides after the time
     /// the viewer's show hides its bars in, by default).
     pub fn set_pointer_kept(&mut self, kept: bool) {
-        self.frame.keep_pointer = kept;
+        self.slides.frameless.keep_pointer = kept;
     }
 
     /// Tells the host that the browser went into or left full screen, or refused to.
     pub fn report_fullscreen(&mut self, on: bool, refused: bool) {
-        self.frame.push(FrameEvent::Fullscreen { on, refused });
+        self.slides
+            .frameless
+            .push(FrameEvent::Fullscreen { on, refused });
     }
 
     /// Tells the host something happened to the media player `id` (`media/<slide>/<shape id>`,
     /// as in the state's media): `phase` is `"blocked"`, `"unplayable"` or `"error"`.
     pub fn report_media(&mut self, phase: &'static str, id: String) {
-        self.frame.push(FrameEvent::Media(MediaEvent { phase, id }));
+        self.slides
+            .frameless
+            .push(FrameEvent::Media(MediaEvent { phase, id }));
     }
 
     /// Whether the question before a PDF export was answered since the last call: the host that
     /// waited for it makes the PDF ([`Viewer::export_pdf`]) now.
     pub fn take_pdf_ready(&mut self) -> bool {
-        std::mem::take(&mut self.frame.pdf_ready)
+        std::mem::take(&mut self.slides.frameless.pdf_ready)
     }
 
     /// Takes the events of the frames since the last call, oldest first.
     pub fn take_events(&mut self) -> Vec<FrameEvent> {
-        self.frame.events.drain(..).collect()
+        self.slides.frameless.events.drain(..).collect()
     }
 }
 
@@ -836,7 +839,7 @@ impl Viewer {
             return;
         }
         self.slides.frame.effect_told = shape.clone();
-        self.app.frame.push(FrameEvent::EffectSelected {
+        self.slides.frameless.push(FrameEvent::EffectSelected {
             slide: self.slides.deck_view.slide,
             index: now.map(|(index, _)| index),
             shape,
@@ -949,17 +952,17 @@ impl Viewer {
     }
 }
 
-impl App {
+impl Viewer {
     /// What the canvas drew whole last: the slide, or the slide and step of a show, until it
     /// draws again.
     #[must_use]
     pub fn drawn_at(&self) -> Option<DrawnAt> {
-        self.frame.drawn
+        self.slides.frameless.drawn
     }
 
     /// Whether the slide shown waits for fonts that are not here.
     #[must_use]
     pub fn fonts_waiting(&self) -> bool {
-        self.frame.fonts_waiting
+        self.slides.frameless.fonts_waiting
     }
 }

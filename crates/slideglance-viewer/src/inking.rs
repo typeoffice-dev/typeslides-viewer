@@ -110,9 +110,9 @@ impl Viewer {
     /// The session answered the ink edit that waited: the step is kept, the bar says once
     /// that the ink lives in memory only, or why it could not be saved.
     pub(crate) fn ink_answered(&mut self, result: Result<InkSaved, SessionError>) {
-        if self.app.frame.on {
+        if self.slides.frameless.on {
             let slide = self.slides.ink.waiting.as_ref().map(|asked| asked.slide);
-            self.app.frame.push(ink_event(slide, &result));
+            self.slides.frameless.push(ink_event(slide, &result));
         }
         match &result {
             Ok(saved) => self.slides.ink.answered(Some(&saved.added)),

@@ -184,7 +184,7 @@ impl Viewer {
         self.app.completion_waiting_since = None;
         match jumped {
             Some(completion) => self.app.completing = Some(Completing { completion, wanted }),
-            None => self.app.frame.completed = true,
+            None => self.slides.frameless.completed = true,
         }
         // A slide that waited for faces is drawn again, whether or not the build changed it.
         self.slides.deck_view.canvas.cache_mut().retry_failed();
@@ -200,7 +200,7 @@ impl Viewer {
         }
         // Faces that arrived while the slide shown waits for them are laid out in a build of the
         // slides wanted, which the rest does not wait for.
-        if self.app.faces_late && self.app.frame.drawing {
+        if self.app.faces_late && self.slides.frameless.drawing {
             self.app.faces_late = false;
             self.rejump();
             ctx.request_repaint();
@@ -215,7 +215,7 @@ impl Viewer {
         let now = ctx.input(|i| i.time);
         if defers(
             waits,
-            self.app.frame.drawing,
+            self.slides.frameless.drawing,
             &mut self.app.completion_waiting_since,
             now,
         ) {
@@ -247,7 +247,7 @@ impl Viewer {
             );
         }
         self.rebuilt(true);
-        self.app.frame.completed = true;
+        self.slides.frameless.completed = true;
         if std::mem::take(&mut self.app.faces_late) {
             self.faces_arrived();
         }

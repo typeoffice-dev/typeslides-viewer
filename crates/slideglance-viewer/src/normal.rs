@@ -789,7 +789,7 @@ impl Viewer {
         ) else {
             // The notices and the list of build errors are the frame's: a frameless viewer
             // draws none, and says it in its events and state.
-            if self.app.frame.on {
+            if self.slides.frameless.on {
                 return;
             }
             // The hand-off to the editor is the desktop's: the web page has no editor to ask.
@@ -850,7 +850,7 @@ impl Viewer {
             return;
         };
         if built.deck.slides.is_empty() {
-            if self.app.frame.on {
+            if self.slides.frameless.on {
                 return;
             }
             let empty = Notice::new(self.app.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
@@ -902,7 +902,7 @@ impl Viewer {
             &out.error,
             Some(CanvasError::Render(RenderError::Waiting(_)))
         );
-        self.app.frame.note_drawing(
+        self.slides.frameless.note_drawing(
             DrawnAt {
                 show: false,
                 slide: self.slides.deck_view.slide,
@@ -1013,7 +1013,7 @@ impl Viewer {
             self.animation_tags(ui, &t);
             // The ink bar and the view bar are the frame's: a host draws its own from the
             // state and runs the tool commands.
-            if !self.app.frame.on {
+            if !self.slides.frameless.on {
                 let area = out.response.rect;
                 let (slot, _) =
                     self.with_show(Some(&ctx), |cx| cx.show_bars(&ctx, area, slide_rect, true));
@@ -1022,7 +1022,7 @@ impl Viewer {
                 }
             }
         }
-        if !self.app.frame.on {
+        if !self.slides.frameless.on {
             self.slide_menu(ui.ctx(), &out.response);
         }
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide

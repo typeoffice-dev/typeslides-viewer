@@ -439,8 +439,8 @@ impl Viewer {
         ShowOptions {
             touch: self.app.window_form.touch_input(),
             reduced_motion: self.reduced_motion(),
-            frameless: self.app.frame.on,
-            keep_pointer: self.app.frame.keep_pointer,
+            frameless: self.slides.frameless.on,
+            keep_pointer: self.slides.frameless.keep_pointer,
             keeps_ink: self.slides.ink_target == InkTarget::Deck,
             ahead: self.slides.ahead,
             title_bar,
@@ -615,23 +615,25 @@ impl Viewer {
                     }
                 }
                 ShowAnswer::KeepInk => {
-                    if self.app.frame.on
+                    if self.slides.frameless.on
                         && self.slides.frame.end_reason.is_none()
-                        && self.app.frame.api
+                        && self.slides.frameless.api
                     {
                         self.slides.frame.end_reason = Some(ShowEnd::Api);
                     }
                     self.ask_keep_ink();
                 }
                 ShowAnswer::Ended(cause) => {
-                    if self.app.frame.on {
+                    if self.slides.frameless.on {
                         let reason = match (cause, self.slides.frame.end_reason.take()) {
                             (_, Some(reason)) => reason,
                             (ShowEndCause::End, None) => ShowEnd::End,
-                            (ShowEndCause::Ended, None) if self.app.frame.api => ShowEnd::Api,
+                            (ShowEndCause::Ended, None) if self.slides.frameless.api => {
+                                ShowEnd::Api
+                            }
                             (ShowEndCause::Ended, None) => ShowEnd::Escape,
                         };
-                        self.app.frame.push(FrameEvent::ShowEnded(reason));
+                        self.slides.frameless.push(FrameEvent::ShowEnded(reason));
                     }
                     self.forget_linked();
                     self.mark_hits();
@@ -770,12 +772,14 @@ impl Viewer {
     /// Tells a frameless viewer's host what the show did.
     fn frameless_event(&mut self, event: FramelessEvent) {
         match event {
-            FramelessEvent::Idle(idle) => self.app.frame.idle = idle,
-            FramelessEvent::Menu { x, y } => self.app.frame.push(FrameEvent::ShowMenu { x, y }),
+            FramelessEvent::Idle(idle) => self.slides.frameless.idle = idle,
+            FramelessEvent::Menu { x, y } => {
+                self.slides.frameless.push(FrameEvent::ShowMenu { x, y })
+            }
             FramelessEvent::Clicked { action, key } => {
-                if self.app.frame.on {
-                    self.app
-                        .frame
+                if self.slides.frameless.on {
+                    self.slides
+                        .frameless
                         .push(FrameEvent::ShowClicked(ShowClick { action, key }));
                 }
             }
@@ -785,7 +789,7 @@ impl Viewer {
                 drawing,
                 ok,
                 fonts,
-            } => self.app.frame.note_drawing(
+            } => self.slides.frameless.note_drawing(
                 DrawnAt {
                     show: true,
                     slide,
