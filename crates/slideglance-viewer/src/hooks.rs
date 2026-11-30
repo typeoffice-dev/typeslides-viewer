@@ -4,7 +4,7 @@
 //! [`AppHooks`], so the product's app calls it as its own and it reaches the product only
 //! through these calls.
 
-use egui::Context;
+use egui::{Context, Event};
 use typecore_commands::{Command, CommandSpec};
 
 use crate::App;
@@ -61,4 +61,17 @@ pub trait AppHooks {
 
     /// Runs `command`, which the app does not run itself, and says whether it ran.
     fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
+
+    /// Whether the product shows the document over the whole screen (a slide show).
+    fn full_screen(&self) -> bool;
+
+    /// Whether Escape closes an open menu before it gives a command.
+    fn escape_closes_popups(&self) -> bool;
+
+    /// The keys of `events` the product reads before the command table, by index; `typing`
+    /// says a text field has the keyboard.
+    fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize>;
+
+    /// Whether a key gives `command` in the view shown.
+    fn key_gives(&self, command: Command<Self::Command>) -> bool;
 }
