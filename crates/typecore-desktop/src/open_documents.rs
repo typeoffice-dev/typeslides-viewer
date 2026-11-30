@@ -1,13 +1,13 @@
-//! The system's open-documents events on macOS: a presentation the Finder opens with the running
-//! viewer (「다음으로 열기」, a double click, `open -a`) arrives as the application delegate's
+//! The system's open-documents events on macOS: a document the Finder opens with the running
+//! app (「다음으로 열기」, a double click, `open -a`) arrives as the application delegate's
 //! `application:openURLs:`, and a press on the app's Dock icon as
 //! `applicationShouldHandleReopen:hasVisibleWindows:`. winit installs its own delegate
 //! (`WinitApplicationDelegate`), so the methods are added to that class, not a delegate of the
 //! app's own, and winit's launch and terminate handling stays as it is. The first turns each file
 //! URL into a path and queues it; the app takes the queue each frame ([`take`]) and opens the
 //! paths as 「열기」 does. The second notes that the app was asked to come back with no window
-//! shown ([`take_reopen`]), which opens the start page as the system's presentation app opens
-//! its start gallery (viewer.md 「여러 창」).
+//! shown ([`take_reopen`]), which opens the start page as a document app opens its start
+//! gallery (viewer.md 「여러 창」).
 //!
 //! This module and the click-counts module are the only code of the workspace with `unsafe`:
 //! it receives the system's open events and does nothing else.
