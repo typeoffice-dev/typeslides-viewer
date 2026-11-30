@@ -37,6 +37,7 @@ use crate::shell::TitleView;
 use typecore_canvas::Zoom;
 use typecore_look::widgets::Bar;
 use typecore_panels::unlocking::UnlockingTexts;
+use typecore_render::UiLanguage;
 
 /// The product's side of the app.
 pub trait AppHooks {
@@ -173,9 +174,9 @@ pub trait AppHooks {
     /// Shows the document just opened in place of what was shown.
     fn document_opened(&mut self);
 
-    /// Draws the document again after the language the renderer draws its own text in
-    /// changed.
-    fn drawn_language_changed(&mut self);
+    /// Sets the language the renderer draws the document's own text in, and draws the document
+    /// again when it changed.
+    fn set_drawn_language(&mut self, drawn: UiLanguage);
 
     /// Reads the product's settings from the app data.
     fn load_settings(&mut self);

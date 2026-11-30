@@ -8,10 +8,6 @@ use typecore_l10n::Key;
 pub struct AppTexts {
     /// The key of the app's about license text.
     pub about_license: Key,
-    /// The key of the app's document faces text.
-    pub document_faces: Key,
-    /// The key of the app's document problem text.
-    pub document_problem: Key,
     /// The key of the app's editor open failed text.
     pub editor_open_failed: Key,
     /// The key of the app's external folder missing message text.

@@ -166,7 +166,9 @@ use typecore_canvas::CanvasError;
 use typecore_canvas::Zoom;
 use typecore_doc::DocError;
 use typecore_doc::FolderFace;
-use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_l10n::Args;
+use typecore_l10n::{FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use typecore_look::Look;
 use typecore_look::gesture::{DoublePressReader, SwipeReader};
 use typecore_look::wheel::WheelPager;
@@ -576,8 +578,6 @@ pub(crate) static SLIDES_TEXTS: AppTexts = AppTexts {
     settings_fetch_all_description: keys::VIEWER_SETTINGS_FETCH_ALL__DESCRIPTION,
     window_title: keys::VIEWER_WINDOW_TITLE,
     about_license: keys::VIEWER_ABOUT_LICENSE,
-    document_faces: keys::VIEWER_DECK_FACES,
-    document_problem: keys::VIEWER_DECK_PROBLEM,
     editor_open_failed: keys::VIEWER_EDITOR_OPEN_FAILED,
     external_folder_missing_message: keys::VIEWER_EXTERNAL_FOLDER_MISSING_MESSAGE,
     external_file_missing_message: keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
@@ -779,7 +779,14 @@ impl AppHooks for Viewer {
         self.show_opened();
     }
 
-    fn drawn_language_changed(&mut self) {
+    fn set_drawn_language(&mut self, drawn: UiLanguage) {
+        if !self
+            .app
+            .shown_mut()
+            .is_some_and(|shown| shown.set_ui_language(drawn))
+        {
+            return;
+        }
         self.slides
             .deck_view
             .canvas
@@ -1794,32 +1801,6 @@ impl App {
     pub fn message(&self) -> Option<&Message> {
         self.message.as_ref()
     }
-
-    /// What the status line says: why the deck is not shown or not drawn, else what was
-    /// done last.
-    fn status(&self) -> Option<ScreenText> {
-        let texts = self.texts;
-        if let Some(m) = self.reading_status() {
-            return Some(self.l10n.message(&m));
-        }
-        if let Some(m) = &self.message {
-            return Some(self.l10n.message(m));
-        }
-        // A slide that could not be drawn says why on its card and marks its preview.
-        if let Some(session) = &self.shown {
-            // Files that never built have the slide area's list of errors and 「오류 n」.
-            if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
-                return Some(self.l10n.text_with(
-                    texts.document_problem,
-                    &Args::new().message("reason", problem.clone()),
-                ));
-            }
-            if let Some(Err(_)) = self.shown.as_ref().and_then(Shown::deck_fonts) {
-                return Some(self.l10n.text(texts.document_faces));
-            }
-        }
-        self.notice.as_ref().map(|n| self.l10n.message(n))
-    }
 }
 
 impl Viewer {
@@ -2095,6 +2076,12 @@ impl App {
     pub(crate) fn l10n(&self) -> &Localizer {
         &self.l10n
     }
+
+    /// The notice the status line says when nothing else is to say.
+    #[must_use]
+    pub(crate) fn notice(&self) -> Option<&Message> {
+        self.notice.as_ref()
+    }
 }
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
@@ -2124,15 +2111,7 @@ pub trait AppCore: AppHooks {
     /// keeps, since it keys them by deck and slide, and draws the ones shown again.
     fn set_language(&mut self, language: Language) {
         self.app_mut().l10n.set_language(language);
-        let drawn = render_language(language);
-        if self
-            .app_mut()
-            .shown
-            .as_mut()
-            .is_some_and(|shown| shown.set_ui_language(drawn))
-        {
-            self.drawn_language_changed();
-        }
+        self.set_drawn_language(render_language(language));
     }
 
     /// Opens what was dropped on the window ([`App::open_path`]) and takes what the writer
