@@ -1,11 +1,11 @@
-//! The app's windows (viewer.md 「여러 창」): one viewer and one session per window, in one
-//! process, each window an egui viewport of its own that draws and wakes alone.
+//! The app's windows: one app and one session per window, in one process, each window an egui
+//! viewport of its own that draws and wakes alone.
 //!
 //! The first window is eframe's root viewport, which ends the app when it closes, so it is never
-//! closed while the app runs: closing it hides it and gives it an empty viewer, and the next
+//! closed while the app runs: closing it hides it and gives it a new app with no document, and the next
 //! window opened shows it again. The others are deferred viewports the first window's frame
 //! registers. With no window shown the app keeps running with its menu bar, as the system's
-//! presentation app does; its first window's logic still runs then (eframe ticks a hidden root
+//! document apps do; its first window's logic still runs then (eframe ticks a hidden root
 //! viewport's logic), which takes the menu bar's choices, the Finder's documents, the Dock's
 //! reopen and the dialogs' answers.
 //!
@@ -14,14 +14,14 @@
 //! system's reduced-motion setting. A window that changed the settings, the language or the
 //! recent list has every other window read them again from the app data.
 //!
-//! The viewers hold their sessions' script runtimes, which never leave the thread that made
+//! The apps hold their sessions' script runtimes, which never leave the thread that made
 //! them, so the windows live on the UI thread ([`HOST`]), where eframe runs every window's frame,
 //! and each window's frame finds its own state there by its viewport.
 //!
-//! Live editing: a window's session, watch, build and canvas are its own. A change to the deck a
-//! window shows wakes that window alone ([`slideglance_viewer`] asks for frames of the window that
-//! started a session or job), and no other window builds or draws for it; one window costs one
-//! viewer, one session and one canvas with its four drawing threads.
+//! Live editing: a window's session, watch, build and canvas are its own. A change to the document
+//! a window shows wakes that window alone (the app asks for frames of the window that started a
+//! session or job), and no other window builds or draws for it; one window costs one app, one
+//! session and one canvas with its drawing threads.
 
 use std::cell::RefCell;
 use std::fs;
@@ -151,7 +151,7 @@ struct Window<P: DesktopProduct> {
     builder: ViewportBuilder,
     /// The menu bar's choices waiting for the window's frame.
     asked: Vec<Asked<CommandOf<P>>>,
-    /// The window the presentation this one opens for was chosen in, until it opens: a refusal
+    /// The window the document this one opens for was chosen in, until it opens: a refusal
     /// is shown there and this window closes.
     chosen_in: Option<ViewportId>,
 }
@@ -183,10 +183,10 @@ impl<S: Clone + PartialEq> Shared<S> {
 /// Where a new window opens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Placement {
-    /// At the place the app data keeps for the display (viewer.md 「여러 창」 창의 위치).
+    /// At the place the app data keeps for the display.
     Kept,
     /// At the outer corner `at` with the inner size `size`, on `display`: the place of the
-    /// window 「새 창」 copies.
+    /// window a new window of the same document copies.
     At {
         at: Pos2,
         size: Vec2,
@@ -280,9 +280,8 @@ pub struct Host<P: DesktopProduct> {
     /// The number the next window's viewport is named after.
     next: u64,
     fonts: Option<Arc<AppFonts>>,
-    /// The folder of the app font set, which the set is read from again when 「컴퓨터에 설치된
-    /// 글꼴 사용」 changes.
-    /// The store of the app font set every window reads and fetches groups into.
+    /// The store of the app font set every window reads and fetches groups into, which the set
+    /// is read from again when the installed-fonts setting changes.
     font_store: Option<FontStore>,
     images: Arc<P::Images>,
     font_watch: Option<FontWatch>,
@@ -390,7 +389,7 @@ impl<P: DesktopProduct> Host<P> {
     /// The first window's logic, which runs whether or not any window is shown: hands the menu
     /// bar's choices to the window in front, opens the Finder's documents, opens the start page
     /// when the Dock asks the app back with no window, shows the dialogs asked for and hands
-    /// their answers back, and runs what the first window's viewer asked for while it is hidden.
+    /// their answers back, and runs what the first window's app asked for while it is hidden.
     pub fn logic(&mut self, ctx: &Context) {
         #[cfg(target_os = "macos")]
         self.take_menu_choices(ctx);
@@ -463,7 +462,7 @@ impl<P: DesktopProduct> Host<P> {
         }
     }
 
-    /// One frame of the window `id`: its viewer's frame, and after it what the viewer asked of
+    /// One frame of the window `id`: its app's frame, and after it what the app asked of
     /// the app.
     pub fn window_frame(&mut self, ui: &mut Ui, id: ViewportId) {
         let ctx = ui.ctx().clone();
@@ -588,8 +587,8 @@ impl<P: DesktopProduct> Host<P> {
         }
     }
 
-    /// Opens the presentation at `path` chosen in the window `from` where viewer.md 「여러 창」
-    /// opens it ([`open_in`]); `new_window` for 「새 창에서 열기」. A path that is no presentation
+    /// Opens the document at `path` chosen in the window `from` where [`open_in`] opens it;
+    /// `new_window` to open it in a new window. A path that is no document
     /// is answered in `from`, which keeps what it shows.
     fn open(&mut self, ctx: &Context, from: ViewportId, path: &Path, new_window: bool) {
         let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -627,8 +626,8 @@ impl<P: DesktopProduct> Host<P> {
         }
     }
 
-    /// A window opened for a presentation that was refused: closed, the refusal shown in the
-    /// window the presentation was chosen in, if it is still shown. Whether it closed.
+    /// A window opened for a document that was refused: closed, the refusal shown in the window
+    /// the document was chosen in, if it is still shown. Whether it closed.
     fn hand_refusal(&mut self, ctx: &Context, at: usize) -> bool {
         let window = &mut self.windows[at];
         let Some(from) = window.chosen_in else {
@@ -655,13 +654,13 @@ impl<P: DesktopProduct> Host<P> {
         true
     }
 
-    /// Opens the presentation at `path` named on the command line, as 「열기」 opens it from the
-    /// first window: there while it shows the start page, else in a window of its own.
+    /// Opens the document at `path` named on the command line, as the open command opens it from
+    /// the first window: there while it shows the start page, else in a window of its own.
     pub fn open_given(&mut self, ctx: &Context, path: &Path) {
         self.open(ctx, ViewportId::ROOT, path, false);
     }
 
-    /// Opens a window over `viewer` at `placement`: the first window when it is hidden, else a
+    /// Opens a window over `app` at `placement`: the first window when it is hidden, else a
     /// new viewport, which the first window's next frame registers.
     fn new_window(&mut self, ctx: &Context, placement: Placement, app: P::App) {
         let places = self.kept_places();
@@ -687,7 +686,7 @@ impl<P: DesktopProduct> Host<P> {
             ctx.request_repaint_of(ViewportId::ROOT);
             return;
         }
-        let id = ViewportId::from_hash_of(("slideglance-window", self.next));
+        let id = ViewportId::from_hash_of(("app-window", self.next));
         self.next += 1;
         self.windows.push(Window {
             id,
@@ -702,8 +701,8 @@ impl<P: DesktopProduct> Host<P> {
         ctx.request_repaint_of(ViewportId::ROOT);
     }
 
-    /// Closes the window at `at`: saves its place and lets its viewer and session go. The first
-    /// window is hidden instead, with an empty viewer, since closing it ends the app.
+    /// Closes the window at `at`: saves its place and lets its app and session go. The first
+    /// window is hidden instead, with a new app, since closing it ends the app.
     fn close(&mut self, ctx: &Context, at: usize) {
         self.save_places(at);
         let id = self.windows[at].id;
@@ -747,7 +746,7 @@ impl<P: DesktopProduct> Host<P> {
         }
     }
 
-    /// What the first window's viewer asked for while no frame of it runs: the menu bar's
+    /// What the first window's app asked for while no frame of it runs: the menu bar's
     /// commands, run here, and the windows and dialogs they asked for. A page opened over it
     /// (settings, about, shortcuts) shows the window.
     fn hidden_root(&mut self, ctx: &Context) {
@@ -809,7 +808,7 @@ impl<P: DesktopProduct> Host<P> {
         }
     }
 
-    /// Sets the menu bar's rows from the viewer of the window at `at`, the one in front, and
+    /// Sets the menu bar's rows from the app of the window at `at`, the one in front, and
     /// lists the windows shown.
     fn update_menu(&mut self, at: usize) {
         #[cfg(target_os = "macos")]
@@ -835,9 +834,9 @@ impl<P: DesktopProduct> Host<P> {
         let _ = at;
     }
 
-    /// 「컴퓨터에 설치된 글꼴 사용」 changed in a window's settings: the app font set is read
+    /// The installed-fonts setting changed in a window's settings: the app font set is read
     /// again with the installed fonts or without them, every window takes it and opens its
-    /// presentation again, and the installed fonts are watched only while they are read.
+    /// document again, and the installed fonts are watched only while they are read.
     fn follow_font_setting(&mut self, ctx: &Context, at: usize) {
         let wanted = P::installed_fonts_wanted(&self.windows[at].app);
         let reads = self
@@ -869,7 +868,7 @@ impl<P: DesktopProduct> Host<P> {
     }
 
     /// A font installed or removed: the folders' listing is read again and, when the index
-    /// changed, every window builds its presentation again; only the slides whose families the
+    /// changed, every window builds its document again; only the parts whose families the
     /// change touched are laid out again.
     fn follow_fonts(&mut self, ctx: &Context) {
         if self.font_watch.as_ref().is_some_and(FontWatch::take)
