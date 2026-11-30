@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[cfg(not(target_arch = "wasm32"))]
 use std::any::Any;
 
+#[cfg(target_arch = "wasm32")]
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Event, Ui};
@@ -102,6 +104,11 @@ pub trait AppHooks {
 
     /// Builds again after font groups arrived.
     fn fonts_arrived(&mut self);
+
+    /// Builds again after the faces the page's host serves changed: `families` are the families
+    /// they answer otherwise, `None` for every family.
+    #[cfg(target_arch = "wasm32")]
+    fn hosted_faces_changed(&mut self, families: Option<BTreeSet<String>>);
 
     /// The document folder or file at `path`, with its recent kind, or why it is neither.
     #[cfg(not(target_arch = "wasm32"))]

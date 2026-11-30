@@ -20,13 +20,14 @@ use std::sync::Arc;
 
 use js_sys::{Promise, Reflect};
 use slideglance_viewer::Viewer;
-use slideglance_viewer::web_page::fonts::Fonts;
-use slideglance_viewer::web_page::input::{
+use slideglance_viewer::WEB_FONT_CACHE;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::online_video::OnlineVideo;
+use typecore_app::web_page::fonts::Fonts;
+use typecore_app::web_page::input::{
     Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap, track_pen,
     watch_fullscreen, watch_visibility,
 };
-use typecore_app::dispatch::DispatchCore;
-use typecore_app::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::future_to_promise;
@@ -85,7 +86,7 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
             Err(_) => OnlineVideo::Off,
         };
         let shared = Rc::new(RefCell::new(Shared::default()));
-        let fonts = Fonts::start(&fonts_url, hosted);
+        let fonts = Fonts::start(&fonts_url, hosted, WEB_FONT_CACHE);
         let mut listeners = Vec::new();
         let clicks = Rc::clone(&shared);
         listeners.extend(count_clicks(&canvas, move |count| {

@@ -102,6 +102,8 @@ mod test_app;
 pub mod texts;
 pub mod unlocking;
 pub mod variants;
+#[cfg(target_arch = "wasm32")]
+pub mod web_page;
 pub mod wheel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;

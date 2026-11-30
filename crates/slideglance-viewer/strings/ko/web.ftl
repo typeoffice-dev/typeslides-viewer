@@ -11,7 +11,6 @@ viewer-web-file-only-hint = PPTX 파일을 고르거나 이 페이지에 끌어 
 # What the empty page says on a phone, which takes no drop from another app.
 viewer-web-phone-hint = PPTX 파일을 고르면 이 브라우저 안에서만 읽습니다. 파일은 어디에도 올리지 않습니다.
 viewer-web-fonts-progress = 앱 글꼴을 { $place }에서 받는 중 · { $number }/{ $count }
-viewer-web-fonts-failed-message = 앱 글꼴을 { $place }에서 받지 못했습니다. { $reason }
 viewer-web-retry = 다시 시도
 viewer-web-slow-origin = 이 주소에서는 브라우저가 뷰어를 느리게 실행해 프레젠테이션을 여는 데 몇 분이 걸릴 수 있습니다. HTTPS 주소로 여세요.
 

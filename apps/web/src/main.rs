@@ -56,6 +56,7 @@ mod web {
     use slideglance_viewer::VIEWER;
     use slideglance_viewer::View;
     use slideglance_viewer::Viewer;
+    use slideglance_viewer::WEB_FONT_CACHE;
     use slideglance_viewer::commands::{Command, ViewerCommand};
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
@@ -64,11 +65,6 @@ mod web {
     };
     use slideglance_viewer::pptx_download_notice;
     use slideglance_viewer::web_media::WebMedia;
-    use slideglance_viewer::web_page::fonts::Fonts;
-    use slideglance_viewer::web_page::input::{
-        Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
-        fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
-    };
     use typecore_app::AppCore;
     use typecore_app::dispatch::DispatchCore;
     use typecore_app::dispatch::OpenRequest;
@@ -76,6 +72,11 @@ mod web {
     use typecore_app::refusal::OpenAgain;
     use typecore_app::refusal::RefusalCore;
     use typecore_app::settings::SettingsCore;
+    use typecore_app::web_page::fonts::Fonts;
+    use typecore_app::web_page::input::{
+        Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
+        fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
+    };
     use typecore_app::wheel::WheelEnds;
     use typecore_apphost::app_data::AppData;
     use typecore_apphost::recent::RecentKind;
@@ -502,7 +503,7 @@ mod web {
         if let Err(e) = eframe::WebLogger::init(log::LevelFilter::Warn) {
             web_sys::console::error_1(&format!("slideglance-viewer-web: no log: {e}").into());
         }
-        let fonts = Fonts::start("fonts/", Vec::new());
+        let fonts = Fonts::start("fonts/", Vec::new(), WEB_FONT_CACHE);
         let inbox = Rc::new(RefCell::new(Inbox::default()));
         let pickers = pickers(&inbox);
         if listen_for_drops(&inbox).is_none() {

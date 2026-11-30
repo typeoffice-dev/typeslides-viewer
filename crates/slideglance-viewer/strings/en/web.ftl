@@ -11,7 +11,6 @@ viewer-web-file-only-hint = Choosing a PPTX file, or dropping one on this page, 
 # What the empty page says on a phone, which takes no drop from another app.
 viewer-web-phone-hint = Choosing a PPTX file reads it in this browser only. The file is not uploaded anywhere.
 viewer-web-fonts-progress = Downloading the app fonts from { $place } · { $number }/{ $count }
-viewer-web-fonts-failed-message = The app fonts could not be downloaded from { $place }. { $reason }
 viewer-web-retry = Try Again
 viewer-web-slow-origin = At this address the browser runs the viewer slowly, so opening a presentation can take minutes. Open it at an HTTPS address.
 

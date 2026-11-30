@@ -27,10 +27,11 @@ use slideglance_session::SlidesSession;
 use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{
-    BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
-    readable_fonts, resources,
+    BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys, resources,
 };
 use typecore_app::AppCore;
+use typecore_app::font_store::readable_fonts;
+use typecore_app::keys::VIEWER_FONTS_NO_FACE;
 use typecore_app::refusal::RefusalCore;
 use typecore_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
 use typecore_l10n::{Language, Localizer, Message};
@@ -644,7 +645,7 @@ fn an_empty_or_unreadable_app_font_folder_is_answered_without_a_file_or_a_path()
     for dir in [&empty, &junk] {
         let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
             .expect_err("a set that reads no face is refused");
-        assert_eq!(why, Message::from(keys::VIEWER_FONTS_NO_FACE));
+        assert_eq!(why, Message::from(VIEWER_FONTS_NO_FACE));
         let text = copy_checked(Language::English, &why, &[]);
         assert!(!text.contains(&*dir.to_string_lossy()), "{text}");
         assert!(

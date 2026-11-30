@@ -21,16 +21,13 @@ use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::Cache;
 
+use crate::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, base_resolved};
+use crate::font_store::{FontStore, readable_fonts};
+use crate::fonts_ui::FontsUiCore;
+use crate::fonts_ui::place_message;
+use crate::hooks::AppHooks;
 use crate::keys::{VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD, VIEWER_WEB_FONTS_FAILED_MESSAGE};
-use crate::{Viewer, readable_fonts};
-use typecore_app::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, base_resolved};
-use typecore_app::font_store::FontStore;
-use typecore_app::fonts_ui::FontsUiCore;
-use typecore_app::fonts_ui::place_message;
-use typecore_app::keys::{VIEWER_REASON_DOWNLOAD, VIEWER_REASON_DOWNLOAD_MISSING};
-
-/// The name of the browser's cache that keeps the font groups the user confirmed.
-const KEPT_FONTS: &str = "slideglance-fonts";
+use crate::keys::{VIEWER_REASON_DOWNLOAD, VIEWER_REASON_DOWNLOAD_MISSING};
 
 /// What the fetches hand to the frames.
 #[derive(Default)]
@@ -58,6 +55,8 @@ struct Inbox {
     fetching: bool,
     /// The context of the page's frames, which an arrival asks for the frame that takes it.
     repaint: Option<Context>,
+    /// The name of the browser's cache that keeps the font groups the user confirmed.
+    kept: &'static str,
 }
 
 /// The app font set of a page and the fetches that fill it.
@@ -87,7 +86,7 @@ impl Fonts {
     /// earlier visit. `hosted` indexes the faces the page's host serves; a file of it is
     /// fetched, from the url the page gave and no other, when the deck's text first asks for it.
     #[must_use]
-    pub fn start(base: &str, hosted: Vec<HostedFace>) -> Fonts {
+    pub fn start(base: &str, hosted: Vec<HostedFace>, kept: &'static str) -> Fonts {
         let base: Rc<str> = match base.ends_with('/') || base.is_empty() {
             true => base.into(),
             false => format!("{base}/").into(),
@@ -98,6 +97,7 @@ impl Fonts {
         let inbox = Rc::new(RefCell::new(Inbox {
             fetching: true,
             source,
+            kept,
             ..Inbox::default()
         }));
         let place = FontPlace::of_folder(&base, &page_address());
@@ -253,7 +253,7 @@ impl Fonts {
     /// out only the slides that measured a family the new index answers otherwise, and the
     /// slides drawn in such a family are drawn again; the files already supplied stay supplied.
     /// Nothing happens when the index is the one held.
-    pub fn set_hosted(&mut self, viewer: &mut Viewer, faces: Vec<HostedFace>) {
+    pub fn set_hosted<H: AppHooks>(&mut self, app: &mut H, faces: Vec<HostedFace>) {
         self.hosted_urls = faces.iter().map(|face| face.file().to_owned()).collect();
         let Some(fonts) = self.set() else {
             // The set has not arrived: its first build reads the index.
@@ -266,7 +266,7 @@ impl Fonts {
         }
         let families = before.changed_families(&fonts.installed_seen());
         self.built_at = fonts.generation();
-        viewer.hosted_fonts_changed(families);
+        app.hosted_faces_changed(families);
     }
 
     /// The files fetched or being fetched: those of the app font set by their names, then the
@@ -282,21 +282,21 @@ impl Fonts {
             .collect()
     }
 
-    /// Hands the viewer what the fetches brought since the last frame, and starts the fetches
-    /// the viewer and the builds ask for. Run once a frame, before the viewer's own `logic`.
-    pub fn pump(&mut self, ctx: &Context, viewer: &mut Viewer) {
+    /// Hands the app what the fetches brought since the last frame, and starts the fetches
+    /// the app and the builds ask for. Run once a frame, before the app's own `logic`.
+    pub fn pump<H: AppHooks>(&mut self, ctx: &Context, app: &mut H) {
         if !self.placed {
             self.placed = true;
-            viewer
+            app.app_mut()
                 .font_downloads_mut()
                 .set_web_place(self.place.clone());
         }
-        if viewer.take_fonts_retry() {
+        if app.app_mut().take_fonts_retry() {
             self.retry(ctx);
         }
         let mut inbox = self.inbox.borrow_mut();
         if let Some(failure) = inbox.failure.take() {
-            viewer.fonts_failed(failure);
+            app.app_mut().fonts_failed(failure);
         }
         if !inbox.unfetched.is_empty() {
             self.unfetched.extend(std::mem::take(&mut inbox.unfetched));
@@ -306,7 +306,7 @@ impl Fonts {
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(", ");
-            viewer.fonts_failed(Message::new(
+            app.app_mut().fonts_failed(Message::new(
                 VIEWER_FONTS_UNFETCHED,
                 Args::new()
                     .text("files", files)
@@ -317,16 +317,16 @@ impl Fonts {
             // The UI fonts take the faces that arrived, until the ones they use have all. They
             // also follow the UI language the settings can change.
             let generation = fonts.generation();
-            let language = viewer.language();
-            let made_for = viewer.look().fonts().map(|(l, _)| l);
+            let language = app.app().language();
+            let made_for = app.app().look().fonts().map(|(l, _)| l);
             if self.ui_fonts_at != Some(generation) || made_for != Some(language) {
                 self.ui_fonts_at = Some(generation);
-                viewer.look_mut().set_fonts(ctx, &fonts, language);
+                app.app_mut().look_mut().set_fonts(ctx, &fonts, language);
             }
             // Coalesces the faces that arrived since the last build into one build.
-            if generation != self.built_at && viewer.session().is_some() {
+            if generation != self.built_at && app.app().session().is_some() {
                 self.built_at = generation;
-                viewer.faces_arrived();
+                app.fonts_arrived();
             }
             // The app's own faces are fetched as builds ask for them; a group the app does not
             // include waits for the user's confirmation (viewer.md 「글꼴」).
@@ -362,12 +362,14 @@ impl Fonts {
             }
         }
         if let Some((group, received)) = inbox.group_received.take() {
-            viewer.font_downloads_mut().received_bytes(&group, received);
+            app.app_mut()
+                .font_downloads_mut()
+                .received_bytes(&group, received);
         }
         if let Some((group, end)) = inbox.group_ended.take() {
-            viewer.font_group_ended(&group, end);
+            app.font_group_ended(&group, end);
         }
-        if let Some(request) = viewer.font_downloads_mut().take_request() {
+        if let Some(request) = app.app_mut().font_downloads_mut().take_request() {
             spawn_local(fetch_group(
                 Rc::clone(&self.base),
                 request,
@@ -542,7 +544,8 @@ async fn fetch_group(
             end = Err(why);
             break;
         }
-        keep_file(&base, &file.file, &shared).await;
+        let kept = inbox.borrow().kept;
+        keep_file(kept, &base, &file.file, &shared).await;
         received += file.bytes;
         inbox.borrow_mut().group_received = Some((request.group.clone(), received));
         ctx.request_repaint();
@@ -553,8 +556,8 @@ async fn fetch_group(
 
 /// Keeps `bytes` as `file` in the browser's cache, for the next visit. A page whose browser
 /// gives it no cache (a page not served over a secure connection) keeps nothing.
-async fn keep_file(base: &str, file: &str, bytes: &[u8]) {
-    let Some(cache) = kept_fonts().await else {
+async fn keep_file(kept: &str, base: &str, file: &str, bytes: &[u8]) {
+    let Some(cache) = kept_fonts(kept).await else {
         return;
     };
     let array = Uint8Array::from(bytes);
@@ -570,7 +573,8 @@ async fn keep_file(base: &str, file: &str, bytes: &[u8]) {
 /// Reads back the files of the groups the user confirmed on an earlier visit, each checked
 /// against the lock again.
 async fn read_kept_groups(base: Rc<str>, inbox: Rc<RefCell<Inbox>>) {
-    let Some(cache) = kept_fonts().await else {
+    let kept = inbox.borrow().kept;
+    let Some(cache) = kept_fonts(kept).await else {
         return;
     };
     let Some(source) = inbox.borrow().source.clone() else {
@@ -605,10 +609,11 @@ async fn read_kept_groups(base: Rc<str>, inbox: Rc<RefCell<Inbox>>) {
     }
 }
 
-/// The browser's cache of the confirmed groups, or `None` where the browser gives the page none.
-async fn kept_fonts() -> Option<Cache> {
+/// The browser's cache `kept` of the confirmed groups, or `None` where the browser gives the
+/// page none.
+async fn kept_fonts(kept: &str) -> Option<Cache> {
     let caches = web_sys::window()?.caches().ok()?;
-    JsFuture::from(caches.open(KEPT_FONTS))
+    JsFuture::from(caches.open(kept))
         .await
         .ok()?
         .dyn_into::<Cache>()
