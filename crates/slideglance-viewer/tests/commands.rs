@@ -1362,7 +1362,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
 
     // The menu bar asks the app of the window in front for its rows, enablement, check marks,
     // the language and the recent rows; the window host runs what is chosen in that window's
-    // frame through Viewer::run, or Viewer::run_recent for a recent row.
+    // frame through the app's run, or run_recent for a recent row.
     let menu = SOURCES
         .iter()
         .find(|(f, _)| *f == "desktop/menu.rs")
@@ -1399,7 +1399,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         .find(|(f, _)| *f == "desktop/host.rs")
         .unwrap()
         .1;
-    for entry in [".viewer.run(&ctx, command)", ".viewer.run_recent(index)"] {
+    for entry in [".app.run(&ctx, command)", ".app.run_recent(index)"] {
         assert!(
             code_lines(host).any(|l| l.contains(entry)),
             "the window host does not run menu choices with {entry}"
@@ -1419,7 +1419,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
             "sorter.rs",
             "self.run(ui.ctx(), Command::Product(ViewerCommand::Normal))",
         ),
-        ("desktop/host.rs", "window.viewer.run(&ctx, command)"),
+        ("desktop/host.rs", "window.app.run(&ctx, command)"),
         (
             "web/main.rs",
             "self.viewer.run(ui.ctx(), Command::Core(CoreCommand::Open))",

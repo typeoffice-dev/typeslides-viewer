@@ -33,58 +33,91 @@ use std::time::Duration;
 use eframe::egui::{
     Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, ViewportInfo,
 };
+use std::any::Any;
+use std::fmt::Debug;
+#[cfg(not(target_os = "macos"))]
+use std::marker::PhantomData;
+
 use slideglance_font::{AppFonts, InstalledFonts};
-#[cfg(target_os = "macos")]
-use slideglance_viewer::VIEWER;
-use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_ONLY, VIEWER_MENU_FAILED};
-use slideglance_viewer::settings::Settings;
-use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::font_store::FontStore;
+use typecore_app::hooks::AppHooks;
 use typecore_app::opening::OpeningCore;
 use typecore_app::settings::SettingsCore;
 use typecore_app::window_place::{Display, WindowPlaces, WindowTracker, read_places};
 use typecore_app::windows::WindowRequest;
 use typecore_app::windows::{OpenIn, OpenWindow, next_window, open_in};
 use typecore_apphost::recent::RecentEntry;
+use typecore_commands::Command;
+use typecore_l10n::Key;
 use typecore_l10n::Language;
 #[cfg(target_os = "macos")]
 use typecore_l10n::Message;
 
-use crate::desktop;
-#[cfg(target_os = "macos")]
-use slideglance_viewer::commands::{MENU_BAR, ViewerCommand, system_label};
 use typecore_desktop::colour;
 use typecore_desktop::dialogs::{Answered, FileDialogs, Rfd, take_ask};
 use typecore_desktop::fonts::{FontWatch, desktop_fonts};
 #[cfg(target_os = "macos")]
-use typecore_desktop::menu::{ListedWindow, MenuBar, MenuChoice, MenuTable};
+use typecore_desktop::menu::{ListedWindow, MenuBar, MenuChoice};
 use typecore_desktop::motion::SystemMotion;
+
+/// What a window's app answers the host beside the app's own hooks.
+pub trait DesktopProduct: AppHooks + Default + Sized + 'static {
+    /// The product's settings, which every window shares: a window that changed them has the
+    /// others read them again.
+    type Settings: Clone + Debug + Default + PartialEq;
+
+    /// The settings the app holds.
+    fn settings(&self) -> &Self::Settings;
+
+    /// Whether the settings ask for the fonts installed on the machine.
+    fn installed_fonts_wanted(&self) -> bool;
+
+    /// The decoded pictures every window shares.
+    type Images;
+
+    /// The app's shared pictures, made once for all its windows.
+    fn images() -> Self::Images;
+
+    /// Shares the app's decoded pictures, which every window holds once.
+    fn share_images(&mut self, images: Arc<Self::Images>);
+
+    /// The system's click counts of the presses since the last frame.
+    fn press_counts(&mut self, counts: Vec<u32>);
+
+    /// Whether the app follows the pointer's whole path (drawing), which the system then reports.
+    fn follows_pointer_path(&self) -> bool;
+
+    /// Reads the settings, the language and the recent list again from the app data: another
+    /// window changed them.
+    fn reread_app_data(&mut self);
+
+    /// Fonts were installed on the machine or removed from it.
+    fn installed_fonts_changed(&mut self);
+}
 
 thread_local! {
     /// The app's windows, on the UI thread that runs every window's frame.
-    static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
+    static HOST: RefCell<Option<Box<dyn Any>>> = const { RefCell::new(None) };
 }
-
-/// The extension of a presentation folder's deck module, which the open dialogs of the desktops
-/// that pick a file or a folder, not both, pick to open its folder.
-const ENTRY_EXTENSION: &str = "tsx";
 
 /// Makes `host` the app's.
-pub fn install(host: Host) {
-    HOST.with(|cell| *cell.borrow_mut() = Some(host));
+pub fn install<P: DesktopProduct>(host: Host<P>) {
+    HOST.with(|cell| *cell.borrow_mut() = Some(Box::new(host)));
 }
 
-/// Runs `f` on the app's host; nothing before [`install`] or on another thread.
-pub fn with<R>(f: impl FnOnce(&mut Host) -> R) -> Option<R> {
+/// Runs `f` on the app's host; nothing before [`install`], for another product or on another
+/// thread.
+pub fn with<P: DesktopProduct, R>(f: impl FnOnce(&mut Host<P>) -> R) -> Option<R> {
     HOST.with(|cell| {
         let Ok(mut host) = cell.try_borrow_mut() else {
             log::warn!("a window's frame ran inside another's");
             return None;
         };
-        host.as_mut().map(f)
+        host.as_mut()
+            .and_then(|host| host.downcast_mut::<Host<P>>())
+            .map(f)
     })
 }
 
@@ -94,22 +127,22 @@ const DIALOG_WAITS: u32 = 20;
 
 /// What a menu bar choice asks a window to run in its own frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Asked {
-    Command(Command),
+enum Asked<C> {
+    Command(Command<C>),
     Recent(usize),
 }
 
 /// One window.
-struct Window {
+struct Window<P: DesktopProduct> {
     id: ViewportId,
-    viewer: Viewer,
+    app: P,
     /// The title last given to the window.
     title: String,
     places: WindowTracker,
     /// The place it opened at, given to egui unchanged each frame.
     builder: ViewportBuilder,
     /// The menu bar's choices waiting for the window's frame.
-    asked: Vec<Asked>,
+    asked: Vec<Asked<P::Command>>,
     /// The window the presentation this one opens for was chosen in, until it opens: a refusal
     /// is shown there and this window closes.
     chosen_in: Option<ViewportId>,
@@ -117,25 +150,25 @@ struct Window {
 
 /// The settings, display language and recent list the windows last agreed on.
 #[derive(Debug, Default, PartialEq)]
-struct Shared {
-    settings: Settings,
+struct Shared<S> {
+    settings: S,
     language: Option<Language>,
     recent: Vec<RecentEntry>,
 }
 
-impl Shared {
-    fn of(viewer: &Viewer) -> Self {
+impl<S: Clone + PartialEq> Shared<S> {
+    fn of<P: DesktopProduct<Settings = S>>(app: &P) -> Self {
         Shared {
-            settings: viewer.settings().clone(),
-            language: viewer.chosen_language(),
-            recent: viewer.recent().entries().to_vec(),
+            settings: app.settings().clone(),
+            language: app.app().chosen_language(),
+            recent: app.app().recent().entries().to_vec(),
         }
     }
 
-    fn agrees(&self, viewer: &Viewer) -> bool {
-        self.settings == *viewer.settings()
-            && self.language == viewer.chosen_language()
-            && self.recent == viewer.recent().entries()
+    fn agrees<P: DesktopProduct<Settings = S>>(&self, app: &P) -> bool {
+        self.settings == *app.settings()
+            && self.language == app.app().chosen_language()
+            && self.recent == app.app().recent().entries()
     }
 }
 
@@ -167,16 +200,19 @@ impl Placement {
         }
     }
 
-    /// The window's viewport at this place over `places`, titled `title`, and its tracker.
+    /// The window's viewport at this place over `places`, titled `title`, as `viewport` makes a
+    /// window's viewport, and its tracker.
     #[must_use]
-    pub fn open(self, title: &str, places: WindowPlaces) -> (ViewportBuilder, WindowTracker) {
+    pub fn open(
+        self,
+        title: &str,
+        places: WindowPlaces,
+        viewport: Viewport,
+    ) -> (ViewportBuilder, WindowTracker) {
         match self {
-            Placement::Kept => (
-                desktop::viewport(title, &places),
-                WindowTracker::new(places),
-            ),
+            Placement::Kept => (viewport(title, &places), WindowTracker::new(places)),
             Placement::At { at, size, display } => (
-                desktop::viewport(title, &WindowPlaces::default())
+                viewport(title, &WindowPlaces::default())
                     .with_position(at)
                     .with_inner_size(size),
                 WindowTracker::placed_for(places, display),
@@ -185,64 +221,50 @@ impl Placement {
     }
 }
 
+/// What makes a window's viewport titled `title` at the last of `places`.
+pub type Viewport = fn(&str, &WindowPlaces) -> ViewportBuilder;
+
 /// What stands for the menu bar in a host: the bar on macOS, which the system draws once for
 /// the whole app, and nothing elsewhere.
 #[cfg(target_os = "macos")]
-pub type MenuSlot = Option<MenuBar<ViewerCommand>>;
+pub type MenuSlot<C> = Option<MenuBar<C>>;
 /// What stands for the menu bar in a host: the bar on macOS, which the system draws once for
 /// the whole app, and nothing elsewhere.
 #[cfg(not(target_os = "macos"))]
-pub type MenuSlot = ();
+pub type MenuSlot<C> = PhantomData<C>;
 
-/// What a host takes from outside its windows when it is made: the app's menu bar and the
-/// viewer every window starts as. The app always makes its host over [`Seams::system`]; a test of
-/// the window list passes its own, so it needs neither the system's menu bar nor the app data of
-/// the person running it.
-#[derive(Clone, Copy)]
-pub struct Seams {
+/// What a host takes from its product when it is made: the app's menu bar, the app every window
+/// starts as, a window's viewport, the file dialogs and the product's sentences. The app makes
+/// its host over the system's; a test of the window list passes its own, so it needs neither the
+/// system's menu bar nor the app data of the person running it.
+pub struct Seams<P: DesktopProduct> {
     /// Makes the menu bar over the first window and sets it as the app's.
-    pub menu: fn(&Context, &mut Viewer) -> MenuSlot,
-    /// Makes a viewer as every window starts, with the app font set and the store it fetches
+    pub menu: fn(&Context, &mut P) -> MenuSlot<P::Command>,
+    /// Makes an app as every window starts, with the app font set and the store it fetches
     /// groups into.
-    pub viewer: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> Viewer,
+    pub app: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> P,
+    /// Makes a window's viewport.
+    pub viewport: Viewport,
+    /// The system's file dialogs, opening the product's documents.
+    pub dialogs: Rfd,
+    /// What a window says when the app font set is drawn with the installed fonts alone.
+    pub installed_only: Key,
+    /// What the window in front says when the menu bar cannot be set.
+    pub menu_failed: Key,
 }
 
-impl Seams {
-    /// The system's: the menu bar of the platform and the viewer of [`desktop::configured`].
-    #[must_use]
-    pub fn system() -> Self {
-        Seams {
-            menu: system_menu,
-            viewer: desktop::configured,
-        }
+impl<P: DesktopProduct> Clone for Seams<P> {
+    fn clone(&self) -> Self {
+        *self
     }
 }
 
-/// The macOS menu bar built over `first` and made the app's; when it cannot be, the app runs
-/// without it and `first` says why in its status line.
-#[cfg(target_os = "macos")]
-fn system_menu(ctx: &Context, first: &mut Viewer) -> MenuSlot {
-    let table = MenuTable {
-        bar: MENU_BAR,
-        system_label,
-    };
-    match MenuBar::new(ctx, &*first, table) {
-        Ok(menu) => Some(menu),
-        Err(_) => {
-            first.notify(Message::from(VIEWER_MENU_FAILED));
-            None
-        }
-    }
-}
-
-/// Other systems have no menu bar of the app's own.
-#[cfg(not(target_os = "macos"))]
-fn system_menu(_ctx: &Context, _first: &mut Viewer) -> MenuSlot {}
+impl<P: DesktopProduct> Copy for Seams<P> {}
 
 /// The app's windows and what they share.
-pub struct Host {
+pub struct Host<P: DesktopProduct> {
     /// The windows in the order they opened; the first is the root viewport.
-    windows: Vec<Window>,
+    windows: Vec<Window<P>>,
     /// Whether the root viewport shows a window.
     root_shown: bool,
     /// The window in front, which the menu bar acts on.
@@ -254,52 +276,42 @@ pub struct Host {
     /// 글꼴 사용」 changes.
     /// The store of the app font set every window reads and fetches groups into.
     font_store: Option<FontStore>,
-    images: Arc<ImageCache>,
+    images: Arc<P::Images>,
     font_watch: Option<FontWatch>,
     motion: SystemMotion,
     dialogs: FileDialogs<Rfd, ViewportId>,
     /// How many times the window of the next dialog was asked to come forward.
     dialog_waits: u32,
-    shared: Shared,
+    shared: Shared<P::Settings>,
     #[cfg(target_os = "macos")]
-    menu: MenuSlot,
-    /// Where the viewer of each new window comes from.
-    viewers: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> Viewer,
+    menu: MenuSlot<P::Command>,
+    /// What the product gives the host.
+    seams: Seams<P>,
     /// The language last written for the system's dialogs.
     #[cfg(target_os = "macos")]
     dialog_language: Option<Language>,
 }
 
-impl Host {
+impl<P: DesktopProduct> Host<P> {
     /// The app over its first window, `first`, opened at `places`' last place, with the app
-    /// font set `fonts`; the viewer's look applied to `ctx` once. On macOS the menu bar is built
-    /// and made the app's; when it cannot be, the app runs without it and the first window says
-    /// why in its status line.
-    pub fn new(
-        ctx: &Context,
-        first: Viewer,
-        fonts: (Option<Arc<AppFonts>>, Option<FontStore>),
-        places: WindowPlaces,
-    ) -> Self {
-        Self::with_seams(ctx, first, fonts, places, Seams::system())
-    }
-
-    /// [`Host::new`] over `seams`.
+    /// font set `fonts` and what the product gives in `seams`; the app's look applied to `ctx`
+    /// once. On macOS the menu bar is built and made the app's; when it cannot be, the app runs
+    /// without it and the first window says why in its status line.
     pub fn with_seams(
         ctx: &Context,
-        mut first: Viewer,
+        mut first: P,
         (fonts, font_store): (Option<Arc<AppFonts>>, Option<FontStore>),
         places: WindowPlaces,
-        seams: Seams,
+        seams: Seams<P>,
     ) -> Self {
-        let images = Arc::new(ImageCache::new(IMAGE_BUDGET));
+        let images = Arc::new(P::images());
         first.share_images(Arc::clone(&images));
-        first.answer_windows();
+        first.app_mut().answer_windows();
         if let Some(app) = &fonts {
-            let language = first.language();
-            first.look_mut().set_fonts(ctx, app, language);
+            let language = first.app().language();
+            first.app_mut().look_mut().set_fonts(ctx, app, language);
         }
-        first.look().apply(ctx);
+        first.app().look().apply(ctx);
         #[cfg(target_os = "macos")]
         let menu = (seams.menu)(ctx, &mut first);
         #[cfg(not(target_os = "macos"))]
@@ -309,14 +321,14 @@ impl Host {
             .and_then(|set| set.installed())
             .and_then(|installed| FontWatch::new(installed));
         let title = first.window_title().as_str().to_owned();
-        let builder = desktop::viewport(&title, &places);
+        let builder = (seams.viewport)(&title, &places);
         Host {
             shared: Shared::of(&first),
             #[cfg(target_os = "macos")]
-            dialog_language: first.chosen_language(),
+            dialog_language: first.app().chosen_language(),
             windows: vec![Window {
                 id: ViewportId::ROOT,
-                viewer: first,
+                app: first,
                 title,
                 places: WindowTracker::new(places),
                 builder,
@@ -331,24 +343,24 @@ impl Host {
             images,
             font_watch,
             motion: SystemMotion::new(),
-            dialogs: FileDialogs::new(Rfd::new(VIEWER.open_extensions, ENTRY_EXTENSION)),
+            dialogs: FileDialogs::new(seams.dialogs),
             dialog_waits: 0,
             #[cfg(target_os = "macos")]
             menu,
-            viewers: seams.viewer,
+            seams,
         }
     }
 
-    /// A viewer for a new window: the first window's setup, sharing the app's fonts and pictures.
-    fn viewer(&self) -> Viewer {
-        let mut viewer = (self.viewers)(self.fonts.clone(), self.font_store.clone());
-        viewer.share_images(Arc::clone(&self.images));
-        viewer.answer_windows();
-        viewer
+    /// An app for a new window: the first window's setup, sharing the app's fonts and pictures.
+    fn new_app(&self) -> P {
+        let mut app = (self.seams.app)(self.fonts.clone(), self.font_store.clone());
+        app.share_images(Arc::clone(&self.images));
+        app.app_mut().answer_windows();
+        app
     }
 
     /// The windows shown, in the order they opened.
-    fn shown(&self) -> impl Iterator<Item = &Window> {
+    fn shown(&self) -> impl Iterator<Item = &Window<P>> {
         self.windows
             .iter()
             .filter(|w| w.id != ViewportId::ROOT || self.root_shown)
@@ -405,7 +417,7 @@ impl Host {
         }
         #[cfg(target_os = "macos")]
         {
-            let language = self.windows[0].viewer.chosen_language();
+            let language = self.windows[0].app.app().chosen_language();
             if language != self.dialog_language {
                 self.dialog_language = language;
                 typecore_desktop::dialog_language::follow(language);
@@ -417,8 +429,8 @@ impl Host {
     #[cfg(target_os = "macos")]
     fn reopen(&mut self, ctx: &Context) {
         if self.shown().next().is_none() {
-            let viewer = self.viewer();
-            self.new_window(ctx, Placement::Kept, viewer);
+            let app = self.new_app();
+            self.new_window(ctx, Placement::Kept, app);
         }
     }
 
@@ -431,7 +443,7 @@ impl Host {
         for window in self.windows.iter().skip(1) {
             let id = window.id;
             ctx.show_viewport_deferred(id, window.builder.clone(), move |ui, _| {
-                with(|host| host.window_frame(ui, id));
+                with::<P, _>(|host| host.window_frame(ui, id));
             });
         }
     }
@@ -460,9 +472,9 @@ impl Host {
             // The window in front receives the presses: it takes their system click counts.
             #[cfg(target_os = "macos")]
             self.windows[at]
-                .viewer
+                .app
                 .press_counts(typecore_desktop::click_counts::take());
-            let exact = self.windows[at].viewer.follows_pointer_path();
+            let exact = self.windows[at].app.follows_pointer_path();
             typecore_desktop::click_counts::follow_pointer_path(exact);
         }
         self.follow_font_setting(&ctx, at);
@@ -470,36 +482,40 @@ impl Host {
         let count = self.shown().count();
         let reduce = self.motion.reduce();
         let window = &mut self.windows[at];
-        window.viewer.set_window_count(count);
+        window.app.app_mut().set_window_count(count);
         if let Some(reduce) = reduce {
-            window.viewer.set_system_motion(reduce);
+            window.app.set_system_motion(reduce);
         }
         for asked in mem::take(&mut window.asked) {
             match asked {
                 Asked::Command(command) => {
-                    window.viewer.run(&ctx, command);
+                    window.app.run(&ctx, command);
                 }
                 Asked::Recent(index) => {
-                    window.viewer.run_recent(index);
+                    window.app.run_recent(index);
                 }
             }
         }
         colour::tag_srgb();
-        window.viewer.follow_touch_events(&ctx);
-        window.viewer.logic(&ctx);
+        window.app.app_mut().follow_touch_events(&ctx);
+        window.app.logic(&ctx);
         if self.hand_refusal(&ctx, at) {
             return;
         }
         let window = &mut self.windows[at];
         // The UI fonts follow the UI language: made again only when it changed.
-        let language = window.viewer.language();
+        let language = window.app.app().language();
         if let Some(app) = &self.fonts
-            && window.viewer.look().fonts().map(|(l, _)| l) != Some(language)
+            && window.app.app().look().fonts().map(|(l, _)| l) != Some(language)
         {
-            window.viewer.look_mut().set_fonts(&ctx, app, language);
+            window
+                .app
+                .app_mut()
+                .look_mut()
+                .set_fonts(&ctx, app, language);
         }
-        window.viewer.show(ui);
-        let title = window.viewer.window_title();
+        window.app.show(ui);
+        let title = window.app.window_title();
         if title.as_str() != window.title {
             window.title = title.as_str().to_owned();
             ctx.send_viewport_cmd(ViewportCommand::Title(window.title.clone()));
@@ -521,20 +537,20 @@ impl Host {
     /// documents every window shares.
     fn after_frame(&mut self, ctx: &Context, at: usize, info: &ViewportInfo) {
         let id = self.windows[at].id;
-        for request in self.windows[at].viewer.take_window_requests() {
+        for request in self.windows[at].app.app_mut().take_window_requests() {
             self.request(ctx, id, request, info);
         }
         let Some(at) = self.index(id) else {
             return;
         };
-        if let Some(ask) = take_ask(&mut self.windows[at].viewer) {
+        if let Some(ask) = take_ask(self.windows[at].app.app_mut()) {
             self.dialogs.ask(id, ask);
             ctx.request_repaint_of(ViewportId::ROOT);
         }
-        if !self.shared.agrees(&self.windows[at].viewer) {
-            self.shared = Shared::of(&self.windows[at].viewer);
+        if !self.shared.agrees(&self.windows[at].app) {
+            self.shared = Shared::of(&self.windows[at].app);
             for other in self.windows.iter_mut().filter(|w| w.id != id) {
-                other.viewer.reread_app_data();
+                other.app.reread_app_data();
                 ctx.request_repaint_of(other.id);
             }
         }
@@ -552,10 +568,10 @@ impl Host {
             WindowRequest::Open(path) => self.open(ctx, from, &path, false),
             WindowRequest::OpenInNewWindow(path) => self.open(ctx, from, &path, true),
             WindowRequest::NewWindow { path, page } => {
-                let mut viewer = self.viewer();
-                viewer.start_at_page(page);
-                viewer.open_path(&path);
-                self.new_window(ctx, Placement::of(info), viewer);
+                let mut app = self.new_app();
+                app.app_mut().start_at_page(page);
+                app.open_path(&path);
+                self.new_window(ctx, Placement::of(info), app);
             }
             WindowRequest::NextWindow => {
                 let order: Vec<ViewportId> = self.shown().map(|w| w.id).collect();
@@ -575,28 +591,28 @@ impl Host {
             .shown()
             .map(|w| OpenWindow {
                 id: w.id,
-                shows: w.viewer.document_path(),
-                empty: !w.viewer.shows_document(),
+                shows: w.app.app().document_path(),
+                empty: !w.app.app().shows_document(),
             })
             .collect();
         match open_in(&windows, from, &canonical, new_window) {
             OpenIn::Front(id) => ctx.send_viewport_cmd_to(id, ViewportCommand::Focus),
             OpenIn::Here(id) => {
                 if let Some(at) = self.index(id) {
-                    self.windows[at].viewer.open_path(path);
+                    self.windows[at].app.open_path(path);
                     ctx.request_repaint_of(id);
                 }
             }
             OpenIn::NewWindow => {
                 if let Some(at) = self.index(from)
-                    && self.windows[at].viewer.refuse_unopenable(path)
+                    && self.windows[at].app.refuse_unopenable(path)
                 {
                     ctx.request_repaint_of(from);
                     return;
                 }
-                let mut viewer = self.viewer();
-                viewer.open_path(path);
-                self.new_window(ctx, Placement::Kept, viewer);
+                let mut app = self.new_app();
+                app.open_path(path);
+                self.new_window(ctx, Placement::Kept, app);
                 let opened = self.windows.iter_mut().find(|w| w.id == self.front);
                 if let Some(window) = opened {
                     window.chosen_in = Some(from);
@@ -612,20 +628,20 @@ impl Host {
         let Some(from) = window.chosen_in else {
             return false;
         };
-        if window.viewer.shows_document() {
+        if window.app.app().shows_document() {
             window.chosen_in = None;
             return false;
         }
         let shown = self.shown().any(|w| w.id == from);
         let window = &mut self.windows[at];
-        if !shown || window.viewer.open_refusal().is_none() {
+        if !shown || window.app.app().open_refusal().is_none() {
             return false;
         }
-        let Some(refusal) = window.viewer.take_refusal() else {
+        let Some(refusal) = window.app.app_mut().take_refusal() else {
             return false;
         };
         if let Some(source) = self.index(from) {
-            self.windows[source].viewer.show_refusal(refusal);
+            self.windows[source].app.app_mut().show_refusal(refusal);
             ctx.request_repaint_of(from);
             ctx.send_viewport_cmd_to(from, ViewportCommand::Focus);
         }
@@ -641,13 +657,13 @@ impl Host {
 
     /// Opens a window over `viewer` at `placement`: the first window when it is hidden, else a
     /// new viewport, which the first window's next frame registers.
-    fn new_window(&mut self, ctx: &Context, placement: Placement, viewer: Viewer) {
+    fn new_window(&mut self, ctx: &Context, placement: Placement, app: P) {
         let places = self.kept_places();
-        let title = viewer.window_title().as_str().to_owned();
-        let (builder, tracker) = placement.open(&title, places);
+        let title = app.window_title().as_str().to_owned();
+        let (builder, tracker) = placement.open(&title, places, self.seams.viewport);
         if !self.root_shown {
             let root = &mut self.windows[0];
-            root.viewer = viewer;
+            root.app = app;
             root.places = tracker;
             root.title = title.clone();
             root.asked.clear();
@@ -669,7 +685,7 @@ impl Host {
         self.next += 1;
         self.windows.push(Window {
             id,
-            viewer,
+            app,
             title,
             places: tracker,
             builder,
@@ -689,9 +705,9 @@ impl Host {
         if id == ViewportId::ROOT {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-            let viewer = self.viewer();
+            let app = self.new_app();
             let root = &mut self.windows[0];
-            root.viewer = viewer;
+            root.app = app;
             root.asked.clear();
             self.root_shown = false;
         } else {
@@ -718,7 +734,7 @@ impl Host {
             Answered::Open(None) => {}
             Answered::Location(chosen) => {
                 if let Some(at) = self.index(window) {
-                    self.windows[at].viewer.answer_location(chosen);
+                    self.windows[at].app.app_mut().answer_location(chosen);
                     ctx.request_repaint_of(window);
                 }
             }
@@ -733,27 +749,27 @@ impl Host {
         for asked in mem::take(&mut root.asked) {
             match asked {
                 Asked::Command(command) => {
-                    root.viewer.run(ctx, command);
+                    root.app.run(ctx, command);
                 }
                 Asked::Recent(index) => {
-                    root.viewer.run_recent(index);
+                    root.app.run_recent(index);
                 }
             }
         }
-        let shows_page = root.viewer.page().is_some();
+        let shows_page = root.app.app().page().is_some();
         let info = ViewportInfo::default();
-        for request in root.viewer.take_window_requests() {
+        for request in root.app.app_mut().take_window_requests() {
             self.request(ctx, ViewportId::ROOT, request, &info);
         }
         // A dialog is a sheet on a window: the start page's window comes back for it.
-        let asked = take_ask(&mut self.windows[0].viewer);
+        let asked = take_ask(self.windows[0].app.app_mut());
         if let Some(ask) = &asked {
             self.dialogs.ask(ViewportId::ROOT, ask.clone());
             ctx.request_repaint_of(ViewportId::ROOT);
         }
         if (shows_page || asked.is_some()) && !self.root_shown {
-            let viewer = mem::take(&mut self.windows[0].viewer);
-            self.new_window(ctx, Placement::Kept, viewer);
+            let app = mem::take(&mut self.windows[0].app);
+            self.new_window(ctx, Placement::Kept, app);
         }
     }
 
@@ -803,9 +819,9 @@ impl Host {
             let Some(menu) = &mut self.menu else {
                 return;
             };
-            let viewer = &mut self.windows[at].viewer;
-            if menu.update(viewer, &listed).is_err() {
-                viewer.notify(Message::from(VIEWER_MENU_FAILED));
+            let app = &mut self.windows[at].app;
+            if menu.update(app, &listed).is_err() {
+                app.app_mut().notify(Message::from(self.seams.menu_failed));
                 self.menu = None;
             }
         }
@@ -817,7 +833,7 @@ impl Host {
     /// again with the installed fonts or without them, every window takes it and opens its
     /// presentation again, and the installed fonts are watched only while they are read.
     fn follow_font_setting(&mut self, ctx: &Context, at: usize) {
-        let wanted = self.windows[at].viewer.settings().installed_fonts;
+        let wanted = self.windows[at].app.installed_fonts_wanted();
         let reads = self
             .fonts
             .as_ref()
@@ -829,7 +845,7 @@ impl Host {
         let (fonts, message) = desktop_fonts(
             self.font_store.clone(),
             installed,
-            VIEWER_FONTS_INSTALLED_ONLY,
+            self.seams.installed_only,
         );
         self.font_watch = fonts
             .as_ref()
@@ -837,10 +853,10 @@ impl Host {
             .and_then(|installed| FontWatch::new(installed));
         self.fonts = fonts;
         for window in &mut self.windows {
-            window.viewer.set_app_fonts(self.fonts.clone());
-            window.viewer.reopen();
+            window.app.app_mut().set_app_fonts(self.fonts.clone());
+            window.app.reopen();
             if let Some(message) = &message {
-                window.viewer.notify(message.clone());
+                window.app.app_mut().notify(message.clone());
             }
             ctx.request_repaint_of(window.id);
         }
@@ -858,7 +874,7 @@ impl Host {
                 .is_some_and(|installed| installed.refresh())
         {
             for window in &mut self.windows {
-                window.viewer.installed_fonts_changed();
+                window.app.installed_fonts_changed();
                 ctx.request_repaint_of(window.id);
             }
         }
@@ -867,7 +883,8 @@ impl Host {
     /// The places the app data keeps now, the defaults when they do not read.
     fn kept_places(&self) -> WindowPlaces {
         self.windows[0]
-            .viewer
+            .app
+            .app()
             .app_data()
             .map(|data| read_places(data).value)
             .unwrap_or_default()
@@ -875,11 +892,11 @@ impl Host {
 
     /// Saves where the window at `at` stands ([`WindowTracker::save`]).
     fn save_places(&mut self, at: usize) {
-        let Window { viewer, places, .. } = &mut self.windows[at];
+        let Window { app, places, .. } = &mut self.windows[at];
         if !places.unsaved() {
             return;
         }
-        if let Some(data) = viewer.app_data() {
+        if let Some(data) = app.app().app_data() {
             // A failure is logged with its kind by the tracker and the place stays unsaved, tried
             // again when the window closes; no bar tells it.
             let _ = places.save(data);
@@ -896,6 +913,7 @@ mod tests {
     use typecore_app::window_place::{Display, Place, WindowPlaces};
 
     use super::Placement;
+    use crate::desktop;
 
     const MONITOR: Display = Display {
         width: 2048,
@@ -924,7 +942,7 @@ mod tests {
                 display: Some(MONITOR),
             }
         );
-        let (builder, _) = copy.open("분기 보고", WindowPlaces::default());
+        let (builder, _) = copy.open("분기 보고", WindowPlaces::default(), desktop::viewport);
         assert_eq!(builder.position, Some(pos2(300.0, 120.0)));
         assert_eq!(builder.inner_size, Some(vec2(1200.0, 800.0)));
 
@@ -939,7 +957,7 @@ mod tests {
             }],
         };
         for _ in 0..3 {
-            let (builder, _) = Placement::Kept.open("제품 소개", kept.clone());
+            let (builder, _) = Placement::Kept.open("제품 소개", kept.clone(), desktop::viewport);
             assert_eq!(builder.position, Some(pos2(100.0, 180.0)));
             assert_eq!(builder.inner_size, Some(vec2(1600.0, 900.0)));
         }

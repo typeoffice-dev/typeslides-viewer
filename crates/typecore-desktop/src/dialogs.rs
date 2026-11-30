@@ -38,6 +38,7 @@ pub trait System {
 
 /// The system's dialogs as `rfd` shows them, opening the files with `extensions` and the
 /// folders whose entry module has the extension `entry`.
+#[derive(Clone, Copy)]
 pub struct Rfd {
     extensions: &'static [&'static str],
     #[cfg_attr(

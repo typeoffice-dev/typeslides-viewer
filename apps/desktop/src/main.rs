@@ -28,6 +28,8 @@ use typecore_desktop::{click_counts, dialog_language, open_documents};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_viewer::VIEWER;
 #[cfg(not(target_arch = "wasm32"))]
+use slideglance_viewer::Viewer;
+#[cfg(not(target_arch = "wasm32"))]
 use typecore_app::opening::OpeningCore;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_desktop::fonts::{app_font_dir, font_store};
@@ -90,8 +92,14 @@ fn main() -> RunResult {
                 log::warn!("the system's click counts are not received");
             }
             let ctx = &creation.egui_ctx;
-            host::install(host::Host::new(ctx, viewer, (fonts, store), places));
-            host::with(|host| {
+            host::install(host::Host::with_seams(
+                ctx,
+                viewer,
+                (fonts, store),
+                places,
+                seams::system(),
+            ));
+            host::with::<Viewer, _>(|host| {
                 for path in &paths {
                     host.open_given(ctx, path);
                 }
@@ -122,16 +130,16 @@ impl App for Windows {
             .and_then(|w| w.current_monitor())
             .and_then(|m| m.refresh_rate_millihertz());
         pace::frame_begins(ctx, rate);
-        host::with(|host| host.logic(ctx));
+        host::with::<Viewer, _>(|host| host.logic(ctx));
     }
 
     fn on_exit(&mut self) {
-        host::with(host::Host::exit);
+        host::with::<Viewer, _>(host::Host::exit);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         debug_assert_eq!(ui.ctx().viewport_id(), ViewportId::ROOT);
-        host::with(|host| host.root_ui(ui));
+        host::with::<Viewer, _>(|host| host.root_ui(ui));
     }
 }
 
@@ -141,6 +149,8 @@ mod displays;
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod media;
+#[cfg(not(target_arch = "wasm32"))]
+mod seams;
 
 /// The about data the build generated: the version, the commit and the open-source list.
 #[cfg(not(target_arch = "wasm32"))]
