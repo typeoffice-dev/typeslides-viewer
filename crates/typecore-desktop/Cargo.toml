@@ -28,6 +28,17 @@ notify.workspace = true
 slideglance-font.workspace = true
 typecore-apphost.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+typecore-canvas.workspace = true
+typecore-doc.workspace = true
+typecore-look.workspace = true
+typecore-package.workspace = true
+typecore-panels.workspace = true
+typecore-registry.workspace = true
+typecore-render.workspace = true
+typecore-session.workspace = true
+tempfile.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 muda.workspace = true
 objc2-foundation.workspace = true

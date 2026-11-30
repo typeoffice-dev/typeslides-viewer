@@ -23,6 +23,8 @@ pub mod editor;
 pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fonts;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod host;
 #[cfg(target_os = "macos")]
 pub mod menu;
 #[cfg(not(target_arch = "wasm32"))]

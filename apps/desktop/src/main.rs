@@ -22,13 +22,16 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_desktop::host;
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::seams::ViewerDesktop;
 #[cfg(target_os = "macos")]
 use typecore_desktop::{click_counts, dialog_language, open_documents};
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_viewer::VIEWER;
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_viewer::Viewer;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::opening::OpeningCore;
 #[cfg(not(target_arch = "wasm32"))]
@@ -99,7 +102,7 @@ fn main() -> RunResult {
                 places,
                 seams::system(),
             ));
-            host::with::<Viewer, _>(|host| {
+            host::with::<ViewerDesktop, _>(|host| {
                 for path in &paths {
                     host.open_given(ctx, path);
                 }
@@ -130,27 +133,27 @@ impl App for Windows {
             .and_then(|w| w.current_monitor())
             .and_then(|m| m.refresh_rate_millihertz());
         pace::frame_begins(ctx, rate);
-        host::with::<Viewer, _>(|host| host.logic(ctx));
+        host::with::<ViewerDesktop, _>(|host| host.logic(ctx));
     }
 
     fn on_exit(&mut self) {
-        host::with::<Viewer, _>(host::Host::exit);
+        host::with::<ViewerDesktop, _>(host::Host::exit);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         debug_assert_eq!(ui.ctx().viewport_id(), ViewportId::ROOT);
-        host::with::<Viewer, _>(|host| host.root_ui(ui));
+        host::with::<ViewerDesktop, _>(|host| host.root_ui(ui));
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 mod displays;
 #[cfg(not(target_arch = "wasm32"))]
-mod host;
-#[cfg(not(target_arch = "wasm32"))]
 mod media;
 #[cfg(not(target_arch = "wasm32"))]
 mod seams;
+#[cfg(test)]
+mod windows;
 
 /// The about data the build generated: the version, the commit and the open-source list.
 #[cfg(not(target_arch = "wasm32"))]

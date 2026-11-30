@@ -1248,7 +1248,7 @@ const SOURCES: &[(&str, &str)] = &[
     ),
     (
         "desktop/host.rs",
-        include_str!("../../../apps/desktop/src/host.rs"),
+        include_str!("../../typecore-desktop/src/host.rs"),
     ),
 ];
 
