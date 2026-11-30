@@ -358,10 +358,10 @@ impl Viewer {
         #[cfg(not(target_arch = "wasm32"))]
         let opened = self.opened().map(|(p, k)| (p.to_path_buf(), k));
         ShowRecords {
-            look: &self.look,
-            l10n: &self.l10n,
-            font_downloads: &self.font_downloads,
-            fonts_problem: self.fonts_problem.as_ref(),
+            look: &self.app.look,
+            l10n: &self.app.l10n,
+            font_downloads: &self.app.font_downloads,
+            fonts_problem: self.app.fonts_problem.as_ref(),
             slide_problem: &mut self.slides.slide_problem,
             skipped_seen: &mut self.slides.skipped_seen,
             skipped_bar: &mut self.slides.skipped_bar,
@@ -418,11 +418,14 @@ impl Viewer {
 
     /// What the viewer tells the show of the window and the device.
     fn show_options(&self) -> ShowOptions {
-        let title_bar = self.title_bar.map(|window_buttons| {
+        let title_bar = self.app.title_bar.map(|window_buttons| {
             let name = self.title_name();
             let titled = |key| match &name {
-                Some(name) => self.l10n.text_with(key, &Args::new().text("name", name)),
-                None => self.l10n.text(VIEWER_WINDOW_TITLE),
+                Some(name) => self
+                    .app
+                    .l10n
+                    .text_with(key, &Args::new().text("name", name)),
+                None => self.app.l10n.text(VIEWER_WINDOW_TITLE),
             };
             TitleBarSpec {
                 window_buttons,
@@ -431,10 +434,10 @@ impl Viewer {
             }
         });
         ShowOptions {
-            touch: self.window_form.touch_input(),
+            touch: self.app.window_form.touch_input(),
             reduced_motion: self.reduced_motion(),
-            frameless: self.frame.on,
-            keep_pointer: self.frame.keep_pointer,
+            frameless: self.app.frame.on,
+            keep_pointer: self.app.frame.keep_pointer,
             keeps_ink: self.slides.ink_target == InkTarget::Deck,
             ahead: self.slides.ahead,
             title_bar,
@@ -454,9 +457,9 @@ impl Viewer {
             }
             Some(ShowRow {
                 id: command,
-                label: self.l10n.text(label.unwrap_or(spec.label)),
+                label: self.app.l10n.text(label.unwrap_or(spec.label)),
                 icon: command.icon(),
-                keys: shortcut_text(&self.l10n, command, notation),
+                keys: shortcut_text(&self.app.l10n, command, notation),
                 enabled: self.enabled(command),
                 checked: self.checked(command),
             })
@@ -525,7 +528,7 @@ impl Viewer {
             let parts = match self.slides.linked.top_mut() {
                 Some(top) => top.parts(),
                 None => ShowParts {
-                    shown: self.shown.as_ref(),
+                    shown: self.app.shown.as_ref(),
                     view: &mut self.slides.view,
                     show,
                     canvas,
@@ -533,10 +536,10 @@ impl Viewer {
                 },
             };
             let mut records = ShowRecords {
-                look: &self.look,
-                l10n: &self.l10n,
-                font_downloads: &self.font_downloads,
-                fonts_problem: self.fonts_problem.as_ref(),
+                look: &self.app.look,
+                l10n: &self.app.l10n,
+                font_downloads: &self.app.font_downloads,
+                fonts_problem: self.app.fonts_problem.as_ref(),
                 slide_problem: &mut self.slides.slide_problem,
                 skipped_seen: &mut self.slides.skipped_seen,
                 skipped_bar: &mut self.slides.skipped_bar,
@@ -549,9 +552,9 @@ impl Viewer {
                 show: parts.show,
                 canvas: parts.canvas,
                 slide: parts.slide,
-                look: &self.look,
-                l10n: &self.l10n,
-                form: self.window_form.form(),
+                look: &self.app.look,
+                l10n: &self.app.l10n,
+                form: self.app.window_form.form(),
                 prefs: &mut prefs,
                 opts: &opts,
                 rows: &rows,
@@ -609,20 +612,23 @@ impl Viewer {
                     }
                 }
                 ShowAnswer::KeepInk => {
-                    if self.frame.on && self.frame.end_reason.is_none() && self.frame.api {
-                        self.frame.end_reason = Some(ShowEnd::Api);
+                    if self.app.frame.on
+                        && self.app.frame.end_reason.is_none()
+                        && self.app.frame.api
+                    {
+                        self.app.frame.end_reason = Some(ShowEnd::Api);
                     }
                     self.ask_keep_ink();
                 }
                 ShowAnswer::Ended(cause) => {
-                    if self.frame.on {
-                        let reason = match (cause, self.frame.end_reason.take()) {
+                    if self.app.frame.on {
+                        let reason = match (cause, self.app.frame.end_reason.take()) {
                             (_, Some(reason)) => reason,
                             (ShowEndCause::End, None) => ShowEnd::End,
-                            (ShowEndCause::Ended, None) if self.frame.api => ShowEnd::Api,
+                            (ShowEndCause::Ended, None) if self.app.frame.api => ShowEnd::Api,
                             (ShowEndCause::Ended, None) => ShowEnd::Escape,
                         };
-                        self.frame.push(FrameEvent::ShowEnded(reason));
+                        self.app.frame.push(FrameEvent::ShowEnded(reason));
                     }
                     self.forget_linked();
                     self.mark_hits();
@@ -761,11 +767,12 @@ impl Viewer {
     /// Tells a frameless viewer's host what the show did.
     fn frameless_event(&mut self, event: FramelessEvent) {
         match event {
-            FramelessEvent::Idle(idle) => self.frame.idle = idle,
-            FramelessEvent::Menu { x, y } => self.frame.push(FrameEvent::ShowMenu { x, y }),
+            FramelessEvent::Idle(idle) => self.app.frame.idle = idle,
+            FramelessEvent::Menu { x, y } => self.app.frame.push(FrameEvent::ShowMenu { x, y }),
             FramelessEvent::Clicked { action, key } => {
-                if self.frame.on {
-                    self.frame
+                if self.app.frame.on {
+                    self.app
+                        .frame
                         .push(FrameEvent::ShowClicked(ShowClick { action, key }));
                 }
             }
@@ -775,7 +782,7 @@ impl Viewer {
                 drawing,
                 ok,
                 fonts,
-            } => self.frame.note_drawing(
+            } => self.app.frame.note_drawing(
                 DrawnAt {
                     show: true,
                     slide,
@@ -996,9 +1003,10 @@ impl Viewer {
     fn audience_viewport(&mut self, ctx: &Context, monitor: usize) {
         let title = match self.title_name() {
             Some(name) => self
+                .app
                 .l10n
                 .text_with(VIEWER_READING_TITLE, &Args::new().text("name", name)),
-            None => self.l10n.text(VIEWER_WINDOW_TITLE),
+            None => self.app.l10n.text(VIEWER_WINDOW_TITLE),
         };
         let builder = ViewportBuilder::default()
             .with_title(title.as_str())

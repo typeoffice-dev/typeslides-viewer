@@ -105,7 +105,7 @@ impl Viewer {
         from: LockedFrom,
         unlocking: Unlocking,
     ) {
-        self.reading = None;
+        self.app.reading = None;
         let name = locked_name(&from);
         let question = error.question();
         // A linked presentation that cannot be read is told by a link dialog over the show; the
@@ -129,17 +129,18 @@ impl Viewer {
             }));
             return;
         };
-        self.locked = Some(Locked::new(from, name.clone(), question, unlocking));
+        self.app.locked = Some(Locked::new(from, name.clone(), question, unlocking));
         match question {
             Question::Password => {
-                self.frame.password_tries = 0;
-                self.hosts
+                self.app.frame.password_tries = 0;
+                self.app
+                    .hosts
                     .dialogs
                     .open(ViewerDialog::Password(PasswordForm::new(name)));
             }
             Question::WrongPassword => self.refuse(OpenRefusal::WrongPassword { name }),
-            Question::Unverified => self.hosts.dialogs.open(ViewerDialog::Unverified(name)),
-            Question::Repair => self.hosts.dialogs.open(ViewerDialog::Repair(name)),
+            Question::Unverified => self.app.hosts.dialogs.open(ViewerDialog::Unverified(name)),
+            Question::Repair => self.app.hosts.dialogs.open(ViewerDialog::Repair(name)),
         }
     }
 
@@ -153,10 +154,10 @@ impl Viewer {
         use slideglance_pptx::PptxError;
         use typecore_package::CryptoError;
 
-        if self.reading.is_some() || self.hosts.dialogs.current().is_some() {
+        if self.app.reading.is_some() || self.app.hosts.dialogs.current().is_some() {
             return;
         }
-        let Some((path, unlocking)) = self.integrity_again.take() else {
+        let Some((path, unlocking)) = self.app.integrity_again.take() else {
             return;
         };
         let error = DocError::from(DeckError::Read(PptxError::Encryption(
@@ -169,29 +170,29 @@ impl Viewer {
     /// Forgets the package waiting for its password and closes its dialog: another presentation
     /// was chosen.
     pub(crate) fn forget_locked(&mut self) {
-        self.locked = None;
+        self.app.locked = None;
         if matches!(
-            self.hosts.dialogs.current(),
+            self.app.hosts.dialogs.current(),
             Some(ViewerDialog::Password(_) | ViewerDialog::Unverified(_) | ViewerDialog::Repair(_))
         ) {
-            self.hosts.dialogs.close();
+            self.app.hosts.dialogs.close();
         }
     }
 
     /// Asks for the password of the package whose password was wrong again: 「암호 다시
     /// 입력…」 on its bar.
     pub(crate) fn ask_password_again(&mut self) {
-        self.refusal = None;
-        if let Some(locked) = &self.locked {
+        self.app.refusal = None;
+        if let Some(locked) = &self.app.locked {
             let form = PasswordForm::new(locked.name().to_owned());
-            self.hosts.dialogs.open(ViewerDialog::Password(form));
+            self.app.hosts.dialogs.open(ViewerDialog::Password(form));
         }
     }
 
     /// Opens the package waiting for its password again with what `answer` gives it, and the
     /// text a repair writes in the UI language.
     fn unlock_with(&mut self, answer: Answer) {
-        let Some(locked) = self.locked.take() else {
+        let Some(locked) = self.app.locked.take() else {
             return;
         };
         let (from, unlocking) = locked.answered(answer, self.language());
@@ -227,7 +228,7 @@ impl Viewer {
                     unlocking,
                 );
                 if opened && let Some(file) = &package {
-                    self.named = Some(presentation_name(Path::new(file), PPTX));
+                    self.app.named = Some(presentation_name(Path::new(file), PPTX));
                 }
             }
         }
@@ -236,7 +237,7 @@ impl Viewer {
     /// Draws the 「열기 암호」 dialog or the integrity question while one is open, and acts on
     /// the answer.
     pub(crate) fn show_unlocking_dialogs(&mut self, ctx: &Context) {
-        match self.hosts.dialogs.current() {
+        match self.app.hosts.dialogs.current() {
             Some(ViewerDialog::Password(_)) => self.show_password_dialog(ctx),
             Some(ViewerDialog::Unverified(_)) => self.show_unverified_dialog(ctx),
             Some(ViewerDialog::Repair(_)) => self.show_repair_dialog(ctx),
@@ -245,8 +246,8 @@ impl Viewer {
     }
 
     fn show_password_dialog(&mut self, ctx: &Context) {
-        let (look, l10n) = (&self.look, &self.l10n);
-        let outcome = self.hosts.dialogs.show(
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let outcome = self.app.hosts.dialogs.show(
             ctx,
             look,
             |_| password_spec(l10n),
@@ -259,10 +260,10 @@ impl Viewer {
         let password = match outcome {
             Some(DialogOutcome::Pressed(ViewerDialog::Password(form), 1)) => Some(form.password),
             Some(_) => None,
-            None => match self.hosts.dialogs.current() {
+            None => match self.app.hosts.dialogs.current() {
                 Some(ViewerDialog::Password(form)) if form.submitted() => {
                     let password = form.password.clone();
-                    self.hosts.dialogs.close();
+                    self.app.hosts.dialogs.close();
                     Some(password)
                 }
                 _ => return,
@@ -277,15 +278,15 @@ impl Viewer {
         match password {
             Some(password) => self.unlock_with(Answer::Password(password)),
             None => {
-                self.frame.password_tries = 0;
-                self.locked = None;
+                self.app.frame.password_tries = 0;
+                self.app.locked = None;
             }
         }
     }
 
     fn show_unverified_dialog(&mut self, ctx: &Context) {
-        let (look, l10n) = (&self.look, &self.l10n);
-        let outcome = self.hosts.dialogs.show(
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let outcome = self.app.hosts.dialogs.show(
             ctx,
             look,
             |_| unverified_spec(l10n),
@@ -303,13 +304,13 @@ impl Viewer {
     pub(crate) fn answer_unverified(&mut self, open: bool) {
         match open {
             true => self.unlock_with(Answer::OpenUnverified),
-            false => self.locked = None,
+            false => self.app.locked = None,
         }
     }
 
     fn show_repair_dialog(&mut self, ctx: &Context) {
-        let (look, l10n) = (&self.look, &self.l10n);
-        let outcome = self.hosts.dialogs.show(
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let outcome = self.app.hosts.dialogs.show(
             ctx,
             look,
             |_| repair_spec(l10n, &UNLOCKING_TEXTS),
@@ -331,7 +332,7 @@ impl Viewer {
     pub(crate) fn answer_repair(&mut self, repair: bool) {
         match repair {
             true => self.unlock_with(Answer::Repair),
-            false => self.locked = None,
+            false => self.app.locked = None,
         }
     }
 
@@ -339,7 +340,7 @@ impl Viewer {
     /// `unlocking` answered the repair question.
     pub(crate) fn tell_if_repaired(&mut self, unlocking: &Unlocking, name: String) {
         if unlocking.repair {
-            self.open_notice = Some((MessageKind::Info, repaired(&name)));
+            self.app.open_notice = Some((MessageKind::Info, repaired(&name)));
         }
     }
 }

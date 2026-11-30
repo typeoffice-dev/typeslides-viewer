@@ -52,7 +52,7 @@ impl Viewer {
 
     /// The origin locators of the presentation shown are written against.
     fn origin(&self) -> Option<DeckOrigin<'_>> {
-        let shown = self.shown.as_ref()?;
+        let shown = self.app.shown.as_ref()?;
         let package = shown
             .package()
             .inspect_err(|e| log::error!("no locator origin: {e}"))
@@ -70,7 +70,7 @@ impl Viewer {
     /// `location`, as its one line of text.
     fn located(&self, location: &[usize]) -> Option<String> {
         let deck = self.deck()?;
-        let sites = self.shown.as_ref()?.sites()?;
+        let sites = self.app.shown.as_ref()?.sites()?;
         let origin = self.origin()?;
         locate_in(deck, sites, self.slides.deck_view.slide, location, &origin)
             .map(|l| l.to_string())
@@ -128,6 +128,7 @@ impl Viewer {
         let found = text.trim().parse::<Locator>().and_then(|locator| {
             let deck = self.deck().ok_or(LocatorError::NoSlide)?;
             let sites = self
+                .app
                 .shown
                 .as_ref()
                 .and_then(|s| s.sites())
@@ -140,14 +141,14 @@ impl Viewer {
         let (resolved, slide_key) = match found {
             Ok((resolved, Some(key))) => (resolved, key),
             Ok((_, None)) | Err(LocatorError::NoSlide | LocatorError::NoElement { .. }) => {
-                self.locator_bar = Some((
+                self.app.locator_bar = Some((
                     MessageKind::Warning,
                     Message::from(VIEWER_LOCATOR_NOT_FOUND),
                 ));
                 return false;
             }
             Err(LocatorError::Syntax(_)) => {
-                self.locator_bar =
+                self.app.locator_bar =
                     Some((MessageKind::Warning, Message::from(VIEWER_LOCATOR_INVALID)));
                 return false;
             }
@@ -160,7 +161,7 @@ impl Viewer {
                 self.slides.deck_view.canvas.edit.selected = vec![key];
             }
         }
-        self.locator_bar = (resolved.same_content == Some(false)).then(|| {
+        self.app.locator_bar = (resolved.same_content == Some(false)).then(|| {
             (
                 MessageKind::Info,
                 Message::new(

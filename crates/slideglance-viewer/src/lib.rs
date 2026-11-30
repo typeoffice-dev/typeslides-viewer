@@ -284,6 +284,16 @@ pub use slideglance_panels::show::View;
 /// the settings (a fixed number of values) and, while the license list is open, one row for each
 /// entry the app gave ([`about::AboutInfo`]), released when the page closes.
 pub struct Viewer {
+    /// What every app built on the shared library keeps of its window ([`App`]).
+    pub(crate) app: App,
+    /// What the window keeps of the presentation's own views ([`SlidesPart`]).
+    pub(crate) slides: SlidesPart,
+}
+
+/// What every app built on the shared library keeps of its window: the document's session and
+/// the build shown, the open flow and its questions, the hosts, the look, the language and the
+/// form, the app data, the fonts and the long jobs.
+pub(crate) struct App {
     session: Option<Session>,
     /// What the screens draw of the presentation's last build, from `session` or `thread`.
     shown: Option<Shown>,
@@ -458,8 +468,6 @@ pub struct Viewer {
     frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     theme: Theme,
-    /// What the window keeps of the presentation's own views ([`SlidesPart`]).
-    pub(crate) slides: SlidesPart,
 }
 
 /// What the window keeps of the presentation's own views: the slide panels' state, the ink and
@@ -552,90 +560,92 @@ pub(crate) struct SlidesPart {
 impl Default for Viewer {
     fn default() -> Self {
         Viewer {
-            session: None,
-            shown: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            thread: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            refresh: Refresh::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            pending: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            pending_waking: false,
-            typing: false,
-            pasted: None,
-            locator_bar: None,
-            open_notice: None,
-            download_bar: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            own_build: false,
-            #[cfg(not(target_arch = "wasm32"))]
-            gone_closed: false,
-            #[cfg(not(target_arch = "wasm32"))]
-            installed_seen: InstalledSeen::default(),
-            installed_changed: None,
-            folder_seen: Vec::new(),
-            double_presses: DoublePressReader::default(),
-            download_name: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            export: export::Export::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            editor: None,
-            message: None,
-            refusal: None,
-            reading: None,
-            locked: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            integrity_again: None,
-            named: None,
-            notice: None,
-            fonts_problem: None,
-            font_downloads: FontDownloads::default(),
-            stepped: None,
-            completing: None,
-            faces_late: false,
-            completion_waiting_since: None,
-            fonts_asked: false,
-            fonts_retry: false,
-            slow_origin: false,
-            l10n: Localizer::new(FALLBACK, &resources()),
-            fullscreen_seen: None,
-            page: None,
-            find_focus: false,
-            text_field: None,
-            open_requested: None,
-            open_answered: false,
-            folders: true,
-            fitted: None,
-            look: Look::new(),
-            title_bar: None,
-            hosts: hosts::Hosts::default(),
-            font_report: FontReport::default(),
-            app_data: None,
-            language_choice: settings::DisplayLanguage::default(),
-            #[cfg(target_os = "macos")]
-            restart_notice: false,
-            system_languages: Vec::new(),
-            system_motion: None,
-            pointer_device: true,
-            window_form: FormState::default(),
-            find_bar: false,
-            settings_menu_page: false,
+            app: App {
+                session: None,
+                shown: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                thread: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                refresh: Refresh::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                pending: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                pending_waking: false,
+                typing: false,
+                pasted: None,
+                locator_bar: None,
+                open_notice: None,
+                download_bar: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                own_build: false,
+                #[cfg(not(target_arch = "wasm32"))]
+                gone_closed: false,
+                #[cfg(not(target_arch = "wasm32"))]
+                installed_seen: InstalledSeen::default(),
+                installed_changed: None,
+                folder_seen: Vec::new(),
+                double_presses: DoublePressReader::default(),
+                download_name: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                export: export::Export::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                editor: None,
+                message: None,
+                refusal: None,
+                reading: None,
+                locked: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                integrity_again: None,
+                named: None,
+                notice: None,
+                fonts_problem: None,
+                font_downloads: FontDownloads::default(),
+                stepped: None,
+                completing: None,
+                faces_late: false,
+                completion_waiting_since: None,
+                fonts_asked: false,
+                fonts_retry: false,
+                slow_origin: false,
+                l10n: Localizer::new(FALLBACK, &resources()),
+                fullscreen_seen: None,
+                page: None,
+                find_focus: false,
+                text_field: None,
+                open_requested: None,
+                open_answered: false,
+                folders: true,
+                fitted: None,
+                look: Look::new(),
+                title_bar: None,
+                hosts: hosts::Hosts::default(),
+                font_report: FontReport::default(),
+                app_data: None,
+                language_choice: settings::DisplayLanguage::default(),
+                #[cfg(target_os = "macos")]
+                restart_notice: false,
+                system_languages: Vec::new(),
+                system_motion: None,
+                pointer_device: true,
+                window_form: FormState::default(),
+                find_bar: false,
+                settings_menu_page: false,
 
-            about: None,
-            licenses: settings_ui::Licenses::default(),
-            version_copied: false,
-            data_notices: app_data::DataNotices::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            drained: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            waking: false,
-            #[cfg(not(target_arch = "wasm32"))]
-            opening: opening::Opening::new(),
-            #[cfg(not(target_arch = "wasm32"))]
-            windows: windows::Windows::default(),
-            frame: frameless::Frame::default(),
-            theme: Theme::Light,
+                about: None,
+                licenses: settings_ui::Licenses::default(),
+                version_copied: false,
+                data_notices: app_data::DataNotices::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                drained: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                waking: false,
+                #[cfg(not(target_arch = "wasm32"))]
+                opening: opening::Opening::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                windows: windows::Windows::default(),
+                frame: frameless::Frame::default(),
+                theme: Theme::Light,
+            },
             slides: SlidesPart {
                 view: View::Normal,
                 slide_swipes: SwipeReader::default(),
@@ -695,10 +705,10 @@ impl Viewer {
     #[must_use]
     pub fn shows_presentation(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        if self.pending.is_some() {
+        if self.app.pending.is_some() {
             return true;
         }
-        self.shown.is_some()
+        self.app.shown.is_some()
     }
 
     /// Decodes the slides' pictures into `images`, shared with the app's other windows, in
@@ -714,17 +724,17 @@ impl Viewer {
 
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
-        self.completing = None;
-        self.completion_waiting_since = None;
-        self.refusal = None;
-        self.shown = Some(Shown::new(
+        self.app.completing = None;
+        self.app.completion_waiting_since = None;
+        self.app.refusal = None;
+        self.app.shown = Some(Shown::new(
             Snapshot::take(&mut session, reason::doc_error),
-            render_language(self.l10n.language()),
+            render_language(self.app.l10n.language()),
         ));
-        self.session = Some(session);
+        self.app.session = Some(session);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.thread = None;
+            self.app.thread = None;
         }
         self.show_opened();
     }
@@ -732,9 +742,9 @@ impl Viewer {
     /// Shows the presentation just opened ([`Viewer::open`], or a session's thread that
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
-        self.locator_bar = None;
-        self.open_notice = None;
-        self.font_downloads.later = false;
+        self.app.locator_bar = None;
+        self.app.open_notice = None;
+        self.app.font_downloads.later = false;
         self.slides.deck_view.picked.clear();
         self.slides.hide_bar = None;
         self.slides.skipped_bar = None;
@@ -746,13 +756,13 @@ impl Viewer {
         self.slides.ink_memory_told = false;
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.waking = false;
-            self.refresh = Refresh::default();
+            self.app.waking = false;
+            self.app.refresh = Refresh::default();
         }
         // A window opened by 「새 창」 shows its slide in the normal view whatever view the
         // setting opens a presentation in.
         #[cfg(not(target_arch = "wasm32"))]
-        let started = self.windows.take_start_slide();
+        let started = self.app.windows.take_start_slide();
         #[cfg(target_arch = "wasm32")]
         let started: Option<usize> = None;
         #[cfg_attr(target_arch = "wasm32", allow(clippy::unnecessary_literal_unwrap))]
@@ -776,15 +786,15 @@ impl Viewer {
         self.slides.deck_view.changed.clear();
         self.slides.deck_view.notes.open = self.slides.settings.show_notes;
         self.slides.deck_view.comments = CommentsPane::default();
-        self.message = None;
+        self.app.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
         // ones before, [`Viewer::open_path`]): a path that is none named after it on the
         // command line, which stays told over it.
-        self.reading = None;
-        self.named = None;
+        self.app.reading = None;
+        self.app.named = None;
         self.slides.slide_problem = None;
-        self.notice = None;
-        self.fitted = None;
+        self.app.notice = None;
+        self.app.fitted = None;
         self.slides.deck_view.canvas = CanvasState::default();
         if let (OpenZoom::Last, Some(scale)) = (
             self.slides.settings.open_zoom,
@@ -809,36 +819,36 @@ impl Viewer {
             && !self.slides.deck_view.comments.threads.is_empty();
         // A host of a frameless viewer decides the tags itself and keeps its choice across
         // presentations.
-        if !self.frame.on {
+        if !self.app.frame.on {
             self.slides.animations.open = self.slides.settings.open_animations;
         }
-        self.frame.opened += 1;
-        self.frame.forget_effects();
-        self.frame.drawn = None;
-        self.frame.shown_scale = None;
-        self.frame.preparing.clear();
+        self.app.frame.opened += 1;
+        self.app.frame.forget_effects();
+        self.app.frame.drawn = None;
+        self.app.frame.shown_scale = None;
+        self.app.frame.preparing.clear();
         self.supersede_thumbnails();
-        self.frame.password_tries = 0;
+        self.app.frame.password_tries = 0;
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
     /// ([`Session::faces_arrived`]), keeping the slide and the view shown.
     pub fn faces_arrived(&mut self) {
-        if self.completing.is_some() {
-            self.faces_late = true;
+        if self.app.completing.is_some() {
+            self.app.faces_late = true;
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(thread) = &self.thread {
+        if let Some(thread) = &self.app.thread {
             // The thread builds and sends the build, which is shown when it lands: the
             // window's own build, no change from outside.
             thread.rebuild();
-            self.own_build = true;
+            self.app.own_build = true;
             return;
         }
-        if let Some(session) = &mut self.session {
+        if let Some(session) = &mut self.app.session {
             session.faces_arrived();
-            take_shown(&mut self.shown, session, self.l10n.language());
+            take_shown(&mut self.app.shown, session, self.app.l10n.language());
         }
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
@@ -855,13 +865,14 @@ impl Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn installed_fonts_changed(&mut self) {
         let now = self
+            .app
             .opening
             .fonts
             .as_ref()
             .map(|fonts| fonts.installed_seen())
             .unwrap_or_default();
-        self.installed_changed = Some(self.installed_seen.changed_families(&now));
-        self.installed_seen = now;
+        self.app.installed_changed = Some(self.app.installed_seen.changed_families(&now));
+        self.app.installed_seen = now;
         self.faces_arrived();
     }
 
@@ -871,7 +882,7 @@ impl Viewer {
     /// one are drawn again.
     #[cfg(target_arch = "wasm32")]
     pub fn hosted_fonts_changed(&mut self, families: Option<BTreeSet<String>>) {
-        self.installed_changed = Some(families);
+        self.app.installed_changed = Some(families);
         self.faces_arrived();
     }
 
@@ -882,15 +893,15 @@ impl Viewer {
 
     /// Shows why a deck could not be opened.
     pub fn fail(&mut self, message: impl Into<Message>) {
-        self.reading = None;
-        self.message = Some(message.into());
+        self.app.reading = None;
+        self.app.message = Some(message.into());
     }
 
     /// Says in an error bar with 「다시 시도」 that app fonts could not be fetched, `message`
     /// saying which and why, until the bar is closed or the retry pressed (viewer.md 「웹」
     /// 앱 글꼴을 받지 못함).
     pub fn fonts_failed(&mut self, message: impl Into<Message>) {
-        self.fonts_problem = Some(message.into());
+        self.app.fonts_problem = Some(message.into());
     }
 
     /// Says in a warning bar that the browser runs the viewer without its compiler at this
@@ -898,37 +909,37 @@ impl Viewer {
     /// WebKit browsers do so for a page served over plain HTTP from anywhere but this computer
     /// (viewer.md 「웹」 느리게 실행하는 주소).
     pub fn slow_origin(&mut self) {
-        self.slow_origin = true;
+        self.app.slow_origin = true;
     }
 
     /// Whether app fonts could not be fetched and the bar saying so is still up.
     #[must_use]
     pub fn fonts_problem(&self) -> Option<&Message> {
-        self.fonts_problem.as_ref()
+        self.app.fonts_problem.as_ref()
     }
 
     /// Whether the fonts bar's 「다시 시도」 was pressed since this was last asked: the app
     /// fetches the fonts that failed again.
     pub fn take_fonts_retry(&mut self) -> bool {
-        std::mem::take(&mut self.fonts_retry)
+        std::mem::take(&mut self.app.fonts_retry)
     }
 
     /// Shows on the message bar what came of a PDF handed to the browser's downloads: an
     /// information bar naming the file, or an error bar, until it is closed or the next export
     /// answers.
     pub fn tell_download(&mut self, kind: MessageKind, message: impl Into<Message>) {
-        self.download_bar = Some((kind, message.into()));
+        self.app.download_bar = Some((kind, message.into()));
     }
 
     /// Shows what was done, in the status line, until the next notice.
     pub fn notify(&mut self, notice: impl Into<Message>) {
-        self.notice = Some(notice.into());
+        self.app.notice = Some(notice.into());
     }
 
     /// The UI language.
     #[must_use]
     pub fn language(&self) -> Language {
-        self.l10n.language()
+        self.app.l10n.language()
     }
 
     /// Shows every text in `language` from the next frame: the text the next frame lays out
@@ -937,9 +948,10 @@ impl Viewer {
     /// own text in changes (a chart's display-unit name), the canvas drops the slides it
     /// keeps, since it keys them by deck and slide, and draws the ones shown again.
     pub fn set_language(&mut self, language: Language) {
-        self.l10n.set_language(language);
+        self.app.l10n.set_language(language);
         let drawn = render_language(language);
         if self
+            .app
             .shown
             .as_mut()
             .is_some_and(|shown| shown.set_ui_language(drawn))
@@ -957,33 +969,33 @@ impl Viewer {
     /// The UI language's text, for the apps around the viewer.
     #[must_use]
     pub fn localizer(&self) -> &Localizer {
-        &self.l10n
+        &self.app.l10n
     }
 
     /// The look the viewer draws in, which the app applies to its context once
     /// ([`Look::apply`]).
     #[must_use]
     pub fn look(&self) -> &Look {
-        &self.look
+        &self.app.look
     }
 
     /// The look, to give it the UI fonts ([`Look::set_fonts`]) when the app font set is read
     /// and when the UI language changes.
     pub fn look_mut(&mut self) -> &mut Look {
-        &mut self.look
+        &mut self.app.look
     }
 
     /// The text of `message` in the UI language.
     #[must_use]
     pub fn text(&self, message: &Message) -> ScreenText {
-        self.l10n.message(message)
+        self.app.l10n.message(message)
     }
 
     /// The session shown when the viewer owns it: one handed over ([`Viewer::open`]), not the
     /// session of a presentation opened from a path, which lives on a thread of its own.
     #[must_use]
     pub fn session(&self) -> Option<&Session> {
-        self.session.as_ref()
+        self.app.session.as_ref()
     }
 
     /// The deck shown: the last build of the presentation open that succeeded.
@@ -995,7 +1007,7 @@ impl Viewer {
     /// Whether a presentation chosen is being read, before it shows.
     #[must_use]
     pub fn is_reading(&self) -> bool {
-        self.reading.is_some()
+        self.app.reading.is_some()
     }
 
     /// The view.
@@ -1016,7 +1028,7 @@ impl Viewer {
     /// same build.
     #[must_use]
     pub fn generations(&self) -> Option<(u64, &BTreeMap<Panel, u64>)> {
-        let shown = self.shown.as_ref()?;
+        let shown = self.app.shown.as_ref()?;
         Some((shown.generation(), self.slides.deck_view.drawn()))
     }
 
@@ -1041,32 +1053,32 @@ impl Viewer {
     #[must_use]
     // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
     pub fn text_field(&self) -> Option<Rect> {
-        self.text_field
+        self.app.text_field
     }
 
     /// What 「글꼴 대체 n」 and its popover show.
     #[must_use]
     pub fn font_report(&self) -> &FontReport {
-        &self.font_report
+        &self.app.font_report
     }
 
     /// The status indicator's popover open.
     #[must_use]
     pub fn status_popover(&self) -> Option<StatusPopover> {
-        self.hosts.popovers.current().copied()
+        self.app.hosts.popovers.current().copied()
     }
 
     /// The program holding the write lock of the presentation folder shown, which the status
     /// bar names (「편집기에서 고치는 중」).
     #[must_use]
     pub fn writer(&self) -> Option<&Holder> {
-        self.shown.as_ref()?.writer()
+        self.app.shown.as_ref()?.writer()
     }
 
     /// Why the deck could not be opened, watched or drawn.
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
-        self.message.as_ref()
+        self.app.message.as_ref()
     }
 
     /// Why the slide the status line names could not be drawn, until it is drawn or the deck
@@ -1104,12 +1116,16 @@ impl Viewer {
     }
 
     fn deck(&self) -> Option<&Deck> {
-        self.shown.as_ref()?.built().map(|b| b.deck.as_ref())
+        self.app.shown.as_ref()?.built().map(|b| b.deck.as_ref())
     }
 
     /// The deck shown, shared.
     fn deck_arc(&self) -> Option<Arc<Deck>> {
-        self.shown.as_ref()?.built().map(|b| Arc::clone(&b.deck))
+        self.app
+            .shown
+            .as_ref()?
+            .built()
+            .map(|b| Arc::clone(&b.deck))
     }
 
     fn slide_count(&self) -> usize {
@@ -1120,7 +1136,7 @@ impl Viewer {
     /// for was shown ([`Viewer::open_bytes_from`]): no command runs until it is.
     #[must_use]
     pub fn is_building(&self) -> bool {
-        self.completing.is_some()
+        self.app.completing.is_some()
     }
 
     /// Notes which slide is shown before a build replaces the deck, so a build that takes it out
@@ -1135,7 +1151,7 @@ impl Viewer {
 
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
-        self.slides.deck_view.go_to(self.shown.as_ref(), index);
+        self.slides.deck_view.go_to(self.app.shown.as_ref(), index);
         self.mark_hits();
     }
 
@@ -1159,43 +1175,43 @@ impl Viewer {
         self.follow_threads(ctx, now);
         self.follow_linked(ctx);
         self.step_linked(ctx);
-        if self.session.as_ref().is_some_and(Session::needs_drain) {
+        if self.app.session.as_ref().is_some_and(Session::needs_drain) {
             self.remember_slide();
         }
-        let Some(session) = &mut self.session else {
+        let Some(session) = &mut self.app.session else {
             return;
         };
         if session.watch_pending().is_none() {
             return;
         }
-        if !self.waking {
+        if !self.app.waking {
             session.set_waker(Arc::new(wake_window(ctx)));
-            self.waking = true;
+            self.app.waking = true;
         }
         if !session.needs_drain() {
             return;
         }
-        let since = self.drained.map(|at| now.duration_since(at));
+        let since = self.app.drained.map(|at| now.duration_since(at));
         if since.is_some_and(|since| since < DRAIN_INTERVAL) {
             ctx.request_repaint_after(DRAIN_INTERVAL - since.unwrap_or_default());
             return;
         }
-        self.drained = Some(now);
+        self.app.drained = Some(now);
         match session.poll() {
             Ok(true) => {
-                take_shown(&mut self.shown, session, self.l10n.language());
+                take_shown(&mut self.app.shown, session, self.app.l10n.language());
                 self.rebuilt(false);
             }
             Ok(false) => {}
             Err(e) => {
-                self.message = Some(Message::new(
+                self.app.message = Some(Message::new(
                     keys::VIEWER_WATCH_FAILED,
                     Args::new().message("reason", reason::session_error(&e)),
                 ));
             }
         }
         // What came in during the drain, or a deck gone and looked for again, is drained next.
-        if self.session.as_ref().is_some_and(Session::needs_drain) {
+        if self.app.session.as_ref().is_some_and(Session::needs_drain) {
             ctx.request_repaint_after(DRAIN_INTERVAL);
         }
     }
@@ -1214,7 +1230,7 @@ impl Viewer {
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
     /// deck still has.
     fn rebuilt(&mut self, own: bool) {
-        let Some(session) = &mut self.shown else {
+        let Some(session) = &mut self.app.shown else {
             return;
         };
         let changes = session.take_drawn_changes();
@@ -1228,17 +1244,19 @@ impl Viewer {
                 .map(|(i, _)| i)
                 .collect()
         });
-        self.frame.changed.note(changes.all, &changed);
+        self.app.frame.changed.note(changes.all, &changed);
         self.slides.ink.forget_changed(changes.all, &changed);
         // The slides the show skips are read again for the slides the build changed.
         if let Some(built) = session.built() {
             let skipped = |i: usize| !shown_in_show(&built.deck, i);
             match changes.all {
                 true => self
+                    .app
                     .frame
                     .skipped
                     .rebuilt(count, (0..count).map(|i| (i, skipped(i)))),
                 false => self
+                    .app
                     .frame
                     .skipped
                     .rebuilt(count, changed.iter().map(|&i| (i, skipped(i)))),
@@ -1247,8 +1265,8 @@ impl Viewer {
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slides.slide_problem = None;
         self.slides.skipped_seen.clear();
-        if self.slides.animations.rebuilt() && self.frame.on {
-            self.frame.push(frameless::FrameEvent::EffectsEnded(
+        if self.slides.animations.rebuilt() && self.app.frame.on {
+            self.app.frame.push(frameless::FrameEvent::EffectsEnded(
                 frameless::EffectsEnd::Rebuilt,
             ));
         }
@@ -1260,10 +1278,10 @@ impl Viewer {
         // its families are drawn again, in the faces read now.
         if session.built().is_some() {
             let faces = session.folder_faces().to_vec();
-            let changed = folder_faces_changed(&self.folder_seen, &faces);
-            self.folder_seen = faces;
+            let changed = folder_faces_changed(&self.app.folder_seen, &faces);
+            self.app.folder_seen = faces;
             if !changed.is_empty() {
-                match &mut self.installed_changed {
+                match &mut self.app.installed_changed {
                     Some(None) => {}
                     Some(Some(families)) => families.extend(changed),
                     none => *none = Some(Some(changed)),
@@ -1307,7 +1325,7 @@ impl Viewer {
     /// build touched, so they are drawn again through faces read now; whether there was such a
     /// change.
     fn drop_installed_change(&mut self) -> bool {
-        let Some(families) = self.installed_changed.take() else {
+        let Some(families) = self.app.installed_changed.take() else {
             return false;
         };
         match families {
@@ -1330,7 +1348,7 @@ impl Viewer {
     /// Gives the canvas's drawing threads the build shown ([`DeckView::share_build`]).
     #[cfg(not(target_arch = "wasm32"))]
     fn share_build(&mut self) {
-        self.slides.deck_view.share_build(self.shown.as_ref());
+        self.slides.deck_view.share_build(self.app.shown.as_ref());
     }
 
     /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
@@ -1340,16 +1358,16 @@ impl Viewer {
     /// slide show runs and gives it back when the show ends, however it ended. The window's
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
-        if self.frame.on {
+        if self.app.frame.on {
             self.show_frameless(ui);
             return;
         }
         self.begin_frame(ui);
         // The license list's rows are kept only while its page is open, however it was closed.
-        if self.page != Some(Page::Licenses) && self.licenses.revision.is_some() {
-            self.licenses = settings_ui::Licenses::default();
+        if self.app.page != Some(Page::Licenses) && self.app.licenses.revision.is_some() {
+            self.app.licenses = settings_ui::Licenses::default();
         }
-        match (self.page, self.slides.view) {
+        match (self.app.page, self.slides.view) {
             (Some(Page::Shortcuts), _) => self.shortcuts_page(ui),
             (Some(Page::Settings(section)), _) => self.settings_page(ui, section),
             (Some(Page::Licenses), _) => self.licenses_page(ui),
@@ -1366,8 +1384,8 @@ impl Viewer {
         // screen, and may show a frame drawn during it unfinished; once the window reports
         // the move done, it is drawn again so the screen holds a whole frame.
         let seen = ui.input(|i| i.viewport().fullscreen);
-        if seen != self.fullscreen_seen {
-            self.fullscreen_seen = seen;
+        if seen != self.app.fullscreen_seen {
+            self.app.fullscreen_seen = seen;
             ui.ctx().request_repaint();
         }
     }
@@ -1375,17 +1393,19 @@ impl Viewer {
     /// What every frame does before it draws: applies the look and the theme, reads the form,
     /// moves a show to this frame's time, and runs the frame's keys.
     pub(crate) fn begin_frame(&mut self, ui: &mut Ui) {
-        self.look.apply_once(ui.ctx());
+        self.app.look.apply_once(ui.ctx());
         self.read_form(ui.ctx());
         // The theme the settings choose; the system's is followed by egui frame by frame. A
         // switch repaints the chrome in the other palette and rebuilds nothing.
         apply_theme(ui.ctx(), self.slides.settings.appearance.dark());
-        self.text_field = None;
+        self.app.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
-        self.font_report
-            .refresh(self.shown.as_ref(), self.slides.deck_view.canvas.cache());
+        self.app.font_report.refresh(
+            self.app.shown.as_ref(),
+            self.slides.deck_view.canvas.cache(),
+        );
         // A show moves to this frame's time before the frame's keys move it on.
         self.show_tick(ui.ctx());
         self.pump_ink();
@@ -1397,10 +1417,10 @@ impl Viewer {
     /// The frame's step of the pictures drawn ahead ([`DeckView::end_frame`]), urgent while
     /// a host waits for a slide's picture, and the pictures a host asked for collected.
     fn draw_ahead(&mut self, ctx: &Context) {
-        let Some(shown) = &self.shown else {
+        let Some(shown) = &self.app.shown else {
             return;
         };
-        let urgent = !self.frame.preparing.is_empty();
+        let urgent = !self.app.frame.preparing.is_empty();
         if self.slides.deck_view.end_frame(ctx, shown, urgent) {
             self.collect_thumbnails();
         }
@@ -1410,32 +1430,32 @@ impl Viewer {
     /// done last.
     fn status(&self) -> Option<ScreenText> {
         if let Some(m) = self.reading_status() {
-            return Some(self.l10n.message(&m));
+            return Some(self.app.l10n.message(&m));
         }
-        if let Some(m) = &self.message {
-            return Some(self.l10n.message(m));
+        if let Some(m) = &self.app.message {
+            return Some(self.app.l10n.message(m));
         }
         // A slide that could not be drawn says why on its card and marks its preview.
-        if let Some(session) = &self.shown {
+        if let Some(session) = &self.app.shown {
             // Files that never built have the slide area's list of errors and 「오류 n」.
             if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
-                return Some(self.l10n.text_with(
+                return Some(self.app.l10n.text_with(
                     keys::VIEWER_DECK_PROBLEM,
                     &Args::new().message("reason", problem.clone()),
                 ));
             }
-            if let Some(Err(_)) = self.shown.as_ref().and_then(Shown::deck_fonts) {
-                return Some(self.l10n.text(keys::VIEWER_DECK_FACES));
+            if let Some(Err(_)) = self.app.shown.as_ref().and_then(Shown::deck_fonts) {
+                return Some(self.app.l10n.text(keys::VIEWER_DECK_FACES));
             }
         }
-        self.notice.as_ref().map(|n| self.l10n.message(n))
+        self.app.notice.as_ref().map(|n| self.app.l10n.message(n))
     }
 
     /// The scale the normal view shows its slide at, which the zoom control names as a
     /// percentage; `None` before a fitted slide was first drawn.
     fn zoom_scale(&self) -> Option<f32> {
         match self.slides.deck_view.canvas.zoom {
-            Zoom::Fit => self.fitted,
+            Zoom::Fit => self.app.fitted,
             Zoom::Scale(s) => Some(s),
         }
     }

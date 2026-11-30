@@ -129,7 +129,7 @@ impl Viewer {
     /// The question the viewer's dialog asks now, as a [`Prompt`]; `None` when no dialog is
     /// open or the dialog is none of the questions.
     pub(super) fn open_prompt(&self) -> Option<Prompt> {
-        let (kind, file) = match self.hosts.dialogs.current()? {
+        let (kind, file) = match self.app.hosts.dialogs.current()? {
             ViewerDialog::Password(form) => (PromptKind::Password, Some(form.name.clone())),
             ViewerDialog::Unverified(name) => (PromptKind::Integrity, Some(name.clone())),
             ViewerDialog::Repair(name) => (PromptKind::Repair, Some(name.clone())),
@@ -140,7 +140,7 @@ impl Viewer {
             ViewerDialog::Fonts(_) => (PromptKind::Fonts, None),
             _ => return None,
         };
-        let tries = self.frame.password_tries;
+        let tries = self.app.frame.password_tries;
         let password = kind == PromptKind::Password;
         Some(Prompt {
             kind,
@@ -166,14 +166,14 @@ impl Viewer {
         let Some(asked) = asked.filter(|asked| kind.is_none_or(|kind| kind == *asked)) else {
             return Err(CallError::NoPrompt(kind));
         };
-        let Some(dialog) = self.hosts.dialogs.current().cloned() else {
+        let Some(dialog) = self.app.hosts.dialogs.current().cloned() else {
             return Err(CallError::NoPrompt(kind));
         };
         // The dialog is closed first: the answer may open the next one.
-        self.hosts.dialogs.close();
+        self.app.hosts.dialogs.close();
         match (asked, reply) {
             (PromptKind::Password, Reply::Password(password)) => {
-                self.frame.password_tries += 1;
+                self.app.frame.password_tries += 1;
                 self.answer_password(Some(password));
             }
             (PromptKind::Password, Reply::Cancel) => self.answer_password(None),
@@ -193,7 +193,7 @@ impl Viewer {
             (PromptKind::Fonts, Reply::Cancel) => {}
             _ => {
                 // Not this question's reply: the question stays asked.
-                self.hosts.dialogs.open(dialog);
+                self.app.hosts.dialogs.open(dialog);
                 return Err(CallError::NoPrompt(kind));
             }
         }

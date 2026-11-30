@@ -24,12 +24,12 @@ pub const REPOSITORY: &str = "https://github.com/SlideGlance/slideglance-viewer"
 impl Viewer {
     /// Gives the about page the app's version, commit and open-source list.
     pub fn set_about(&mut self, about: AboutInfo) {
-        self.about = Some(about);
+        self.app.about = Some(about);
     }
 
     /// What the app gave the about page, if it gave anything.
     #[must_use]
     pub fn about(&self) -> Option<&AboutInfo> {
-        self.about.as_ref()
+        self.app.about.as_ref()
     }
 }

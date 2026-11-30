@@ -42,7 +42,7 @@ fn building() {
     let mut viewer = Viewer::default();
     viewer.set_language(Language::Korean);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
-    viewer.reading = Some(Reading {
+    viewer.app.reading = Some(Reading {
         name: "분기 보고".to_owned(),
         kind: FOLDER,
         read: 0,
@@ -93,7 +93,7 @@ fn touch_frame(making: bool, size: (f32, f32)) -> Harness<'static, State> {
     let mut viewer = Viewer::default();
     viewer.set_language(Language::Korean);
     viewer.set_touch_input(true);
-    viewer.reading = Some(Reading {
+    viewer.app.reading = Some(Reading {
         // The web page reads a file the browser names, with its extension.
         name: "2026 사업계획.pptx".to_owned(),
         kind: PPTX,

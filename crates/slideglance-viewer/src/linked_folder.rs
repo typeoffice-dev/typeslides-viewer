@@ -39,7 +39,7 @@ impl Viewer {
         let Some((path, slide)) = named_in_folder(request, base) else {
             return false;
         };
-        let Some(session) = self.session.as_ref() else {
+        let Some(session) = self.app.session.as_ref() else {
             return false;
         };
         let Ok(bytes) = session.files().read(&path) else {
@@ -100,7 +100,7 @@ impl Viewer {
                 slide,
             } => {
                 let name = name_of(&path);
-                let shown = Shown::new(*snapshot, render_language(self.l10n.language()));
+                let shown = Shown::new(*snapshot, render_language(self.app.l10n.language()));
                 let message = unreadable(&name);
                 let linked = LinkedShow::new(shown, name, slide, self.slides.images.clone());
                 // The show on screen stops where it stands under the linked one.

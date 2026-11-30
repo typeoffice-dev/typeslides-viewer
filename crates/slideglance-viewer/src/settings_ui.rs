@@ -26,6 +26,7 @@ use typecore_look::widgets::{
 };
 use typecore_look::{Icon, Look};
 
+use crate::App;
 use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::commands::Command;
 use crate::commands::ViewerCommands;
@@ -163,13 +164,13 @@ impl Viewer {
         // The page runs under the macOS window buttons as the normal view does.
         self.title_bar(&ctx, &mut layout);
         {
-            let (look, l10n) = (&self.look, &self.l10n);
-            let menu = Viewer::settings_menu(look, l10n, self.about.is_some(), section);
+            let (look, l10n) = (&self.app.look, &self.app.l10n);
+            let menu = Viewer::settings_menu(look, l10n, self.app.about.is_some(), section);
             // The narrow layout has no room for the menu beside the page: the menu is a page of
             // its own across the window, and a section's page names its way back in a
             // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
-            let narrow = self.window_form.form().narrow();
-            if narrow && self.settings_menu_page {
+            let narrow = self.app.window_form.form().narrow();
+            if narrow && self.app.settings_menu_page {
                 if let Some(answer) = layout.body(Surface::Menu, |ui| menu.show(ui)) {
                     intents.push(menu_intent(answer));
                 }
@@ -212,7 +213,7 @@ impl Viewer {
                 });
             }
         }
-        self.hosts.bars = bars;
+        self.app.hosts.bars = bars;
         if let Some(outcome) = pressed {
             self.bar_pressed(ui.ctx(), outcome);
         }
@@ -223,12 +224,12 @@ impl Viewer {
     /// draw the bar while the rest of the viewer is borrowed; the page puts the host back.
     fn take_bars(&mut self) -> MessageHost<BarCommand> {
         self.post_bar();
-        std::mem::take(&mut self.hosts.bars)
+        std::mem::take(&mut self.app.hosts.bars)
     }
 
     /// 「일반」: the display language and, on the desktop, start-up and the recent list.
     fn general_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.look, &self.l10n);
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_LANGUAGE)).show(ui, |ui| {
             let system = l10n.text_with(
@@ -260,8 +261,12 @@ impl Viewer {
 
     /// 「일반 › 개인 설정」: 「어둡게 모드 끄기」, the group both apps draw.
     fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        if let Some(appearance) =
-            AppearanceGroup::new(&self.look, &self.l10n, self.slides.settings.appearance).show(ui)
+        if let Some(appearance) = AppearanceGroup::new(
+            &self.app.look,
+            &self.app.l10n,
+            self.slides.settings.appearance,
+        )
+        .show(ui)
         {
             intents.push(Intent::Appearance(appearance));
         }
@@ -269,7 +274,7 @@ impl Viewer {
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.
     fn pdf_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.look, &self.l10n);
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
             #[cfg(not(target_arch = "wasm32"))]
@@ -300,9 +305,13 @@ impl Viewer {
                 };
 
                 let mut on = self.slides.settings.installed_fonts;
-                SettingRow::new(self.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
-                    .description(self.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION))
-                    .checkbox(ui, &self.look, &mut on);
+                SettingRow::new(self.app.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
+                    .description(
+                        self.app
+                            .l10n
+                            .text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION),
+                    )
+                    .checkbox(ui, &self.app.look, &mut on);
                 if on != self.slides.settings.installed_fonts {
                     installed = Some(on);
                 }
@@ -321,7 +330,7 @@ impl Viewer {
     /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
     /// transitions, and when the focus ring is drawn.
     fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.look, &self.l10n);
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
             let mut announce = self.slides.settings.announce;
@@ -367,8 +376,8 @@ impl Viewer {
 
     /// 「정보」: the logo, the app's name and version, and the buttons.
     fn about_card(&self, ui: &mut Ui, look: &Look, intents: &mut Vec<Intent>) {
-        let l10n = &self.l10n;
-        let Some(about) = &self.about else {
+        let l10n = &self.app.l10n;
+        let Some(about) = &self.app.about else {
             return;
         };
         let version = match about.commit {
@@ -416,7 +425,7 @@ impl Viewer {
                 {
                     intents.push(Intent::CopyVersion);
                 }
-                if self.version_copied {
+                if self.app.version_copied {
                     ui.add(Label::new(l10n.text(ABOUT_COPIED_MESSAGE)).tone(Tone::Secondary));
                 }
             });
@@ -427,8 +436,8 @@ impl Viewer {
     pub(crate) fn licenses_page(&mut self, ui: &mut Ui) {
         let mut intents = Vec::new();
         self.write_license_rows();
-        if self.about.is_none() {
-            self.page = None;
+        if self.app.about.is_none() {
+            self.app.page = None;
             return;
         }
         let mut bars = self.take_bars();
@@ -437,12 +446,12 @@ impl Viewer {
         let mut layout = WindowLayout::new(ui, "settings");
         self.title_bar(&ctx, &mut layout);
         {
-            let Viewer {
+            let App {
                 look,
                 l10n,
                 licenses,
                 ..
-            } = &mut *self;
+            } = &mut self.app;
             let menu = Viewer::settings_menu(look, l10n, true, Section::About);
             if let Some(answer) =
                 layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
@@ -477,7 +486,7 @@ impl Viewer {
                 });
             });
         }
-        self.hosts.bars = bars;
+        self.app.hosts.bars = bars;
         if let Some(outcome) = pressed {
             self.bar_pressed(ui.ctx(), outcome);
         }
@@ -486,14 +495,14 @@ impl Viewer {
 
     /// Writes the license list's rows in the UI language unless they were written in it.
     fn write_license_rows(&mut self) {
-        let revision = self.l10n.revision();
-        if self.licenses.revision == Some(revision) {
+        let revision = self.app.l10n.revision();
+        if self.app.licenses.revision == Some(revision) {
             return;
         }
-        let Some(about) = self.about else {
+        let Some(about) = self.app.about else {
             return;
         };
-        let l10n = &self.l10n;
+        let l10n = &self.app.l10n;
         let no_text = l10n.text(ABOUT_LICENSES_NO_TEXT);
         let mut rows = Vec::new();
         let mut bodies = Vec::new();
@@ -537,9 +546,9 @@ impl Viewer {
             });
             bodies.push(about.texts_of(&others, no_text.as_str()));
         }
-        self.licenses.rows = rows;
-        self.licenses.bodies = bodies;
-        self.licenses.revision = Some(revision);
+        self.app.licenses.rows = rows;
+        self.app.licenses.bodies = bodies;
+        self.app.licenses.revision = Some(revision);
     }
 
     /// Does what the user did on the page, after the page was drawn.
@@ -572,16 +581,16 @@ impl Viewer {
                 Intent::Announce(on) => self.change_settings(|s| s.announce = on),
                 Intent::FocusAlways(on) => self.change_settings(|s| s.focus_always = on),
                 Intent::Section(section) => {
-                    self.settings_menu_page = false;
+                    self.app.settings_menu_page = false;
                     self.open_page(Page::Settings(section));
                 }
-                Intent::Menu => self.settings_menu_page = true,
+                Intent::Menu => self.app.settings_menu_page = true,
                 Intent::Back => self.close_page(),
                 Intent::ShowLicenses => self.open_page(Page::Licenses),
                 Intent::CopyVersion => {
-                    if let Some(about) = &self.about {
+                    if let Some(about) = &self.app.about {
                         ctx.copy_text(about.version_text(APP_NAME));
-                        self.version_copied = true;
+                        self.app.version_copied = true;
                     }
                 }
                 Intent::OpenRepository => ctx.open_url(OpenUrl::new_tab(REPOSITORY)),
@@ -591,9 +600,9 @@ impl Viewer {
 
     /// Closes the page over the view and lets go of what it kept.
     pub(crate) fn close_page(&mut self) {
-        self.page = None;
-        self.version_copied = false;
-        self.licenses.release();
+        self.app.page = None;
+        self.app.version_copied = false;
+        self.app.licenses.release();
     }
 }
 
@@ -626,7 +635,7 @@ impl Viewer {
             VIEWER_SETTINGS_PDF_FOLDER_LAST,
         };
 
-        let (look, l10n) = (&self.look, &self.l10n);
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
         let name = l10n.text(VIEWER_SETTINGS_PDF_FOLDER);
         let options = vec![
             (PdfFolder::Last, l10n.text(VIEWER_SETTINGS_PDF_FOLDER_LAST)),
@@ -658,8 +667,11 @@ impl Viewer {
         use crate::keys::VIEWER_SETTINGS_PDF_OPEN;
 
         let mut open = self.slides.settings.pdf_open;
-        SettingRow::new(self.l10n.text(VIEWER_SETTINGS_PDF_OPEN))
-            .checkbox(ui, &self.look, &mut open);
+        SettingRow::new(self.app.l10n.text(VIEWER_SETTINGS_PDF_OPEN)).checkbox(
+            ui,
+            &self.app.look,
+            &mut open,
+        );
         if open != self.slides.settings.pdf_open {
             intents.push(Intent::PdfOpen(open));
         }
@@ -677,7 +689,7 @@ impl Viewer {
         use crate::settings::RECENT_COUNTS;
         use typecore_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
 
-        let (look, l10n) = (&self.look, &self.l10n);
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
             let name = l10n.text(VIEWER_SETTINGS_STARTUP);
             let options = vec![
@@ -828,9 +840,9 @@ mod tests {
             OutputCommand::OpenUrl(open)
                 if open.url == "https://github.com/SlideGlance/slideglance-viewer" && open.new_tab
         )));
-        assert!(v.version_copied, "the page says it was copied");
+        assert!(v.app.version_copied, "the page says it was copied");
         v.apply_intents(&ctx, vec![Intent::Section(Section::General)]);
-        assert!(!v.version_copied, "and forgets it on another section");
+        assert!(!v.app.version_copied, "and forgets it on another section");
     }
 
     /// The rows are the groups, each with its uses in the language of the window, then one row
@@ -839,7 +851,13 @@ mod tests {
     fn the_license_rows_are_the_groups_and_one_row_of_the_other_libraries() {
         let mut v = viewer(Language::Korean);
         v.write_license_rows();
-        let names: Vec<&str> = v.licenses.rows.iter().map(|r| r.name.as_str()).collect();
+        let names: Vec<&str> = v
+            .app
+            .licenses
+            .rows
+            .iter()
+            .map(|r| r.name.as_str())
+            .collect();
         assert_eq!(
             names,
             [
@@ -849,6 +867,7 @@ mod tests {
             ]
         );
         let used: Vec<Option<&str>> = v
+            .app
             .licenses
             .rows
             .iter()
@@ -858,12 +877,13 @@ mod tests {
             used,
             [Some("화면과 창"), Some("아이콘, 아이콘과 SVG 그림"), None]
         );
-        assert!(v.licenses.bodies[0].starts_with("egui 0.37.0\n\nMIT text"));
-        assert!(v.licenses.bodies[2].starts_with("taffy 0.9.1\n\n"));
+        assert!(v.app.licenses.bodies[0].starts_with("egui 0.37.0\n\nMIT text"));
+        assert!(v.app.licenses.bodies[2].starts_with("taffy 0.9.1\n\n"));
 
         v.set_language(Language::English);
         v.write_license_rows();
         let used: Vec<Option<&str>> = v
+            .app
             .licenses
             .rows
             .iter()
@@ -877,7 +897,7 @@ mod tests {
                 None
             ]
         );
-        assert_eq!(v.licenses.rows[2].name, "1 other library");
+        assert_eq!(v.app.licenses.rows[2].name, "1 other library");
     }
 
     /// The rows are written once for a language, and let go with the page.
@@ -886,18 +906,18 @@ mod tests {
         let ctx = Context::default();
         let mut v = viewer(Language::Korean);
         for _ in 0..200 {
-            v.page = Some(Page::Licenses);
+            v.app.page = Some(Page::Licenses);
             v.write_license_rows();
-            let revision = v.licenses.revision;
+            let revision = v.app.licenses.revision;
             v.write_license_rows();
-            assert_eq!(v.licenses.revision, revision, "not written again");
-            assert_eq!(v.licenses.rows.len(), GROUPS.len() + 1);
-            v.licenses.open = Some(1);
+            assert_eq!(v.app.licenses.revision, revision, "not written again");
+            assert_eq!(v.app.licenses.rows.len(), GROUPS.len() + 1);
+            v.app.licenses.open = Some(1);
             v.close_page();
             assert!(
-                v.licenses.rows.is_empty()
-                    && v.licenses.bodies.is_empty()
-                    && v.licenses.open.is_none()
+                v.app.licenses.rows.is_empty()
+                    && v.app.licenses.bodies.is_empty()
+                    && v.app.licenses.open.is_none()
             );
         }
         let _ = ctx;

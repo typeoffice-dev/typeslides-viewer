@@ -18,14 +18,14 @@ impl Viewer {
         let groups = sheet()
             .into_iter()
             .map(|(group, rows)| SheetGroup {
-                name: self.l10n.text(group.label()),
+                name: self.app.l10n.text(group.label()),
                 rows: rows
                     .into_iter()
                     .filter_map(|command| {
                         let spec = command.spec();
                         Some(SheetRow {
-                            name: self.l10n.text(spec.label),
-                            keys: shortcut_text(&self.l10n, command, notation)?,
+                            name: self.app.l10n.text(spec.label),
+                            keys: shortcut_text(&self.app.l10n, command, notation)?,
                             enabled: spec.product.when.needs != Need::Absent,
                         })
                     })
@@ -33,15 +33,15 @@ impl Viewer {
             })
             .collect();
         let page = ShortcutSheet {
-            back: self.l10n.text(VIEWER_SHORTCUTS_BACK),
-            title: self.l10n.text(VIEWER_SHORTCUTS_TITLE),
+            back: self.app.l10n.text(VIEWER_SHORTCUTS_BACK),
+            title: self.app.l10n.text(VIEWER_SHORTCUTS_TITLE),
             groups,
         };
         let ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "shortcuts");
         self.title_bar(&ctx, &mut layout);
-        if layout.body(Surface::Panel, |ui| page.show(&self.look, ui)) {
-            self.page = None;
+        if layout.body(Surface::Panel, |ui| page.show(&self.app.look, ui)) {
+            self.app.page = None;
         }
     }
 }

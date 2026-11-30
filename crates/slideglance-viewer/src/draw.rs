@@ -121,6 +121,7 @@ impl Viewer {
         let key = match self.tool_command() {
             None => {
                 return self
+                    .app
                     .l10n
                     .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", number));
             }
@@ -136,7 +137,7 @@ impl Viewer {
             self.slides.drawing.ink.tools.ink.strokes(&key).len()
         });
         let held = self.slides.ink.placed_strokes() + pending;
-        self.l10n.text_with(
+        self.app.l10n.text_with(
             key,
             &Args::new()
                 .number("number", number)

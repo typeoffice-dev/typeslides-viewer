@@ -542,10 +542,10 @@ impl Viewer {
     /// Makes the viewer frameless, or draws its frame again. A frameless viewer answers
     /// 「열기」 as an [`FrameEvent::OpenRequest`] and keeps no page open.
     pub fn set_frameless(&mut self, on: bool) {
-        self.frame.on = on;
+        self.app.frame.on = on;
         if on {
             self.answer_open();
-            self.page = None;
+            self.app.page = None;
             if self.slides.view == View::Presenter {
                 self.set_view(View::Normal);
             }
@@ -556,13 +556,13 @@ impl Viewer {
     /// (`links: "open"`), or leaves them to the host, which is told by a `link` event either way
     /// (`links: "host"`, the default).
     pub fn set_links_open(&mut self, open: bool) {
-        self.frame.links_open = open;
+        self.app.frame.links_open = open;
     }
 
     /// Whether the viewer is frameless.
     #[must_use]
     pub fn is_frameless(&self) -> bool {
-        self.frame.on
+        self.app.frame.on
     }
 
     /// Runs the command whose identifier in the command table is `id`, or answers the question
@@ -604,7 +604,7 @@ impl Viewer {
                 }
             }
             Command::Product(ViewerCommand::PasteLocation) => {
-                self.pasted = Some(args.text(id, "text")?.to_owned());
+                self.app.pasted = Some(args.text(id, "text")?.to_owned());
             }
             _ => {}
         }
@@ -614,9 +614,9 @@ impl Viewer {
             true => ink::InkOptions::of(id, args)?,
             false => ink::InkOptions::default(),
         };
-        self.frame.api = true;
+        self.app.frame.api = true;
         let ran = self.run(ctx, command);
-        self.frame.api = false;
+        self.app.frame.api = false;
         if !ran {
             return Err(CallError::Declined(id.to_owned()));
         }
@@ -629,24 +629,26 @@ impl Viewer {
     /// Whether the pointer stays visible over a show while it rests (it hides after the time
     /// the viewer's show hides its bars in, by default).
     pub fn set_pointer_kept(&mut self, kept: bool) {
-        self.frame.keep_pointer = kept;
+        self.app.frame.keep_pointer = kept;
     }
 
     /// Ends the show because the browser left full screen.
     pub fn end_show_for_fullscreen(&mut self) {
-        self.frame.end_reason = Some(ShowEnd::Fullscreen);
+        self.app.frame.end_reason = Some(ShowEnd::Fullscreen);
         self.end_show();
     }
 
     /// Tells the host that the browser went into or left full screen, or refused to.
     pub fn report_fullscreen(&mut self, on: bool, refused: bool) {
-        self.frame.push(FrameEvent::Fullscreen { on, refused });
+        self.app.frame.push(FrameEvent::Fullscreen { on, refused });
     }
 
     /// Tells the host something happened to the media player `id` (`media/<slide>/<shape id>`,
     /// as in the state's media): `phase` is `"blocked"`, `"unplayable"` or `"error"`.
     pub fn report_media(&mut self, phase: &'static str, id: String) {
-        self.frame.push(FrameEvent::Media(MediaEvent { phase, id }));
+        self.app
+            .frame
+            .push(FrameEvent::Media(MediaEvent { phase, id }));
     }
 
     /// What a presenter's pane reads of the show now: where it stands, what the next press
@@ -668,7 +670,7 @@ impl Viewer {
         Some(PresenterData {
             slide,
             step,
-            steps: self.frame.steps,
+            steps: self.app.frame.steps,
             next,
             notes,
             elapsed_ms: show.show_ms(),
@@ -707,12 +709,12 @@ impl Viewer {
     /// Whether the question before a PDF export was answered since the last call: the host that
     /// waited for it makes the PDF ([`Viewer::export_pdf`]) now.
     pub fn take_pdf_ready(&mut self) -> bool {
-        std::mem::take(&mut self.frame.pdf_ready)
+        std::mem::take(&mut self.app.frame.pdf_ready)
     }
 
     /// How many steps the slide the show stands on has; 0 with no show or on its end screen.
     fn show_steps(&mut self) -> usize {
-        let (Some(session), Some(show)) = (&self.shown, &mut self.slides.deck_view.show) else {
+        let (Some(session), Some(show)) = (&self.app.shown, &mut self.slides.deck_view.show) else {
             return 0;
         };
         let Some(built) = session.built() else {
@@ -723,7 +725,7 @@ impl Viewer {
 
     /// Takes the events of the frames since the last call, oldest first.
     pub fn take_events(&mut self) -> Vec<FrameEvent> {
-        self.frame.events.drain(..).collect()
+        self.app.frame.events.drain(..).collect()
     }
 
     /// Draws the slide area alone, in the view the viewer is in, and collects the frame's
@@ -742,60 +744,62 @@ impl Viewer {
     /// Turns what the frame found into events: the refusal of an open, the question a dialog
     /// asks, a request to open, a presentation opened, and the values that changed.
     fn collect_events(&mut self) {
-        match self.refusal.clone() {
+        match self.app.refusal.clone() {
             // A wrong password asks again, as the bar's 「암호 다시 입력…」 does.
             Some(OpenRefusal::WrongPassword { .. }) => self.ask_password_again(),
             Some(refusal) => {
-                self.refusal = None;
-                self.frame.push(FrameEvent::Refused(refusal_of(&refusal)));
+                self.app.refusal = None;
+                self.app
+                    .frame
+                    .push(FrameEvent::Refused(refusal_of(&refusal)));
             }
             None => {}
         }
         let asking = self.open_prompt();
         let announced = asking.as_ref().map(|p| (p.kind, p.attempt.unwrap_or(0)));
-        if announced != self.frame.announced {
-            self.frame.announced = announced;
+        if announced != self.app.frame.announced {
+            self.app.frame.announced = announced;
             if let Some(prompt) = asking {
-                self.frame.push(FrameEvent::Prompt(prompt));
+                self.app.frame.push(FrameEvent::Prompt(prompt));
             }
         }
         if self.take_open().is_some() {
-            self.frame.push(FrameEvent::OpenRequest);
+            self.app.frame.push(FrameEvent::OpenRequest);
         }
         let changes = self.take_deck_changes();
         if !changes.is_empty() {
-            self.frame.push(FrameEvent::Deck(changes));
+            self.app.frame.push(FrameEvent::Deck(changes));
         }
-        if self.frame.opened != self.frame.opened_announced {
-            self.frame.opened_announced = self.frame.opened;
+        if self.app.frame.opened != self.app.frame.opened_announced {
+            self.app.frame.opened_announced = self.app.frame.opened;
             let slides = self.slide_count();
-            self.frame.push(FrameEvent::Opened { slides });
+            self.app.frame.push(FrameEvent::Opened { slides });
         }
-        if std::mem::take(&mut self.frame.completed) {
+        if std::mem::take(&mut self.app.frame.completed) {
             let slides = self.slide_count();
-            self.frame.push(FrameEvent::DeckReady { slides });
+            self.app.frame.push(FrameEvent::DeckReady { slides });
         }
-        self.frame.steps = self.show_steps();
+        self.app.frame.steps = self.show_steps();
         self.note_effect_selection();
         let at = match self.show_position() {
             Some(slideglance_playback::Position::Step { slide, step, .. }) => Some((*slide, *step)),
             Some(slideglance_playback::Position::Transition { slide, .. }) => Some((*slide, 0)),
             _ => None,
         };
-        if at != self.frame.shown {
-            self.frame.shown = at;
+        if at != self.app.frame.shown {
+            self.app.frame.shown = at;
             if let Some((slide, step)) = at {
-                self.frame.push(FrameEvent::Show { slide, step });
+                self.app.frame.push(FrameEvent::Show { slide, step });
             }
         }
         let state = self.frame_state();
-        let changed = match &self.frame.last {
+        let changed = match &self.app.frame.last {
             Some(last) => state.changed(last),
             None => FrameState::FIELDS.to_vec(),
         };
         if !changed.is_empty() {
-            self.frame.last = Some(state.clone());
-            self.frame.push(FrameEvent::State {
+            self.app.frame.last = Some(state.clone());
+            self.app.frame.push(FrameEvent::State {
                 changed,
                 state: Box::new(state),
             });
@@ -812,17 +816,17 @@ impl Viewer {
             self.slides.deck_view.slide,
             self.slides.deck_view.canvas.edit.selected.clone(),
         );
-        if self.frame.effect_seen.as_ref() == Some(&seen) {
+        if self.app.frame.effect_seen.as_ref() == Some(&seen) {
             return;
         }
-        self.frame.effect_seen = Some(seen);
+        self.app.frame.effect_seen = Some(seen);
         let now = self.selected_effect();
         let shape = now.as_ref().map(|(_, shape)| shape.clone());
-        if shape == self.frame.effect_told {
+        if shape == self.app.frame.effect_told {
             return;
         }
-        self.frame.effect_told = shape.clone();
-        self.frame.push(FrameEvent::EffectSelected {
+        self.app.frame.effect_told = shape.clone();
+        self.app.frame.push(FrameEvent::EffectSelected {
             slide: self.slides.deck_view.slide,
             index: now.map(|(index, _)| index),
             shape,
@@ -894,13 +898,13 @@ impl Viewer {
     /// draws again.
     #[must_use]
     pub fn drawn_at(&self) -> Option<DrawnAt> {
-        self.frame.drawn
+        self.app.frame.drawn
     }
 
     /// Whether the slide shown waits for fonts that are not here.
     #[must_use]
     pub fn fonts_waiting(&self) -> bool {
-        self.frame.fonts_waiting
+        self.app.frame.fonts_waiting
     }
 
     /// Draws the slide `index` ahead, at the size the canvas shows the slide now, so showing it
@@ -919,7 +923,7 @@ impl Viewer {
         }
         self.want_slide(index);
         let deck = self.deck_arc().ok_or(PrepareError::NoDeck)?;
-        let scale = self.frame.shown_scale.ok_or(PrepareError::NotReady)?;
+        let scale = self.app.frame.shown_scale.ok_or(PrepareError::NotReady)?;
         let ahead = self.slides.deck_view.canvas.cache_mut().picture_ahead(
             ctx,
             &deck,
@@ -930,20 +934,20 @@ impl Viewer {
         );
         match ahead {
             Ahead::Drawn(_) => {
-                self.frame.preparing.remove(&index);
+                self.app.frame.preparing.remove(&index);
                 Ok(true)
             }
             Ahead::Standing(_) | Ahead::Waiting => {
-                self.frame.preparing.insert(index);
+                self.app.frame.preparing.insert(index);
                 ask_next_frame(ctx);
                 Ok(false)
             }
             Ahead::Failed(CanvasError::Render(RenderError::Waiting(_))) => {
-                self.frame.preparing.insert(index);
+                self.app.frame.preparing.insert(index);
                 Ok(false)
             }
             Ahead::Failed(e) => {
-                self.frame.preparing.remove(&index);
+                self.app.frame.preparing.remove(&index);
                 Err(PrepareError::Failed(e.to_string()))
             }
         }

@@ -36,7 +36,7 @@ impl Viewer {
     /// deck builds clean.
     #[must_use]
     pub fn problems(&self) -> Vec<Problem> {
-        let Some(shown) = &self.shown else {
+        let Some(shown) = &self.app.shown else {
             return Vec::new();
         };
         shown
@@ -45,7 +45,7 @@ impl Viewer {
             .map(|error| Problem {
                 slide: error.slide.map(|number| number.saturating_sub(1)),
                 code: error.sentence.key.id(),
-                text: self.l10n.message(&error.sentence).as_str().to_owned(),
+                text: self.app.l10n.message(&error.sentence).as_str().to_owned(),
             })
             .collect()
     }

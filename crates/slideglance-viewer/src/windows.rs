@@ -61,44 +61,45 @@ impl Viewer {
     /// 창」 to the app's window host ([`Viewer::take_window_requests`]): what the desktop app
     /// calls once for each window it opens.
     pub fn answer_windows(&mut self) {
-        self.windows.answered = true;
+        self.app.windows.answered = true;
     }
 
     /// Whether the app opens windows ([`Viewer::answer_windows`]).
     #[must_use]
     pub fn answers_windows(&self) -> bool {
-        self.windows.answered
+        self.app.windows.answered
     }
 
     /// Tells the viewer how many windows its app has open, which 「다음 창」 needs two of.
     pub fn set_window_count(&mut self, count: usize) {
-        self.windows.count = count;
+        self.app.windows.count = count;
     }
 
     /// How many windows the app has open, as it last said.
     #[must_use]
     pub fn window_count(&self) -> usize {
-        self.windows.count
+        self.app.windows.count
     }
 
     /// What the window asked its app's window host for since the last call, in the order it
     /// asked.
     pub fn take_window_requests(&mut self) -> Vec<WindowRequest> {
-        std::mem::take(&mut self.windows.requests)
+        std::mem::take(&mut self.app.windows.requests)
     }
 
     /// Shows the slide `slide` (from 0) first when the presentation being opened arrives, in
     /// place of the first: what a window opened by 「새 창」 shows. A slide past the last shows
     /// the last.
     pub fn start_at_slide(&mut self, slide: usize) {
-        self.windows.start_slide = Some(slide);
+        self.app.windows.start_slide = Some(slide);
     }
 
     /// Opens the presentation its user chose at `path`: through the window host when the app
     /// answers windows, else in place ([`Viewer::open_path`]).
     pub(crate) fn open_chosen(&mut self, path: &Path) {
-        if self.windows.answered {
-            self.windows
+        if self.app.windows.answered {
+            self.app
+                .windows
                 .requests
                 .push(WindowRequest::Open(path.to_path_buf()));
         } else {
@@ -110,11 +111,12 @@ impl Viewer {
     /// host to open it in a new window, the start page staying in this one; an entry no longer
     /// where it was is dropped from the list and answered here as 「열기」 answers it.
     pub fn open_recent_in_new_window(&mut self, index: usize) {
-        if !self.windows.answered {
+        if !self.app.windows.answered {
             return;
         }
         if let Some(path) = self.recent_path(index) {
-            self.windows
+            self.app
+                .windows
                 .requests
                 .push(WindowRequest::OpenInNewWindow(path));
         }
@@ -130,19 +132,19 @@ impl Viewer {
             path: path.to_path_buf(),
             slide: self.slides.deck_view.slide,
         };
-        self.windows.requests.push(request);
+        self.app.windows.requests.push(request);
     }
 
     /// 「다음 창」: asks the window host to bring the next window forward.
     pub(crate) fn request_next_window(&mut self) {
-        self.windows.requests.push(WindowRequest::NextWindow);
+        self.app.windows.requests.push(WindowRequest::NextWindow);
     }
 
     /// The canonical path of the presentation the window shows or is opening, if it came from
     /// a path: what the window host matches a chosen presentation against.
     #[must_use]
     pub fn presentation_path(&self) -> Option<PathBuf> {
-        if let Some(pending) = &self.pending {
+        if let Some(pending) = &self.app.pending {
             return Some(
                 std::fs::canonicalize(&pending.path).unwrap_or_else(|_| pending.path.clone()),
             );
@@ -157,7 +159,7 @@ impl Viewer {
         if self.shows_presentation() {
             return None;
         }
-        self.refusal.take().map(HandedRefusal)
+        self.app.refusal.take().map(HandedRefusal)
     }
 
     /// Shows a refusal handed over from the window it happened in ([`Viewer::take_refusal`]).
@@ -168,17 +170,17 @@ impl Viewer {
     /// Whether 「새 창」 runs: the app opens windows and a presentation opened from a path is
     /// shown.
     pub(crate) fn can_open_new_window(&self) -> bool {
-        self.windows.answered && self.opened().is_some()
+        self.app.windows.answered && self.opened().is_some()
     }
 
     /// Whether 「다음 창」 runs: the app has another window.
     pub(crate) fn has_other_window(&self) -> bool {
-        self.windows.answered && self.windows.count > 1
+        self.app.windows.answered && self.app.windows.count > 1
     }
 
     /// Whether 「새 창에서 열기」 runs: the app opens windows and the recent list has an entry.
     pub(crate) fn can_open_recent_in_new_window(&self) -> bool {
-        self.windows.answered && !self.recent().entries().is_empty()
+        self.app.windows.answered && !self.recent().entries().is_empty()
     }
 
     /// The path of the recent entry `index`, if it is still there; one no longer there is

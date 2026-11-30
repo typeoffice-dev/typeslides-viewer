@@ -81,7 +81,7 @@ impl Viewer {
     /// The variant bar, under the toolbar, for a presentation with variants; a pick builds the
     /// presentation in the combination picked.
     pub(crate) fn variant_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
-        let Some(shown) = &self.shown else {
+        let Some(shown) = &self.app.shown else {
             return;
         };
         let (settings, selection) = (shown.variants(), shown.variant());
@@ -89,7 +89,7 @@ impl Viewer {
         if shown_axes.is_empty() {
             return;
         }
-        let l10n = &self.l10n;
+        let l10n = &self.app.l10n;
         let bar_axes = shown_axes
             .iter()
             .map(|&axis| {
@@ -122,7 +122,7 @@ impl Viewer {
             })
             .collect();
         let bar = VariantBar::new(
-            &self.look,
+            &self.app.look,
             l10n.text(VIEWER_VARIANTS_NAME),
             bar_axes,
             l10n.text(VIEWER_VARIANTS_NOTE),
@@ -139,13 +139,14 @@ impl Viewer {
     /// The document variant the presentation shown was built in.
     #[must_use]
     pub fn variant(&self) -> Option<&VariantSelection> {
-        self.shown.as_ref().map(|s| s.variant())
+        self.app.shown.as_ref().map(|s| s.variant())
     }
 
     /// Builds the presentation in `selection`: the session on its thread answers with the
     /// build's snapshot later; the viewer's own session builds now.
     pub fn set_variant(&mut self, selection: VariantSelection) {
         if self
+            .app
             .shown
             .as_ref()
             .is_some_and(|s| *s.variant() == selection)
@@ -153,15 +154,15 @@ impl Viewer {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(thread) = &self.thread {
+        if let Some(thread) = &self.app.thread {
             thread.set_variant(selection);
             return;
         }
-        let Some(session) = &mut self.session else {
+        let Some(session) = &mut self.app.session else {
             return;
         };
         session.set_variant(selection);
-        crate::take_shown(&mut self.shown, session, self.l10n.language());
+        crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
         self.rebuilt(true);
     }
 }
