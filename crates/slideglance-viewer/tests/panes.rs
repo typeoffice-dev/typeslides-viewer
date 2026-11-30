@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::DeckModel;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;

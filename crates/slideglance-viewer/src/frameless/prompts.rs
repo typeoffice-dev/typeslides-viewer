@@ -12,6 +12,7 @@ use crate::dispatch::DispatchCore;
 use crate::fonts_ui::FontChoice;
 use crate::fonts_ui::FontsUiCore;
 use crate::hosts::{SlidesDialog, ViewerDialog};
+use crate::unlocking::UnlockingCore;
 
 /// Which question the viewer asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

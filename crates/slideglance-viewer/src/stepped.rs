@@ -40,9 +40,11 @@ use typecore_session::{Completion, Session};
 use web_time::Instant;
 
 use crate::App;
+use crate::AppCore;
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, SlidesRefusal};
 use crate::unlocking::LockedFrom;
+use crate::unlocking::UnlockingCore;
 use crate::{Viewer, reason};
 
 /// The seconds the rest of a build waits for the slide shown first to be drawn.

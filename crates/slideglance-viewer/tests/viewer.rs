@@ -25,6 +25,7 @@ use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
+use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
     readable_fonts, resources,

@@ -12,6 +12,7 @@ use slideglance_viewer::commands::{Command, ViewerCommands};
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent, PromptKind, player_name};
 use slideglance_viewer::media::MediaHost;
+use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::web_media::{Layout, WebMedia};
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{

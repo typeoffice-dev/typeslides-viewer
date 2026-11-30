@@ -102,7 +102,7 @@ mod pptx_export;
 pub mod presenter;
 pub mod reason;
 pub mod recent;
-mod refusal;
+pub mod refusal;
 pub mod settings;
 mod settings_fonts;
 mod settings_show;
@@ -113,7 +113,7 @@ mod shortcuts;
 mod show_host;
 mod sorter;
 mod stepped;
-mod unlocking;
+pub mod unlocking;
 mod variants;
 #[cfg(target_arch = "wasm32")]
 pub mod web_media;
@@ -154,6 +154,8 @@ use typecore_app::form::FormState;
 use typecore_app::jobs::wake_window;
 use typecore_canvas::CanvasError;
 use typecore_canvas::Zoom;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_doc::DocError;
 use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use typecore_look::Look;
@@ -183,6 +185,10 @@ use crate::font_fetch::FontDownloads;
 use crate::fonts_ui::FontsUiCore;
 use crate::form::FormCore;
 use crate::hooks::AppHooks;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::hosts::SlidesDialog;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::links::LinkDialog;
 
 use crate::settings::{AppSettings, OpenView, OpenZoom, Section};
 use slideglance_registry::kinds::SLIDE;
@@ -564,6 +570,23 @@ impl AppHooks for Viewer {
         self.faces_arrived();
     }
 
+    fn document_opened(&mut self) {
+        self.show_opened();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn linked_refused(&mut self, name: String, error: &DocError) {
+        self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
+            name,
+            reason: Some(reason::doc_error(error)),
+        }));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_linked(&mut self, path: PathBuf, slide: Option<u32>, unlocking: Unlocking) {
+        self.open_linked_show(path, slide, unlocking);
+    }
+
     fn run_command(&mut self, ctx: &Context, command: Command) -> bool {
         self.run_presentation(ctx, command)
     }
@@ -826,23 +849,6 @@ impl Viewer {
             .canvas
             .share_images(Arc::clone(&images));
         self.slides.images = Some(images);
-    }
-
-    /// Shows `session` from its first slide in the normal view, in place of what was shown.
-    pub fn open(&mut self, mut session: Session) {
-        self.app.completing = None;
-        self.app.completion_waiting_since = None;
-        self.app.refusal = None;
-        self.app.shown = Some(Shown::new(
-            Snapshot::take(&mut session, reason::doc_error),
-            render_language(self.app.l10n.language()),
-        ));
-        self.app.session = Some(session);
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.app.thread = None;
-        }
-        self.show_opened();
     }
 
     /// Shows the presentation just opened ([`Viewer::open`], or a session's thread that
@@ -1605,3 +1611,25 @@ pub(crate) fn adopt_snapshot(
         None => *shown = Some(Shown::new(snapshot, render_language(language))),
     }
 }
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub trait AppCore: AppHooks {
+    /// Shows `session` from its first slide in the normal view, in place of what was shown.
+    fn open(&mut self, mut session: Session) {
+        self.app_mut().completing = None;
+        self.app_mut().completion_waiting_since = None;
+        self.app_mut().refusal = None;
+        self.app_mut().shown = Some(Shown::new(
+            Snapshot::take(&mut session, reason::doc_error),
+            render_language(self.app_mut().l10n.language()),
+        ));
+        self.app_mut().session = Some(session);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.app_mut().thread = None;
+        }
+        self.document_opened();
+    }
+}
+
+impl<H: AppHooks + ?Sized> AppCore for H {}

@@ -22,6 +22,7 @@ use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, ShowEnd, ShowScreen,
     is_frame_command,
 };
+use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, encrypted_pptx_in, framed, scratch, viewer_in};
 use typecore_l10n::Language;

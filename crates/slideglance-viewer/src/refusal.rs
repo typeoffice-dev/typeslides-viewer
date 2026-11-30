@@ -32,10 +32,13 @@ use typecore_session::BuildState;
 use typecore_session::Session;
 
 use crate::App;
+use crate::AppCore;
+use crate::hooks::AppHooks;
 use crate::recent::{RecentKind, presentation_name, shown_name};
 use crate::stepped::Opened;
 use crate::unlocking::LockedFrom;
-use crate::{READ_LIMITS, Viewer, keys};
+use crate::unlocking::UnlockingCore;
+use crate::{READ_LIMITS, keys};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,196 +188,6 @@ pub fn is_pptx_extension(extension: &str) -> bool {
 fn is_pptx(name: &str) -> bool {
     name.rsplit_once('.')
         .is_some_and(|(_, extension)| is_pptx_extension(extension))
-}
-
-impl Viewer {
-    /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
-    /// shown ([`Session::view_pptx`]), and says whether it opened; a package the import
-    /// refuses keeps what was shown and is answered with [`OpenRefusal::Product(SlidesRefusal::UnreadablePptx)`].
-    /// The desktop passes the file ([`PackageOrigin::File`]), whose binary parts are read
-    /// from it again when they are loaded; the browser passes the bytes it was given.
-    pub fn open_pptx(
-        &mut self,
-        origin: PackageOrigin,
-        limits: &ReadLimits,
-        fonts: Option<Arc<AppFonts>>,
-    ) -> bool {
-        self.open_pptx_named(origin, limits, fonts, None, None)
-    }
-
-    /// [`Viewer::open_pptx`], the package named `name` (a file name) where it is read from
-    /// memory, so a locator names it as the person has it.
-    fn open_pptx_named(
-        &mut self,
-        origin: PackageOrigin,
-        limits: &ReadLimits,
-        fonts: Option<Arc<AppFonts>>,
-        name: Option<&str>,
-        start: Option<usize>,
-    ) -> bool {
-        self.open_pptx_unlocked(origin, limits, fonts, name, start, Unlocking::default())
-    }
-
-    /// [`Viewer::open_pptx_named`] of a package that may be encrypted with a password,
-    /// decrypted with `unlocking`. A package that asks for a password, or whose password was
-    /// wrong, waits for it ([`crate::unlocking`]) and the open answers `false`.
-    pub(crate) fn open_pptx_unlocked(
-        &mut self,
-        origin: PackageOrigin,
-        limits: &ReadLimits,
-        fonts: Option<Arc<AppFonts>>,
-        name: Option<&str>,
-        start: Option<usize>,
-        unlocking: Unlocking,
-    ) -> bool {
-        self.forget_locked();
-        let from = LockedFrom::Memory {
-            origin: origin.clone(),
-            limits: *limits,
-            fonts: fonts.clone(),
-            package: name.map(str::to_string),
-            start,
-        };
-        // The browser runs the first build between its frames, and a presentation opened with
-        // a slide first is built so anywhere.
-        if cfg!(target_arch = "wasm32") || start.is_some() {
-            let progress = Arc::new(BuildProgress::default());
-            let first = Some(Arc::clone(&progress));
-            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
-                Some(start) => Box::pin(Session::view_pptx_preview_unlocked(
-                    origin,
-                    *limits,
-                    unlocking.clone(),
-                    fonts,
-                    first,
-                    start,
-                )),
-                None => {
-                    let build = Session::view_pptx_stepping_unlocked(
-                        origin,
-                        *limits,
-                        unlocking.clone(),
-                        fonts,
-                        first,
-                    );
-                    Box::pin(async move { build.await.map(|session| (session, None)) })
-                }
-            };
-            let chosen = (name.unwrap_or_default().to_string(), PPTX);
-            self.start_stepped(
-                build,
-                start.unwrap_or(0),
-                progress,
-                chosen,
-                name.map(str::to_string),
-                Some((from, unlocking)),
-            );
-            return true;
-        }
-        match Session::view_pptx_unlocked(origin, limits, &unlocking, fonts, None) {
-            Ok(mut session) => {
-                if let Some(name) = name {
-                    session.name_package(name);
-                }
-                self.open(session);
-                self.tell_if_repaired(&unlocking, name.unwrap_or_default().to_string());
-                true
-            }
-            Err(e) => {
-                self.refuse_package(&e, from, unlocking);
-                false
-            }
-        }
-    }
-
-    /// Opens the file named `name` whose `bytes` the app was given (picked or dropped in the
-    /// browser) in place of what was shown: a PPTX package as [`Viewer::open_pptx`] does
-    /// within [`READ_LIMITS`]; any other file is answered with
-    /// [`OpenRefusal::Product(SlidesRefusal::NotAPresentation)`]. Says whether it opened.
-    pub fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
-        self.open_bytes_from(name, bytes, fonts, None)
-    }
-
-    /// [`Viewer::open_bytes`] that shows the slide at `start` as soon as it is built and builds
-    /// the rest of the presentation after, between the frames ([`App::is_building`]); a
-    /// `start` past the last slide shows the last. The presentation is the one a build at once
-    /// makes once it is built.
-    pub fn open_bytes_from(
-        &mut self,
-        name: &str,
-        bytes: Vec<u8>,
-        fonts: Option<Arc<AppFonts>>,
-        start: Option<usize>,
-    ) -> bool {
-        if !is_pptx(name) {
-            self.refuse(OpenRefusal::Product(SlidesRefusal::NotAPresentation {
-                name: shown_name(name),
-            }));
-            return false;
-        }
-        let file = Path::new(name)
-            .file_name()
-            .map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned());
-        let opened = self.open_pptx_named(
-            PackageOrigin::Memory(bytes.into()),
-            &READ_LIMITS,
-            fonts,
-            Some(&file),
-            start,
-        );
-        if opened {
-            self.app.named = Some(presentation_name(Path::new(name), PPTX));
-        }
-        opened
-    }
-
-    /// Opens the files of the folder named `name`, read into memory by their paths below it,
-    /// as a view session in place of what was shown ([`Session::view_files`]); a folder
-    /// without the deck module ([`ENTRY`]) is answered with
-    /// [`OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder)`]. Says whether it opened.
-    pub fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
-        self.open_files_from(name, files, fonts, None)
-    }
-
-    /// [`Viewer::open_files`] that shows the slide at `start` first ([`Viewer::open_bytes_from`]).
-    pub fn open_files_from(
-        &mut self,
-        name: &str,
-        files: Files,
-        fonts: Option<Arc<AppFonts>>,
-        start: Option<usize>,
-    ) -> bool {
-        self.forget_locked();
-        if !files.contains_key(ENTRY) {
-            self.refuse(OpenRefusal::Product(
-                SlidesRefusal::NotAPresentationFolder {
-                    name: shown_name(name),
-                },
-            ));
-            return false;
-        }
-        // The browser runs the first build between its frames, and a presentation opened with
-        // a slide first is built so anywhere.
-        if cfg!(target_arch = "wasm32") || start.is_some() {
-            let progress = Arc::new(BuildProgress::default());
-            let first = Some(Arc::clone(&progress));
-            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
-                Some(start) => Box::pin(async move {
-                    Ok(Session::view_files_preview(files, ENTRY, fonts, first, start).await)
-                }),
-                None => Box::pin(async move {
-                    let session = Session::view_files_stepping(files, ENTRY, fonts, first).await;
-                    Ok((session, None))
-                }),
-            };
-            let chosen = (name.to_string(), FOLDER);
-            self.start_stepped(build, start.unwrap_or(0), progress, chosen, None, None);
-            return true;
-        }
-        self.open(Session::view_files(files, ENTRY, fonts));
-        self.app.named = Some(presentation_name(Path::new(name), FOLDER));
-        true
-    }
 }
 
 impl App {
@@ -550,9 +363,206 @@ impl App {
     }
 }
 
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub trait RefusalCore: AppHooks {
+    /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
+    /// shown ([`Session::view_pptx`]), and says whether it opened; a package the import
+    /// refuses keeps what was shown and is answered with [`OpenRefusal::Product(SlidesRefusal::UnreadablePptx)`].
+    /// The desktop passes the file ([`PackageOrigin::File`]), whose binary parts are read
+    /// from it again when they are loaded; the browser passes the bytes it was given.
+    fn open_pptx(
+        &mut self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+    ) -> bool {
+        self.open_pptx_named(origin, limits, fonts, None, None)
+    }
+
+    /// [`Viewer::open_pptx`], the package named `name` (a file name) where it is read from
+    /// memory, so a locator names it as the person has it.
+    fn open_pptx_named(
+        &mut self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+        start: Option<usize>,
+    ) -> bool {
+        self.open_pptx_unlocked(origin, limits, fonts, name, start, Unlocking::default())
+    }
+
+    /// [`Viewer::open_pptx_named`] of a package that may be encrypted with a password,
+    /// decrypted with `unlocking`. A package that asks for a password, or whose password was
+    /// wrong, waits for it ([`crate::unlocking`]) and the open answers `false`.
+    fn open_pptx_unlocked(
+        &mut self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+        start: Option<usize>,
+        unlocking: Unlocking,
+    ) -> bool {
+        self.app_mut().forget_locked();
+        let from = LockedFrom::Memory {
+            origin: origin.clone(),
+            limits: *limits,
+            fonts: fonts.clone(),
+            package: name.map(str::to_string),
+            start,
+        };
+        // The browser runs the first build between its frames, and a presentation opened with
+        // a slide first is built so anywhere.
+        if cfg!(target_arch = "wasm32") || start.is_some() {
+            let progress = Arc::new(BuildProgress::default());
+            let first = Some(Arc::clone(&progress));
+            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
+                Some(start) => Box::pin(Session::view_pptx_preview_unlocked(
+                    origin,
+                    *limits,
+                    unlocking.clone(),
+                    fonts,
+                    first,
+                    start,
+                )),
+                None => {
+                    let build = Session::view_pptx_stepping_unlocked(
+                        origin,
+                        *limits,
+                        unlocking.clone(),
+                        fonts,
+                        first,
+                    );
+                    Box::pin(async move { build.await.map(|session| (session, None)) })
+                }
+            };
+            let chosen = (name.unwrap_or_default().to_string(), PPTX);
+            self.app_mut().start_stepped(
+                build,
+                start.unwrap_or(0),
+                progress,
+                chosen,
+                name.map(str::to_string),
+                Some((from, unlocking)),
+            );
+            return true;
+        }
+        match Session::view_pptx_unlocked(origin, limits, &unlocking, fonts, None) {
+            Ok(mut session) => {
+                if let Some(name) = name {
+                    session.name_package(name);
+                }
+                self.open(session);
+                self.app_mut()
+                    .tell_if_repaired(&unlocking, name.unwrap_or_default().to_string());
+                true
+            }
+            Err(e) => {
+                self.refuse_package(&e, from, unlocking);
+                false
+            }
+        }
+    }
+
+    /// Opens the file named `name` whose `bytes` the app was given (picked or dropped in the
+    /// browser) in place of what was shown: a PPTX package as [`Viewer::open_pptx`] does
+    /// within [`READ_LIMITS`]; any other file is answered with
+    /// [`OpenRefusal::Product(SlidesRefusal::NotAPresentation)`]. Says whether it opened.
+    fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
+        self.open_bytes_from(name, bytes, fonts, None)
+    }
+
+    /// [`Viewer::open_bytes`] that shows the slide at `start` as soon as it is built and builds
+    /// the rest of the presentation after, between the frames ([`App::is_building`]); a
+    /// `start` past the last slide shows the last. The presentation is the one a build at once
+    /// makes once it is built.
+    fn open_bytes_from(
+        &mut self,
+        name: &str,
+        bytes: Vec<u8>,
+        fonts: Option<Arc<AppFonts>>,
+        start: Option<usize>,
+    ) -> bool {
+        if !is_pptx(name) {
+            self.app_mut()
+                .refuse(OpenRefusal::Product(SlidesRefusal::NotAPresentation {
+                    name: shown_name(name),
+                }));
+            return false;
+        }
+        let file = Path::new(name)
+            .file_name()
+            .map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned());
+        let opened = self.open_pptx_named(
+            PackageOrigin::Memory(bytes.into()),
+            &READ_LIMITS,
+            fonts,
+            Some(&file),
+            start,
+        );
+        if opened {
+            self.app_mut().named = Some(presentation_name(Path::new(name), PPTX));
+        }
+        opened
+    }
+
+    /// Opens the files of the folder named `name`, read into memory by their paths below it,
+    /// as a view session in place of what was shown ([`Session::view_files`]); a folder
+    /// without the deck module ([`ENTRY`]) is answered with
+    /// [`OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder)`]. Says whether it opened.
+    fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
+        self.open_files_from(name, files, fonts, None)
+    }
+
+    /// [`Viewer::open_files`] that shows the slide at `start` first ([`Viewer::open_bytes_from`]).
+    fn open_files_from(
+        &mut self,
+        name: &str,
+        files: Files,
+        fonts: Option<Arc<AppFonts>>,
+        start: Option<usize>,
+    ) -> bool {
+        self.app_mut().forget_locked();
+        if !files.contains_key(ENTRY) {
+            self.app_mut().refuse(OpenRefusal::Product(
+                SlidesRefusal::NotAPresentationFolder {
+                    name: shown_name(name),
+                },
+            ));
+            return false;
+        }
+        // The browser runs the first build between its frames, and a presentation opened with
+        // a slide first is built so anywhere.
+        if cfg!(target_arch = "wasm32") || start.is_some() {
+            let progress = Arc::new(BuildProgress::default());
+            let first = Some(Arc::clone(&progress));
+            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
+                Some(start) => Box::pin(async move {
+                    Ok(Session::view_files_preview(files, ENTRY, fonts, first, start).await)
+                }),
+                None => Box::pin(async move {
+                    let session = Session::view_files_stepping(files, ENTRY, fonts, first).await;
+                    Ok((session, None))
+                }),
+            };
+            let chosen = (name.to_string(), FOLDER);
+            self.app_mut()
+                .start_stepped(build, start.unwrap_or(0), progress, chosen, None, None);
+            return true;
+        }
+        self.open(Session::view_files(files, ENTRY, fonts));
+        self.app_mut().named = Some(presentation_name(Path::new(name), FOLDER));
+        true
+    }
+}
+
+impl<H: AppHooks + ?Sized> RefusalCore for H {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Viewer;
 
     fn building(phase: BuildPhase, done: usize, total: usize) -> Option<BuildState> {
         Some(BuildState::Building { phase, done, total })

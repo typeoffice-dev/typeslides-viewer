@@ -38,6 +38,7 @@ use slideglance_viewer::keys::{
     VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
     VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD, VIEWER_FONTS_MISSING_TITLE,
 };
+use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{common, scratch, touch, viewer_in};
