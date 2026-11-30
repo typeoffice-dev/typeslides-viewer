@@ -1190,9 +1190,15 @@ const SOURCES: &[(&str, &str)] = &[
     ("web/main.rs", include_str!("../../../apps/web/src/main.rs")),
     ("commands.rs", include_str!("../src/commands.rs")),
     ("dispatch.rs", include_str!("../src/dispatch.rs")),
-    ("slides/dispatch.rs", include_str!("../src/slides/dispatch.rs")),
+    (
+        "slides/dispatch.rs",
+        include_str!("../src/slides/dispatch.rs"),
+    ),
     ("gestures.rs", include_str!("../src/gestures.rs")),
-    ("slides/gestures.rs", include_str!("../src/slides/gestures.rs")),
+    (
+        "slides/gestures.rs",
+        include_str!("../src/slides/gestures.rs"),
+    ),
     ("export.rs", include_str!("../src/export.rs")),
     ("slides/export.rs", include_str!("../src/slides/export.rs")),
     ("normal.rs", include_str!("../src/normal.rs")),
@@ -1380,7 +1386,10 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("normal.rs", "StatusPress::Command(command) => {"),
         ("normal.rs", "self.run(ctx, command)"),
         ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
-        ("slides/gestures.rs", "Some(command) => self.run(ctx, command)"),
+        (
+            "slides/gestures.rs",
+            "Some(command) => self.run(ctx, command)",
+        ),
         (
             "sorter.rs",
             "self.run(ui.ctx(), Command::Product(ViewerCommand::Normal))",
