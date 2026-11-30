@@ -9,6 +9,7 @@ pub use typecore_apphost::app_data::{
 };
 
 use crate::App;
+use crate::texts::AppTexts;
 
 /// A document whose fallbacks and failed saves the window tells on a bar
 /// ([`App::data_loaded`], [`App::data_saved`]). A document that implements
@@ -17,10 +18,10 @@ use crate::App;
 pub trait Notified: Document {
     /// The sentence of the information bar that tells the document was read as its defaults
     /// for `fallback`.
-    fn fallback_message(fallback: &Fallback) -> Message;
+    fn fallback_message(fallback: &Fallback, texts: &AppTexts) -> Message;
 
     /// The sentence of the warning bar that tells the document could not be saved.
-    fn unsaved_message() -> Message;
+    fn unsaved_message(texts: &AppTexts) -> Message;
 }
 
 impl App {
@@ -38,8 +39,9 @@ impl App {
             return D::default();
         };
         let loaded = data.load::<D>();
+        let texts = self.texts;
         self.data_notices
-            .loaded::<D>(loaded.fallback.as_ref(), D::fallback_message);
+            .loaded::<D>(loaded.fallback.as_ref(), |f| D::fallback_message(f, texts));
         loaded.value
     }
 
@@ -57,14 +59,17 @@ impl App {
     /// Tells how storing the document `D` ended ([`AppData::save`]): a failed save on a warning
     /// bar; a save that stored it closes the bars `D` had.
     pub(crate) fn data_saved_as<D: Notified>(&mut self, result: &Result<(), AppDataError>) {
-        self.data_notices.saved::<D>(result, D::unsaved_message);
+        let texts = self.texts;
+        self.data_notices
+            .saved::<D>(result, || D::unsaved_message(texts));
     }
 
     /// Tells that the document `D` was read as its defaults for `fallback`, on an information
     /// bar. Only the desktop's recent list applies a change to a stored copy it read first.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn data_fell_back<D: Notified>(&mut self, fallback: &Fallback) {
+        let texts = self.texts;
         self.data_notices
-            .loaded::<D>(Some(fallback), D::fallback_message);
+            .loaded::<D>(Some(fallback), |f| D::fallback_message(f, texts));
     }
 }

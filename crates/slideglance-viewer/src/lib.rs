@@ -587,7 +587,29 @@ const INK_BAR: u8 = 2;
 const LOCATOR_BAR: u8 = 3;
 
 /// The presentation's keys of the app's sentences.
-pub(crate) static SLIDES_TEXTS: AppTexts = AppTexts {
+pub static SLIDES_TEXTS: AppTexts = AppTexts {
+    open_not_found: keys::VIEWER_OPEN_NOT_FOUND,
+    open_not_found_listed: keys::VIEWER_OPEN_NOT_FOUND_LISTED,
+    recent_unread: keys::VIEWER_RECENT_UNREAD,
+    recent_unsaved: keys::VIEWER_RECENT_UNSAVED,
+    pdf_cause_no_slides: keys::VIEWER_PDF_CAUSE_NO_SLIDES,
+    pdf_cause_not_built: keys::VIEWER_PDF_CAUSE_NOT_BUILT,
+    pdf_cause_fonts: keys::VIEWER_PDF_CAUSE_FONTS,
+    pdf_cause_slide: keys::VIEWER_PDF_CAUSE_SLIDE,
+    pdf_cause_picture: keys::VIEWER_PDF_CAUSE_PICTURE,
+    pdf_cause_effect: keys::VIEWER_PDF_CAUSE_EFFECT,
+    pdf_cause_link: keys::VIEWER_PDF_CAUSE_LINK,
+    pdf_cause_face: keys::VIEWER_PDF_CAUSE_FACE,
+    pdf_installed: keys::VIEWER_PDF_INSTALLED,
+    fonts_confirm_message: keys::VIEWER_FONTS_CONFIRM_MESSAGE,
+    fonts_downloading_title_hint: keys::VIEWER_FONTS_DOWNLOADING_TITLE__HINT,
+    fonts_missing_title: keys::VIEWER_FONTS_MISSING_TITLE,
+    fonts_slides: keys::VIEWER_FONTS_SLIDES,
+    fonts_substituted_hint: keys::VIEWER_FONTS_SUBSTITUTED_HINT,
+    fonts_substituted_title: keys::VIEWER_FONTS_SUBSTITUTED_TITLE,
+    fonts_unread_missing: keys::VIEWER_FONTS_UNREAD_MISSING,
+    fonts_unread_not_enabled: keys::VIEWER_FONTS_UNREAD_NOT_ENABLED,
+    fonts_unread_title: keys::VIEWER_FONTS_UNREAD_TITLE,
     settings_fetch_all_description: keys::VIEWER_SETTINGS_FETCH_ALL__DESCRIPTION,
     window_title: keys::VIEWER_WINDOW_TITLE,
     about_license: keys::VIEWER_ABOUT_LICENSE,

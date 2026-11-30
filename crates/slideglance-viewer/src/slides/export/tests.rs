@@ -348,7 +348,7 @@ fn every_cause_reads_as_a_sentence_in_every_language_and_never_as_a_key_or_an_er
         let mut seen = Vec::new();
         for language in [Language::Korean, Language::English] {
             v.set_language(language);
-            let text = cause_text(v.localizer(), &cause).to_string();
+            let text = cause_text(v.localizer(), &crate::SLIDES_TEXTS, &cause).to_string();
             assert!(
                 !text.contains("viewer-export"),
                 "{cause:?} in {language:?}: {text}"

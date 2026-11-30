@@ -324,7 +324,7 @@ impl ShowHost for ShowRecords<'_> {
     fn waiting_card(&mut self, ui: &mut Ui, rect: Rect, slide: usize, groups: &[String]) {
         let _ = crate::fonts_ui::waiting_card(
             ui,
-            (self.look, self.l10n),
+            (self.look, self.l10n, &crate::SLIDES_TEXTS),
             (self.font_downloads, self.fonts_problem),
             (rect, slide, groups),
             false,

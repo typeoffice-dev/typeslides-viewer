@@ -14,6 +14,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::{AppFonts, app_font_files, app_font_groups};
 use slideglance_viewer::AppCore;
+use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::fonts_ui::FontsUiCore;
 use slideglance_viewer::opening::OpeningCore;
@@ -217,7 +218,7 @@ fn the_unread_fonts_are_listed_with_the_six_reasons_viewer_md_words() {
         })
         .collect();
     let l10n = Localizer::new(Language::Korean, &resources());
-    let sections = report.sections(&l10n);
+    let sections = report.sections(&l10n, &SLIDES_TEXTS);
     assert_eq!(sections.len(), 1, "only the unread fonts have rows");
     let section = &sections[0];
     assert!(

@@ -34,6 +34,7 @@ use crate::settings::PdfFolder;
 use typecore_app::jobs::{self, JobEnd, JobId, JobRunner};
 
 use crate::recent::shown_name;
+use crate::texts::AppTexts;
 
 /// What the system does for the export dialog. The app implements it; every method may be
 /// called from the UI thread, and the viewer never calls one from the export thread.
@@ -531,20 +532,20 @@ fn take_location(form: &mut Form, chosen: &Path) {
 }
 
 /// The failure bar's cause in the UI language.
-pub(crate) fn cause_text(l10n: &Localizer, cause: &ExportCause) -> ScreenText {
+pub(crate) fn cause_text(l10n: &Localizer, texts: &AppTexts, cause: &ExportCause) -> ScreenText {
     let slide =
         |key, number: usize| l10n.text_with(key, &Args::new().number("number", number as f64));
     match cause {
-        ExportCause::NoSlides => l10n.text(keys::VIEWER_PDF_CAUSE_NO_SLIDES),
-        ExportCause::NotBuilt => l10n.text(keys::VIEWER_PDF_CAUSE_NOT_BUILT),
-        ExportCause::Fonts => l10n.text(keys::VIEWER_PDF_CAUSE_FONTS),
+        ExportCause::NoSlides => l10n.text(texts.pdf_cause_no_slides),
+        ExportCause::NotBuilt => l10n.text(texts.pdf_cause_not_built),
+        ExportCause::Fonts => l10n.text(texts.pdf_cause_fonts),
         ExportCause::Slide { number, fault } => slide(
             match fault {
-                SlideFault::Content => keys::VIEWER_PDF_CAUSE_SLIDE,
-                SlideFault::Picture => keys::VIEWER_PDF_CAUSE_PICTURE,
-                SlideFault::Effect => keys::VIEWER_PDF_CAUSE_EFFECT,
-                SlideFault::Link => keys::VIEWER_PDF_CAUSE_LINK,
-                SlideFault::Face => keys::VIEWER_PDF_CAUSE_FACE,
+                SlideFault::Content => texts.pdf_cause_slide,
+                SlideFault::Picture => texts.pdf_cause_picture,
+                SlideFault::Effect => texts.pdf_cause_effect,
+                SlideFault::Link => texts.pdf_cause_link,
+                SlideFault::Face => texts.pdf_cause_face,
             },
             *number,
         ),

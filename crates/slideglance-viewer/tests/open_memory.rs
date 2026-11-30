@@ -19,6 +19,7 @@ use slideglance_session::SlidesError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::AppCore;
+use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
@@ -99,7 +100,7 @@ fn a_pptx_the_import_refuses_gets_the_desktops_bar_and_its_button_asks_for_the_f
     );
     let bar = v.bar().expect("the error bar");
     assert_eq!(bar.kind, MessageKind::Error);
-    assert_eq!(bar.message, refusal.message());
+    assert_eq!(bar.message, refusal.message(&SLIDES_TEXTS));
     assert!(bar.closable);
     assert_eq!(bar_button(&v), Some(keys::VIEWER_OPEN_OTHER_FILE));
 

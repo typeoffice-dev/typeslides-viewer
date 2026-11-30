@@ -78,4 +78,48 @@ pub struct AppTexts {
     pub settings_fetch_all_description: Key,
     /// The key of the app's window title text.
     pub window_title: Key,
+    /// The key of the app's open not found text.
+    pub open_not_found: Key,
+    /// The key of the app's open not found listed text.
+    pub open_not_found_listed: Key,
+    /// The key of the app's recent unread text.
+    pub recent_unread: Key,
+    /// The key of the app's recent unsaved text.
+    pub recent_unsaved: Key,
+    /// The key of the app's pdf cause no slides text.
+    pub pdf_cause_no_slides: Key,
+    /// The key of the app's pdf cause not built text.
+    pub pdf_cause_not_built: Key,
+    /// The key of the app's pdf cause fonts text.
+    pub pdf_cause_fonts: Key,
+    /// The key of the app's pdf cause slide text.
+    pub pdf_cause_slide: Key,
+    /// The key of the app's pdf cause picture text.
+    pub pdf_cause_picture: Key,
+    /// The key of the app's pdf cause effect text.
+    pub pdf_cause_effect: Key,
+    /// The key of the app's pdf cause link text.
+    pub pdf_cause_link: Key,
+    /// The key of the app's pdf cause face text.
+    pub pdf_cause_face: Key,
+    /// The key of the app's pdf installed text.
+    pub pdf_installed: Key,
+    /// The key of the app's fonts confirm message text.
+    pub fonts_confirm_message: Key,
+    /// The key of the app's fonts downloading title hint text.
+    pub fonts_downloading_title_hint: Key,
+    /// The key of the app's fonts missing title text.
+    pub fonts_missing_title: Key,
+    /// The key of the app's fonts slides text.
+    pub fonts_slides: Key,
+    /// The key of the app's fonts substituted hint text.
+    pub fonts_substituted_hint: Key,
+    /// The key of the app's fonts substituted title text.
+    pub fonts_substituted_title: Key,
+    /// The key of the app's fonts unread missing text.
+    pub fonts_unread_missing: Key,
+    /// The key of the app's fonts unread not enabled text.
+    pub fonts_unread_not_enabled: Key,
+    /// The key of the app's fonts unread title text.
+    pub fonts_unread_title: Key,
 }

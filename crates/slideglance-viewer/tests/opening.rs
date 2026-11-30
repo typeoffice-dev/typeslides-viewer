@@ -14,6 +14,7 @@ use slideglance_pptx::PptxError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::AppCore;
+use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::hosts::HostsCore;
@@ -47,7 +48,7 @@ fn bar_of(v: &Viewer) -> Option<(MessageKind, String)> {
 /// The English text of `refusal`'s bar.
 fn english(refusal: &OpenRefusal) -> String {
     Localizer::new(Language::English, &resources())
-        .message(&refusal.message())
+        .message(&refusal.message(&SLIDES_TEXTS))
         .as_str()
         .to_owned()
 }
@@ -108,7 +109,8 @@ fn a_folder_without_the_deck_module_is_refused_and_the_shown_one_stays() {
         english(refusal),
         "The folder “자료” is not a SlideGlance presentation and cannot be opened."
     );
-    let korean = Localizer::new(Language::Korean, &resources()).message(&refusal.message());
+    let korean =
+        Localizer::new(Language::Korean, &resources()).message(&refusal.message(&SLIDES_TEXTS));
     assert_eq!(
         korean.as_str(),
         "「자료」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다."
@@ -213,7 +215,7 @@ fn each_import_failure_names_its_kind() {
         let refusal = OpenRefusal::from(SlidesRefusal::UnreadablePptx {
             reason: reason::doc_error(&error),
         });
-        let text = l10n.message(&refusal.message());
+        let text = l10n.message(&refusal.message(&SLIDES_TEXTS));
         assert!(
             text.as_str()
                 .starts_with(&format!("This PPTX file cannot be opened. {said}")),
@@ -294,7 +296,8 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
         }
     );
     assert_eq!(refusal.again(), OpenAgain::Folder);
-    let korean = Localizer::new(Language::Korean, &resources()).message(&refusal.message());
+    let korean =
+        Localizer::new(Language::Korean, &resources()).message(&refusal.message(&SLIDES_TEXTS));
     assert_eq!(
         korean.as_str(),
         "「제품 소개」 프레젠테이션을 찾을 수 없어 최근 목록에서 뺐습니다. 옮기거나 삭제했을 수 있습니다."

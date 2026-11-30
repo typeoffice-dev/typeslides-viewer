@@ -288,7 +288,7 @@ pub trait HostsCore: AppHooks {
         let texts = self.app().texts;
         let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
         if let Some(refusal) = self.app().open_refusal() {
-            let bar = Bar::new(MessageKind::Error, refusal.message());
+            let bar = Bar::new(MessageKind::Error, refusal.message(self.app().texts));
             let bar = match refusal {
                 OpenRefusal::WrongPassword { .. } => {
                     bar.action(keys::VIEWER_PASSWORD_RETRY, BarCommand::RetryPassword)

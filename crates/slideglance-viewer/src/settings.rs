@@ -28,6 +28,7 @@ use crate::AppCore;
 use crate::app_data::{Document, Fallback, Notified};
 use crate::hooks::AppHooks;
 use crate::keys;
+use crate::texts::AppTexts;
 use typecore_apphost::identity::AppIdentity;
 
 /// The name of the viewer's settings file and its schema version.
@@ -41,11 +42,11 @@ pub const RECENT_COUNTS: [usize; 3] = [5, 10, 20];
 pub const DEFAULT_RECENT_COUNT: usize = 10;
 
 impl Notified for DisplayLanguage {
-    fn fallback_message(fallback: &Fallback) -> Message {
+    fn fallback_message(fallback: &Fallback, _texts: &AppTexts) -> Message {
         reset_message(fallback)
     }
 
-    fn unsaved_message() -> Message {
+    fn unsaved_message(_texts: &AppTexts) -> Message {
         Message::from(keys::VIEWER_SETTINGS_UNSAVED_MESSAGE)
     }
 }
@@ -368,11 +369,11 @@ impl AppSettings for Settings {
 }
 
 impl Notified for Settings {
-    fn fallback_message(fallback: &Fallback) -> Message {
+    fn fallback_message(fallback: &Fallback, _texts: &AppTexts) -> Message {
         reset_message(fallback)
     }
 
-    fn unsaved_message() -> Message {
+    fn unsaved_message(_texts: &AppTexts) -> Message {
         Message::from(keys::VIEWER_SETTINGS_UNSAVED_MESSAGE)
     }
 }
