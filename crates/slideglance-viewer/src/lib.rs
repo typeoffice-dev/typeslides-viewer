@@ -148,7 +148,7 @@ use slideglance_model::deck::Deck;
 use slideglance_panels::SlidesShownOf;
 use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{LinkedShows, Replay};
-use slideglance_panels::{CommentsPane, DeckView, Panel, shown_in_show};
+use slideglance_panels::{DeckView, Panel, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
@@ -165,6 +165,7 @@ use typecore_look::wheel::WheelPager;
 use typecore_look::widgets::{MessageKind, focus_ring};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
+use typecore_panels::comments::CommentsPane;
 use typecore_panels::shown::Shown;
 use typecore_panels::web_address;
 use typecore_render::UiLanguage;
@@ -183,7 +184,6 @@ use crate::settings::{OpenView, OpenZoom, Section};
 use slideglance_registry::kinds::SLIDE;
 use typecore_registry::part::PartChanges;
 
-pub use comments::{Note, Thread, has_comments, threads};
 pub use dispatch::{OpenRequest, Page};
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{

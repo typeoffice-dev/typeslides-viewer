@@ -297,7 +297,7 @@ fn the_comments_pane_reads_both_kinds_of_comments_and_shows_a_thread_s_slide() {
     frame_at(&ctx, &mut v, Instant::now(), 0.0);
     let (threads, _) = v.comment_threads();
     assert_eq!(threads.len(), 2, "{threads:?}");
-    assert_eq!(threads[0].slide, 0);
+    assert_eq!(threads[0].page, 0);
     assert_eq!(threads[0].comment.author.as_deref(), Some("김지원"));
     assert_eq!(threads[0].comment.initials.as_deref(), Some("JW"));
     assert_eq!(threads[0].comment.text.trim(), "Is this final?");
@@ -305,7 +305,7 @@ fn the_comments_pane_reads_both_kinds_of_comments_and_shows_a_thread_s_slide() {
     assert_eq!(threads[0].replies.len(), 1);
     assert_eq!(threads[0].replies[0].author.as_deref(), Some("이도윤"));
     assert_eq!(threads[0].replies[0].text, "확인 완료");
-    assert_eq!(threads[1].slide, 1);
+    assert_eq!(threads[1].page, 1);
     assert_eq!(threads[1].comment.author.as_deref(), Some("박서연"));
     assert_eq!(threads[1].comment.text.trim(), "Swap the columns.");
     assert!(!v.comments_open(), "the pane opens closed by default");

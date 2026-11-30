@@ -11,8 +11,9 @@ use typecore_session::Session;
 use std::sync::Arc;
 
 use slideglance_model::schema::p;
-use slideglance_panels::{FLASH_SECONDS, Note, Thread, element_key};
+use slideglance_panels::element_key;
 use typecore_canvas::Answers;
+use typecore_panels::comments::{FLASH_SECONDS, Note, Thread};
 
 /// The app font set the tests measure text in (`SLIDEGLANCE_FONTS`).
 fn app_fonts() -> Arc<AppFonts> {
@@ -94,7 +95,7 @@ fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
         text: "Check this.".to_owned(),
     };
     viewer.deck_view.comments.threads.push(Thread {
-        slide: 1,
+        page: 1,
         key: deck.slides[1].key.clone(),
         comment: note,
         replies: Vec::new(),
