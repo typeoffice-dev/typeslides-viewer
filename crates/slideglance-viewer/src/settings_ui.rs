@@ -29,7 +29,7 @@ use typecore_look::widgets::{
 use typecore_look::{Icon, Look};
 
 use crate::App;
-use crate::about::{APP_NAME, License, REPOSITORY};
+use crate::about::License;
 use crate::components::{
     AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
 };
@@ -518,12 +518,13 @@ pub(crate) trait SettingsUiCore: AppHooks {
                 Intent::Back => self.app_mut().close_page(),
                 Intent::ShowLicenses => self.app_mut().open_page(Page::Licenses),
                 Intent::CopyVersion => {
+                    let name = self.app().identity.name;
                     if let Some(about) = &self.app_mut().about {
-                        ctx.copy_text(about.version_text(APP_NAME));
+                        ctx.copy_text(about.version_text(name));
                         self.app_mut().version_copied = true;
                     }
                 }
-                Intent::OpenRepository => ctx.open_url(OpenUrl::new_tab(REPOSITORY)),
+                Intent::OpenRepository => ctx.open_url(OpenUrl::new_tab(self.app().repository)),
                 // The settings document is the product's: it writes every value.
                 intent => self.apply_settings_intent(intent),
             }
@@ -588,7 +589,7 @@ impl App {
             l10n.text(ABOUT_LOGO_NAME),
             typecore_look::tokens::about::LOGO,
         );
-        AboutCard::new(logo, APP_NAME, version, facts).show(ui, |ui| {
+        AboutCard::new(logo, self.identity.name, version, facts).show(ui, |ui| {
             button_row(ui, |ui| {
                 if ui
                     .add(Button::secondary(look, l10n.text(ABOUT_OPEN_SOURCE)))

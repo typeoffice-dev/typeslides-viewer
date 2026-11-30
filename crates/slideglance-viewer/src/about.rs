@@ -11,16 +11,6 @@ pub use typecore_look::about::{AboutInfo, LOGO_SVG, License, LicenseGroup, Use, 
 
 use crate::App;
 
-/// The app's name. It is the product's name and is never translated.
-pub const APP_NAME: &str = "SlideGlance Viewer";
-
-/// The app's icon: the logo drawn at 1024 px inside the 100 px margin of a macOS app icon,
-/// with transparent rounded corners (the 1024 px image of `apps/desktop/packaging/AppIcon.icns`).
-pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/slideglance-icon.png");
-
-/// The address of the app's source repository.
-pub const REPOSITORY: &str = "https://github.com/SlideGlance/slideglance-viewer";
-
 impl App {
     /// Gives the about page the app's version, commit and open-source list.
     pub fn set_about(&mut self, about: AboutInfo) {

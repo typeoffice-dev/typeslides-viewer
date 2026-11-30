@@ -352,6 +352,10 @@ pub struct Viewer {
 /// the build shown, the open flow and its questions, the hosts, the look, the language and the
 /// form, the app data, the fonts and the long jobs.
 pub struct App {
+    /// The product's identity: its name, which the about page shows, and where it keeps its data.
+    identity: &'static AppIdentity,
+    /// The address of the product's source repository, which the about page opens.
+    repository: &'static str,
     /// The product's sentence of why its document could not be built or opened.
     doc_error: fn(&DocError) -> Message,
     /// The product's sentence of why its document's session failed.
@@ -531,6 +535,14 @@ impl DerefMut for Viewer {
         &mut self.app
     }
 }
+
+/// The app's name. It is the product's name and is never translated.
+pub const APP_NAME: &str = "SlideGlance Viewer";
+/// The app's icon: the logo drawn at 1024 px inside the 100 px margin of a macOS app icon,
+/// with transparent rounded corners (the 1024 px image of `apps/desktop/packaging/AppIcon.icns`).
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/slideglance-icon.png");
+/// The address of the app's source repository.
+pub const REPOSITORY: &str = "https://github.com/SlideGlance/slideglance-viewer";
 
 /// The viewer's identity: the product's ([`SLIDEGLANCE`]) under the viewer's name and bundle
 /// identifier, as its bundle's `Info.plist` names it.
@@ -1147,6 +1159,8 @@ impl Default for Viewer {
     fn default() -> Self {
         Viewer {
             app: App {
+                identity: &VIEWER,
+                repository: REPOSITORY,
                 doc_error: reason::doc_error,
                 #[cfg(not(target_arch = "wasm32"))]
                 session_error: reason::session_error,
