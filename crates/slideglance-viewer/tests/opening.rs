@@ -18,7 +18,6 @@ use slideglance_viewer::SlidesRefusal;
 use slideglance_viewer::View;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys;
 use slideglance_viewer::reason;
 use slideglance_viewer::resources;
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
@@ -26,7 +25,9 @@ use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::hosts::BarCommand;
 use typecore_app::hosts::HostsCore;
-use typecore_app::keys::{VIEWER_FONTS_PLACE_PAGE, VIEWER_OPEN_OTHER_FOLDER};
+use typecore_app::keys::{
+    VIEWER_FONTS_PLACE_PAGE, VIEWER_FONTS_UNFETCHED, VIEWER_OPEN_OTHER_FOLDER,
+};
 use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::OpenAgain;
 use typecore_app::refusal::OpenRefusal;
@@ -853,7 +854,7 @@ fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
     let mut v = Viewer::default();
     v.set_app_fonts(Some(common::app_fonts()));
     let unfetched = Message::new(
-        keys::VIEWER_FONTS_UNFETCHED,
+        VIEWER_FONTS_UNFETCHED,
         Args::new()
             .text("files", "NotoSansCJKkr-Regular.otf")
             .message(

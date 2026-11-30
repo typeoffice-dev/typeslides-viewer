@@ -23,15 +23,12 @@ viewer-deck-faces = The fonts of the presentation cannot be read.
 viewer-slide-failed = Slide { $number } could not be drawn. { $reason }
 viewer-slide-partial = Slide { $number } is drawn without an element its effect cannot draw.
 viewer-watch-failed = The presentation folder cannot be watched. { $reason }
-viewer-fonts-unread = The app fonts cannot be read.
-viewer-fonts-no-face = The app fonts hold no usable font.
 viewer-fonts-installed-only = The app fonts cannot be read, so slides are drawn with the fonts installed on this computer.
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = The presentation cannot be opened.
 viewer-fetching-fonts = Downloading the app fonts from { $place }
 viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $count }) from { $place }
-viewer-fonts-unfetched = Some app fonts could not be downloaded from { $place }. Not downloaded: { $files }
 
 ## Changes made to the open presentation from outside
 viewer-locator-invalid = The pasted text isn't a slide or element location.

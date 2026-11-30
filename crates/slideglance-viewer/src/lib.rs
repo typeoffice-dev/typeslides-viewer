@@ -105,8 +105,6 @@ mod stepped;
 mod variants;
 #[cfg(target_arch = "wasm32")]
 pub mod web_media;
-#[cfg(target_arch = "wasm32")]
-pub mod web_page;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod windows;
 
@@ -129,7 +127,7 @@ use typecore_session::Opener;
 use egui::{Context, Event, Theme, Ui};
 use slideglance_canvas::{CanvasState, Skipped};
 use slideglance_doc::folder_faces_changed;
-use slideglance_font::{AppFontError, AppFonts};
+use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_panels::SlidesShownOf;
 use slideglance_panels::show::ink::path::PointerPath;
@@ -257,22 +255,6 @@ pub use typecore_canvas::AheadLimits;
 pub use typecore_canvas::IMAGE_BUDGET;
 pub use typecore_session::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 
-/// The app font set a deck is laid out and drawn in, or why there is none. A layout refuses a
-/// set that reads none of the faces every resolver chain ends in
-/// ([`AppFonts::reads_a_face`]), so such a set is answered with its first unread file and the
-/// deck is opened without one: its slides are drawn with no words and the reason is shown.
-///
-/// # Errors
-///
-/// The message to show when the set's lock does not read or the set reads no face.
-pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, Message> {
-    let set = set.map_err(|_| Message::from(keys::VIEWER_FONTS_UNREAD))?;
-    if !set.reads_a_face() {
-        return Err(Message::from(keys::VIEWER_FONTS_NO_FACE));
-    }
-    Ok(Arc::new(set))
-}
-
 /// The screen text the viewer shows: `typecore-l10n`'s (units), `typecore-look`'s (the
 /// start page, the recent list and the widgets), `typecore-panels`'s and `slideglance-panels`'s
 /// (the shared panels) and its own.
@@ -377,6 +359,9 @@ const LOCATOR_BAR: u8 = 3;
 /// The program file name the SlideGlance editor writes into the lock file it holds: the status
 /// bar calls it 「편집기」 in the UI language.
 pub const EDITOR_PROGRAM: &str = "slideglance";
+
+/// The name of the browser's cache that keeps the font groups the user confirmed on the web.
+pub const WEB_FONT_CACHE: &str = "slideglance-fonts";
 
 /// The presentation's keys of the app's sentences.
 pub static SLIDES_TEXTS: AppTexts = AppTexts {
@@ -531,6 +516,14 @@ impl AppHooks for Viewer {
     }
 
     fn fonts_arrived(&mut self) {
+        self.faces_arrived();
+    }
+
+    /// The presentation is built again, which lays out again only the slides that measured such
+    /// a family, and once that build is shown the slides drawn with one are drawn again.
+    #[cfg(target_arch = "wasm32")]
+    fn hosted_faces_changed(&mut self, families: Option<BTreeSet<String>>) {
+        self.slides.installed_changed = Some(families);
         self.faces_arrived();
     }
 
@@ -887,7 +880,7 @@ pub(crate) struct SlidesPart {
     pub(crate) folder_seen: Vec<FolderFace>,
     /// The families a font change touched (installed fonts, or on a page the faces its host
     /// serves), `Some(None)` for every family, until the build after it is shown
-    /// ([`Viewer::installed_fonts_changed`], [`Viewer::hosted_fonts_changed`]).
+    /// ([`Viewer::installed_fonts_changed`], [`AppHooks::hosted_faces_changed`]).
     pub(crate) installed_changed: Option<Option<BTreeSet<String>>>,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     pub(crate) theme: Theme,
@@ -1202,16 +1195,6 @@ impl Viewer {
             .unwrap_or_default();
         self.slides.installed_changed = Some(self.app.installed_seen().changed_families(&now));
         *self.app.installed_seen_mut() = now;
-        self.faces_arrived();
-    }
-
-    /// The faces the page's host serves changed (`families`: the families they answer otherwise,
-    /// `None` for every family): the presentation is built again, which lays out again only the
-    /// slides that measured such a family, and once that build is shown the slides drawn with
-    /// one are drawn again.
-    #[cfg(target_arch = "wasm32")]
-    pub fn hosted_fonts_changed(&mut self, families: Option<BTreeSet<String>>) {
-        self.slides.installed_changed = Some(families);
         self.faces_arrived();
     }
 

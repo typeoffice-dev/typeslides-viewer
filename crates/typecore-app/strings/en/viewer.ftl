@@ -9,3 +9,6 @@ viewer-refresh-failed = Couldn't open the changed file. Showing the previous ver
 viewer-refresh-details = Details
 
 viewer-refresh-details-ok = OK
+viewer-fonts-unread = The app fonts cannot be read.
+viewer-fonts-no-face = The app fonts hold no usable font.
+viewer-fonts-unfetched = Some app fonts could not be downloaded from { $place }. Not downloaded: { $files }

@@ -25,8 +25,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest, Sha256};
 use slideglance_font::{
-    AppFontError, AppFontFile, AppFontGroup, AppFontSource, app_font_files, app_font_groups,
+    AppFontError, AppFontFile, AppFontGroup, AppFontSource, AppFonts, app_font_files,
+    app_font_groups,
 };
+use typecore_l10n::Message;
+
+use crate::keys::{VIEWER_FONTS_NO_FACE, VIEWER_FONTS_UNREAD};
 
 use crate::font_fetch::FetchFailure;
 
@@ -352,3 +356,19 @@ pub fn write_whole(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+
+/// The app font set a document is laid out and drawn in, or why there is none. A layout refuses
+/// a set that reads none of the faces every resolver chain ends in ([`AppFonts::reads_a_face`]),
+/// so such a set is answered with its first unread file and the document is opened without one:
+/// its pages are drawn with no words and the reason is shown.
+///
+/// # Errors
+///
+/// The message to show when the set's lock does not read or the set reads no face.
+pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, Message> {
+    let set = set.map_err(|_| Message::from(VIEWER_FONTS_UNREAD))?;
+    if !set.reads_a_face() {
+        return Err(Message::from(VIEWER_FONTS_NO_FACE));
+    }
+    Ok(Arc::new(set))
+}

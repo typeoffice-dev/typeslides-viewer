@@ -23,15 +23,12 @@ viewer-deck-faces = 프레젠테이션의 글꼴을 읽지 못했습니다.
 viewer-slide-failed = 슬라이드 { $number }{ JOSA($number, "을") } 그리지 못했습니다. { $reason }
 viewer-slide-partial = 슬라이드 { $number }에서 효과를 그리지 못한 요소는 빼고 그렸습니다.
 viewer-watch-failed = 프레젠테이션 폴더를 지켜볼 수 없습니다. { $reason }
-viewer-fonts-unread = 앱 글꼴을 읽지 못했습니다.
-viewer-fonts-no-face = 앱 글꼴에 쓸 수 있는 글꼴이 없습니다.
 viewer-fonts-installed-only = 앱 글꼴을 읽지 못해 이 컴퓨터에 설치된 글꼴로 슬라이드를 그립니다.
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = 프레젠테이션을 열 수 없습니다.
 viewer-fetching-fonts = 앱 글꼴을 { $place }에서 받는 중
 viewer-fetching-faces = 프레젠테이션이 요청한 글꼴을 { $place }에서 받는 중({ $count }개)
-viewer-fonts-unfetched = 앱 글꼴 일부를 { $place }에서 받지 못했습니다. 받지 못한 파일: { $files }
 
 ## Changes made to the open presentation from outside
 viewer-locator-invalid = 붙여 넣은 텍스트는 슬라이드나 요소의 위치가 아닙니다.

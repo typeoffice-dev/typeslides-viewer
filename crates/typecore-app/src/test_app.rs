@@ -3,6 +3,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::any::Any;
+#[cfg(target_arch = "wasm32")]
+use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -263,6 +265,8 @@ impl AppHooks for TestProduct {
     }
     fn fonts_waited_for(&self, _: &mut dyn FnMut(usize, &[String])) {}
     fn fonts_arrived(&mut self) {}
+    #[cfg(target_arch = "wasm32")]
+    fn hosted_faces_changed(&mut self, _: Option<BTreeSet<String>>) {}
     #[cfg(not(target_arch = "wasm32"))]
     fn path_target(&self, _: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
         unreachable!("{NO_DOCUMENT}")

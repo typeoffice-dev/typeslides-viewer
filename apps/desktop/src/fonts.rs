@@ -23,6 +23,7 @@ use slideglance_font::{AppFonts, InstalledFonts};
 use slideglance_viewer::VIEWER;
 use slideglance_viewer::keys;
 use typecore_app::font_store::{FETCHED_FOLDER, FontStore};
+use typecore_app::keys::{VIEWER_FONTS_NO_FACE, VIEWER_FONTS_UNREAD};
 use typecore_apphost::app_data::AppData;
 use typecore_l10n::Message;
 
@@ -67,7 +68,7 @@ pub fn desktop_fonts(
     installed: Option<Arc<InstalledFonts>>,
 ) -> (Option<Arc<AppFonts>>, Option<Message>) {
     let Some(Ok(set)) = store.map(AppFonts::new) else {
-        return (None, Some(Message::from(keys::VIEWER_FONTS_UNREAD)));
+        return (None, Some(Message::from(VIEWER_FONTS_UNREAD)));
     };
     let own = set.reads_an_own_face();
     let set = match installed {
@@ -82,7 +83,7 @@ pub fn desktop_fonts(
             Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY)),
         )
     } else {
-        (None, Some(Message::from(keys::VIEWER_FONTS_NO_FACE)))
+        (None, Some(Message::from(VIEWER_FONTS_NO_FACE)))
     }
 }
 
@@ -261,6 +262,6 @@ mod tests {
             Some(installed),
         );
         assert!(set.is_none());
-        assert_eq!(message, Some(Message::from(keys::VIEWER_FONTS_NO_FACE)));
+        assert_eq!(message, Some(Message::from(VIEWER_FONTS_NO_FACE)));
     }
 }
