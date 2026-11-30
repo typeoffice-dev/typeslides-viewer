@@ -56,6 +56,7 @@ pub(crate) use state::Skipped;
 use crate::App;
 use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
+use crate::dispatch::DispatchCore;
 use crate::font_fetch::After;
 use crate::refusal::{OpenRefusal, SlidesRefusal};
 use crate::{View, Viewer};

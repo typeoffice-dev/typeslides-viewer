@@ -4,11 +4,20 @@
 //! [`AppHooks`], so the product's app calls it as its own and it reaches the product only
 //! through these calls.
 
+use egui::Context;
+use typecore_commands::{Command, CommandSpec};
+
 use crate::App;
 use crate::settings::AppSettings;
 
 /// The product's side of the app.
 pub trait AppHooks {
+    /// The product's own commands, beside the shared ones.
+    type Command: Copy + Eq + 'static;
+
+    /// What the product adds to each row of its command table.
+    type Row: 'static;
+
     /// The app's part.
     fn app(&self) -> &App;
 
@@ -17,4 +26,39 @@ pub trait AppHooks {
 
     /// The values of the product's settings the app reads.
     fn app_settings(&self) -> &dyn AppSettings;
+
+    /// The rows of the product's command table, in its order.
+    fn command_rows(&self) -> &'static [CommandSpec<Command<Self::Command>, Self::Row>];
+
+    /// The row of `command`.
+    fn command_spec(
+        &self,
+        command: Command<Self::Command>,
+    ) -> &'static CommandSpec<Command<Self::Command>, Self::Row>;
+
+    /// Whether the product lets `command` run now: the views it runs in and the state it needs;
+    /// `trigger` says whether a press on a trigger is under way.
+    fn command_enabled(&self, command: Command<Self::Command>, trigger: bool) -> bool;
+
+    /// Whether `command` runs while a page covers the document.
+    fn runs_over_pages(&self, command: Command<Self::Command>) -> bool;
+
+    /// Whether the page embedding the app without its frame runs `command` itself.
+    fn frame_runs(&self, command: Command<Self::Command>) -> bool;
+
+    /// Whether `command` is on.
+    fn command_checked(&self, command: Command<Self::Command>) -> bool;
+
+    /// Whether a press on a trigger is under way.
+    fn trigger_pressed(&self) -> bool;
+
+    /// Ends what the product has under way when `command` comes, and says whether ending it is
+    /// all the command does.
+    fn interrupt(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
+
+    /// Asks before `command` when it waits for fonts not fetched, and says whether it asked.
+    fn wait_for_fonts(&mut self, command: Command<Self::Command>) -> bool;
+
+    /// Runs `command`, which the app does not run itself, and says whether it ran.
+    fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
 }

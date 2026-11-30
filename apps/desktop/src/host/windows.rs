@@ -13,6 +13,7 @@ use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_viewer::Viewer;
 use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::commands::{Command, commands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::settings::Startup;
 use typecore_app::font_store::FontStore;

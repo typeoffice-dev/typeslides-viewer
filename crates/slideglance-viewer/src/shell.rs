@@ -9,6 +9,7 @@ use typecore_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowL
 use crate::App;
 use crate::commands::Command;
 use crate::commands::ViewerCommands;
+use crate::dispatch::DispatchCore;
 use crate::keys::{
     VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };

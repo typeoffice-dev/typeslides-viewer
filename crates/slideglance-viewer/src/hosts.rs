@@ -28,6 +28,7 @@ use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
 use crate::App;
 use crate::Viewer;
 use crate::commands::Command;
+use crate::dispatch::DispatchCore;
 use crate::dispatch::OpenRequest;
 use crate::download::DownloadForm;
 #[cfg(not(target_arch = "wasm32"))]

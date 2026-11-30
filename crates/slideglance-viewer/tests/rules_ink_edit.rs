@@ -7,6 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use support::Framed;
 use support::draw::{drawing, run, traces, until};
 use support::pointer::{drag, line};

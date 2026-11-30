@@ -12,6 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::settings::{EraserSize, InkColour, PenWidth};
 use slideglance_viewer::{Page, View, resources};

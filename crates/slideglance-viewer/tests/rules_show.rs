@@ -11,6 +11,7 @@ use slideglance_panels::keys::{VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEW
 use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::resources;
 use support::Framed;
 use support::show::{key, run, show_in, viewer};

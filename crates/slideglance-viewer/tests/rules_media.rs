@@ -14,6 +14,7 @@ use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::media::HostCommand;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, rewrite, with_presentation_properties};

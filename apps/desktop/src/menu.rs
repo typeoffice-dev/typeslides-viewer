@@ -23,6 +23,7 @@ use muda::{
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::ViewerCommands;
 use slideglance_viewer::commands::{Command, MENU_BAR, system_label};
+use slideglance_viewer::dispatch::DispatchCore;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, MenuRole, MenuRow, SystemRow};
 use typecore_l10n::Localizer;

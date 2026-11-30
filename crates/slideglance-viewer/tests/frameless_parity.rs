@@ -15,6 +15,7 @@ use egui_kittest::kittest::Queryable;
 use image::RgbaImage;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};

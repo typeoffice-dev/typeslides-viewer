@@ -12,6 +12,7 @@ use egui_kittest::Harness;
 use slideglance_panels::widgets::PresenterLayout;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{View, Viewer};
 use support::pointer::button;

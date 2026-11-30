@@ -30,6 +30,7 @@ use slideglance_viewer::commands::{
     system_label,
 };
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommandSpec, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};

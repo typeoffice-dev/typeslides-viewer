@@ -7,6 +7,7 @@ use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use support::Framed;
 use support::draw::{drawing, run, traces, until};
 use support::pointer::{drag, line};

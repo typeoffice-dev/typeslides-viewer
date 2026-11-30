@@ -11,6 +11,7 @@ use typecore_look::gesture::Swipe;
 
 use crate::Viewer;
 use crate::commands::{Command, Gesture, gesture_command};
+use crate::dispatch::DispatchCore;
 use typecore_commands::CoreCommand;
 
 impl Viewer {

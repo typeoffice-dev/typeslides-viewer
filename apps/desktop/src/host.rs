@@ -35,6 +35,7 @@ use eframe::egui::{
 };
 use slideglance_font::{AppFonts, InstalledFonts};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::dispatch::DispatchCore;
 #[cfg(target_os = "macos")]
 use slideglance_viewer::keys::VIEWER_MENU_FAILED;
 use slideglance_viewer::recent::RecentEntry;

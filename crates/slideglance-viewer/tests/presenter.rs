@@ -34,6 +34,7 @@ use slideglance_panels::keys::{
 use slideglance_panels::widgets::PresenterLayout;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_NEXT, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_RESUME_TIMER,
 };

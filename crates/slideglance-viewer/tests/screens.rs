@@ -33,6 +33,7 @@ use slideglance_panels::tokens::slides::{
 };
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
 use slideglance_viewer::{Page, View, Viewer, resources};
 use typecore_doc::Files;

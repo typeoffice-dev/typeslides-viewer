@@ -10,6 +10,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

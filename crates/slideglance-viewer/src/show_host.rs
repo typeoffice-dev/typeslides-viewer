@@ -33,6 +33,7 @@ use typecore_look::widgets::MessageKind;
 
 use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
+use crate::dispatch::DispatchCore;
 use crate::font_fetch::FontDownloads;
 use crate::frameless::{DrawnAt, FrameEvent, InkTarget, ShowClick, ShowEnd};
 use crate::keys::{

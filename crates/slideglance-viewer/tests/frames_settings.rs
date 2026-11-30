@@ -34,6 +34,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::settings::{
     Appearance, Motion, OpenView, OpenZoom, PdfFolder, Section, Startup,

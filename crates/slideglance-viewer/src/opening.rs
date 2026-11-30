@@ -42,6 +42,7 @@ use typecore_session::Session;
 use crate::App;
 use crate::commands::Command;
 use crate::commands::{ViewerCommand, ViewerCommands};
+use crate::dispatch::DispatchCore;
 use crate::hooks::AppHooks;
 use crate::keys;
 use crate::recent::{

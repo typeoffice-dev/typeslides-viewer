@@ -24,6 +24,7 @@ use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::commands::{Command, Need, commands};
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};
 use support::media::{CLIP, Recorder, TONE};

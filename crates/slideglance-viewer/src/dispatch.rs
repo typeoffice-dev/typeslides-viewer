@@ -15,13 +15,14 @@ use crate::commands::{Command, Need, Notation, commands, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
-use crate::frameless;
+use crate::hooks::AppHooks;
 use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
 use slideglance_panels::show::Bar;
 use slideglance_panels::show::strokes::Tool;
+use typecore_commands::Command as SharedCommand;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input};
 
@@ -57,30 +58,12 @@ pub enum OpenRequest {
 }
 
 impl Viewer {
-    /// Whether `command` runs now: the viewer built for this platform has it, its view is
-    /// shown, no page covers the view unless it runs over pages, and the state it needs is
-    /// there. A command whose behaviour the viewer does not carry is never enabled.
-    #[must_use]
-    pub fn enabled(&self, command: Command) -> bool {
-        let trigger = self
-            .slides
-            .deck_view
-            .show
-            .as_ref()
-            .is_some_and(|s| s.trigger_press().is_some());
-        self.enabled_with(command, trigger)
-    }
-
-    /// Whether `command` runs now, a press on a trigger shape under way (`trigger`) or not.
-    pub(crate) fn enabled_with(&self, command: Command, trigger: bool) -> bool {
+    /// Whether the presentation lets `command` run now, a press on a trigger shape under way
+    /// (`trigger`) or not: its views and the state it needs.
+    pub(crate) fn presentation_enabled(&self, command: Command, trigger: bool) -> bool {
         let spec = command.spec();
         let when = spec.product.when;
-        if self.app.completing.is_some()
-            || (self.app.frame.on && frameless::is_frame_command(command))
-            || !spec.on_this_platform()
-            || (self.app.page.is_some() && !when.over_pages)
-            || !when.views.contains(&self.slides.view)
-        {
+        if !when.views.contains(&self.slides.view) {
             return false;
         }
         let needed = match when.needs {
@@ -139,50 +122,9 @@ impl Viewer {
         needed
     }
 
-    /// Whether `key` pressed with `modifiers` gives a command that runs now through a chord
-    /// with ⌘ (Ctrl) or ⌥ (Alt). A page claims such a key from the browser, whose own action
-    /// for it (find in page, switch tab, zoom the page, focus the address bar) would otherwise
-    /// run beside the command; a key no running command takes is left to the browser, and so
-    /// are the keys without those modifiers, which type text into a field.
-    #[must_use]
-    pub fn claims_key(&self, key: Key, modifiers: Modifiers) -> bool {
-        self.claimed_chords()
-            .iter()
-            .any(|c| c.matches(key, modifiers))
-    }
-
-    /// The chords [`Viewer::claims_key`] claims now: the ⌘ (Ctrl) and ⌥ (Alt) chords of the
-    /// commands that run. A page reads them once a frame and answers the browser's key events
-    /// from them between frames.
-    #[must_use]
-    pub fn claimed_chords(&self) -> Vec<Chord> {
-        commands()
-            .filter(|spec| self.enabled(spec.command))
-            .flat_map(|spec| spec.chords().filter(|c| c.command || c.alt).copied())
-            .collect()
-    }
-
-    /// Runs 「최근 사용한 파일 열기」 on the recent entry `index` (the menu bar's submenu rows;
-    /// the command itself opens the most recent, `0`) if the command is enabled, and says
-    /// whether it ran.
-    pub fn run_recent(&mut self, index: usize) -> bool {
-        if !self.enabled(Command::Core(CoreCommand::OpenRecent)) {
-            return false;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        self.open_recent(index);
-        #[cfg(target_arch = "wasm32")]
-        let _ = index;
-        true
-    }
-
-    /// Whether `command` is on: the view shown for a view's command while a presentation is
-    /// open; every other command is off.
-    #[must_use]
-    pub fn checked(&self, command: Command) -> bool {
-        if self.app.shown.is_none() {
-            return false;
-        }
+    /// Whether the presentation's `command` is on: the view shown for a view's command; every
+    /// other command is off.
+    pub(crate) fn presentation_checked(&self, command: Command) -> bool {
         match command {
             Command::Product(ViewerCommand::Normal) => self.slides.view == View::Normal,
             Command::Product(ViewerCommand::Sorter) => self.slides.view == View::Sorter,
@@ -237,33 +179,19 @@ impl Viewer {
         }
     }
 
-    /// Runs `command` if it is enabled, and says whether it ran. Every entry point (the bars,
-    /// the keyboard, the pointer in a show and the menu bar) runs a command only through this.
-    pub fn run(&mut self, ctx: &Context, command: Command) -> bool {
-        if !self.enabled(command) {
-            return false;
-        }
-        // A replay under way ends with the next thing asked of the window, which is not done.
-        if self.slides.replay.is_some() && command != Command::Product(ViewerCommand::InkReplay) {
-            self.slides.replay = None;
-            ctx.request_repaint();
-            return true;
-        }
-        // A show or a PDF export asks first while font groups the presentation needs were not
-        // fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
-        let after = match command {
-            Command::Product(ViewerCommand::FromStart)
-            | Command::Product(ViewerCommand::FromCurrent)
-            | Command::Product(ViewerCommand::Presenter) => Some(After::Show(command)),
-            Command::Core(CoreCommand::ExportPdf) => Some(After::Pdf),
-            _ => None,
-        };
-        if let Some(after) = after
-            && self.ask_fonts_before(after)
-        {
-            return true;
-        }
+    /// Runs the presentation's part of `command`: every command but those the app runs
+    /// itself.
+    pub(crate) fn run_presentation(&mut self, ctx: &Context, command: Command) -> bool {
         match command {
+            // The app runs these itself.
+            Command::Core(
+                CoreCommand::Find
+                | CoreCommand::Options
+                | CoreCommand::About
+                | CoreCommand::Close
+                | CoreCommand::Open
+                | CoreCommand::OpenRecent,
+            ) => return false,
             // The viewer gives these shared commands no row: no input or menu issues them.
             Command::Core(
                 CoreCommand::Undo
@@ -280,22 +208,9 @@ impl Viewer {
             #[cfg(target_arch = "wasm32")]
             Command::Core(CoreCommand::ExportPdf) => self.begin_download(),
             Command::Product(ViewerCommand::ExportPptx) => self.begin_pptx_export(),
-            Command::Core(CoreCommand::Find) => {
-                self.app.find_focus = true;
-                // The phone opens its find bar in the toolbar's place (read where the form is).
-                self.app.find_bar = true;
-            }
             Command::Core(CoreCommand::NextResult) => self.next_hit(true),
             Command::Core(CoreCommand::PreviousResult) => self.next_hit(false),
             Command::Product(ViewerCommand::Shortcuts) => self.open_page(Page::Shortcuts),
-            Command::Core(CoreCommand::Options) => {
-                // Opened in the narrow layout, the settings show their menu first; a wider
-                // window shows the menu beside the page whatever this says.
-                self.app.settings_menu_page = true;
-                self.open_page(Page::Settings(Section::General));
-            }
-            Command::Core(CoreCommand::About) => self.open_page(Page::Settings(Section::About)),
-            Command::Core(CoreCommand::Close) => ctx.send_viewport_cmd(ViewportCommand::Close),
             Command::Product(ViewerCommand::Normal) => self.set_view(View::Normal),
             Command::Product(ViewerCommand::Sorter) => self.set_view(View::Sorter),
             Command::Product(ViewerCommand::Reading) => self.set_view(View::Reading),
@@ -361,12 +276,6 @@ impl Viewer {
                 };
                 return self.paste_location(&text);
             }
-            Command::Core(CoreCommand::Open) => {
-                self.request_open();
-                // The app shows its dialog outside the frame: the next one takes the request.
-                ctx.request_repaint();
-            }
-            Command::Core(CoreCommand::OpenRecent) => return self.run_recent(0),
             #[cfg(not(target_arch = "wasm32"))]
             Command::Product(ViewerCommand::OpenInNewWindow) => self.open_recent_in_new_window(0),
             #[cfg(not(target_arch = "wasm32"))]
@@ -449,6 +358,29 @@ impl Viewer {
         true
     }
 
+    /// A replay under way ends with the next thing asked of the window, which is not done.
+    pub(crate) fn end_replay_for(&mut self, ctx: &Context, command: Command) -> bool {
+        if self.slides.replay.is_some() && command != Command::Product(ViewerCommand::InkReplay) {
+            self.slides.replay = None;
+            ctx.request_repaint();
+            return true;
+        }
+        false
+    }
+
+    /// A show or a PDF export asks first while font groups the presentation needs were not
+    /// fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
+    pub(crate) fn fonts_before(&mut self, command: Command) -> bool {
+        let after = match command {
+            Command::Product(ViewerCommand::FromStart)
+            | Command::Product(ViewerCommand::FromCurrent)
+            | Command::Product(ViewerCommand::Presenter) => After::Show(command),
+            Command::Core(CoreCommand::ExportPdf) => After::Pdf,
+            _ => return false,
+        };
+        self.ask_fonts_before(after)
+    }
+
     /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
     /// the last frame; 100 % before the slide was first drawn fitted.
     pub(crate) fn shown_scale(&self) -> f32 {
@@ -464,14 +396,6 @@ impl Viewer {
             .filter(|s| s.chords().any(|c| c.matches(key, modifiers)))
             .map(|s| s.command)
             .filter(|c| !(self.slides.view == View::Normal && SHOW_ONLY_KEYS.contains(c)))
-            .find(|c| self.enabled(*c))
-    }
-
-    /// The enabled command a press `input` gives, the first in table order.
-    pub(crate) fn for_input(&self, input: Input) -> Option<Command> {
-        commands()
-            .filter(|s| s.inputs.contains(&input))
-            .map(|s| s.command)
             .find(|c| self.enabled(*c))
     }
 
@@ -650,6 +574,124 @@ impl Viewer {
         }
     }
 }
+
+/// The app's command entry points: whether a command runs, whether it is on, the keys the page
+/// claims, and the one place that runs a command.
+pub trait DispatchCore: AppHooks {
+    /// Whether `command` runs now: the app built for this platform has it, no page covers the
+    /// document unless it runs over pages, and the product lets it run. A command whose
+    /// behaviour the app does not carry is never enabled.
+    #[must_use]
+    fn enabled(&self, command: SharedCommand<Self::Command>) -> bool {
+        self.enabled_with(command, self.trigger_pressed())
+    }
+
+    /// Whether `command` runs now, a press on a trigger under way (`trigger`) or not.
+    fn enabled_with(&self, command: SharedCommand<Self::Command>, trigger: bool) -> bool {
+        let app = self.app();
+        if app.completing.is_some()
+            || (app.frame.on && self.frame_runs(command))
+            || !self.command_spec(command).on_this_platform()
+            || (app.page.is_some() && !self.runs_over_pages(command))
+        {
+            return false;
+        }
+        self.command_enabled(command, trigger)
+    }
+
+    /// Whether `command` is on while a document is open; every command is off before.
+    #[must_use]
+    fn checked(&self, command: SharedCommand<Self::Command>) -> bool {
+        self.app().shown.is_some() && self.command_checked(command)
+    }
+
+    /// Whether `key` pressed with `modifiers` gives a command that runs now through a chord
+    /// with ⌘ (Ctrl) or ⌥ (Alt). A page claims such a key from the browser, whose own action
+    /// for it (find in page, switch tab, zoom the page, focus the address bar) would otherwise
+    /// run beside the command; a key no running command takes is left to the browser, and so
+    /// are the keys without those modifiers, which type text into a field.
+    #[must_use]
+    fn claims_key(&self, key: Key, modifiers: Modifiers) -> bool {
+        self.claimed_chords()
+            .iter()
+            .any(|c| c.matches(key, modifiers))
+    }
+
+    /// The chords [`DispatchCore::claims_key`] claims now: the ⌘ (Ctrl) and ⌥ (Alt) chords of the
+    /// commands that run. A page reads them once a frame and answers the browser's key events
+    /// from them between frames.
+    #[must_use]
+    fn claimed_chords(&self) -> Vec<Chord> {
+        self.command_rows()
+            .iter()
+            .filter(|spec| spec.on_this_platform() && self.enabled(spec.command))
+            .flat_map(|spec| spec.chords().filter(|c| c.command || c.alt).copied())
+            .collect()
+    }
+
+    /// The enabled command a press `input` gives, the first in table order.
+    fn for_input(&self, input: Input) -> Option<SharedCommand<Self::Command>> {
+        self.command_rows()
+            .iter()
+            .filter(|s| s.on_this_platform() && s.inputs.contains(&input))
+            .map(|s| s.command)
+            .find(|c| self.enabled(*c))
+    }
+
+    /// Runs 「최근 사용한 파일 열기」 on the recent entry `index` (the menu bar's submenu rows;
+    /// the command itself opens the most recent, `0`) if the command is enabled, and says
+    /// whether it ran.
+    fn run_recent(&mut self, index: usize) -> bool {
+        if !self.enabled(SharedCommand::Core(CoreCommand::OpenRecent)) {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.app_mut().open_recent(index);
+        #[cfg(target_arch = "wasm32")]
+        let _ = index;
+        true
+    }
+
+    /// Runs `command` if it is enabled, and says whether it ran. Every entry point (the bars,
+    /// the keyboard, the pointer in a show and the menu bar) runs a command only through this.
+    fn run(&mut self, ctx: &Context, command: SharedCommand<Self::Command>) -> bool {
+        if !self.enabled(command) {
+            return false;
+        }
+        if self.interrupt(ctx, command) || self.wait_for_fonts(command) {
+            return true;
+        }
+        match command {
+            SharedCommand::Core(CoreCommand::Find) => {
+                self.app_mut().find_focus = true;
+                // The phone opens its find bar in the toolbar's place (read where the form is).
+                self.app_mut().find_bar = true;
+            }
+            SharedCommand::Core(CoreCommand::Options) => {
+                // Opened in the narrow layout, the settings show their menu first; a wider
+                // window shows the menu beside the page whatever this says.
+                self.app_mut().settings_menu_page = true;
+                self.app_mut().open_page(Page::Settings(Section::General));
+            }
+            SharedCommand::Core(CoreCommand::About) => {
+                self.app_mut().open_page(Page::Settings(Section::About))
+            }
+            SharedCommand::Core(CoreCommand::Close) => {
+                ctx.send_viewport_cmd(ViewportCommand::Close)
+            }
+            SharedCommand::Core(CoreCommand::Open) => {
+                self.app_mut().request_open();
+                // The app shows its dialog outside the frame: the next one takes the request.
+                ctx.request_repaint();
+            }
+            SharedCommand::Core(CoreCommand::OpenRecent) => return self.run_recent(0),
+            _ => return self.run_command(ctx, command),
+        }
+        true
+    }
+}
+
+impl<H: AppHooks + ?Sized> DispatchCore for H {}
 
 impl App {
     /// Whether a need of the window commands is met; the web viewer opens no windows.

@@ -14,6 +14,7 @@ use slideglance_pptx::PptxError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentList};
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, SlidesRefusal, View, Viewer, keys, reason, resources,

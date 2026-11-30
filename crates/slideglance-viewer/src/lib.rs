@@ -60,7 +60,7 @@ pub mod commands;
 pub mod comments;
 pub mod components;
 pub use slideglance_panels::widgets::{EffectDetail, SIDES};
-mod dispatch;
+pub mod dispatch;
 mod download;
 mod draw;
 #[cfg(not(target_arch = "wasm32"))]
@@ -173,6 +173,9 @@ use typecore_session::Holder;
 use typecore_session::SessionThread;
 use typecore_session::{Session, Snapshot};
 
+use crate::commands::{
+    COMMANDS, Command, ViewerCommand, ViewerCommandSpec, ViewerCommands, ViewerRow,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
@@ -491,6 +494,9 @@ impl DerefMut for Viewer {
 }
 
 impl AppHooks for Viewer {
+    type Command = ViewerCommand;
+    type Row = ViewerRow;
+
     fn app(&self) -> &App {
         &self.app
     }
@@ -501,6 +507,50 @@ impl AppHooks for Viewer {
 
     fn app_settings(&self) -> &dyn AppSettings {
         &self.slides.settings
+    }
+
+    fn command_rows(&self) -> &'static [ViewerCommandSpec] {
+        COMMANDS
+    }
+
+    fn command_spec(&self, command: Command) -> &'static ViewerCommandSpec {
+        command.spec()
+    }
+
+    fn command_enabled(&self, command: Command, trigger: bool) -> bool {
+        self.presentation_enabled(command, trigger)
+    }
+
+    fn runs_over_pages(&self, command: Command) -> bool {
+        command.spec().product.when.over_pages
+    }
+
+    fn frame_runs(&self, command: Command) -> bool {
+        frameless::is_frame_command(command)
+    }
+
+    fn command_checked(&self, command: Command) -> bool {
+        self.presentation_checked(command)
+    }
+
+    fn trigger_pressed(&self) -> bool {
+        self.slides
+            .deck_view
+            .show
+            .as_ref()
+            .is_some_and(|s| s.trigger_press().is_some())
+    }
+
+    fn interrupt(&mut self, ctx: &Context, command: Command) -> bool {
+        self.end_replay_for(ctx, command)
+    }
+
+    fn wait_for_fonts(&mut self, command: Command) -> bool {
+        self.fonts_before(command)
+    }
+
+    fn run_command(&mut self, ctx: &Context, command: Command) -> bool {
+        self.run_presentation(ctx, command)
     }
 }
 

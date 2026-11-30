@@ -22,6 +22,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{Axis, VariantSelection};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::VIEWER_REFRESH_UPDATED;
 use slideglance_viewer::{Viewer, resources};
 use support::export::RecordingHost;

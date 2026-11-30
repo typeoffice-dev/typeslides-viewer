@@ -10,6 +10,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::{View, resources};
 use support::link_deck::link_package;
 use support::show::viewer;
