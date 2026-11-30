@@ -51,6 +51,7 @@ use crate::recent::{
 };
 use crate::refusal::{OpenRefusal, SlidesRefusal, is_pptx_extension};
 use crate::settings::Startup;
+use crate::shell::TitleView;
 use crate::{READ_LIMITS, Viewer, reason};
 use typecore_commands::CoreCommand;
 
@@ -196,25 +197,6 @@ impl Viewer {
             Some(StartAction::RowMenu(_) | StartAction::New) | None => {}
         }
     }
-
-    /// The window's title: the app's name with nothing open, the reading view's title in the
-    /// reading view, the presenter view's in the presenter view, else the presentation's name
-    /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
-    #[must_use]
-    pub fn window_title(&self) -> ScreenText {
-        if let Some(title) = self.reading_title().or_else(|| self.presenter_title()) {
-            return title;
-        }
-        // The presentation being opened names the window from the moment it was chosen.
-        let opening = || self.being_read().map(|reading| reading.name.clone());
-        match self.presentation_name().or_else(opening) {
-            Some(name) => self.app.l10n.text_with(
-                keys::VIEWER_WINDOW_TITLE_OPEN,
-                &Args::new().text("name", name),
-            ),
-            None => self.app.l10n.text(keys::VIEWER_WINDOW_TITLE),
-        }
-    }
 }
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
@@ -225,6 +207,28 @@ pub trait OpeningCore: AppHooks {
     fn open_startup(&mut self) {
         if self.app_settings().startup() == Startup::LastPresentation {
             self.app_mut().open_recent(0);
+        }
+    }
+
+    /// The window's title: the app's name with nothing open, the reading view's title in the
+    /// reading view, the presenter view's in the presenter view, else the presentation's name
+    /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
+    #[must_use]
+    fn window_title(&self) -> ScreenText {
+        if let TitleView::Slim {
+            title: Some(title), ..
+        } = self.title_view()
+        {
+            return title;
+        }
+        // The presentation being opened names the window from the moment it was chosen.
+        let opening = || self.app().being_read().map(|reading| reading.name.clone());
+        match self.app().presentation_name().or_else(opening) {
+            Some(name) => self.app().l10n.text_with(
+                keys::VIEWER_WINDOW_TITLE_OPEN,
+                &Args::new().text("name", name),
+            ),
+            None => self.app().l10n.text(keys::VIEWER_WINDOW_TITLE),
         }
     }
 }

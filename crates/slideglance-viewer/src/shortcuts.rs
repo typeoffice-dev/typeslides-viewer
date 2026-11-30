@@ -10,6 +10,7 @@ use crate::commands::ViewerCommands;
 use crate::commands::{Need, Notation, sheet, shortcut_text};
 use crate::components::{SheetGroup, SheetRow, ShortcutSheet};
 use crate::keys::{VIEWER_SHORTCUTS_BACK, VIEWER_SHORTCUTS_TITLE};
+use crate::shell::ShellCore;
 
 impl Viewer {
     /// The shortcuts page over the whole window below the title bar.

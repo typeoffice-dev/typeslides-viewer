@@ -108,7 +108,7 @@ mod settings_fonts;
 mod settings_show;
 mod settings_ui;
 mod settings_view;
-mod shell;
+pub mod shell;
 mod shortcuts;
 mod show_host;
 mod sorter;
@@ -197,6 +197,7 @@ use crate::hosts::SlidesDialog;
 use crate::links::LinkDialog;
 
 use crate::settings::{AppSettings, OpenView, OpenZoom, Section};
+use crate::shell::TitleView;
 use slideglance_registry::kinds::SLIDE;
 use typecore_registry::part::PartChanges;
 
@@ -632,6 +633,14 @@ impl AppHooks for Viewer {
 
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize> {
         self.presentation_keys(ctx, events, typing)
+    }
+
+    fn title_view(&self) -> TitleView {
+        self.presentation_title_view()
+    }
+
+    fn name_on_top(&self) -> Option<String> {
+        self.linked_name()
     }
 
     fn key_gives(&self, command: Command) -> bool {

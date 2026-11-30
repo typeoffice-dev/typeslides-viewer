@@ -54,6 +54,7 @@ use crate::settings::{PdfFolder, Startup};
 use crate::settings_fonts::FontIntent;
 use crate::settings_show::ShowIntent;
 use crate::settings_view::ViewIntent;
+use crate::shell::ShellCore;
 use crate::{BarCommand, Page, Viewer};
 use typecore_commands::CoreCommand;
 
