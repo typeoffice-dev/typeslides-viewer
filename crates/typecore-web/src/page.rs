@@ -30,7 +30,7 @@ pub struct Documents {
     pub open_failed: Key,
 }
 
-/// A presentation chosen in a picker or dropped on the page, read into memory.
+/// A document chosen in a picker or dropped on the page, read into memory.
 pub enum Chosen {
     /// The files of the folder named `name`, by their paths below it.
     Folder { name: String, files: Files },
@@ -38,7 +38,7 @@ pub enum Chosen {
     File { name: String, bytes: Vec<u8> },
 }
 
-/// The browser's pickers, hidden in the page: a PPTX file's, and a folder's where the
+/// The browser's pickers, hidden in the page: a document file's, and a folder's where the
 /// browser picks folders ([`picks_folders`]).
 pub struct Pickers {
     pub folder: Option<web_sys::HtmlInputElement>,
@@ -47,9 +47,9 @@ pub struct Pickers {
 
 /// What the page's callbacks hand the app between frames.
 pub struct Inbox {
-    /// The presentation chosen and read, until the first face arrived and it is opened.
+    /// The document chosen and read, until the first face arrived and it is opened.
     pub chosen: Option<Chosen>,
-    /// The presentation chosen and being read: its name, whether it is a folder, and the
+    /// The document chosen and being read: its name, whether it is a folder, and the
     /// bytes read of all its bytes.
     pub reading: Option<(String, RecentKind, u64, u64)>,
     /// Why something could not be read.
@@ -65,8 +65,7 @@ pub struct Inbox {
     pub pen: Option<f32>,
     /// Whether the page left the browser's full screen since the app last looked.
     pub left_full_screen: bool,
-    /// The keys the viewer claims from the browser as of the last frame
-    /// ([`Viewer::claimed_chords`]).
+    /// The keys the app claims from the browser as of the last frame.
     pub claimed: Vec<Chord>,
     /// The documents the page opens.
     pub documents: Documents,
@@ -99,7 +98,7 @@ pub fn performance_mark(name: &str) {
     }
 }
 
-/// Tells that the viewer could not start, `reason` to the console and to the page's
+/// Tells that the app could not start, `reason` to the console and to the page's
 /// startup message (index.html's `startupFailed`), so the page is not left blank.
 pub fn startup_failed(reason: &JsValue) {
     web_sys::console::error_1(reason);
@@ -277,7 +276,7 @@ pub fn picks_folders() -> bool {
 
 /// Whether the browser runs the page's WebAssembly without its compiler: WebKit (Safari, and
 /// every browser on iOS and iPadOS) does so for a page that is not a secure context, which
-/// a page served over plain HTTP from anywhere but this computer is. Opening a presentation
+/// a page served over plain HTTP from anywhere but this computer is. Opening a document
 /// then takes many times longer (viewer.md 「웹」 느리게 실행하는 주소).
 pub fn runs_slowly_here() -> bool {
     let Some(window) = web_sys::window() else {
@@ -385,7 +384,7 @@ pub fn listen_for_drops(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
 }
 
 /// The layout viewport's size in CSS pixels (`innerWidth` x `innerHeight`), the points the
-/// viewer reads its orientation and phone class from.
+/// app reads its orientation and phone class from.
 pub fn layout_viewport() -> Option<Vec2> {
     let window = web_sys::window()?;
     let width = window.inner_width().ok()?.as_f64()?;
@@ -423,7 +422,7 @@ pub fn orientation(method: &str, argument: Option<&str>) {
     }
 }
 
-/// The safe-area insets in CSS pixels, the points the viewer lays out in: the computed
+/// The safe-area insets in CSS pixels, the points the app lays out in: the computed
 /// padding of the page's `#safe-area`, which index.html sets from `env(safe-area-inset-*)`
 /// (the browser resolves `env()` for CSS only); `None` when the page cannot tell.
 pub fn safe_area() -> Option<SafeAreaInsets> {
@@ -443,7 +442,7 @@ pub fn safe_area() -> Option<SafeAreaInsets> {
     }))
 }
 
-/// Reads the files of a folder picked, by their paths below it, into the presentation
+/// Reads the files of a folder picked, by their paths below it, into the document
 /// chosen.
 pub async fn read_folder(files: Vec<web_sys::File>, inbox: Rc<RefCell<Inbox>>) {
     let mut name = String::new();
@@ -467,7 +466,7 @@ pub async fn read_folder(files: Vec<web_sys::File>, inbox: Rc<RefCell<Inbox>>) {
     }
 }
 
-/// Reads the file picked into the presentation chosen.
+/// Reads the file picked into the document chosen.
 pub async fn read_file(file: web_sys::File, inbox: Rc<RefCell<Inbox>>) {
     let name = file.name();
     match read_one(&name, file, &inbox).await {
@@ -476,7 +475,7 @@ pub async fn read_file(file: web_sys::File, inbox: Rc<RefCell<Inbox>>) {
     }
 }
 
-/// Reads the folder or file dropped, `entry`, into the presentation chosen: every file
+/// Reads the folder or file dropped, `entry`, into the document chosen: every file
 /// below a folder by its path below it.
 pub async fn read_entry(entry: web_sys::FileSystemEntry, inbox: Rc<RefCell<Inbox>>) {
     let name = entry.name();
@@ -507,7 +506,7 @@ pub async fn read_entry(entry: web_sys::FileSystemEntry, inbox: Rc<RefCell<Inbox
     }
 }
 
-/// The bytes of the PPTX file `name` chosen, read with its progress told.
+/// The bytes of the document file `name` chosen, read with its progress told.
 pub async fn read_one(
     name: &str,
     file: web_sys::File,
@@ -523,7 +522,7 @@ pub async fn read_one(
 
 /// The bytes of `files`, by the paths they are given with, read piece by piece; how many of
 /// all their bytes have been read is told to the page as each piece arrives, under the
-/// presentation's `name` and `kind`.
+/// document's `name` and `kind`.
 pub async fn read_all(
     name: &str,
     kind: RecentKind,
@@ -615,7 +614,7 @@ pub async fn entry_file(entry: &web_sys::FileSystemFileEntry) -> Result<web_sys:
     JsFuture::from(promise).await?.dyn_into()
 }
 
-/// Hands the presentation chosen and read to the app, and asks for the frame that opens it.
+/// Hands the document chosen and read to the app, and asks for the frame that opens it.
 pub fn chose(inbox: &Rc<RefCell<Inbox>>, chosen: Chosen) {
     let mut inbox = inbox.borrow_mut();
     inbox.chosen = Some(chosen);
@@ -624,7 +623,7 @@ pub fn chose(inbox: &Rc<RefCell<Inbox>>, chosen: Chosen) {
     }
 }
 
-/// Tells that a presentation chosen could not be read; the cause goes to the console.
+/// Tells that a document chosen could not be read; the cause goes to the console.
 pub fn unreadable(inbox: &Rc<RefCell<Inbox>>, cause: &str) {
     web_sys::console::error_1(&cause.into());
     let mut inbox = inbox.borrow_mut();
