@@ -102,77 +102,9 @@ pub enum OpenRefusal {
     WrongPassword { name: String },
 }
 
-/// Why a chosen presentation was not opened, for what makes a presentation.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SlidesRefusal {
-    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
-    NotAPresentationFolder { name: String },
-    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
-    /// failure ([`reason::doc_error`]).
-    UnreadablePptx { reason: Message },
-    /// A file that is neither a presentation folder nor a PPTX file.
-    NotAPresentation { name: String },
-}
-
 /// The build of a document that runs a step at a time: its session, and the rest of its build
 /// when a page was shown first.
 pub type DocumentBuild = Pin<Box<dyn Future<Output = Result<Opened, DocError>>>>;
-
-impl ProductRefusal for SlidesRefusal {
-    fn message(&self) -> Message {
-        match self {
-            SlidesRefusal::NotAPresentationFolder { name } => Message::new(
-                keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
-                Args::new().text("name", name),
-            ),
-            SlidesRefusal::UnreadablePptx { reason } => Message::new(
-                keys::VIEWER_OPEN_PPTX,
-                Args::new().message("reason", reason.clone()),
-            ),
-            SlidesRefusal::NotAPresentation { name } => Message::new(
-                keys::VIEWER_OPEN_NOT_A_PRESENTATION,
-                Args::new().text("name", name),
-            ),
-        }
-    }
-
-    fn again(&self) -> OpenAgain {
-        match self {
-            SlidesRefusal::NotAPresentationFolder { .. } => OpenAgain::Folder,
-            SlidesRefusal::UnreadablePptx { .. } | SlidesRefusal::NotAPresentation { .. } => {
-                OpenAgain::File
-            }
-        }
-    }
-
-    fn code(&self) -> (&'static str, Option<String>) {
-        match self {
-            SlidesRefusal::NotAPresentationFolder { name } => {
-                ("not-a-presentation-folder", Some(name.clone()))
-            }
-            SlidesRefusal::UnreadablePptx { .. } => ("unreadable-pptx", None),
-            SlidesRefusal::NotAPresentation { name } => ("not-a-presentation", Some(name.clone())),
-        }
-    }
-
-    fn boxed(&self) -> Box<dyn ProductRefusal> {
-        Box::new(self.clone())
-    }
-
-    fn same(&self, other: &dyn ProductRefusal) -> bool {
-        other.as_any().downcast_ref::<SlidesRefusal>() == Some(self)
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-impl From<SlidesRefusal> for OpenRefusal {
-    fn from(refusal: SlidesRefusal) -> Self {
-        OpenRefusal::Product(Box::new(refusal))
-    }
-}
 
 impl OpenRefusal {
     /// The product's refusal, when it is a `T`.
@@ -425,7 +357,7 @@ impl App {
 pub trait RefusalCore: AppHooks {
     /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
     /// shown ([`Session::view_pptx`]), and says whether it opened; a package the import
-    /// refuses keeps what was shown and is answered with [`OpenRefusal::from(SlidesRefusal::UnreadablePptx)`].
+    /// refuses keeps what was shown and is answered with the product's refusal of an unreadable package.
     /// The desktop passes the file ([`PackageOrigin::File`]), whose binary parts are read
     /// from it again when they are loaded; the browser passes the bytes it was given.
     fn open_pptx(
@@ -504,7 +436,7 @@ pub trait RefusalCore: AppHooks {
     /// Opens the file named `name` whose `bytes` the app was given (picked or dropped in the
     /// browser) in place of what was shown: a PPTX package as [`Viewer::open_pptx`] does
     /// within [`READ_LIMITS`]; any other file is answered with
-    /// [`OpenRefusal::from(SlidesRefusal::NotAPresentation)`]. Says whether it opened.
+    /// the product's refusal of a file that is not its document. Says whether it opened.
     fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
         self.open_bytes_from(name, bytes, fonts, None)
     }
@@ -545,7 +477,7 @@ pub trait RefusalCore: AppHooks {
     /// Opens the files of the folder named `name`, read into memory by their paths below it,
     /// as a view session in place of what was shown ([`Session::view_files`]); a folder
     /// without the deck module ([`ENTRY`]) is answered with
-    /// [`OpenRefusal::from(SlidesRefusal::NotAPresentationFolder)`]. Says whether it opened.
+    /// the product's refusal of a folder that is not its document. Says whether it opened.
     fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
         self.open_files_from(name, files, fonts, None)
     }
