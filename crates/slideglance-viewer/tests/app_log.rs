@@ -6,13 +6,13 @@
 
 mod support;
 
-use slideglance_viewer::app_data::VIEWER;
 use std::fs;
 use std::path::Path;
 
 use slideglance_viewer::app_data::AppData;
-use slideglance_viewer::app_log::{AppLog, LOG_FILE, LOG_FILES_KEPT};
-use slideglance_viewer::window_place::{WindowPlaces, WindowTracker};
+use slideglance_viewer::app_data::VIEWER;
+use typecore_app::app_log::{AppLog, LOG_FILES_KEPT, log_file};
+use typecore_app::window_place::{WindowPlaces, WindowTracker};
 
 /// The file bound the test installs the log with, small enough to roll it over many times.
 const BOUND: u64 = 4096;
@@ -38,7 +38,7 @@ fn files(dir: &Path) -> Vec<(String, u64)> {
 #[test]
 fn a_refused_save_reaches_the_log_and_the_log_stays_bounded() {
     let dir = support::scratch("app-log");
-    let log = AppLog::install_bounded(&dir.join("app-data"), BOUND).unwrap();
+    let log = AppLog::install_bounded(&VIEWER, &dir.join("app-data"), BOUND).unwrap();
 
     // App data whose folder is a file: the places cannot be saved.
     let blocked = dir.join("blocked");
@@ -46,7 +46,7 @@ fn a_refused_save_reaches_the_log_and_the_log_stays_bounded() {
     let mut tracker = WindowTracker::new(WindowPlaces::default());
     assert!(tracker.save(&AppData::new(VIEWER, blocked)).is_err());
     log.flush();
-    let text = fs::read_to_string(log.dir().join(LOG_FILE)).unwrap();
+    let text = fs::read_to_string(log.dir().join(log_file(&VIEWER))).unwrap();
     assert!(
         text.contains("the window places were not saved"),
         "the log holds {text:?}"
@@ -66,7 +66,7 @@ fn a_refused_save_reaches_the_log_and_the_log_stays_bounded() {
         assert!(found.len() <= LOG_FILES_KEPT + 1, "the log keeps {found:?}");
         assert!(total <= room, "the log holds {total} bytes: {found:?}");
         assert!(
-            found.iter().any(|(name, _)| name == LOG_FILE),
+            found.iter().any(|(name, _)| *name == log_file(&VIEWER)),
             "no file is being written: {found:?}"
         );
         counts.push(found.len());

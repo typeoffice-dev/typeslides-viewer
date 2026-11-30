@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_viewer::Viewer;
-use slideglance_viewer::app_log::{AppLog, LOG_FILE};
+use slideglance_viewer::app_data::VIEWER;
 use support::{pptx_in, scratch, viewer_in};
+use typecore_app::app_log::{AppLog, log_file};
 
 fn frame(ctx: &Context, v: &mut Viewer) {
     let input = RawInput {
@@ -28,7 +29,7 @@ fn frame(ctx: &Context, v: &mut Viewer) {
 #[test]
 fn a_pptx_that_cannot_be_imported_again_keeps_its_slides_and_says_why_in_the_log_only() {
     let dir = scratch("rules-b-applog");
-    let log = AppLog::install_bounded(&dir.join("app-data"), 1 << 20).unwrap();
+    let log = AppLog::install_bounded(&VIEWER, &dir.join("app-data"), 1 << 20).unwrap();
     let file = pptx_in(&dir, "deck.pptx");
     let ctx = Context::default();
     let mut v = viewer_in(&dir);
@@ -40,7 +41,7 @@ fn a_pptx_that_cannot_be_imported_again_keeps_its_slides_and_says_why_in_the_log
     let end = Instant::now() + Duration::from_secs(60);
     let read = |log: &AppLog| {
         log.flush();
-        std::fs::read_to_string(log.dir().join(LOG_FILE)).unwrap_or_default()
+        std::fs::read_to_string(log.dir().join(log_file(&VIEWER))).unwrap_or_default()
     };
     // A PPTX file saved again waits for 「새로 고침」 before it is read again.
     while !v.refresh_waiting() {

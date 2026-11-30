@@ -14,8 +14,8 @@ use slideglance_viewer::Viewer;
 use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::commands::{Command, commands};
 use slideglance_viewer::settings::Startup;
-use slideglance_viewer::window_place::WindowPlaces;
 use typecore_app::font_store::FontStore;
+use typecore_app::window_place::WindowPlaces;
 use typecore_commands::CoreCommand;
 
 use crate::dialogs::Answered;

@@ -54,6 +54,8 @@ pub const SLIDEGLANCE: AppIdentity = AppIdentity {
     open_extensions: &PPTX_EXTENSIONS,
     recent_kinds: &[FOLDER, PPTX],
     earlier: &[],
+    log_stem: "slideglance",
+    window_document: "slideglance-window.json",
 };
 
 /// The name a PDF exported from the presentation named `presentation` takes: the

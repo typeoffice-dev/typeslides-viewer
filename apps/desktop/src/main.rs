@@ -64,7 +64,7 @@ fn main() -> RunResult {
     let options = NativeOptions {
         viewport: desktop::viewport(viewer.window_title().as_str(), &places),
         // The windows' places are kept in the app data the viewer shares with the editor
-        // ([`WindowTracker`](slideglance_viewer::window_place::WindowTracker)), never in a store
+        // ([`WindowTracker`](typecore_app::window_place::WindowTracker)), never in a store
         // of eframe's own.
         persist_window: false,
         // The viewer does not take the keyboard itself when it starts: opened from the Finder
@@ -180,11 +180,11 @@ mod desktop {
     use crate::dialog_language;
     use slideglance_viewer::about::APP_ICON_PNG;
     use slideglance_viewer::app_data::{AppData, VIEWER};
-    use slideglance_viewer::app_log::AppLog;
     use slideglance_viewer::font_fetch::FONT_USER_AGENT;
-    use slideglance_viewer::window_place::{WindowPlaces, read_places};
+    use typecore_app::app_log::AppLog;
     use typecore_app::font_fetch::HttpTransport;
     use typecore_app::font_store::FontStore;
+    use typecore_app::window_place::{WindowPlaces, read_places};
 
     use crate::about::ABOUT;
     use crate::displays::Displays;
@@ -287,7 +287,7 @@ mod desktop {
     /// standard error since no log takes it.
     pub fn app_log() -> Option<AppLog> {
         let data = AppData::system(VIEWER)?;
-        AppLog::install(data.dir())
+        AppLog::install(&VIEWER, data.dir())
             .map_err(|why| eprintln!("slideglance-viewer: the app's log is not written: {why}"))
             .ok()
     }
@@ -320,7 +320,7 @@ mod desktop {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use slideglance_viewer::commands::Command;
-    use slideglance_viewer::window_place::WindowPlaces;
+    use typecore_app::window_place::WindowPlaces;
     use typecore_commands::CoreCommand;
 
     /// The window answers 「열기」 with its dialog, so the command runs from the start.

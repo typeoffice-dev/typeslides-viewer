@@ -53,8 +53,6 @@ extern crate self as slideglance_viewer;
 pub mod about;
 mod animations;
 pub mod app_data;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod app_log;
 pub mod build_state;
 pub mod changed;
 mod clip;
@@ -120,8 +118,6 @@ mod variants;
 pub mod web_media;
 #[cfg(target_arch = "wasm32")]
 pub mod web_page;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod window_place;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod windows;
 

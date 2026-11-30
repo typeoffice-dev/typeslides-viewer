@@ -19,6 +19,8 @@ use typecore_app::font_fetch::FontOrigin;
 pub const VIEWER: AppIdentity = AppIdentity {
     name: "SlideGlance Viewer",
     bundle_id: "dev.slideglance.viewer",
+    log_stem: "viewer",
+    window_document: "viewer-window.json",
     ..SLIDEGLANCE
 };
 

@@ -17,11 +17,8 @@
 use egui::{Pos2, Vec2, ViewportCommand, ViewportInfo, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-use crate::app_data::{AppData, AppDataError, Document, Loaded};
-
-/// The name of the window places document in the app data, the viewer's own: the editor keeps
-/// its window apart.
-pub const WINDOW_FILE: &str = "viewer-window.json";
+use typecore_apphost::app_data::{AppData, AppDataError, Document, Loaded};
+use typecore_apphost::identity::AppIdentity;
 
 /// The schema version of the window places document this build reads and writes.
 pub const WINDOW_SCHEMA: u32 = 1;
@@ -138,7 +135,9 @@ impl WindowPlaces {
 }
 
 impl Document for WindowPlaces {
-    const NAME: &'static str = WINDOW_FILE;
+    fn name(identity: &AppIdentity) -> &'static str {
+        identity.window_document
+    }
     const SCHEMA: u32 = WINDOW_SCHEMA;
 
     /// Keeps the first place of each display, sound ones only, then the newest [`PLACES_MAX`].
@@ -334,7 +333,22 @@ impl WindowTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_data::{Fallback, VIEWER};
+    use typecore_apphost::app_data::Fallback;
+    use typecore_apphost::identity::AppIdentity;
+
+    /// The app the tests keep their windows for.
+    const TEST_APP: AppIdentity = AppIdentity {
+        name: "Test App",
+        bundle_id: "dev.test.app",
+        data_folder: "TestApp",
+        document_dir: ".test-app",
+        default_stem: "document",
+        open_extensions: &[],
+        recent_kinds: &[],
+        earlier: &[],
+        log_stem: "test-app",
+        window_document: "test-app-window.json",
+    };
     use egui::Rect;
 
     const LAPTOP: Display = Display {
@@ -527,8 +541,8 @@ mod tests {
             std::fs::remove_dir_all(&dir).unwrap();
         }
         std::fs::create_dir_all(&dir).unwrap();
-        let data = AppData::new(VIEWER, dir.clone());
-        std::fs::write(dir.join(WINDOW_FILE), "{ broken").unwrap();
+        let data = AppData::new(TEST_APP, dir.clone());
+        std::fs::write(dir.join(TEST_APP.window_document), "{ broken").unwrap();
         let loaded = read_places(&data);
         assert_eq!(loaded.value, WindowPlaces::default());
         assert!(matches!(loaded.fallback, Some(Fallback::Damaged(_))));
@@ -537,11 +551,11 @@ mod tests {
         tracker.track(&info(Some(LAPTOP), (10.0, 10.0), (800.0, 600.0)));
         tracker.track(&info(Some(LAPTOP), (20.0, 10.0), (800.0, 600.0)));
         assert!(tracker.unsaved());
-        std::fs::remove_file(dir.join(WINDOW_FILE)).unwrap();
-        std::fs::create_dir_all(dir.join(WINDOW_FILE).join("in-the-way")).unwrap();
+        std::fs::remove_file(dir.join(TEST_APP.window_document)).unwrap();
+        std::fs::create_dir_all(dir.join(TEST_APP.window_document).join("in-the-way")).unwrap();
         assert!(matches!(tracker.save(&data), Err(AppDataError::Io(_))));
         assert!(tracker.unsaved(), "a failed save is tried again");
-        std::fs::remove_dir_all(dir.join(WINDOW_FILE)).unwrap();
+        std::fs::remove_dir_all(dir.join(TEST_APP.window_document)).unwrap();
         tracker.save(&data).unwrap();
         assert!(!tracker.unsaved());
         assert_eq!(read_places(&data).value, *tracker.places());
@@ -559,7 +573,7 @@ mod tests {
             std::fs::remove_dir_all(&dir).unwrap();
         }
         std::fs::create_dir_all(&dir).unwrap();
-        let data = AppData::new(VIEWER, dir.clone());
+        let data = AppData::new(TEST_APP, dir.clone());
         let mut first = WindowTracker::new(WindowPlaces::default());
         let mut second = WindowTracker::new(WindowPlaces::default());
         first.track(&info(Some(MONITOR), (100.0, 80.0), (1200.0, 760.0)));

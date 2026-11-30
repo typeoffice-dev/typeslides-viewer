@@ -16,6 +16,7 @@
 //! written whole: on the desktop through a temporary file renamed over the file, so a reader in
 //! the other app never sees half a file and a failed write leaves the file as it was.
 
+use std::any::TypeId;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io;
 #[cfg(not(target_arch = "wasm32"))]
@@ -27,9 +28,10 @@ use serde::{Deserialize, Serialize};
 use crate::identity::AppIdentity;
 
 /// A document the app data holds.
-pub trait Document: Serialize + Readable + Default + Clone {
-    /// Its file name in the app data folder, and its key in the browser's storage.
-    const NAME: &'static str;
+pub trait Document: Serialize + Readable + Default + Clone + 'static {
+    /// Its file name in the app data folder, and its key in the browser's storage, for the app
+    /// of `identity`.
+    fn name(identity: &AppIdentity) -> &'static str;
     /// The schema version this build reads and writes.
     const SCHEMA: u32;
 
@@ -153,7 +155,7 @@ impl AppData {
     /// and its defaults with the reason when the stored copy does not read.
     #[must_use]
     pub fn load<D: Document>(&self) -> Loaded<D> {
-        let (value, fallback) = match self.read(D::NAME) {
+        let (value, fallback) = match self.read(D::name(&self.identity)) {
             Ok(None) => (D::default(), None),
             Ok(Some(text)) => match parse::<D>(&text, &self.identity) {
                 Ok(value) => (value, None),
@@ -175,7 +177,7 @@ impl AppData {
     /// document from being stored; the stored copy is left as it was.
     pub fn save<D: Document>(&self, document: &D) -> Result<(), AppDataError> {
         // A copy that does not read is replaced; only a newer app's readable copy is kept.
-        if let Ok(Some(text)) = self.read(D::NAME)
+        if let Ok(Some(text)) = self.read(D::name(&self.identity))
             && let Ok(stored) = serde_json::from_str::<SchemaOnly>(&text)
             && stored.schema > D::SCHEMA
         {
@@ -190,7 +192,7 @@ impl AppData {
             document: &document,
         };
         let text = serde_json::to_string_pretty(&stored).map_err(AppDataError::Encode)?;
-        self.write(D::NAME, &text)
+        self.write(D::name(&self.identity), &text)
     }
 }
 
@@ -305,8 +307,8 @@ fn key(identity: &AppIdentity, name: &str) -> String {
 /// the document is saved.
 #[derive(Debug)]
 pub struct DataNotices<M> {
-    fallen: Vec<(&'static str, M)>,
-    unsaved: Vec<(&'static str, M)>,
+    fallen: Vec<(TypeId, M)>,
+    unsaved: Vec<(TypeId, M)>,
 }
 
 impl<M> Default for DataNotices<M> {
@@ -327,9 +329,9 @@ impl<M> DataNotices<M> {
         fallback: Option<&Fallback>,
         word: impl FnOnce(&Fallback) -> M,
     ) {
-        self.fallen.retain(|(name, _)| *name != D::NAME);
+        self.fallen.retain(|(name, _)| *name != TypeId::of::<D>());
         if let Some(fallback) = fallback {
-            self.fallen.push((D::NAME, word(fallback)));
+            self.fallen.push((TypeId::of::<D>(), word(fallback)));
         }
     }
 
@@ -341,13 +343,13 @@ impl<M> DataNotices<M> {
         result: &Result<(), AppDataError>,
         word: impl FnOnce() -> M,
     ) {
-        self.unsaved.retain(|(name, _)| *name != D::NAME);
+        self.unsaved.retain(|(name, _)| *name != TypeId::of::<D>());
         match result {
             // The stored copy is this build's now: what fell back is gone.
-            Ok(()) => self.fallen.retain(|(name, _)| *name != D::NAME),
+            Ok(()) => self.fallen.retain(|(name, _)| *name != TypeId::of::<D>()),
             // A newer app's copy is kept on purpose; the bar of its fallback says so.
             Err(AppDataError::Newer { .. }) => {}
-            Err(_) => self.unsaved.push((D::NAME, word())),
+            Err(_) => self.unsaved.push((TypeId::of::<D>(), word())),
         }
     }
 
@@ -389,7 +391,9 @@ mod tests {
     }
 
     impl Document for Probe {
-        const NAME: &'static str = "probe.json";
+        fn name(_identity: &AppIdentity) -> &'static str {
+            "probe.json"
+        }
         const SCHEMA: u32 = 3;
         fn bound(&mut self) {
             self.items.truncate(4);

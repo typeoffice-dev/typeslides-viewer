@@ -22,4 +22,5 @@ typecore-panels.workspace = true
 url.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flexi_logger.workspace = true
 ureq.workspace = true
