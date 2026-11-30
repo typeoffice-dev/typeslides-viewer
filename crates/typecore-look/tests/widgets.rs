@@ -21,11 +21,12 @@ use egui::{Color32, FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use slideglance_font::AppFonts;
+use typecore_apphost::appearance::Appearance;
 use typecore_l10n::{Args, Key, Language, Localizer, ScreenText};
 use typecore_look::form::{Form, InputKind};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use typecore_look::widgets::page::{info_page, info_page_with_side};
-use typecore_look::widgets::{AboutCard, Crumb, LicenseRow, LicenseTable};
+use typecore_look::widgets::{AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable};
 use typecore_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextItem, ContextRow, Dialog, DialogButton, DialogHost,
     DialogKind, DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind,
@@ -1024,6 +1025,25 @@ fn setting_groups_snapshot() {
             });
     });
     finish(&mut h, "setting_groups");
+}
+
+/// The personal settings group: its one checkbox 「어둡게 모드 끄기」 unchecked while the screens
+/// follow the system, checked once they are drawn light.
+#[test]
+fn appearance_group_snapshot() {
+    let mut h = harness(1000.0, 230.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                AppearanceGroup::new(look, l10n, Appearance::System).show(ui);
+                AppearanceGroup::new(look, l10n, Appearance::Light).show(ui);
+            });
+    });
+    finish(&mut h, "appearance_group");
 }
 
 /// The keyboard sheet's cards side by side, a long list of keys wrapping in its cap, a row of
@@ -2422,6 +2442,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("color_picker", &["ColorPicker"]),
     ("settings_rows", &["SettingRow"]),
     ("setting_groups", &["SettingGroup", "SettingRow"]),
+    ("appearance_group", &["AppearanceGroup"]),
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
     ("side_menu", &["SideMenu", "WindowLayout"]),
     ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
