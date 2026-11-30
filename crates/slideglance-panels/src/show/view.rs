@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
-    ViewportCommand, WidgetInfo, vec2,
+    WidgetInfo, vec2,
 };
 use slideglance_canvas::{Canvas, PlayedScene, SlideDrawer};
 use slideglance_draw::{Jump, Link, NodeKey};
@@ -830,15 +830,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             _ => return,
         };
         let answer = layout.title_bar::<ShowSlot>(bar);
-        if let Some(slot) = answer.pressed {
+        if let Some(slot) = answer.move_window(ctx) {
             self.press(slot);
-        }
-        if answer.drag_started {
-            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
-        }
-        if answer.double_clicked {
-            let zoomed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-            ctx.send_viewport_cmd(ViewportCommand::Maximized(!zoomed));
         }
     }
 
