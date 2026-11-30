@@ -880,11 +880,13 @@ impl AppHooks for Viewer {
     }
 
     fn refresh_font_report(&mut self) {
+        let mut report = std::mem::take(self.app.font_report_mut());
         font_report::refresh_font_report(
-            &mut self.app.font_report,
-            self.app.shown.as_ref(),
+            &mut report,
+            self.app.shown(),
             self.slides.deck_view.canvas.cache(),
         );
+        *self.app.font_report_mut() = report;
     }
 
     fn frame_tick(&mut self, ctx: &Context) {
@@ -1247,8 +1249,8 @@ impl Viewer {
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
         self.slides.locator_bar = None;
-        self.app.open_notice = None;
-        self.app.font_downloads.later = false;
+        *self.app.open_notice_mut() = None;
+        self.app.font_downloads_mut().later = false;
         self.slides.deck_view.picked.clear();
         self.slides.hide_bar = None;
         self.slides.skipped_bar = None;
@@ -1260,13 +1262,13 @@ impl Viewer {
         self.slides.ink_memory_told = false;
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.app.waking = false;
-            self.app.refresh = Refresh::default();
+            *self.app.waking_mut() = false;
+            *self.app.refresh_mut() = Refresh::default();
         }
         // A window opened by 「새 창」 shows its slide in the normal view whatever view the
         // setting opens a presentation in.
         #[cfg(not(target_arch = "wasm32"))]
-        let started = self.app.windows.take_start_slide();
+        let started = self.app.windows_mut().take_start_slide();
         #[cfg(target_arch = "wasm32")]
         let started: Option<usize> = None;
         #[cfg_attr(target_arch = "wasm32", allow(clippy::unnecessary_literal_unwrap))]
@@ -1290,14 +1292,14 @@ impl Viewer {
         self.slides.deck_view.changed.clear();
         self.slides.deck_view.notes.open = self.slides.settings.show_notes;
         self.slides.deck_view.comments = CommentsPane::default();
-        self.app.message = None;
+        *self.app.message_mut() = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
         // ones before, [`App::open_path`]): a path that is none named after it on the
         // command line, which stays told over it.
-        self.app.reading = None;
-        self.app.named = None;
+        *self.app.reading_mut() = None;
+        *self.app.named_mut() = None;
         self.slides.slide_problem = None;
-        self.app.notice = None;
+        *self.app.notice_mut() = None;
         self.slides.fitted = None;
         self.slides.deck_view.canvas = CanvasState::default();
         if let (OpenZoom::Last, Some(scale)) = (
@@ -1342,21 +1344,16 @@ impl Viewer {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(thread) = &self.app.thread {
+        if let Some(thread) = &self.app.thread() {
             // The thread builds and sends the build, which is shown when it lands: the
             // window's own build, no change from outside.
             thread.rebuild();
             self.app.expect_own_build(true);
             return;
         }
-        if let Some(session) = &mut self.app.session {
+        if let Some(session) = self.app.session_mut() {
             session.faces_arrived();
-            take_shown(
-                &mut self.app.shown,
-                session,
-                self.app.l10n.language(),
-                self.app.new_shown,
-            );
+            self.app.retake_shown();
         }
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
@@ -1374,13 +1371,13 @@ impl Viewer {
     pub fn installed_fonts_changed(&mut self) {
         let now = self
             .app
-            .opening
+            .opening()
             .fonts
             .as_ref()
             .map(|fonts| fonts.installed_seen())
             .unwrap_or_default();
-        self.slides.installed_changed = Some(self.app.installed_seen.changed_families(&now));
-        self.app.installed_seen = now;
+        self.slides.installed_changed = Some(self.app.installed_seen().changed_families(&now));
+        *self.app.installed_seen_mut() = now;
         self.faces_arrived();
     }
 
@@ -1412,7 +1409,7 @@ impl Viewer {
     /// same build.
     #[must_use]
     pub fn generations(&self) -> Option<(u64, &BTreeMap<Panel, u64>)> {
-        let shown = self.app.shown.as_ref()?;
+        let shown = self.app.shown()?;
         Some((shown.generation(), self.slides.deck_view.drawn()))
     }
 
@@ -1477,7 +1474,7 @@ impl Viewer {
 
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
-        self.slides.deck_view.go_to(self.app.shown.as_ref(), index);
+        self.slides.deck_view.go_to(self.app.shown(), index);
         self.mark_hits();
     }
 
@@ -1485,7 +1482,7 @@ impl Viewer {
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
     /// deck still has.
     fn rebuilt(&mut self, own: bool) {
-        let Some(session) = &mut self.app.shown else {
+        let Some(session) = self.app.shown_mut() else {
             return;
         };
         let changes = session.take_drawn_changes();
@@ -1581,13 +1578,13 @@ impl Viewer {
     /// Gives the canvas's drawing threads the build shown ([`DeckView::share_build`]).
     #[cfg(not(target_arch = "wasm32"))]
     fn share_build(&mut self) {
-        self.slides.deck_view.share_build(self.app.shown.as_ref());
+        self.slides.deck_view.share_build(self.app.shown());
     }
 
     /// The frame's step of the pictures drawn ahead ([`DeckView::end_frame`]), urgent while
     /// a host waits for a slide's picture, and the pictures a host asked for collected.
     fn draw_ahead(&mut self, ctx: &Context) {
-        let Some(shown) = &self.app.shown else {
+        let Some(shown) = &self.app.shown() else {
             return;
         };
         let urgent = !self.slides.frame.preparing.is_empty();
@@ -1787,16 +1784,12 @@ impl Viewer {
     }
 
     fn deck(&self) -> Option<&Deck> {
-        self.app.shown.as_ref()?.built().map(|b| b.deck.as_ref())
+        self.app.shown()?.built().map(|b| b.deck.as_ref())
     }
 
     /// The deck shown, shared.
     fn deck_arc(&self) -> Option<Arc<Deck>> {
-        self.app
-            .shown
-            .as_ref()?
-            .built()
-            .map(|b| Arc::clone(&b.deck))
+        self.app.shown()?.built().map(|b| Arc::clone(&b.deck))
     }
 }
 
@@ -1866,6 +1859,192 @@ pub(crate) fn adopt_snapshot(
     match shown {
         Some(shown) => shown.update(snapshot),
         None => *shown = Some(make(snapshot, render_language(language))),
+    }
+}
+
+impl App {
+    /// The PDF export a desktop window runs: its dialog, its thread and its bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub(crate) fn export(&self) -> &export::Export {
+        &self.export
+    }
+
+    /// The window's one dialog host and one message bar host.
+    #[must_use]
+    pub(crate) fn hosts(&self) -> &hosts::Hosts {
+        &self.hosts
+    }
+
+    /// The installed faces the shown slides were drawn with, which an installed font change
+    /// is compared with ([`Viewer::installed_fonts_changed`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub(crate) fn installed_seen(&self) -> &InstalledSeen {
+        &self.installed_seen
+    }
+
+    /// The name of the presentation shown when it was opened from memory, by the name of the
+    /// file or folder it was read from.
+    #[must_use]
+    pub(crate) fn named(&self) -> &Option<String> {
+        &self.named
+    }
+
+    /// What is open, the recent list and how opening the last chosen path went.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub(crate) fn opening(&self) -> &opening::Opening {
+        &self.opening
+    }
+
+    /// The presentation chosen and being read, until it opens or is refused.
+    #[must_use]
+    pub(crate) fn reading(&self) -> &Option<refusal::Reading> {
+        &self.reading
+    }
+
+    /// Why the last presentation chosen was not opened.
+    #[must_use]
+    pub(crate) fn refusal(&self) -> &Option<refusal::OpenRefusal> {
+        &self.refusal
+    }
+
+    /// The session of a presentation opened from a path, on a thread of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub(crate) fn thread(&self) -> &Option<SessionThread<Message>> {
+        &self.thread
+    }
+
+    /// The room the system's window buttons take at the left of the title bar, when the app
+    /// draws the title bar itself ([`App::draw_title_bar`]).
+    #[must_use]
+    pub(crate) fn title_bar(&self) -> Option<f32> {
+        self.title_bar
+    }
+
+    /// The window's form: the input kind, the sizes it is read from, and the form this frame
+    /// ([`App::form`]).
+    #[must_use]
+    pub(crate) fn window_form(&self) -> &FormState {
+        &self.window_form
+    }
+
+    /// [`App::export`], to change.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn export_mut(&mut self) -> &mut export::Export {
+        &mut self.export
+    }
+
+    /// [`App::font_report`], to change.
+    pub(crate) fn font_report_mut(&mut self) -> &mut FontReport {
+        &mut self.font_report
+    }
+
+    /// [`App::hosts`], to change.
+    pub(crate) fn hosts_mut(&mut self) -> &mut hosts::Hosts {
+        &mut self.hosts
+    }
+
+    /// What the viewer knows of its app's windows and asked of them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn windows_mut(&mut self) -> &mut windows::Windows {
+        &mut self.windows
+    }
+
+    /// Where the documents the apps keep are read and written.
+    pub(crate) fn app_data_mut(&mut self) -> &mut Option<app_data::AppData> {
+        &mut self.app_data
+    }
+
+    /// [`App::installed_seen`], to change.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn installed_seen_mut(&mut self) -> &mut InstalledSeen {
+        &mut self.installed_seen
+    }
+
+    /// [`App::message`], to change.
+    pub(crate) fn message_mut(&mut self) -> &mut Option<Message> {
+        &mut self.message
+    }
+
+    /// [`App::named`], to change.
+    pub(crate) fn named_mut(&mut self) -> &mut Option<String> {
+        &mut self.named
+    }
+
+    /// What the app reports of something done: where an export went.
+    pub(crate) fn notice_mut(&mut self) -> &mut Option<Message> {
+        &mut self.notice
+    }
+
+    /// What opening the presentation shown tells: that it was repaired as it opened.
+    pub(crate) fn open_notice_mut(&mut self) -> &mut Option<(MessageKind, Message)> {
+        &mut self.open_notice
+    }
+
+    /// The page drawn over the view.
+    pub(crate) fn page_mut(&mut self) -> &mut Option<Page> {
+        &mut self.page
+    }
+
+    /// [`App::reading`], to change.
+    pub(crate) fn reading_mut(&mut self) -> &mut Option<refusal::Reading> {
+        &mut self.reading
+    }
+
+    /// Changes from outside wait to be applied ([`Refresh`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn refresh_mut(&mut self) -> &mut Refresh {
+        &mut self.refresh
+    }
+
+    /// [`App::refusal`], to change.
+    pub(crate) fn refusal_mut(&mut self) -> &mut Option<refusal::OpenRefusal> {
+        &mut self.refusal
+    }
+
+    /// Whether the session's watch asks the window for a frame when it takes a change.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn waking_mut(&mut self) -> &mut bool {
+        &mut self.waking
+    }
+
+    /// [`App::session`], to change.
+    pub(crate) fn session_mut(&mut self) -> Option<&mut Session> {
+        self.session.as_mut()
+    }
+
+    /// The state the app shows of the document: its snapshot, the build shown and the product's
+    /// view of them; `None` before a document is shown.
+    #[must_use]
+    pub(crate) fn shown(&self) -> Option<&Shown> {
+        self.shown.as_ref()
+    }
+
+    /// [`App::shown`], to change.
+    pub(crate) fn shown_mut(&mut self) -> Option<&mut Shown> {
+        self.shown.as_mut()
+    }
+
+    /// Takes the state shown again from the session the app owns, after the product changed
+    /// it (slides hidden, ink, a variant, faces arrived).
+    pub(crate) fn retake_shown(&mut self) {
+        if let Some(session) = &mut self.session {
+            take_shown(
+                &mut self.shown,
+                session,
+                self.l10n.language(),
+                self.new_shown,
+            );
+        }
+    }
+
+    /// The UI language and its parsed text.
+    #[must_use]
+    pub(crate) fn l10n(&self) -> &Localizer {
+        &self.l10n
     }
 }
 

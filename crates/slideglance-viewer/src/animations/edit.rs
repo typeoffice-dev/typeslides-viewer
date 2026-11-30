@@ -46,11 +46,7 @@ impl Viewer {
     /// no shape is selected or the shape cannot take one.
     fn selected_shape(&self) -> Option<EffectTarget> {
         let selected = self.slides.deck_view.canvas.edit.selected.first()?;
-        effect_target(
-            self.app.shown.as_ref()?,
-            self.slides.deck_view.slide,
-            selected,
-        )
+        effect_target(self.app.shown()?, self.slides.deck_view.slide, selected)
     }
 
     /// The edit controls of the pane for `selected`, the index of the selected row.
@@ -58,8 +54,8 @@ impl Viewer {
         if !self.slides.animations.editing || self.slides.view != View::Normal {
             return None;
         }
-        let names = effect_edit_names(&self.app.l10n);
-        let presets: Vec<ScreenText> = effect_presets_named(&self.app.l10n)
+        let names = effect_edit_names(self.app.l10n());
+        let presets: Vec<ScreenText> = effect_presets_named(self.app.l10n())
             .into_iter()
             .map(|(_, text)| text)
             .collect();
@@ -126,7 +122,7 @@ impl Viewer {
                 set(index, "duration", seconds.map(EffectValue::Number))
             }
             PaneEdit::Add(preset) => {
-                let Some(component) = effect_presets_named(&self.app.l10n)
+                let Some(component) = effect_presets_named(self.app.l10n())
                     .get(preset)
                     .map(|(name, _)| *name)
                 else {

@@ -119,20 +119,14 @@ impl Viewer {
     /// [`Viewer::export_pptx`] writes.
     #[must_use]
     pub fn holds_package(&self) -> bool {
-        self.app
-            .session
-            .as_ref()
-            .is_some_and(Session::holds_package)
+        self.app.session().is_some_and(Session::holds_package)
     }
 
     /// Whether a change is waiting to be written into the package: ink drawn or slides hidden
     /// since it was opened or last exported.
     #[must_use]
     pub fn package_changed(&self) -> bool {
-        self.app
-            .session
-            .as_ref()
-            .is_some_and(Session::package_changed)
+        self.app.session().is_some_and(Session::package_changed)
     }
 
     /// Writes the changes the presentation holds in memory only into the package it was opened
@@ -147,8 +141,7 @@ impl Viewer {
     pub fn export_pptx(&mut self) -> Result<Written, PptxExportError> {
         let session = self
             .app
-            .session
-            .as_mut()
+            .session_mut()
             .ok_or(PptxExportError::Session(SlidesError::NoPackage.into()))?;
         let mut random_failed = false;
         let written = session
@@ -165,7 +158,7 @@ impl Viewer {
     #[must_use]
     pub fn pptx_name(&self) -> String {
         self.app
-            .named
+            .named()
             .as_deref()
             .map_or_else(|| PPTX_NAME.to_string(), pptx_file_name)
     }

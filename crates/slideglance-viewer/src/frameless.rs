@@ -554,7 +554,7 @@ impl Viewer {
         self.slides.frameless.on = on;
         if on {
             self.answer_open();
-            self.app.page = None;
+            *self.app.page_mut() = None;
             if self.slides.view == View::Presenter {
                 self.set_view(View::Normal);
             }
@@ -685,7 +685,8 @@ impl Viewer {
 
     /// How many steps the slide the show stands on has; 0 with no show or on its end screen.
     fn show_steps(&mut self) -> usize {
-        let (Some(session), Some(show)) = (&self.app.shown, &mut self.slides.deck_view.show) else {
+        let (Some(session), Some(show)) = (&self.app.shown(), &mut self.slides.deck_view.show)
+        else {
             return 0;
         };
         let Some(built) = session.built() else {
@@ -710,11 +711,11 @@ impl Viewer {
     /// Turns what the frame found into events: the refusal of an open, the question a dialog
     /// asks, a request to open, a presentation opened, and the values that changed.
     fn collect_events(&mut self) {
-        match self.app.refusal.clone() {
+        match self.app.refusal().clone() {
             // A wrong password asks again, as the bar's 「암호 다시 입력…」 does.
             Some(OpenRefusal::WrongPassword { .. }) => self.ask_password_again(),
             Some(refusal) => {
-                self.app.refusal = None;
+                *self.app.refusal_mut() = None;
                 self.slides
                     .frameless
                     .push(FrameEvent::Refused(refusal_of(&refusal)));

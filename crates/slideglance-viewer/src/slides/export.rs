@@ -33,11 +33,11 @@ impl Viewer {
         if !self.pdf_export_available() || self.slides.view.is_show() {
             return;
         }
-        let Some(host) = self.app.export.host.clone() else {
+        let Some(host) = self.app.export().host.clone() else {
             self.begin_download();
             return;
         };
-        if self.app.hosts.dialogs.current().is_some() {
+        if self.app.hosts().dialogs.current().is_some() {
             return;
         }
         let defaults = match (self.opened(), self.presentation_name()) {
@@ -47,10 +47,10 @@ impl Viewer {
             },
             _ => host.defaults(),
         };
-        self.app.export.stage = Stage::Idle;
+        self.app.export_mut().stage = Stage::Idle;
         let folder = self.export_start_folder(defaults.folder);
         self.app
-            .hosts
+            .hosts_mut()
             .dialogs
             .open(ViewerDialog::Export(ExportDialog::Form(Form {
                 name: pdf_file_name(&defaults.deck_name),
@@ -65,7 +65,7 @@ impl Viewer {
     /// Whether a PDF export can start: a slide exists and none runs.
     #[must_use]
     pub fn pdf_export_available(&self) -> bool {
-        self.slide_count() > 0 && !matches!(self.app.export.stage, Stage::Running(_))
+        self.slide_count() > 0 && !matches!(self.app.export().stage, Stage::Running(_))
     }
 
     /// How many slides the dialog's check box would add, and how many pages the export has
@@ -84,15 +84,15 @@ impl Viewer {
     /// [`PdfExportError::NotBuilt`] when no presentation has built, and
     /// [`PdfExportError::Fonts`] when its faces could not be read.
     pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
-        let session = self.app.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
+        let session = self.app.shown().ok_or(PdfExportError::NotBuilt)?;
         let built = session.built().ok_or(PdfExportError::NotBuilt)?;
-        let fonts = match self.app.shown.as_ref().and_then(Shown::deck_fonts) {
+        let fonts = match self.app.shown().and_then(Shown::deck_fonts) {
             Some(Ok(fonts)) => fonts.clone(),
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {
-            notices: Notices::of(&self.app.l10n, built.deck.slides.len()),
+            notices: Notices::of(self.app.l10n(), built.deck.slides.len()),
             deck: Arc::clone(&built.deck),
             fonts,
             hidden,
@@ -104,14 +104,14 @@ impl Viewer {
     pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
         let Some(target) = form.target() else {
             self.app
-                .hosts
+                .hosts_mut()
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Form(form)));
             return;
         };
         if !form.replace && target.exists() {
             self.app
-                .hosts
+                .hosts_mut()
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Overwrite(form)));
             return;
@@ -123,22 +123,22 @@ impl Viewer {
                     PdfExportError::Fonts(_) => ExportCause::Fonts,
                     _ => ExportCause::NotBuilt,
                 };
-                self.app.export.stage = Stage::Failed(Failed { form, cause });
+                self.app.export_mut().stage = Stage::Failed(Failed { form, cause });
                 return;
             }
         };
         let total = snapshot.page_count();
         let replace = form.replace;
-        let started = self.app.export.jobs.start(
+        let started = self.app.export_mut().jobs.start(
             jobs::waker(ctx),
             "slideglance-pdf-export",
             total,
             move |control| run(&snapshot, &target, replace, control),
         );
         match started {
-            Ok(job) => self.app.export.stage = Stage::Running(Run { form, total, job }),
+            Ok(job) => self.app.export_mut().stage = Stage::Running(Run { form, total, job }),
             Err(_) => {
-                self.app.export.stage = Stage::Failed(Failed {
+                self.app.export_mut().stage = Stage::Failed(Failed {
                     form,
                     cause: ExportCause::Unstarted,
                 });

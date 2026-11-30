@@ -48,7 +48,7 @@ impl Viewer {
             Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {
                 self.window_need(when.needs)
             }
-            Need::About => self.app.about.is_some(),
+            Need::About => self.app.about().is_some(),
             Need::Package => self.holds_package(),
             Need::Trigger => trigger,
             // A text field with the keyboard copies its own selection.
@@ -363,13 +363,13 @@ impl Viewer {
         dark: bool,
     ) -> bool {
         let spec = command.spec();
-        let text = self.app.l10n.text(label.unwrap_or(spec.label));
-        let button = CommandButton::new(&self.app.look, place, command.icon(), text)
+        let text = self.app.l10n().text(label.unwrap_or(spec.label));
+        let button = CommandButton::new(self.app.look(), place, command.icon(), text)
             .on(self.checked(command))
             .enabled(self.enabled(command))
             .dark(dark)
             .keys(shortcut_text(
-                &self.app.l10n,
+                self.app.l10n(),
                 command,
                 Notation::of(ui.ctx()),
             ));

@@ -88,7 +88,7 @@ impl Viewer {
             self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Depth));
             return;
         }
-        let fonts = self.app.opening.fonts.clone();
+        let fonts = self.app.opening().fonts.clone();
         let slide = slide.map_or(0, |s| s.saturating_sub(1) as usize);
         let started = self.slides.linked_sessions.start(
             path.clone(),
@@ -121,7 +121,7 @@ impl Viewer {
                 path,
                 slide,
             } => {
-                let shown = Shown::new(*snapshot, render_language(self.app.l10n.language()));
+                let shown = Shown::new(*snapshot, render_language(self.app.l10n().language()));
                 let linked =
                     LinkedShow::new(shown, path_name(&path), slide, self.slides.images.clone());
                 // The show on screen stops where it stands under the linked one.

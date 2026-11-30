@@ -97,6 +97,6 @@ impl Viewer {
         if let Some(name) = self.presentation_name() {
             return Some(pdf_file_name(&name));
         }
-        self.app.named.as_deref().map(pdf_file_name)
+        self.app.named().as_deref().map(pdf_file_name)
     }
 }

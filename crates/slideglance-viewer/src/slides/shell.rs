@@ -32,7 +32,7 @@ impl Viewer {
         let name = self.title_name()?;
         Some(
             self.app
-                .l10n
+                .l10n()
                 .text_with(VIEWER_PRESENTER_TITLE, &Args::new().text("name", name)),
         )
     }
@@ -46,7 +46,7 @@ impl Viewer {
         let name = self.title_name()?;
         Some(
             self.app
-                .l10n
+                .l10n()
                 .text_with(VIEWER_READING_TITLE, &Args::new().text("name", name)),
         )
     }

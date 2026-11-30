@@ -15,12 +15,12 @@ use egui::{Context, Ui};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_l10n::{Args, Message};
 use typecore_look::Icon;
+use typecore_look::Look;
 use typecore_look::widgets::{Bar, BarOutcome, DialogHost, MessageHost, MessageKind, PopoverHost};
 use typecore_panels::unlocking::PasswordForm;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::SourceState;
 
-#[cfg(not(target_arch = "wasm32"))]
 use typecore_l10n::Localizer;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
@@ -170,6 +170,16 @@ fn urgency(kind: MessageKind) -> u8 {
         MessageKind::Error => 2,
         MessageKind::Warning => 1,
         MessageKind::Info => 0,
+    }
+}
+
+impl App {
+    /// The window's dialog host with the look and the localizer a dialog is drawn in, to show a
+    /// dialog of the product's own.
+    pub(crate) fn dialogs_with_look(
+        &mut self,
+    ) -> (&mut DialogHost<ViewerDialog>, &Look, &Localizer) {
+        (&mut self.hosts.dialogs, &self.look, &self.l10n)
     }
 }
 

@@ -15,7 +15,7 @@ impl Viewer {
     /// Finds `query` on every slide and in every slide's notes and shows the first hit at or
     /// after the slide shown.
     pub fn search(&mut self, query: &str) {
-        let failures = self.slides.deck_view.search(self.app.shown.as_ref(), query);
+        let failures = self.slides.deck_view.search(self.app.shown(), query);
         self.searched(failures);
     }
 
@@ -76,10 +76,10 @@ impl Viewer {
             return;
         }
         let env = PanelEnv {
-            look: &self.app.look,
-            l10n: &self.app.l10n,
-            form: self.app.window_form.form(),
-            waits: &self.app.font_downloads,
+            look: self.app.look(),
+            l10n: self.app.l10n(),
+            form: self.app.window_form().form(),
+            waits: self.app.font_downloads(),
         };
         if let Some(FindAnswer::ShowHit(i)) =
             find_results(ui, &mut self.slides.deck_view, &env, place)

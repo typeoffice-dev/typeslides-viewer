@@ -28,14 +28,14 @@ impl Viewer {
 
     /// The comments pane at the right of the window, when open and the deck has comments.
     pub(crate) fn comments_pane(&mut self, layout: &mut WindowLayout<'_>) {
-        let Some(shown) = &self.app.shown else {
+        let Some(shown) = &self.app.shown() else {
             return;
         };
         let env = PanelEnv {
-            look: &self.app.look,
-            l10n: &self.app.l10n,
-            form: self.app.window_form.form(),
-            waits: &self.app.font_downloads,
+            look: self.app.look(),
+            l10n: self.app.l10n(),
+            form: self.app.window_form().form(),
+            waits: self.app.font_downloads(),
         };
         let Some(answer) = comments_pane(layout, shown, &mut self.slides.deck_view, &env) else {
             return;
@@ -52,7 +52,7 @@ impl Viewer {
 
     /// Steps to the next thread, or the previous one, and shows it.
     fn step_thread(&mut self, forward: bool) {
-        if let Some(shown) = &self.app.shown {
+        if let Some(shown) = &self.app.shown() {
             self.slides.deck_view.step_thread(shown, forward);
         }
         self.mark_hits();
@@ -60,7 +60,7 @@ impl Viewer {
 
     /// Shows the thread `i`: its slide, and the element it points at outlined for a moment.
     pub fn show_thread(&mut self, i: usize) {
-        if let Some(shown) = &self.app.shown {
+        if let Some(shown) = &self.app.shown() {
             self.slides.deck_view.show_thread(shown, i);
         }
         self.mark_hits();

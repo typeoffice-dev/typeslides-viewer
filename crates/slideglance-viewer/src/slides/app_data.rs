@@ -14,9 +14,9 @@ impl Viewer {
         // and a copy that does not read is none (viewer.md 「상태의 소유와 한도」 글꼴 받는 곳).
         #[cfg(not(target_arch = "wasm32"))]
         self.app
-            .font_downloads
+            .font_downloads_mut()
             .set_origin(data.load::<FontOrigin>().value);
-        self.app.app_data = Some(data);
+        *self.app.app_data_mut() = Some(data);
         #[cfg(not(target_arch = "wasm32"))]
         self.recent_loaded();
         self.settings_loaded();
