@@ -113,20 +113,20 @@ impl Viewer {
         }
         let deck = self.deck_arc().ok_or(ThumbnailError::NoDeck)?;
         // Answers the host has not taken hold their pixels like requests that wait do.
-        if self.frame.thumbnails.waiting.len() + self.frame.thumbnails.ready.len()
+        if self.app.frame.thumbnails.waiting.len() + self.app.frame.thumbnails.ready.len()
             >= MAX_PIXEL_REQUESTS
         {
             return Err(ThumbnailError::Busy);
         }
-        let token = self.frame.thumbnails.next;
+        let token = self.app.frame.thumbnails.next;
         self.slides
             .deck_view
             .canvas
             .cache_mut()
             .want_pixels(&deck, index, width, priority, token)
             .map_err(refused)?;
-        self.frame.thumbnails.next += 1;
-        self.frame.thumbnails.waiting.insert(token, index);
+        self.app.frame.thumbnails.next += 1;
+        self.app.frame.thumbnails.waiting.insert(token, index);
         // The cache answers a slide it holds at once; a frame takes the answers.
         self.collect_thumbnails();
         Ok(token)
@@ -135,7 +135,7 @@ impl Viewer {
     /// Drops the request `token` that has not been answered; its answer is
     /// [`ThumbnailError::Cancelled`]. Whether there was such a request.
     pub fn cancel_thumbnail(&mut self, token: u64) -> bool {
-        if self.frame.thumbnails.waiting.remove(&token).is_none() {
+        if self.app.frame.thumbnails.waiting.remove(&token).is_none() {
             return false;
         }
         self.slides
@@ -143,7 +143,8 @@ impl Viewer {
             .canvas
             .cache_mut()
             .cancel_pixels(token);
-        self.frame
+        self.app
+            .frame
             .thumbnails
             .ready
             .push((token, Err(ThumbnailError::Cancelled)));
@@ -153,13 +154,13 @@ impl Viewer {
     /// Takes the answers made since the last call, each with the number of its request.
     pub fn take_thumbnails(&mut self) -> Vec<(u64, Result<Thumbnail, ThumbnailError>)> {
         self.collect_thumbnails();
-        std::mem::take(&mut self.frame.thumbnails.ready)
+        std::mem::take(&mut self.app.frame.thumbnails.ready)
     }
 
     /// How many requests have not been answered.
     #[must_use]
     pub fn thumbnails_waiting(&self) -> usize {
-        self.frame.thumbnails.waiting.len()
+        self.app.frame.thumbnails.waiting.len()
     }
 
     /// Moves what the cache drew since the last call to the answers.
@@ -168,7 +169,7 @@ impl Viewer {
             return;
         };
         for (token, answer) in self.slides.deck_view.canvas.cache_mut().take_pixels() {
-            let Some(index) = self.frame.thumbnails.waiting.remove(&token) else {
+            let Some(index) = self.app.frame.thumbnails.waiting.remove(&token) else {
                 continue;
             };
             let result = match answer {
@@ -183,20 +184,21 @@ impl Viewer {
                 }),
                 Err(other) => Err(refused(other)),
             };
-            self.frame.thumbnails.ready.push((token, result));
+            self.app.frame.thumbnails.ready.push((token, result));
         }
     }
 
     /// Ends every request that waits, as another presentation replaced the deck.
     pub(crate) fn supersede_thumbnails(&mut self) {
-        let waiting = std::mem::take(&mut self.frame.thumbnails.waiting);
+        let waiting = std::mem::take(&mut self.app.frame.thumbnails.waiting);
         for token in waiting.into_keys() {
             self.slides
                 .deck_view
                 .canvas
                 .cache_mut()
                 .cancel_pixels(token);
-            self.frame
+            self.app
+                .frame
                 .thumbnails
                 .ready
                 .push((token, Err(ThumbnailError::Superseded)));

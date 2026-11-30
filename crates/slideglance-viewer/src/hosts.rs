@@ -91,12 +91,12 @@ impl Viewer {
     /// Opens the presentation's dialog `dialog` in place of the one open.
     pub(crate) fn open_slides_dialog(&mut self, dialog: SlidesDialog) {
         self.slides.dialog = Some(dialog);
-        self.hosts.dialogs.open(ViewerDialog::Product);
+        self.app.hosts.dialogs.open(ViewerDialog::Product);
     }
 
     /// The presentation's dialog open, if the dialog open is one.
     pub(crate) fn slides_dialog(&self) -> Option<&SlidesDialog> {
-        match self.hosts.dialogs.current() {
+        match self.app.hosts.dialogs.current() {
             Some(ViewerDialog::Product) => self.slides.dialog.as_ref(),
             _ => None,
         }
@@ -230,7 +230,7 @@ impl Viewer {
             bars.push(bar);
         }
         #[cfg(target_os = "macos")]
-        if self.restart_notice {
+        if self.app.restart_notice {
             bars.push((
                 Source::Restart,
                 Bar::new(
@@ -240,13 +240,13 @@ impl Viewer {
                 .closable(),
             ));
         }
-        if let Some(message) = self.data_notices.unsaved() {
+        if let Some(message) = self.app.data_notices.unsaved() {
             bars.push((
                 Source::Unsaved,
                 Bar::new(MessageKind::Warning, message.clone()).closable(),
             ));
         }
-        if let Some(message) = &self.fonts_problem {
+        if let Some(message) = &self.app.fonts_problem {
             bars.push((
                 Source::Fonts,
                 Bar::new(MessageKind::Error, message.clone())
@@ -277,22 +277,22 @@ impl Viewer {
             )),
             None => {}
         }
-        if self.slow_origin {
+        if self.app.slow_origin {
             bars.push((
                 Source::SlowOrigin,
                 Bar::new(MessageKind::Warning, keys::VIEWER_WEB_SLOW_ORIGIN).closable(),
             ));
         }
-        if let Some(message) = self.data_notices.fallen() {
+        if let Some(message) = self.app.data_notices.fallen() {
             bars.push((
                 Source::Fallen,
                 Bar::new(MessageKind::Info, message.clone()).closable(),
             ));
         }
-        if let Some((kind, message)) = &self.locator_bar {
+        if let Some((kind, message)) = &self.app.locator_bar {
             bars.push((Source::Locator, Bar::new(*kind, message.clone()).closable()));
         }
-        if let Some((kind, message)) = &self.open_notice {
+        if let Some((kind, message)) = &self.app.open_notice {
             bars.push((Source::Opened, Bar::new(*kind, message.clone()).closable()));
         }
         if let Some((kind, message)) = &self.slides.hide_bar {
@@ -304,7 +304,7 @@ impl Viewer {
         if let Some((kind, message)) = &self.slides.ink_bar {
             bars.push((Source::Ink, Bar::new(*kind, message.clone()).closable()));
         }
-        if let Some((kind, message)) = &self.download_bar {
+        if let Some((kind, message)) = &self.app.download_bar {
             bars.push((
                 Source::Download,
                 Bar::new(*kind, message.clone()).closable(),
@@ -327,6 +327,7 @@ impl Viewer {
             // The slide being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
             // that the changed files do not build.
             let fixing = self
+                .app
                 .shown
                 .as_ref()
                 .and_then(|shown| shown.errors().iter().find_map(|e| e.slide));
@@ -375,7 +376,7 @@ impl Viewer {
                     && let Some(again) = again
                 {
                     // The app that offers folders and files apart opens the one the button names.
-                    self.open_requested = Some(OpenRequest::Again(again));
+                    self.app.open_requested = Some(OpenRequest::Again(again));
                 }
                 self.dismiss_open_refusal();
             }
@@ -394,42 +395,42 @@ impl Viewer {
                 self.run(ctx, Command::Core(CoreCommand::Open));
             }
             #[cfg(not(target_arch = "wasm32"))]
-            (Source::Gone, BarOutcome::Closed) => self.gone_closed = true,
+            (Source::Gone, BarOutcome::Closed) => self.app.gone_closed = true,
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Failed, BarOutcome::Action(BarCommand::Details)) => {
                 if let Some(problem) = self.rebuild_problem().cloned() {
-                    self.hosts.dialogs.open(ViewerDialog::Failure(problem));
+                    self.app.hosts.dialogs.open(ViewerDialog::Failure(problem));
                 }
             }
             #[cfg(target_os = "macos")]
-            (Source::Restart, BarOutcome::Closed) => self.restart_notice = false,
-            (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
-            (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
-            (Source::Locator, BarOutcome::Closed) => self.locator_bar = None,
+            (Source::Restart, BarOutcome::Closed) => self.app.restart_notice = false,
+            (Source::Unsaved, BarOutcome::Closed) => self.app.data_notices.close_unsaved(),
+            (Source::Fallen, BarOutcome::Closed) => self.app.data_notices.close_fallen(),
+            (Source::Locator, BarOutcome::Closed) => self.app.locator_bar = None,
             (Source::Hidden, BarOutcome::Closed) => self.slides.hide_bar = None,
             (Source::Skipped, BarOutcome::Closed) => self.slides.skipped_bar = None,
             (Source::Ink, BarOutcome::Closed) => self.slides.ink_bar = None,
-            (Source::Opened, BarOutcome::Closed) => self.open_notice = None,
+            (Source::Opened, BarOutcome::Closed) => self.app.open_notice = None,
             (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
-                self.fonts_problem = None;
-                self.fonts_retry = true;
+                self.app.fonts_problem = None;
+                self.app.fonts_retry = true;
             }
-            (Source::Fonts, BarOutcome::Closed) => self.fonts_problem = None,
+            (Source::Fonts, BarOutcome::Closed) => self.app.fonts_problem = None,
             (Source::Groups, BarOutcome::Action(BarCommand::FetchGroups)) => {
                 self.fetch_missing_fonts();
             }
             (Source::Groups, BarOutcome::Action(BarCommand::LaterGroups)) => {
-                self.font_downloads.later = true;
+                self.app.font_downloads.later = true;
             }
             (Source::Groups, BarOutcome::Action(BarCommand::CancelGroups)) => {
-                self.font_downloads.cancel();
+                self.app.font_downloads.cancel();
             }
             (Source::Groups, BarOutcome::Action(BarCommand::RetryGroups)) => {
-                self.font_downloads.retry();
+                self.app.font_downloads.retry();
             }
-            (Source::Groups, BarOutcome::Closed) => self.font_downloads.dismiss_failure(),
-            (Source::SlowOrigin, BarOutcome::Closed) => self.slow_origin = false,
-            (Source::Download, BarOutcome::Closed) => self.download_bar = None,
+            (Source::Groups, BarOutcome::Closed) => self.app.font_downloads.dismiss_failure(),
+            (Source::SlowOrigin, BarOutcome::Closed) => self.app.slow_origin = false,
+            (Source::Download, BarOutcome::Closed) => self.app.download_bar = None,
             _ => {}
         }
     }
@@ -439,7 +440,12 @@ impl Viewer {
     /// pressed on it; the narrow touch layout's bar above the slide area too.
     pub(crate) fn show_bar_in_flow(&mut self, ui: &mut Ui) {
         self.post_bar();
-        if let Some(outcome) = self.hosts.bars.show_in_flow(ui, &self.look, &self.l10n) {
+        if let Some(outcome) = self
+            .app
+            .hosts
+            .bars
+            .show_in_flow(ui, &self.app.look, &self.app.l10n)
+        {
             self.bar_pressed(ui.ctx(), outcome);
         }
     }
@@ -448,7 +454,7 @@ impl Viewer {
     /// pressed on it.
     pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
         self.post_bar();
-        if let Some(outcome) = self.hosts.bars.show(ui, &self.look, &self.l10n) {
+        if let Some(outcome) = self.app.hosts.bars.show(ui, &self.app.look, &self.app.l10n) {
             self.bar_pressed(ui.ctx(), outcome);
         }
     }
@@ -456,8 +462,8 @@ impl Viewer {
     /// Posts the bar [`Viewer::bar`] answers to the window's host, or clears it.
     pub(crate) fn post_bar(&mut self) {
         match self.bar() {
-            Some(bar) => self.hosts.bars.post(bar),
-            None => self.hosts.bars.clear(),
+            Some(bar) => self.app.hosts.bars.post(bar),
+            None => self.app.hosts.bars.clear(),
         }
     }
 
@@ -478,8 +484,8 @@ impl Viewer {
     /// opened (「폴더가 없어짐」 · 「PPTX 파일이 없어짐」), unless its bar was closed since it went.
     #[cfg(not(target_arch = "wasm32"))]
     fn gone_message(&self) -> Option<Message> {
-        let shown = self.shown.as_ref()?;
-        if shown.source() != SourceState::Gone || self.gone_closed {
+        let shown = self.app.shown.as_ref()?;
+        if shown.source() != SourceState::Gone || self.app.gone_closed {
             return None;
         }
         Some(Message::from(match self.opened() {
@@ -492,7 +498,7 @@ impl Viewer {
     /// `None` when the files build or nothing was built from them yet.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn rebuild_problem(&self) -> Option<&Message> {
-        let shown = self.shown.as_ref()?;
+        let shown = self.app.shown.as_ref()?;
         shown.built()?;
         shown.problem()
     }
@@ -501,11 +507,11 @@ impl Viewer {
     /// Esc close it.
     #[cfg(not(target_arch = "wasm32"))]
     fn show_failure_dialog(&mut self, ctx: &Context) {
-        let Some(ViewerDialog::Failure(problem)) = self.hosts.dialogs.current().cloned() else {
+        let Some(ViewerDialog::Failure(problem)) = self.app.hosts.dialogs.current().cloned() else {
             return;
         };
-        let (look, l10n) = (&self.look, &self.l10n);
-        self.hosts.dialogs.show(
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        self.app.hosts.dialogs.show(
             ctx,
             look,
             |_| failure_spec(l10n),

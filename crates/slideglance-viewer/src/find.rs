@@ -15,7 +15,7 @@ impl Viewer {
     /// Finds `query` on every slide and in every slide's notes and shows the first hit at or
     /// after the slide shown.
     pub fn search(&mut self, query: &str) {
-        let failures = self.slides.deck_view.search(self.shown.as_ref(), query);
+        let failures = self.slides.deck_view.search(self.app.shown.as_ref(), query);
         self.searched(failures);
     }
 
@@ -41,7 +41,7 @@ impl Viewer {
 
     /// Closes the find: the text, the hits and their marks go.
     pub fn close_find(&mut self) {
-        self.find_bar = false;
+        self.app.find_bar = false;
         self.slides.deck_view.close_find();
         self.mark_hits();
     }
@@ -51,14 +51,14 @@ impl Viewer {
     pub(crate) fn mark_hits(&mut self) {
         self.slides
             .deck_view
-            .mark(self.theme, self.slides.view.is_show());
+            .mark(self.app.theme, self.slides.view.is_show());
     }
 
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.
     pub(crate) fn follow_theme(&mut self, ui: &Ui) {
         let theme: Theme = ui.ctx().theme();
-        if theme != self.theme {
-            self.theme = theme;
+        if theme != self.app.theme {
+            self.app.theme = theme;
             self.mark_hits();
         }
     }
@@ -76,10 +76,10 @@ impl Viewer {
             return;
         }
         let env = PanelEnv {
-            look: &self.look,
-            l10n: &self.l10n,
-            form: self.window_form.form(),
-            waits: &self.font_downloads,
+            look: &self.app.look,
+            l10n: &self.app.l10n,
+            form: self.app.window_form.form(),
+            waits: &self.app.font_downloads,
         };
         if let Some(FindAnswer::ShowHit(i)) =
             find_results(ui, &mut self.slides.deck_view, &env, place)

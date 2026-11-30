@@ -76,7 +76,7 @@ impl Viewer {
         ) {
             return;
         }
-        if self.frame.on {
+        if self.app.frame.on {
             self.link_to_host(ctx, link);
             return;
         }
@@ -97,7 +97,7 @@ impl Viewer {
             Follow::Web(address) => {
                 // With links "open" the embed opens a web address itself, as the framed viewer
                 // does; the host is told either way.
-                if self.frame.links_open {
+                if self.app.frame.links_open {
                     open_web(ctx, &address);
                 }
                 LinkEvent {
@@ -137,7 +137,7 @@ impl Viewer {
                 },
             },
         };
-        self.frame.push(FrameEvent::Link(event));
+        self.app.frame.push(FrameEvent::Link(event));
     }
 
     /// Moves the show as `jump` asks, through the show's playback, which keeps its route.
@@ -190,8 +190,8 @@ impl Viewer {
         let Some(SlidesDialog::Link(open)) = self.slides_dialog().cloned() else {
             return;
         };
-        let (look, l10n) = (&self.look, &self.l10n);
-        let outcome = self.hosts.dialogs.show(
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let outcome = self.app.hosts.dialogs.show(
             ctx,
             look,
             |_| link_spec(l10n, &open),

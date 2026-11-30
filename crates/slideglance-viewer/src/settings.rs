@@ -362,30 +362,30 @@ impl Viewer {
     /// The language the user chose, `None` for the system language.
     #[must_use]
     pub fn chosen_language(&self) -> Option<Language> {
-        self.language_choice.chosen()
+        self.app.language_choice.chosen()
     }
 
     /// The language the system's languages give ([`Viewer::set_system_languages`]).
     #[must_use]
     pub fn system_language(&self) -> Language {
-        choose(self.system_languages.iter().map(String::as_str))
+        choose(self.app.system_languages.iter().map(String::as_str))
     }
 
     /// Gives the system's languages, most wanted first (desktop: `sys-locale`, web:
     /// `navigator.languages`), and shows the UI in the language the user chose, or in the one
     /// they give when the user chose none.
     pub fn set_system_languages(&mut self, languages: Vec<String>) {
-        self.system_languages = languages;
+        self.app.system_languages = languages;
         self.apply_language();
     }
 
     /// Reads the settings and the display language from the app data and applies them.
     pub(crate) fn settings_loaded(&mut self) {
         self.slides.settings = self.data_loaded::<Settings>();
-        self.language_choice = self.data_loaded::<DisplayLanguage>();
+        self.app.language_choice = self.data_loaded::<DisplayLanguage>();
         // An app that gave no system languages and has no language chosen keeps the language
         // it set ([`Viewer::set_language`]).
-        if self.language_choice.chosen().is_some() || !self.system_languages.is_empty() {
+        if self.app.language_choice.chosen().is_some() || !self.app.system_languages.is_empty() {
             self.apply_language();
         }
         self.apply_recent_count();
@@ -394,6 +394,7 @@ impl Viewer {
     /// Shows the UI in the language chosen, else the system's.
     fn apply_language(&mut self) {
         let language = self
+            .app
             .language_choice
             .chosen()
             .unwrap_or_else(|| self.system_language());
@@ -406,16 +407,16 @@ impl Viewer {
     /// frame and kept in the app data.
     pub fn choose_language(&mut self, language: Option<Language>) {
         let chosen = DisplayLanguage::of(language);
-        if chosen == self.language_choice {
+        if chosen == self.app.language_choice {
             return;
         }
-        self.language_choice = chosen;
+        self.app.language_choice = chosen;
         self.apply_language();
         #[cfg(target_os = "macos")]
         {
-            self.restart_notice = true;
+            self.app.restart_notice = true;
         }
-        let saved = self.language_choice.clone();
+        let saved = self.app.language_choice.clone();
         self.data_saved(&saved);
     }
 
@@ -446,10 +447,10 @@ impl Viewer {
     /// accessibility settings (desktop: the operating system's 「동작 줄이기」, web:
     /// `prefers-reduced-motion`); a show playing when it changes follows at once.
     pub fn set_system_motion(&mut self, reduce: bool) {
-        if self.system_motion == Some(reduce) {
+        if self.app.system_motion == Some(reduce) {
             return;
         }
-        self.system_motion = Some(reduce);
+        self.app.system_motion = Some(reduce);
         if self.slides.settings.motion == Motion::System {
             self.show_motion();
         }
@@ -458,26 +459,26 @@ impl Viewer {
     /// Whether the main input is touch, as the app reads it (web: `pointer: coarse`): the
     /// widgets that have touch sizes take them.
     pub fn set_touch_input(&mut self, touch: bool) {
-        self.window_form.set_touch_input(touch);
+        self.app.window_form.set_touch_input(touch);
     }
 
     /// Whether the device has a pointer next to touch, as the app reads it (web:
     /// `any-pointer: fine`; a desktop window has one). The setting only a pointer uses, 「쇼 도구
     /// 표시」, shows only then. A viewer starts as if it had one.
     pub fn set_pointer_device(&mut self, pointer: bool) {
-        self.pointer_device = pointer;
+        self.app.pointer_device = pointer;
     }
 
     /// Whether the device has a pointer.
     #[must_use]
     pub fn pointer_device(&self) -> bool {
-        self.pointer_device
+        self.app.pointer_device
     }
 
     /// Whether the main input is touch.
     #[must_use]
     pub fn touch_input(&self) -> bool {
-        self.window_form.touch_input()
+        self.app.window_form.touch_input()
     }
 
     /// Whether a show draws each step at its end and no transition: the settings say so, or
@@ -488,7 +489,7 @@ impl Viewer {
         match self.slides.settings.motion {
             Motion::Play => false,
             Motion::Reduce => true,
-            Motion::System => self.system_motion.unwrap_or(false),
+            Motion::System => self.app.system_motion.unwrap_or(false),
         }
     }
 

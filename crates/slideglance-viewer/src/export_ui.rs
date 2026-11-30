@@ -68,18 +68,19 @@ impl Viewer {
     /// Draws the export's dialog or question while one is open, and acts on what the user did.
     pub(crate) fn show_export_dialogs(&mut self, ctx: &Context) {
         let (hidden, shown) = self.export_counts();
-        let Some(ViewerDialog::Export(open)) = self.hosts.dialogs.current().cloned() else {
+        let Some(ViewerDialog::Export(open)) = self.app.hosts.dialogs.current().cloned() else {
             return;
         };
-        let (look, l10n) = (&self.look, &self.l10n);
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
         let variant = self
+            .app
             .shown
             .as_ref()
             .and_then(|s| combination_name(l10n, s.variants(), s.variant()));
-        let installed = self.font_report.export_warnings(l10n);
+        let installed = self.app.font_report.export_warnings(l10n);
         let product = self.slides.dialog.as_ref();
         let mut locate = None;
-        let outcome = self.hosts.dialogs.show(
+        let outcome = self.app.hosts.dialogs.show(
             ctx,
             look,
             |dialog| match dialog {
@@ -152,7 +153,7 @@ impl Viewer {
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.
         if let Some(form) = locate {
-            let title = self.l10n.text(VIEWER_PDF_DIALOG);
+            let title = self.app.l10n.text(VIEWER_PDF_DIALOG);
             self.ask_location(ctx, title.as_str(), &form);
         }
         match (outcome, open) {
@@ -161,7 +162,8 @@ impl Viewer {
             }
             (Some(DialogOutcome::Dismissed(ViewerDialog::Export(dialog))), _) => {
                 if let ExportDialog::Overwrite(form) = dialog {
-                    self.hosts
+                    self.app
+                        .hosts
                         .dialogs
                         .open(ViewerDialog::Export(ExportDialog::Form(form)));
                 }
@@ -170,10 +172,10 @@ impl Viewer {
                 // Enter runs the export as the primary button does.
                 if ctx.input(|i| i.key_pressed(egui::Key::Enter))
                     && let Some(ViewerDialog::Export(ExportDialog::Form(form))) =
-                        self.hosts.dialogs.current().cloned()
+                        self.app.hosts.dialogs.current().cloned()
                     && self.export_form_ready(&form)
                 {
-                    self.hosts.dialogs.close();
+                    self.app.hosts.dialogs.close();
                     self.submit_export(form, ctx);
                 }
             }
@@ -193,6 +195,7 @@ impl Viewer {
             (ExportDialog::Form(_), CANCEL) => {}
             (ExportDialog::Form(form), PRIMARY) => self.submit_export(form, ctx),
             (ExportDialog::Overwrite(form), CANCEL) => self
+                .app
                 .hosts
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Form(form))),
@@ -206,7 +209,7 @@ impl Viewer {
 
     /// The bar the export shows once it ended, if it did.
     pub(crate) fn export_bar(&self) -> Option<ExportBar> {
-        match &self.export.stage {
+        match &self.app.export.stage {
             Stage::Saved(done) => {
                 let args = Args::new()
                     .text("file", &done.file)
@@ -235,7 +238,7 @@ impl Viewer {
                 kind: MessageKind::Error,
                 message: Message::new(
                     VIEWER_PDF_FAILURE,
-                    Args::new().text("reason", cause_text(&self.l10n, &failed.cause)),
+                    Args::new().text("reason", cause_text(&self.app.l10n, &failed.cause)),
                 ),
                 actions: vec![(VIEWER_PDF_RETRY, ExportBarAction::Retry)],
             }),
@@ -251,7 +254,8 @@ impl Viewer {
                 l.pages
                     .iter()
                     .map(|number| {
-                        self.l10n
+                        self.app
+                            .l10n
                             .text_with(
                                 VIEWER_PDF_PAGE,
                                 &Args::new().number("number", *number as f64),
@@ -279,8 +283,8 @@ impl Viewer {
 
     /// Closes the bar the export showed once it ended.
     pub(crate) fn close_export_bar(&mut self) {
-        if matches!(self.export.stage, Stage::Saved(_) | Stage::Failed(_)) {
-            self.export.stage = Stage::Idle;
+        if matches!(self.app.export.stage, Stage::Saved(_) | Stage::Failed(_)) {
+            self.app.export.stage = Stage::Idle;
         }
     }
 
@@ -288,7 +292,7 @@ impl Viewer {
     pub(crate) fn export_bar_pressed(&mut self, action: ExportBarAction, ctx: &Context) {
         match action {
             ExportBarAction::Reveal | ExportBarAction::Open => {
-                let Stage::Saved(done) = &self.export.stage else {
+                let Stage::Saved(done) = &self.app.export.stage else {
                     return;
                 };
                 let (path, file) = (done.path.clone(), done.file.clone());
@@ -298,7 +302,7 @@ impl Viewer {
                 }
             }
             ExportBarAction::Retry => {
-                if let Stage::Failed(failed) = std::mem::take(&mut self.export.stage) {
+                if let Stage::Failed(failed) = std::mem::take(&mut self.app.export.stage) {
                     self.submit_export(failed.form, ctx);
                 }
             }

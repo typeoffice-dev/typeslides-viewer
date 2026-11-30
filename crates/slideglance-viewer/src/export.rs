@@ -379,15 +379,15 @@ impl Viewer {
     /// [`PdfExportError::NotBuilt`] when no presentation has built, and
     /// [`PdfExportError::Fonts`] when its faces could not be read.
     pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
-        let session = self.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
+        let session = self.app.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
         let built = session.built().ok_or(PdfExportError::NotBuilt)?;
-        let fonts = match self.shown.as_ref().and_then(Shown::deck_fonts) {
+        let fonts = match self.app.shown.as_ref().and_then(Shown::deck_fonts) {
             Some(Ok(fonts)) => fonts.clone(),
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {
-            notices: Notices::of(&self.l10n, built.deck.slides.len()),
+            notices: Notices::of(&self.app.l10n, built.deck.slides.len()),
             deck: Arc::clone(&built.deck),
             fonts,
             hidden,
@@ -397,20 +397,20 @@ impl Viewer {
     /// Gives the viewer the system's part of the export; from now on the toolbar's 「PDF로
     /// 내보내기」 opens the dialog instead of exporting at once.
     pub fn set_export_host(&mut self, host: Arc<dyn ExportHost>) {
-        self.export.host = Some(host);
+        self.app.export.host = Some(host);
     }
 
     /// The save dialog the export dialog's 「위치」 asked for since the last call, which the app
     /// shows after the frame and answers with [`Viewer::answer_location`]. While it is shown,
     /// 「위치」 asks for nothing more.
     pub fn take_location_request(&mut self) -> Option<LocationRequest> {
-        match std::mem::take(&mut self.export.location) {
+        match std::mem::take(&mut self.app.export.location) {
             Location::Asked(request) => {
-                self.export.location = Location::Shown;
+                self.app.export.location = Location::Shown;
                 Some(request)
             }
             other => {
-                self.export.location = other;
+                self.app.export.location = other;
                 None
             }
         }
@@ -419,15 +419,16 @@ impl Viewer {
     /// The file the user chose in the save dialog, `None` when they cancelled: the export
     /// dialog, if it is still open, takes its name and folder.
     pub fn answer_location(&mut self, chosen: Option<PathBuf>) {
-        self.export.location = Location::Idle;
+        self.app.export.location = Location::Idle;
         let (Some(chosen), Some(ViewerDialog::Export(ExportDialog::Form(form)))) =
-            (chosen, self.hosts.dialogs.current())
+            (chosen, self.app.hosts.dialogs.current())
         else {
             return;
         };
         let mut form = form.clone();
         take_location(&mut form, &chosen);
-        self.hosts
+        self.app
+            .hosts
             .dialogs
             .open(ViewerDialog::Export(ExportDialog::Form(form)));
     }
@@ -435,8 +436,8 @@ impl Viewer {
     /// Asks the app for the save dialog over `form`, titled `title`, unless one is asked for
     /// or shown already; the frame after this one takes it.
     pub(crate) fn ask_location(&mut self, ctx: &Context, title: &str, form: &Form) {
-        if self.export.location == Location::Idle {
-            self.export.location = Location::Asked(location_request(title, form));
+        if self.app.export.location == Location::Idle {
+            self.app.export.location = Location::Asked(location_request(title, form));
             ctx.request_repaint();
         }
     }
@@ -444,7 +445,7 @@ impl Viewer {
     /// Whether a PDF export can start: a slide exists and none runs.
     #[must_use]
     pub fn pdf_export_available(&self) -> bool {
-        self.slide_count() > 0 && !matches!(self.export.stage, Stage::Running(_))
+        self.slide_count() > 0 && !matches!(self.app.export.stage, Stage::Running(_))
     }
 
     /// Opens the export dialog; the one-step export without a host
@@ -454,11 +455,11 @@ impl Viewer {
         if !self.pdf_export_available() || self.slides.view.is_show() {
             return;
         }
-        let Some(host) = self.export.host.clone() else {
+        let Some(host) = self.app.export.host.clone() else {
             self.begin_download();
             return;
         };
-        if self.hosts.dialogs.current().is_some() {
+        if self.app.hosts.dialogs.current().is_some() {
             return;
         }
         let defaults = match (self.opened(), self.presentation_name()) {
@@ -468,9 +469,10 @@ impl Viewer {
             },
             _ => host.defaults(),
         };
-        self.export.stage = Stage::Idle;
+        self.app.export.stage = Stage::Idle;
         let folder = self.export_start_folder(defaults.folder);
-        self.hosts
+        self.app
+            .hosts
             .dialogs
             .open(ViewerDialog::Export(ExportDialog::Form(Form {
                 name: pdf_file_name(&defaults.deck_name),
@@ -484,7 +486,7 @@ impl Viewer {
     /// last folder a PDF was saved in, the documents folder, or the folder the presentation's
     /// own folder is in), the folder `beside` names when the setting's folder is not known.
     fn export_start_folder(&self, beside: Option<PathBuf>) -> Option<PathBuf> {
-        let last = self.export.last_folder.clone();
+        let last = self.app.export.last_folder.clone();
         match self.slides.settings.pdf_folder {
             PdfFolder::Last => last.or(beside),
             PdfFolder::Documents => dirs::document_dir().or(last).or(beside),
@@ -495,7 +497,7 @@ impl Viewer {
     /// Where the export is.
     #[must_use]
     pub fn pdf_export_stage(&self) -> ExportStage {
-        match self.hosts.dialogs.current() {
+        match self.app.hosts.dialogs.current() {
             Some(ViewerDialog::Export(ExportDialog::Form(_)) | ViewerDialog::Download(_)) => {
                 return ExportStage::Dialog;
             }
@@ -512,10 +514,10 @@ impl Viewer {
             )
             | None => {}
         }
-        match &self.export.stage {
+        match &self.app.export.stage {
             Stage::Idle => ExportStage::Idle,
             Stage::Running(run) => ExportStage::Running {
-                done: self.export.jobs.progress(run.job).map_or(0, |p| p.done),
+                done: self.app.export.jobs.progress(run.job).map_or(0, |p| p.done),
                 total: run.total,
             },
             Stage::Saved(done) => ExportStage::Saved {
@@ -530,22 +532,24 @@ impl Viewer {
     /// Drops the export of the presentation that was shown: a running one stops at its next
     /// slide, and the dialog, the question and the bar go.
     pub(crate) fn reset_export(&mut self) {
-        self.export.jobs.cancel_all();
-        self.export.stage = Stage::Idle;
-        self.hosts.dialogs.close();
+        self.app.export.jobs.cancel_all();
+        self.app.export.stage = Stage::Idle;
+        self.app.hosts.dialogs.close();
     }
 
     /// Starts the export of `form`, or asks first when its file exists and the user has not
     /// agreed to replace it.
     pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
         let Some(target) = form.target() else {
-            self.hosts
+            self.app
+                .hosts
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Form(form)));
             return;
         };
         if !form.replace && target.exists() {
-            self.hosts
+            self.app
+                .hosts
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Overwrite(form)));
             return;
@@ -557,22 +561,22 @@ impl Viewer {
                     PdfExportError::Fonts(_) => ExportCause::Fonts,
                     _ => ExportCause::NotBuilt,
                 };
-                self.export.stage = Stage::Failed(Failed { form, cause });
+                self.app.export.stage = Stage::Failed(Failed { form, cause });
                 return;
             }
         };
         let total = snapshot.page_count();
         let replace = form.replace;
-        let started = self.export.jobs.start(
+        let started = self.app.export.jobs.start(
             jobs::waker(ctx),
             "slideglance-pdf-export",
             total,
             move |control| run(&snapshot, &target, replace, control),
         );
         match started {
-            Ok(job) => self.export.stage = Stage::Running(Run { form, total, job }),
+            Ok(job) => self.app.export.stage = Stage::Running(Run { form, total, job }),
             Err(_) => {
-                self.export.stage = Stage::Failed(Failed {
+                self.app.export.stage = Stage::Failed(Failed {
                     form,
                     cause: ExportCause::Unstarted,
                 });
@@ -582,17 +586,17 @@ impl Viewer {
 
     /// Takes the end of a running export, and asks for the next look while it runs.
     pub(crate) fn poll_export(&mut self, ctx: &Context) {
-        let ends = jobs::poll(&mut self.export.jobs, ctx);
-        let Stage::Running(run) = &self.export.stage else {
+        let ends = jobs::poll(&mut self.app.export.jobs, ctx);
+        let Stage::Running(run) = &self.app.export.stage else {
             return;
         };
         let Some((_, end)) = ends.into_iter().find(|(id, _)| *id == run.job) else {
             return;
         };
-        let Stage::Running(run) = std::mem::take(&mut self.export.stage) else {
+        let Stage::Running(run) = std::mem::take(&mut self.app.export.stage) else {
             return;
         };
-        self.export.stage = match end {
+        self.app.export.stage = match end {
             JobEnd::Done(left_out) => self.finished(run.form, left_out),
             JobEnd::Failed(cause) => Stage::Failed(Failed {
                 form: run.form,
@@ -621,7 +625,7 @@ impl Viewer {
                 )
             })
             .unwrap_or_default();
-        self.export.last_folder = form.folder.clone();
+        self.app.export.last_folder = form.folder.clone();
         if self.slides.settings.pdf_open {
             self.open_export(&path, &file);
         }
@@ -635,7 +639,7 @@ impl Viewer {
 
     /// Shows `folder` in the file manager (설정 › 글꼴 「Finder에서 보기」).
     pub(crate) fn reveal_folder(&mut self, folder: &Path) {
-        let Some(host) = self.export.host.clone() else {
+        let Some(host) = self.app.export.host.clone() else {
             return;
         };
         if host.reveal(folder).is_err() {
@@ -645,7 +649,7 @@ impl Viewer {
 
     /// Shows the saved file in the file manager.
     pub(crate) fn reveal_export(&mut self, path: &Path, file: &str) {
-        let Some(host) = self.export.host.clone() else {
+        let Some(host) = self.app.export.host.clone() else {
             return;
         };
         if host.reveal(path).is_err() {
@@ -658,7 +662,7 @@ impl Viewer {
 
     /// Opens the saved file in the system's PDF app.
     pub(crate) fn open_export(&mut self, path: &Path, file: &str) {
-        let Some(host) = self.export.host.clone() else {
+        let Some(host) = self.app.export.host.clone() else {
             return;
         };
         if host.open(path).is_err() {
@@ -677,16 +681,16 @@ impl Viewer {
 
     /// The status line's progress text while an export runs.
     pub(crate) fn export_progress(&self) -> Option<ScreenText> {
-        let Stage::Running(run) = &self.export.stage else {
+        let Stage::Running(run) = &self.app.export.stage else {
             return None;
         };
         Some(
-            self.l10n.text_with(
+            self.app.l10n.text_with(
                 keys::VIEWER_PDF_PROGRESS,
                 &Args::new()
                     .number(
                         "done",
-                        self.export.jobs.progress(run.job).map_or(0, |p| p.done) as f64,
+                        self.app.export.jobs.progress(run.job).map_or(0, |p| p.done) as f64,
                     )
                     .number("total", run.total as f64),
             ),

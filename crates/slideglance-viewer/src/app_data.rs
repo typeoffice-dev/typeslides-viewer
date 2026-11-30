@@ -44,9 +44,10 @@ impl Viewer {
         // Where the groups confirmed are fetched from: the app data names a mirror or none,
         // and a copy that does not read is none (viewer.md 「상태의 소유와 한도」 글꼴 받는 곳).
         #[cfg(not(target_arch = "wasm32"))]
-        self.font_downloads
+        self.app
+            .font_downloads
             .set_origin(data.load::<FontOrigin>().value);
-        self.app_data = Some(data);
+        self.app.app_data = Some(data);
         #[cfg(not(target_arch = "wasm32"))]
         self.recent_loaded();
         self.settings_loaded();
@@ -64,18 +65,19 @@ impl Viewer {
     /// The app data, when the app gave one.
     #[must_use]
     pub fn app_data(&self) -> Option<&AppData> {
-        self.app_data.as_ref()
+        self.app.app_data.as_ref()
     }
 
     /// The document `D` from the app data ([`AppData::load`]), its defaults without app data.
     /// When the stored copy did not read, the window tells it on an information bar until it
     /// is closed or `D` is saved.
     pub fn data_loaded<D: Notified>(&mut self) -> D {
-        let Some(data) = &self.app_data else {
+        let Some(data) = &self.app.app_data else {
             return D::default();
         };
         let loaded = data.load::<D>();
-        self.data_notices
+        self.app
+            .data_notices
             .loaded::<D>(loaded.fallback.as_ref(), D::fallback_message);
         loaded.value
     }
@@ -83,7 +85,7 @@ impl Viewer {
     /// Stores `document` in the app data ([`AppData::save`]); whether it was stored. When it
     /// could not be, the window tells it on a warning bar until it is closed or `D` is saved.
     pub fn data_saved<D: Notified>(&mut self, document: &D) -> bool {
-        let Some(data) = &self.app_data else {
+        let Some(data) = &self.app.app_data else {
             return false;
         };
         let result = data.save(document);
@@ -94,14 +96,15 @@ impl Viewer {
     /// Tells how storing the document `D` ended ([`AppData::save`]): a failed save on a warning
     /// bar; a save that stored it closes the bars `D` had.
     pub(crate) fn data_saved_as<D: Notified>(&mut self, result: &Result<(), AppDataError>) {
-        self.data_notices.saved::<D>(result, D::unsaved_message);
+        self.app.data_notices.saved::<D>(result, D::unsaved_message);
     }
 
     /// Tells that the document `D` was read as its defaults for `fallback`, on an information
     /// bar. Only the desktop's recent list applies a change to a stored copy it read first.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn data_fell_back<D: Notified>(&mut self, fallback: &Fallback) {
-        self.data_notices
+        self.app
+            .data_notices
             .loaded::<D>(Some(fallback), D::fallback_message);
     }
 }

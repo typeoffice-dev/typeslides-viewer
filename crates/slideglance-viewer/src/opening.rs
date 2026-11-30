@@ -156,23 +156,23 @@ impl Opening {
 impl Viewer {
     /// Opens every presentation from now on with the app font set `fonts`.
     pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
-        self.installed_seen = fonts
+        self.app.installed_seen = fonts
             .as_ref()
             .map(|f| f.installed_seen())
             .unwrap_or_default();
-        self.opening.fonts = fonts;
+        self.app.opening.fonts = fonts;
     }
 
     /// Reads the recent list from the app data.
     pub(crate) fn recent_loaded(&mut self) {
-        self.opening.list = self.data_loaded::<RecentList>();
-        self.opening.forget_rows();
+        self.app.opening.list = self.data_loaded::<RecentList>();
+        self.app.opening.forget_rows();
     }
 
     /// The recent list, most recent first.
     #[must_use]
     pub fn recent(&self) -> &RecentList {
-        &self.opening.list
+        &self.app.opening.list
     }
 
     /// Empties the recent list and keeps the empty list in the app data.
@@ -191,17 +191,18 @@ impl Viewer {
 
     /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
     pub fn set_recent_shown(&mut self, count: usize) {
-        self.opening.shown = count.min(RECENT_MAX);
-        self.opening.forget_rows();
+        self.app.opening.shown = count.min(RECENT_MAX);
+        self.app.opening.forget_rows();
     }
 
     /// The rows the start page lists: the recent entries it shows, each with its name, the
     /// folder it is in and the time it last changed. Read again from the file system only
     /// when the list changed.
     pub fn recent_rows(&mut self) -> &[RecentRow] {
-        let shown = self.opening.shown;
-        let list = &self.opening.list;
-        self.opening
+        let shown = self.app.opening.shown;
+        let list = &self.app.opening.list;
+        self.app
+            .opening
             .rows
             .get_or_insert_with(|| rows(list, shown, ENTRY))
     }
@@ -213,16 +214,17 @@ impl Viewer {
         self.write_rows(now);
         self.show_bar_in_flow(ui);
         let entries = self
+            .app
             .opening
             .written
             .as_ref()
             .map_or(&[][..], |written| written.entries.as_slice());
-        let texts = start_texts(&self.l10n);
-        let mut page = StartPage::new(&self.look, &self.l10n, entries, &texts);
+        let texts = start_texts(&self.app.l10n);
+        let mut page = StartPage::new(&self.app.look, &self.app.l10n, entries, &texts);
         // 「새 창에서 열기」 is a row's shortcut menu where the app opens windows.
         if self.enabled(Command::Product(ViewerCommand::OpenInNewWindow)) {
             page = page.row_menu(
-                self.l10n.text(
+                self.app.l10n.text(
                     Command::Product(ViewerCommand::OpenInNewWindow)
                         .spec()
                         .label,
@@ -248,10 +250,11 @@ impl Viewer {
     /// Writes the start page's rows in the UI language as of `now`, the local time, unless
     /// they were written for the same rows, language and day.
     fn write_rows(&mut self, now: Option<DateTime>) {
-        let revision = self.l10n.revision();
+        let revision = self.app.l10n.revision();
         let today = now.map(|at| at.date);
-        let current = self.opening.rows.is_some()
+        let current = self.app.opening.rows.is_some()
             && self
+                .app
                 .opening
                 .written
                 .as_ref()
@@ -270,12 +273,12 @@ impl Viewer {
                 name: row.name,
                 location: row.location,
                 modified: row.modified.map(|at| match &now {
-                    Some(now) => self.l10n.relative_date(&at, now),
-                    None => self.l10n.date_time(&at),
+                    Some(now) => self.app.l10n.relative_date(&at, now),
+                    None => self.app.l10n.date_time(&at),
                 }),
             })
             .collect();
-        self.opening.written = Some(Written {
+        self.app.opening.written = Some(Written {
             revision,
             today,
             entries,
@@ -285,7 +288,8 @@ impl Viewer {
     /// The folder or file shown, and which it is.
     #[must_use]
     pub fn opened(&self) -> Option<(&Path, RecentKind)> {
-        self.opening
+        self.app
+            .opening
             .opened
             .as_ref()
             .map(|(path, kind)| (path.as_path(), *kind))
@@ -293,7 +297,7 @@ impl Viewer {
 
     /// Forgets the path of the presentation shown, for one handed over from no path.
     pub(crate) fn forget_opened(&mut self) {
-        self.opening.opened = None;
+        self.app.opening.opened = None;
     }
 
     /// The name of the presentation shown: its folder's name, or its file's name without the
@@ -315,11 +319,11 @@ impl Viewer {
         // The presentation being opened names the window from the moment it was chosen.
         let opening = || self.being_read().map(|reading| reading.name.clone());
         match self.presentation_name().or_else(opening) {
-            Some(name) => self.l10n.text_with(
+            Some(name) => self.app.l10n.text_with(
                 keys::VIEWER_WINDOW_TITLE_OPEN,
                 &Args::new().text("name", name),
             ),
-            None => self.l10n.text(keys::VIEWER_WINDOW_TITLE),
+            None => self.app.l10n.text(keys::VIEWER_WINDOW_TITLE),
         }
     }
 
@@ -379,7 +383,7 @@ impl Viewer {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
         });
-        self.opening.opened = Some((opened, kind));
+        self.app.opening.opened = Some((opened, kind));
     }
 
     /// Opens the recent entry `index` of the start page's rows; an entry no longer where it
@@ -415,17 +419,17 @@ impl Viewer {
     /// nothing is applied. A list that cannot be stored is kept for this window, and the window
     /// tells it.
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
-        self.opening.forget_rows();
-        match recent::change(self.app_data(), &self.opening.list, change) {
+        self.app.opening.forget_rows();
+        match recent::change(self.app_data(), &self.app.opening.list, change) {
             RecentChange::Newer(fallback) => {
                 self.data_fell_back::<RecentList>(&fallback);
-                self.opening.list = RecentList::default();
+                self.app.opening.list = RecentList::default();
             }
             RecentChange::Applied { list, saved } => {
                 if let Some(result) = saved {
                     self.data_saved_as::<RecentList>(&result);
                 }
-                self.opening.list = list;
+                self.app.opening.list = list;
             }
         }
     }
@@ -492,7 +496,7 @@ mod tests {
             v.logic(&ctx);
         }
         v.write_rows(local_date_time(SystemTime::now()));
-        let written = v.opening.written.as_ref().unwrap();
+        let written = v.app.opening.written.as_ref().unwrap();
         let date = written.entries[0].modified.as_ref().unwrap();
         assert!(date.as_str().starts_with("오늘 "), "{}", date.as_str());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -521,7 +525,7 @@ mod tests {
         }
         let now = local_date_time(SystemTime::now());
         v.write_rows(now);
-        let drawn = |v: &Viewer| v.opening.written.as_ref().unwrap().entries.len();
+        let drawn = |v: &Viewer| v.app.opening.written.as_ref().unwrap().entries.len();
         assert_eq!(drawn(&v), 3);
         v.set_recent_shown(2);
         v.recent_rows();
@@ -531,6 +535,7 @@ mod tests {
         v.recent_rows();
         v.write_rows(now);
         let names: Vec<&str> = v
+            .app
             .opening
             .written
             .as_ref()

@@ -82,9 +82,10 @@ impl Viewer {
     }
 
     fn grid(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(_))) =
-            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
-        else {
+        let (Some(session), Some(Ok(_))) = (
+            &self.app.shown,
+            self.app.shown.as_ref().and_then(Shown::deck_fonts),
+        ) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -93,9 +94,9 @@ impl Viewer {
         let deck = &built.deck;
         self.slides.deck_view.drew(Panel::Sorter, session);
         if deck.slides.is_empty() {
-            let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
-                .icon(&self.look, Icon::SlideText)
-                .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
+            let empty = Notice::new(self.app.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
+                .icon(&self.app.look, Icon::SlideText)
+                .hint(self.app.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
             ui.add(empty);
             return;
         }
@@ -121,17 +122,17 @@ impl Viewer {
             run.len.div_ceil(columns)
         });
         let copy = self.enabled(Command::Product(ViewerCommand::CopySlideLocation));
-        let downloads = &self.font_downloads;
+        let downloads = &self.app.font_downloads;
         let waits = |groups: &[String]| downloads.waits_for_user(groups);
         let form = self.form();
         let (canvas, l10n, chosen) = (
             &mut self.slides.deck_view.canvas,
-            &self.l10n,
+            &self.app.l10n,
             self.slides.deck_view.slide,
         );
-        let (look, chosen_set) = (&self.look, &self.slides.deck_view.picked);
+        let (look, chosen_set) = (&self.app.look, &self.slides.deck_view.picked);
         let notation = Notation::of(ui.ctx());
-        let menu_l10n = &self.l10n;
+        let menu_l10n = &self.app.l10n;
         let menu_rows =
             |targets: &BTreeSet<usize>| slide_menu_rows(menu_l10n, notation, deck, targets, copy);
         let (mut picked, mut opened, mut menu) = (None, None, None);

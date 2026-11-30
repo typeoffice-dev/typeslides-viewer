@@ -31,14 +31,14 @@ pub trait EditorHost: Send + Sync {
 impl Viewer {
     /// Gives the viewer the system's part of the hand-off to the editor.
     pub fn set_editor_host(&mut self, host: Arc<dyn EditorHost>) {
-        self.editor = Some(host);
+        self.app.editor = Some(host);
     }
 
     /// The presentation folder 「편집기에서 열기」 hands over: the folder shown, when the app has
     /// an editor host that finds the editor installed. A PPTX file is not handed over, since the
     /// editor works on presentation folders.
     pub(crate) fn editor_target(&self) -> Option<PathBuf> {
-        let host = self.editor.as_ref()?;
+        let host = self.app.editor.as_ref()?;
         let (path, kind) = self.opened()?;
         if !kind.folder {
             return None;
@@ -48,11 +48,11 @@ impl Viewer {
 
     /// 「편집기에서 열기」: hands the folder shown to the editor; a failure is a bar.
     pub(crate) fn open_in_editor(&mut self) {
-        let (Some(host), Some(deck)) = (self.editor.clone(), self.editor_target()) else {
+        let (Some(host), Some(deck)) = (self.app.editor.clone(), self.editor_target()) else {
             return;
         };
         if host.open(&deck).is_err() {
-            self.open_notice = Some((
+            self.app.open_notice = Some((
                 MessageKind::Error,
                 Message::new(
                     keys::VIEWER_EDITOR_OPEN_FAILED,

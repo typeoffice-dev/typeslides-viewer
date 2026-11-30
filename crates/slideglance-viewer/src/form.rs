@@ -12,28 +12,30 @@ impl Viewer {
     /// the window's (the web's layout viewport, which the on-screen keyboard does not shorten);
     /// `None` reads them from the window.
     pub fn set_layout_size(&mut self, size: Option<Vec2>) {
-        self.window_form.set_layout_size(size);
+        self.app.window_form.set_layout_size(size);
     }
 
     /// Follows the touch screen of a desktop window from the events of the frame `ctx` last ran
     /// ([`typecore_app::form::FormState::follow_touch_events`]).
     pub fn follow_touch_events(&mut self, ctx: &Context) {
-        self.window_form.follow_touch_events(ctx);
+        self.app.window_form.follow_touch_events(ctx);
     }
 
     /// The window's form this frame.
     #[must_use]
     pub fn form(&self) -> Form {
-        self.window_form.form()
+        self.app.window_form.form()
     }
 
     /// Whether the on-screen keyboard is up.
     pub(crate) fn keyboard_up(&self) -> bool {
-        self.window_form.keyboard_up()
+        self.app.window_form.keyboard_up()
     }
 
     /// Reads the form from `ctx`'s window and hands it to the look's widgets.
     pub(crate) fn read_form(&mut self, ctx: &Context) {
-        self.window_form.read(ctx, self.slides.settings.status_bar);
+        self.app
+            .window_form
+            .read(ctx, self.slides.settings.status_bar);
     }
 }

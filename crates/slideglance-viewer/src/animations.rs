@@ -153,8 +153,8 @@ impl Viewer {
 
     /// Ends the play, and tells a host why when the viewer is frameless.
     pub(crate) fn end_preview(&mut self, reason: EffectsEnd) {
-        if self.slides.animations.preview.take().is_some() && self.frame.on {
-            self.frame.push(FrameEvent::EffectsEnded(reason));
+        if self.slides.animations.preview.take().is_some() && self.app.frame.on {
+            self.app.frame.push(FrameEvent::EffectsEnded(reason));
         }
     }
 
@@ -297,7 +297,7 @@ impl Viewer {
     fn effects_of(&self, index: usize) -> Vec<SlideEffect> {
         self.deck()
             .and_then(|d| d.slides.get(index))
-            .map(|slide| slide_effects(slide, &self.l10n))
+            .map(|slide| slide_effects(slide, &self.app.l10n))
             .unwrap_or_default()
     }
 
@@ -319,14 +319,14 @@ impl Viewer {
             &effects,
             &self.slides.deck_view.canvas.edit.selected,
             &lowered,
-            &self.l10n,
+            &self.app.l10n,
         );
         (effects, items)
     }
 
     /// The pane's content: its header, 「모두 재생」 or 「재생 중지」 and the rows.
     fn animations_list(&self, ui: &mut Ui, items: &[EffectItem]) -> Option<AnimationsAnswer> {
-        let l10n = &self.l10n;
+        let l10n = &self.app.l10n;
         let playing = self.slides.animations.preview.is_some();
         let names = AnimationNames {
             title: l10n.text(VIEWER_ANIMATIONS_PANE_NAME),
@@ -341,7 +341,7 @@ impl Viewer {
             left_out: l10n.text(VIEWER_ANIMATIONS_LEFT_OUT),
             empty: l10n.text(VIEWER_ANIMATIONS_EMPTY),
         };
-        let list = AnimationList::new(&self.look, names, items);
+        let list = AnimationList::new(&self.app.look, names, items);
         match self.edit_pane(items.iter().position(|i| i.selected)) {
             Some(edit) => list.editing(edit).show(ui),
             None => list.show(ui),
@@ -417,7 +417,7 @@ impl Viewer {
             return;
         };
         let mut pressed = None;
-        for placed in animation_tags(&self.slides.deck_view, slide, &effects, t, &self.l10n) {
+        for placed in animation_tags(&self.slides.deck_view, slide, &effects, t, &self.app.l10n) {
             if ui.put(placed.rect, placed.tag).clicked() {
                 pressed = Some(placed.key);
             }

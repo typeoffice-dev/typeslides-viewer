@@ -83,7 +83,7 @@ impl Viewer {
     /// Whether a presentation chosen is being opened on its thread.
     #[must_use]
     pub fn opening_pending(&self) -> bool {
-        self.pending.is_some()
+        self.app.pending.is_some()
     }
 
     /// Why changes made from outside would wait now, `None` when they are taken as they come.
@@ -104,32 +104,32 @@ impl Viewer {
     /// Whether a change made from outside waits to be applied.
     #[must_use]
     pub fn refresh_waiting(&self) -> bool {
-        self.refresh.waiting
+        self.app.refresh.waiting
     }
 
     /// Whether the header says a change from outside was just taken.
     #[must_use]
     pub fn refresh_updated(&self) -> bool {
-        self.refresh.updated.is_some()
+        self.app.refresh.updated.is_some()
     }
 
     /// Closes the header's notice that the last change was taken.
     pub fn close_refresh_updated(&mut self) {
-        self.refresh.updated = None;
+        self.app.refresh.updated = None;
     }
 
     /// Takes the changes that wait: 「반영」 in the header.
     pub fn apply_refresh(&mut self) {
-        if let Some(thread) = &self.thread {
+        if let Some(thread) = &self.app.thread {
             thread.apply();
         }
-        self.refresh.waiting = false;
+        self.app.refresh.waiting = false;
     }
 
     /// Starts opening `path` (`kind`) on a thread of its own; the window shows that it is
     /// being opened until the thread answers. Says whether the thread started.
     pub(crate) fn start_open(&mut self, opening: Opening, path: PathBuf, kind: RecentKind) -> bool {
-        let fonts = self.opening.fonts.clone();
+        let fonts = self.app.opening.fonts.clone();
         let unlocking = match &opening {
             Opening::PptxUnlocked(_, _, unlocking) => unlocking.clone(),
             Opening::Folder(_) | Opening::Write(_) | Opening::Pptx(..) => Unlocking::default(),
@@ -137,7 +137,7 @@ impl Viewer {
         let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
             return false;
         };
-        self.reading = Some(Reading {
+        self.app.reading = Some(Reading {
             name: presentation_name(&path, kind),
             kind,
             read: 0,
@@ -145,14 +145,14 @@ impl Viewer {
             making: true,
             progress: None,
         });
-        self.refusal = None;
-        self.pending = Some(PendingOpen {
+        self.app.refusal = None;
+        self.app.pending = Some(PendingOpen {
             thread,
             path,
             kind,
             unlocking,
         });
-        self.pending_waking = false;
+        self.app.pending_waking = false;
         true
     }
 
@@ -161,19 +161,19 @@ impl Viewer {
     /// says a change was taken, and tells the thread whether to hold changes.
     pub(crate) fn follow_threads(&mut self, ctx: &Context, now: Instant) {
         self.take_opened(ctx);
-        let Some(thread) = &self.thread else {
+        let Some(thread) = &self.app.thread else {
             return;
         };
-        if !self.waking {
+        if !self.app.waking {
             thread.set_waker(Arc::new(wake_window(ctx)));
-            self.waking = true;
+            self.app.waking = true;
         }
         let hold = self.refresh_reason().is_some();
-        if hold != self.refresh.held {
+        if hold != self.app.refresh.held {
             thread.hold(hold);
-            self.refresh.held = hold;
+            self.app.refresh.held = hold;
             if !hold {
-                self.refresh.waiting = false;
+                self.app.refresh.waiting = false;
             }
         }
         for event in thread.events() {
@@ -186,18 +186,18 @@ impl Viewer {
                     // last and says nothing on a bar: the app's log tells why.
                     let unreadable = snapshot.reimport.is_some();
                     if !gone {
-                        self.gone_closed = false;
+                        self.app.gone_closed = false;
                     }
                     self.remember_slide();
-                    crate::adopt_snapshot(&mut self.shown, snapshot, self.l10n.language());
-                    self.message = None;
-                    self.rebuilt(self.own_build);
+                    crate::adopt_snapshot(&mut self.app.shown, snapshot, self.app.l10n.language());
+                    self.app.message = None;
+                    self.rebuilt(self.app.own_build);
                     // Slides this window hid or showed and a variant it picked are no change
                     // from outside, and a folder or file gone is told by its own bar.
-                    if !std::mem::take(&mut self.own_build) && !gone {
-                        self.refresh.waiting = false;
+                    if !std::mem::take(&mut self.app.own_build) && !gone {
+                        self.app.refresh.waiting = false;
                         if !unreadable {
-                            self.refresh.updated = Some(now);
+                            self.app.refresh.updated = Some(now);
                         }
                     }
                 }
@@ -206,12 +206,12 @@ impl Viewer {
                     Err(e) => log::error!("a session event was not read: {e}"),
                 },
                 // A job this window asked: the build that follows is its own.
-                Event::Done { result, .. } => self.own_build = result.is_ok(),
+                Event::Done { result, .. } => self.app.own_build = result.is_ok(),
                 // A variant this window picked is no change from outside either.
-                Event::Variant(_) => self.own_build = true,
-                Event::Waiting => self.refresh.waiting = true,
+                Event::Variant(_) => self.app.own_build = true,
+                Event::Waiting => self.app.refresh.waiting = true,
                 Event::Failed(e) => {
-                    self.message = Some(Message::new(
+                    self.app.message = Some(Message::new(
                         keys::VIEWER_WATCH_FAILED,
                         Args::new().message("reason", reason::session_error(&e)),
                     ));
@@ -221,10 +221,10 @@ impl Viewer {
             }
         }
         self.ask_integrity_again();
-        if let Some(at) = self.refresh.updated {
+        if let Some(at) = self.app.refresh.updated {
             let shown = now.duration_since(at);
             if shown >= UPDATED_FOR {
-                self.refresh.updated = None;
+                self.app.refresh.updated = None;
             } else {
                 ctx.request_repaint_after(UPDATED_FOR - shown);
             }
@@ -236,23 +236,23 @@ impl Viewer {
     fn slides_answered(&mut self, event: SlidesEvent) {
         match event {
             SlidesEvent::Hidden { result, .. } => {
-                self.own_build = result.is_ok();
+                self.app.own_build = result.is_ok();
                 self.hidden_answered(result);
             }
             SlidesEvent::Ink { result, .. } => {
-                self.own_build = result.is_ok();
+                self.app.own_build = result.is_ok();
                 self.ink_answered(result);
             }
             // The build that follows has the ink gone: this window's own, not a change from
             // outside.
             SlidesEvent::InkUnsaved { reason, .. } => {
-                self.own_build = true;
+                self.app.own_build = true;
                 self.ink_unsaved(&reason);
             }
             SlidesEvent::InkSignatureDropped => self.ink_signature_dropped(),
             // The answer to the integrity question was for other bytes: asked again.
             SlidesEvent::Unverified { file, unlocking } => {
-                self.integrity_again = Some((file, unlocking));
+                self.app.integrity_again = Some((file, unlocking));
             }
         }
     }
@@ -260,14 +260,14 @@ impl Viewer {
     /// Takes the answer of the presentation being opened, if it came: shows it, or refuses it
     /// keeping what was shown.
     fn take_opened(&mut self, ctx: &Context) {
-        let Some(pending) = &self.pending else {
+        let Some(pending) = &self.app.pending else {
             return;
         };
-        if !self.pending_waking {
+        if !self.app.pending_waking {
             pending.thread.set_waker(Arc::new(wake_window(ctx)));
-            self.pending_waking = true;
+            self.app.pending_waking = true;
         }
-        if let Some(reading) = &mut self.reading {
+        if let Some(reading) = &mut self.app.reading {
             reading.progress = pending.thread.opening_state();
         }
         // The build's step and count are read from its progress, which wakes nobody: the
@@ -287,19 +287,19 @@ impl Viewer {
             path,
             kind,
             unlocking,
-        }) = self.pending.take()
+        }) = self.app.pending.take()
         else {
             return;
         };
         match opened {
             Ok(snapshot) => {
-                self.gone_closed = false;
-                self.session = None;
-                self.shown = Some(Shown::new(
+                self.app.gone_closed = false;
+                self.app.session = None;
+                self.app.shown = Some(Shown::new(
                     snapshot,
-                    crate::render_language(self.l10n.language()),
+                    crate::render_language(self.app.l10n.language()),
                 ));
-                self.thread = Some(thread);
+                self.app.thread = Some(thread);
                 self.show_opened();
                 self.tell_if_repaired(&unlocking, path_name(&path));
                 self.opened_from(path, kind);

@@ -98,10 +98,10 @@ impl Viewer {
         package: Option<String>,
         locked: Option<(LockedFrom, Unlocking)>,
     ) {
-        if let Some(reading) = &mut self.reading {
+        if let Some(reading) = &mut self.app.reading {
             reading.making = true;
         }
-        self.stepped = Some(SteppedOpen {
+        self.app.stepped = Some(SteppedOpen {
             build: Box::pin(build),
             start,
             progress,
@@ -114,7 +114,7 @@ impl Viewer {
     /// Runs the first build in steps for a frame's budget; shows the presentation once it
     /// ended, or why it could not be made.
     pub(crate) fn step_open(&mut self, ctx: &Context) {
-        let Some(open) = &mut self.stepped else {
+        let Some(open) = &mut self.app.stepped else {
             return;
         };
         let until = Instant::now() + completion_budget(ctx);
@@ -128,13 +128,13 @@ impl Viewer {
         };
         let Some(ended) = ended else {
             let state = BuildState::of(&open.progress);
-            if let Some(reading) = &mut self.reading {
+            if let Some(reading) = &mut self.app.reading {
                 reading.progress = state;
             }
             ctx.request_repaint();
             return;
         };
-        let Some(open) = self.stepped.take() else {
+        let Some(open) = self.app.stepped.take() else {
             return;
         };
         match ended {
@@ -144,7 +144,7 @@ impl Viewer {
                 }
                 self.open(session);
                 if let Some(completion) = completion {
-                    self.completing = Some(Completing {
+                    self.app.completing = Some(Completing {
                         completion,
                         wanted: vec![open.start],
                     });
@@ -154,7 +154,7 @@ impl Viewer {
                 if let Some((_, unlocking)) = &open.locked {
                     self.tell_if_repaired(unlocking, name.clone());
                 }
-                self.named = Some(presentation_name(Path::new(&name), kind));
+                self.app.named = Some(presentation_name(Path::new(&name), kind));
             }
             Err(e) => match open.locked {
                 Some((from, unlocking)) => self.refuse_package(&e, from, unlocking),
@@ -170,7 +170,7 @@ impl Viewer {
     /// the presentation is built; before, only the slide shown first and those asked for since.
     #[must_use]
     pub fn slide_is_built(&self, index: usize) -> bool {
-        let Some(completing) = &self.completing else {
+        let Some(completing) = &self.app.completing else {
             return true;
         };
         let last = self.slide_count().saturating_sub(1);
@@ -188,7 +188,7 @@ impl Viewer {
             return true;
         }
         let index = index.min(self.slide_count().saturating_sub(1));
-        let Some(completing) = &mut self.completing else {
+        let Some(completing) = &mut self.app.completing else {
             return true;
         };
         completing.wanted.push(index);
@@ -199,19 +199,19 @@ impl Viewer {
     /// Builds the slides wanted so far again ([`Session::jump`]) and starts the rest again: for a
     /// slide wanted, and for faces that arrived while the slide shown waits for them.
     fn rejump(&mut self) {
-        let Some(completing) = self.completing.take() else {
+        let Some(completing) = self.app.completing.take() else {
             return;
         };
         let wanted = completing.wanted.clone();
-        let Some(session) = &mut self.session else {
+        let Some(session) = &mut self.app.session else {
             return;
         };
         let jumped = session.jump(completing.completion, &wanted);
-        crate::take_shown(&mut self.shown, session, self.l10n.language());
-        self.completion_waiting_since = None;
+        crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
+        self.app.completion_waiting_since = None;
         match jumped {
-            Some(completion) => self.completing = Some(Completing { completion, wanted }),
-            None => self.frame.completed = true,
+            Some(completion) => self.app.completing = Some(Completing { completion, wanted }),
+            None => self.app.frame.completed = true,
         }
         // A slide that waited for faces is drawn again, whether or not the build changed it.
         self.slides.deck_view.canvas.cache_mut().retry_failed();
@@ -222,13 +222,13 @@ impl Viewer {
     /// Runs the rest of the build of the presentation shown for a frame's budget; shows it once
     /// it ended, and builds the deck again when faces arrived meanwhile.
     pub(crate) fn step_completion(&mut self, ctx: &Context) {
-        if self.completing.is_none() {
+        if self.app.completing.is_none() {
             return;
         }
         // Faces that arrived while the slide shown waits for them are laid out in a build of the
         // slides wanted, which the rest does not wait for.
-        if self.faces_late && self.frame.drawing {
-            self.faces_late = false;
+        if self.app.faces_late && self.app.frame.drawing {
+            self.app.faces_late = false;
             self.rejump();
             ctx.request_repaint();
             return;
@@ -236,20 +236,20 @@ impl Viewer {
         // A step cannot be cut short, and when the preview stood in for slide modules the first
         // of them evaluates those: the slide shown first is drawn before it starts, for at most
         // [`COMPLETION_WAIT_SECONDS`] seconds (a slide waiting for a font is not waited for longer).
-        let waits = self.completing.as_ref().is_some_and(|completing| {
+        let waits = self.app.completing.as_ref().is_some_and(|completing| {
             completing.completion.has_stand_ins() && !completing.completion.has_started()
         });
         let now = ctx.input(|i| i.time);
         if defers(
             waits,
-            self.frame.drawing,
-            &mut self.completion_waiting_since,
+            self.app.frame.drawing,
+            &mut self.app.completion_waiting_since,
             now,
         ) {
             ctx.request_repaint();
             return;
         }
-        let Some(completing) = &mut self.completing else {
+        let Some(completing) = &mut self.app.completing else {
             return;
         };
         let until = Instant::now() + completion_budget(ctx);
@@ -262,15 +262,15 @@ impl Viewer {
                 return;
             }
         };
-        self.completing = None;
-        self.completion_waiting_since = None;
-        if let Some(session) = &mut self.session {
+        self.app.completing = None;
+        self.app.completion_waiting_since = None;
+        if let Some(session) = &mut self.app.session {
             session.finish(done);
-            crate::take_shown(&mut self.shown, session, self.l10n.language());
+            crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
         }
         self.rebuilt(true);
-        self.frame.completed = true;
-        if std::mem::take(&mut self.faces_late) {
+        self.app.frame.completed = true;
+        if std::mem::take(&mut self.app.faces_late) {
             self.faces_arrived();
         }
         ctx.request_repaint();
@@ -349,15 +349,15 @@ mod tests {
         ));
         let mut viewer = Viewer::default();
         viewer.open(session);
-        viewer.completing = Some(Completing {
+        viewer.app.completing = Some(Completing {
             completion: completion.expect("a rest"),
             wanted: vec![0],
         });
-        viewer.completion_waiting_since = Some(5.0);
+        viewer.app.completion_waiting_since = Some(5.0);
         let last = viewer.slide_count() - 1;
         assert!(viewer.want_slide(last));
-        assert_eq!(viewer.completion_waiting_since, None);
-        let completing = viewer.completing.as_ref().expect("the rest goes on");
+        assert_eq!(viewer.app.completion_waiting_since, None);
+        let completing = viewer.app.completing.as_ref().expect("the rest goes on");
         assert!(!completing.completion.has_started());
         assert_eq!(completing.wanted, vec![0, last]);
     }

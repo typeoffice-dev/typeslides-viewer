@@ -244,15 +244,15 @@ impl Viewer {
     /// [`PdfExportError`] when no deck has built, its faces cannot be read, a slide cannot be
     /// drawn, or the pages cannot be written.
     pub fn export_pdf(&self, hidden: bool) -> Result<PdfOutput, PdfExportError> {
-        let session = self.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
+        let session = self.app.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
         let deck = &session.built().ok_or(PdfExportError::NotBuilt)?.deck;
-        let fonts = match self.shown.as_ref().and_then(Shown::deck_fonts) {
+        let fonts = match self.app.shown.as_ref().and_then(Shown::deck_fonts) {
             Some(Ok(fonts)) => fonts,
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
         let slides = exported_slides(deck, hidden);
-        let notices = Notices::of(&self.l10n, deck.slides.len());
+        let notices = Notices::of(&self.app.l10n, deck.slides.len());
         build_pdf(deck, &fonts.options(), &slides, &notices, &mut |_| true)
     }
 

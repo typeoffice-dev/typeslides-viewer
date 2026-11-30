@@ -74,10 +74,10 @@ impl Viewer {
     pub(crate) fn enabled_with(&self, command: Command, trigger: bool) -> bool {
         let spec = command.spec();
         let when = spec.product.when;
-        if self.completing.is_some()
-            || (self.frame.on && frameless::is_frame_command(command))
+        if self.app.completing.is_some()
+            || (self.app.frame.on && frameless::is_frame_command(command))
             || !spec.on_this_platform()
-            || (self.page.is_some() && !when.over_pages)
+            || (self.app.page.is_some() && !when.over_pages)
             || !when.views.contains(&self.slides.view)
         {
             return false;
@@ -86,12 +86,12 @@ impl Viewer {
             Need::Nothing => true,
             Need::Slides => self.slide_count() > 0,
             Need::Hits => !self.slides.deck_view.find.hits().is_empty(),
-            Need::Opener => self.open_answered,
+            Need::Opener => self.app.open_answered,
             Need::Recent => self.has_recent(),
             Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {
                 self.window_need(when.needs)
             }
-            Need::About => self.about.is_some(),
+            Need::About => self.app.about.is_some(),
             Need::Package => self.holds_package(),
             Need::Trigger => trigger,
             // A text field with the keyboard copies its own selection.
@@ -99,7 +99,7 @@ impl Viewer {
                 (self.has_selection()
                     || (command == Command::Core(CoreCommand::Copy)
                         && !self.slides.ink.picks.picked.is_empty()))
-                    && !(command == Command::Core(CoreCommand::Copy) && self.typing)
+                    && !(command == Command::Core(CoreCommand::Copy) && self.app.typing)
             }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
@@ -203,7 +203,7 @@ impl Viewer {
     /// open; every other command is off.
     #[must_use]
     pub fn checked(&self, command: Command) -> bool {
-        if self.shown.is_none() {
+        if self.app.shown.is_none() {
             return false;
         }
         match command {
@@ -263,21 +263,21 @@ impl Viewer {
     /// Says that the app answers 「열기」 ([`Viewer::take_open_request`]) with a way to choose a
     /// presentation; until it does, 「열기」 is disabled.
     pub fn answer_open(&mut self) {
-        self.open_answered = true;
+        self.app.open_answered = true;
     }
 
     /// Says whether the app's way to choose a presentation takes presentation folders as well
     /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
     /// viewer says of choosing names files only.
     pub fn offer_folders(&mut self, offered: bool) {
-        self.folders = offered;
+        self.app.folders = offered;
     }
 
     /// Whether the app's way to choose a presentation takes presentation folders: never on a
     /// phone, which opens PPTX files only (viewer.md 「휴대폰의 제약」).
     #[must_use]
     pub fn offers_folders(&self) -> bool {
-        self.folders && !self.form().phone
+        self.app.folders && !self.form().phone
     }
 
     /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
@@ -285,7 +285,7 @@ impl Viewer {
     /// has: the desktop its open dialog, the web page its menu of the browser's folder and
     /// file pickers.
     pub fn request_open(&mut self) {
-        self.open_requested = Some(OpenRequest::Any);
+        self.app.open_requested = Some(OpenRequest::Any);
     }
 
     /// Whether the open dialog was asked for since the last call; the app shows it then.
@@ -295,23 +295,23 @@ impl Viewer {
 
     /// What the open dialog was asked for with since the last call, if it was.
     pub fn take_open(&mut self) -> Option<OpenRequest> {
-        self.open_requested.take()
+        self.app.open_requested.take()
     }
 
     /// Draws `page` over the view, in place of the page already over it: what the commands
     /// 「설정」, 「SlideGlance Viewer 정보」 and 「키보드 바로 가기」 do, and what a link to a
     /// section of the settings does (「설정에서 끄기」 opens 글꼴).
     pub fn open_page(&mut self, page: Page) {
-        if self.page != Some(page) {
-            self.version_copied = false;
+        if self.app.page != Some(page) {
+            self.app.version_copied = false;
         }
-        self.page = Some(page);
+        self.app.page = Some(page);
     }
 
     /// The page drawn over the view, if one is open.
     #[must_use]
     pub fn page(&self) -> Option<Page> {
-        self.page
+        self.app.page
     }
 
     /// Runs `command` if it is enabled, and says whether it ran. Every entry point (the bars,
@@ -358,9 +358,9 @@ impl Viewer {
             Command::Core(CoreCommand::ExportPdf) => self.begin_download(),
             Command::Product(ViewerCommand::ExportPptx) => self.begin_pptx_export(),
             Command::Core(CoreCommand::Find) => {
-                self.find_focus = true;
+                self.app.find_focus = true;
                 // The phone opens its find bar in the toolbar's place (read where the form is).
-                self.find_bar = true;
+                self.app.find_bar = true;
             }
             Command::Core(CoreCommand::NextResult) => self.next_hit(true),
             Command::Core(CoreCommand::PreviousResult) => self.next_hit(false),
@@ -368,7 +368,7 @@ impl Viewer {
             Command::Core(CoreCommand::Options) => {
                 // Opened in the narrow layout, the settings show their menu first; a wider
                 // window shows the menu beside the page whatever this says.
-                self.settings_menu_page = true;
+                self.app.settings_menu_page = true;
                 self.open_page(Page::Settings(Section::General));
             }
             Command::Core(CoreCommand::About) => self.open_page(Page::Settings(Section::About)),
@@ -433,7 +433,7 @@ impl Viewer {
                 return self.copy(ctx, command);
             }
             Command::Product(ViewerCommand::PasteLocation) => {
-                let Some(text) = self.pasted.clone() else {
+                let Some(text) = self.app.pasted.clone() else {
                     return false;
                 };
                 return self.paste_location(&text);
@@ -531,7 +531,7 @@ impl Viewer {
     pub(crate) fn shown_scale(&self) -> f32 {
         match self.slides.deck_view.canvas.zoom {
             Zoom::Scale(scale) => scale,
-            Zoom::Fit => self.fitted.unwrap_or(1.0),
+            Zoom::Fit => self.app.fitted.unwrap_or(1.0),
         }
     }
 
@@ -559,12 +559,12 @@ impl Viewer {
     /// ⌥ (Alt) give commands. Escape closes an open page first. A dialog open takes the
     /// keyboard: no key gives a command behind it, so Escape closes it rather than the show.
     pub(crate) fn keyboard(&mut self, ui: &Ui) {
-        if self.hosts.dialogs.current().is_some() {
+        if self.app.hosts.dialogs.current().is_some() {
             return;
         }
         let ctx = ui.ctx().clone();
         // A list a dropdown of the page has open takes the key first: it closes the list.
-        if self.page.is_some()
+        if self.app.page.is_some()
             && !Popup::is_any_open(&ctx)
             && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -577,7 +577,7 @@ impl Viewer {
         let typing = ctx.text_edit_focused();
         let control =
             !typing && !self.slides.view.is_show() && ctx.memory(|m| m.focused().is_some());
-        self.typing = typing;
+        self.app.typing = typing;
         // A menu of the show tools open takes Escape: it closes the menu, not the show; the
         // normal view's bar menus close the same way, not turning the drawing tool off.
         if (self.slides.view.is_show() || self.slides.view == View::Normal)
@@ -614,9 +614,9 @@ impl Viewer {
             // browser's own paste event on the web; a text field with the keyboard pastes it.
             if let Event::Paste(text) = event {
                 if !typing && let Some(command) = self.for_input(Input::Paste) {
-                    self.pasted = Some(text.clone());
+                    self.app.pasted = Some(text.clone());
                     self.run(&ctx, command);
-                    self.pasted = None;
+                    self.app.pasted = None;
                     taken.push(index);
                 }
                 continue;
@@ -666,12 +666,16 @@ impl Viewer {
         dark: bool,
     ) -> bool {
         let spec = command.spec();
-        let text = self.l10n.text(label.unwrap_or(spec.label));
-        let button = CommandButton::new(&self.look, place, command.icon(), text)
+        let text = self.app.l10n.text(label.unwrap_or(spec.label));
+        let button = CommandButton::new(&self.app.look, place, command.icon(), text)
             .on(self.checked(command))
             .enabled(self.enabled(command))
             .dark(dark)
-            .keys(shortcut_text(&self.l10n, command, Notation::of(ui.ctx())));
+            .keys(shortcut_text(
+                &self.app.l10n,
+                command,
+                Notation::of(ui.ctx()),
+            ));
         ui.add(button).clicked()
     }
 

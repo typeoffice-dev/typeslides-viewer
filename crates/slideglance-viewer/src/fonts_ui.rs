@@ -198,24 +198,24 @@ impl Viewer {
     /// the groups fetched on confirmation ([`crate::font_store`]); the app makes its
     /// [`slideglance_font::AppFonts`] over the same store ([`Viewer::set_app_fonts`]).
     pub fn set_font_store(&mut self, store: FontStore) {
-        self.font_downloads.set_store(store);
+        self.app.font_downloads.set_store(store);
     }
 
     /// Fetches the groups the user confirms through `transport` (desktop).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_font_transport(&mut self, transport: Arc<dyn FontTransport>) {
-        self.font_downloads.set_transport(transport);
+        self.app.font_downloads.set_transport(transport);
     }
 
     /// The font fetching: what 설정 › 글꼴 lists and what the web page fetches.
     #[must_use]
     pub fn font_downloads(&self) -> &FontDownloads {
-        &self.font_downloads
+        &self.app.font_downloads
     }
 
     /// The font fetching, for the web page to report what it fetched.
     pub fn font_downloads_mut(&mut self) -> &mut FontDownloads {
-        &mut self.font_downloads
+        &mut self.app.font_downloads
     }
 
     /// The groups the slides asked for so far wait for that the app fetches on confirmation and
@@ -223,13 +223,13 @@ impl Viewer {
     /// lists the groups.
     #[must_use]
     pub fn missing_fonts(&self) -> Vec<WaitingGroup> {
-        let (Some(deck), Some(store)) = (self.deck(), self.font_downloads.store()) else {
+        let (Some(deck), Some(store)) = (self.deck(), self.app.font_downloads.store()) else {
             return Vec::new();
         };
         let mut missing: Vec<WaitingGroup> = store
             .groups()
             .iter()
-            .filter(|g| self.font_downloads.missing(&g.id))
+            .filter(|g| self.app.font_downloads.missing(&g.id))
             .map(|g| WaitingGroup {
                 group: g.id.clone(),
                 bytes: g.bytes,
@@ -256,7 +256,9 @@ impl Viewer {
             .iter()
             .map(|w| w.group.clone())
             .collect();
-        self.font_downloads.fetch(groups.iter().map(String::as_str));
+        self.app
+            .font_downloads
+            .fetch(groups.iter().map(String::as_str));
     }
 
     /// Takes what the fetching did since the last frame: builds again when a group arrived,
@@ -264,22 +266,22 @@ impl Viewer {
     /// groups (「받고 시작」 · 「받고 내보내기」).
     pub(crate) fn poll_fonts(&mut self, ctx: &Context) {
         #[cfg(not(target_arch = "wasm32"))]
-        let polled = self.font_downloads.poll(ctx);
+        let polled = self.app.font_downloads.poll(ctx);
         #[cfg(target_arch = "wasm32")]
-        let polled = self.font_downloads.poll();
+        let polled = self.app.font_downloads.poll();
         if polled.arrived {
             self.faces_arrived();
         }
-        if self.font_downloads.busy() {
+        if self.app.font_downloads.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         match polled.after.and_then(After::from_id) {
             Some(After::Show(command)) => {
-                self.fonts_asked = true;
+                self.app.fonts_asked = true;
                 self.run(ctx, command);
             }
             Some(After::Pdf) => {
-                self.fonts_asked = true;
+                self.app.fonts_asked = true;
                 self.after_pdf(ctx);
             }
             None => {}
@@ -289,7 +291,7 @@ impl Viewer {
     /// A group arrived from the web page: builds again, as [`Viewer::poll_fonts`] does on the
     /// desktop. Answers whether it was the group being fetched.
     pub fn font_group_ended(&mut self, group: &str, end: Result<(), FetchFailure>) -> bool {
-        let arrived = self.font_downloads.ended(group, end);
+        let arrived = self.app.font_downloads.ended(group, end);
         if arrived {
             self.faces_arrived();
         }
@@ -300,7 +302,7 @@ impl Viewer {
     /// confirmation while a group the presentation needs was not fetched and 「나중에」 was not
     /// pressed.
     pub(crate) fn font_bar(&self) -> Option<FontBar> {
-        if let Some((group, why)) = self.font_downloads.failure() {
+        if let Some((group, why)) = self.app.font_downloads.failure() {
             let bytes = self.group_bytes(group);
             let args = group_args(group, bytes, place_message(&self.group_place(group)))
                 .message("reason", fetch_reason(why));
@@ -309,7 +311,7 @@ impl Viewer {
                 args,
             )));
         }
-        if let Some((group, received, total)) = self.font_downloads.progress() {
+        if let Some((group, received, total)) = self.app.font_downloads.progress() {
             let args = group_args(group, total, place_message(&self.group_place(group)))
                 .number("received", megabytes(received))
                 .number("total", megabytes(total));
@@ -323,8 +325,11 @@ impl Viewer {
             ));
         }
         // The question before a show or a PDF says the same: the bar stands aside while it is open.
-        let asked = matches!(self.hosts.dialogs.current(), Some(ViewerDialog::Fonts(_)));
-        if self.font_downloads.later || self.font_downloads.busy() || asked {
+        let asked = matches!(
+            self.app.hosts.dialogs.current(),
+            Some(ViewerDialog::Fonts(_))
+        );
+        if self.app.font_downloads.later || self.app.font_downloads.busy() || asked {
             return None;
         }
         let first = self.missing_fonts().into_iter().next()?;
@@ -343,29 +348,29 @@ impl Viewer {
 
     /// Where the group `id` is downloaded from: what the lock, the mirror or the page names.
     fn group_place(&self, id: &str) -> FontPlace {
-        group_place(&self.font_downloads, id)
+        group_place(&self.app.font_downloads, id)
     }
 
     /// The size of the group `id`, from the lock.
     fn group_bytes(&self, id: &str) -> u64 {
-        group_bytes(&self.font_downloads, id)
+        group_bytes(&self.app.font_downloads, id)
     }
 
     /// 「글꼴 받는 중 n%」 while a group is fetched, else 「받지 않은 글꼴 n」 while the
     /// presentation needs groups not fetched; answers the latter's response, whose press brings
     /// the confirmation bar back.
     pub(crate) fn fonts_status(&self, ui: &mut Ui) -> Option<Response> {
-        if let Some((_, received, total)) = self.font_downloads.progress() {
+        if let Some((_, received, total)) = self.app.font_downloads.progress() {
             let percent = match total {
                 0 => 0,
                 _ => (received.saturating_mul(100) / total).min(100),
             };
-            let text = self.l10n.text_with(
+            let text = self.app.l10n.text_with(
                 keys::VIEWER_STATUS_FONTS_DOWNLOADING,
                 &Args::new().number("percent", percent as f64),
             );
             ui.add(self.indicator(StatusSegment::indicator(
-                &self.look,
+                &self.app.look,
                 Icon::ArrowDownload,
                 text,
             )));
@@ -375,15 +380,19 @@ impl Viewer {
         if count == 0 {
             return None;
         }
-        let text = self.l10n.text_with(
+        let text = self.app.l10n.text_with(
             keys::VIEWER_STATUS_FONTS_MISSING,
             &Args::new().number("count", count as f64),
         );
         Some(
             ui.add(
-                self.indicator(StatusSegment::indicator(&self.look, Icon::TextFont, text))
-                    .clickable(true)
-                    .state(StatusState::Accent),
+                self.indicator(StatusSegment::indicator(
+                    &self.app.look,
+                    Icon::TextFont,
+                    text,
+                ))
+                .clickable(true)
+                .state(StatusState::Accent),
             ),
         )
     }
@@ -391,7 +400,7 @@ impl Viewer {
     /// Whether `error` is a slide waiting for groups the user is asked to fetch: one of them
     /// is missing and none is being fetched.
     pub(crate) fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
-        asks_for_fonts(&self.font_downloads, error)
+        asks_for_fonts(&self.app.font_downloads, error)
     }
 
     /// The card in the place of slide `index`, over `rect`, which failed waiting for
@@ -406,8 +415,8 @@ impl Viewer {
     ) -> Response {
         let (response, pressed) = waiting_card(
             ui,
-            (&self.look, &self.l10n),
-            (&self.font_downloads, self.fonts_problem.as_ref()),
+            (&self.app.look, &self.app.l10n),
+            (&self.app.font_downloads, self.app.fonts_problem.as_ref()),
             (rect, index, groups),
             offer,
         );
@@ -421,10 +430,10 @@ impl Viewer {
     /// (「받지 않은 글꼴이 있습니다」); answers whether the question was opened, in which case
     /// `after` waits for its answer.
     pub(crate) fn ask_fonts_before(&mut self, after: After) -> bool {
-        if std::mem::take(&mut self.fonts_asked) || self.missing_fonts().is_empty() {
+        if std::mem::take(&mut self.app.fonts_asked) || self.missing_fonts().is_empty() {
             return false;
         }
-        self.hosts.dialogs.open(ViewerDialog::Fonts(after.id()));
+        self.app.hosts.dialogs.open(ViewerDialog::Fonts(after.id()));
         true
     }
 
@@ -432,7 +441,7 @@ impl Viewer {
     /// answer: 「취소」 closes it, 「그대로 시작」 runs what waited, 「받고 시작」 fetches the
     /// groups and runs it once they arrived.
     pub(crate) fn show_fonts_dialog(&mut self, ctx: &Context) {
-        let Some(after) = (match self.hosts.dialogs.current() {
+        let Some(after) = (match self.app.hosts.dialogs.current() {
             Some(ViewerDialog::Fonts(id)) => After::from_id(id),
             _ => None,
         }) else {
@@ -446,8 +455,8 @@ impl Viewer {
                 (w, place)
             })
             .collect();
-        let (look, l10n) = (&self.look, &self.l10n);
-        let outcome = self.hosts.dialogs.show(
+        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let outcome = self.app.hosts.dialogs.show(
             ctx,
             look,
             |_| fonts_spec(l10n, after),
@@ -465,7 +474,7 @@ impl Viewer {
     pub(crate) fn answer_fonts(&mut self, ctx: &Context, after: After, choice: FontChoice) {
         match choice {
             FontChoice::Anyway => {
-                self.fonts_asked = true;
+                self.app.fonts_asked = true;
                 self.run_after(ctx, after);
             }
             FontChoice::Fetch => {
@@ -474,7 +483,8 @@ impl Viewer {
                     .iter()
                     .map(|w| w.group.clone())
                     .collect();
-                self.font_downloads
+                self.app
+                    .font_downloads
                     .fetch_then(groups.iter().map(String::as_str), after.id());
             }
         }
@@ -492,8 +502,8 @@ impl Viewer {
     /// Goes on with the PDF export that waited for the font groups: the command runs, or in a
     /// frameless viewer the host is told it may export ([`Viewer::take_pdf_ready`]).
     fn after_pdf(&mut self, ctx: &Context) {
-        match self.frame.on {
-            true => self.frame.pdf_ready = true,
+        match self.app.frame.on {
+            true => self.app.frame.pdf_ready = true,
             false => {
                 self.run(ctx, Command::Core(CoreCommand::ExportPdf));
             }

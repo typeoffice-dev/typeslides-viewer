@@ -267,13 +267,13 @@ impl Viewer {
     pub fn frame_state(&self) -> FrameState {
         let scale = match self.slides.deck_view.canvas.zoom {
             Zoom::Scale(scale) => Some(scale),
-            Zoom::Fit => self.fitted,
+            Zoom::Fit => self.app.fitted,
         };
         let first = ZOOM_STEPS.first().copied().unwrap_or(0.1);
         let last = ZOOM_STEPS.last().copied().unwrap_or(4.0);
         FrameState {
             slides: self.slide_count(),
-            hidden: self.frame.skipped.list(),
+            hidden: self.app.frame.skipped.list(),
             slide: self.slides.deck_view.slide,
             mode: match self.slides.view {
                 View::Normal => FrameMode::Normal,
@@ -301,8 +301,8 @@ impl Viewer {
             }),
             show: self.show_state(),
             show_hidden: self.slides.settings.show_hidden,
-            drawing: self.frame.drawing,
-            problems: self.shown.as_ref().map_or(0, |s| s.errors().len()),
+            drawing: self.app.frame.drawing,
+            problems: self.app.shown.as_ref().map_or(0, |s| s.errors().len()),
             ink: self.ink_state(),
             dirty: self.package_changed(),
             can_undo: self.enabled(Command::Product(ViewerCommand::UndoInk)),
@@ -361,7 +361,7 @@ impl Viewer {
         Some(ShowState {
             slide,
             step,
-            steps: self.frame.steps,
+            steps: self.app.frame.steps,
             transition,
             screen: tools.and_then(|t| t.blank).map(|b| match b {
                 Blank::Black => ShowScreen::Black,
@@ -371,7 +371,7 @@ impl Viewer {
             grid: tools.is_some_and(|t| t.grid),
             zoomed: tools.is_some_and(|t| t.zoom.is_some()),
             digits: tools.map_or_else(String::new, |t| t.digits.text().to_owned()),
-            idle: self.frame.idle,
+            idle: self.app.frame.idle,
             media,
         })
     }

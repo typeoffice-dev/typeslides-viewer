@@ -191,15 +191,15 @@ impl Viewer {
     /// presentation opens.
     #[must_use]
     pub fn open_refusal(&self) -> Option<&OpenRefusal> {
-        self.refusal.as_ref()
+        self.app.refusal.as_ref()
     }
 
     /// Closes the error bar of a refusal; a wrong password's bar lets its package go.
     pub fn dismiss_open_refusal(&mut self) {
-        if matches!(self.refusal, Some(OpenRefusal::WrongPassword { .. })) {
-            self.locked = None;
+        if matches!(self.app.refusal, Some(OpenRefusal::WrongPassword { .. })) {
+            self.app.locked = None;
         }
-        self.refusal = None;
+        self.app.refusal = None;
     }
 
     /// Answers a choice with `refusal`, keeping the presentation shown. Any refusal but a
@@ -208,15 +208,15 @@ impl Viewer {
         if !matches!(refusal, OpenRefusal::WrongPassword { .. }) {
             self.forget_locked();
         }
-        self.reading = None;
-        self.refusal = Some(refusal);
+        self.app.reading = None;
+        self.app.refusal = Some(refusal);
     }
 
     /// Says that the presentation `name` (a folder or a PPTX file, `kind`) was chosen and is
     /// being read, `read` of its `total` bytes so far: the slide area says so while nothing is
     /// shown, and the status line says how far it has come. What was shown stays shown.
     pub fn read_progress(&mut self, name: &str, kind: RecentKind, read: u64, total: u64) {
-        self.reading = Some(Reading {
+        self.app.reading = Some(Reading {
             name: shown_name(name),
             kind,
             read,
@@ -230,7 +230,7 @@ impl Viewer {
     /// them: the status line says 「PPTX를 가져오는 중」 for a PPTX file and 「프레젠테이션을
     /// 읽는 중」 for a folder, until it opens or is refused.
     pub fn read_all(&mut self) {
-        if let Some(reading) = &mut self.reading {
+        if let Some(reading) = &mut self.app.reading {
             reading.read = reading.total;
             reading.making = true;
         }
@@ -239,13 +239,13 @@ impl Viewer {
     /// The presentation being read, until it opens or is refused.
     #[must_use]
     pub fn being_read(&self) -> Option<&Reading> {
-        self.reading.as_ref()
+        self.app.reading.as_ref()
     }
 
     /// What the status line says of the presentation being read: the bytes read, then the
     /// step its first build is at (viewer.md 「빌드하는 중」).
     pub(crate) fn reading_status(&self) -> Option<Message> {
-        let reading = self.reading.as_ref()?;
+        let reading = self.app.reading.as_ref()?;
         if !reading.making {
             return Some(Message::new(
                 keys::VIEWER_STATUS_READING,
@@ -282,14 +282,14 @@ impl Viewer {
     /// How many slides the first build of the presentation being opened makes, once it knows:
     /// the slide list holds that many hatched previews until they are drawn.
     pub(crate) fn pending_slides(&self) -> Option<usize> {
-        match self.reading.as_ref()?.progress {
+        match self.app.reading.as_ref()?.progress {
             Some(BuildState::Building { total, .. }) if total > 0 => Some(total),
             _ => None,
         }
     }
 
     pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
-        let reading = self.reading.as_ref()?;
+        let reading = self.app.reading.as_ref()?;
         let opening = |bar| {
             let sentence = match reading.kind.folder {
                 false => keys::VIEWER_OPENING_FILE,
@@ -478,7 +478,7 @@ impl Viewer {
             start,
         );
         if opened {
-            self.named = Some(presentation_name(Path::new(name), PPTX));
+            self.app.named = Some(presentation_name(Path::new(name), PPTX));
         }
         opened
     }
@@ -527,7 +527,7 @@ impl Viewer {
             return true;
         }
         self.open(Session::view_files(files, ENTRY, fonts));
-        self.named = Some(presentation_name(Path::new(name), FOLDER));
+        self.app.named = Some(presentation_name(Path::new(name), FOLDER));
         true
     }
 
@@ -536,14 +536,14 @@ impl Viewer {
     /// `.pdf`; `None` for a presentation handed over from no file or folder.
     #[must_use]
     pub fn pdf_name(&self) -> Option<String> {
-        if let Some(name) = &self.download_name {
+        if let Some(name) = &self.app.download_name {
             return Some(name.clone());
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(name) = self.presentation_name() {
             return Some(pdf_file_name(&name));
         }
-        self.named.as_deref().map(pdf_file_name)
+        self.app.named.as_deref().map(pdf_file_name)
     }
 }
 
@@ -583,16 +583,16 @@ mod tests {
             ),
         ];
         for (progress, key) in steps {
-            v.reading.as_mut().expect("being read").progress = progress;
+            v.app.reading.as_mut().expect("being read").progress = progress;
             let shown = notice(&v);
             assert_eq!(shown.title, Message::from(keys::VIEWER_MAKING_TITLE));
             assert_eq!(shown.hint.key, key);
         }
 
-        v.reading.as_mut().expect("being read").progress =
+        v.app.reading.as_mut().expect("being read").progress =
             building(BuildPhase::BuildingParts, 3, 12);
         assert_eq!(notice(&v).bar, ReadingBar::Done(0.25));
-        v.reading.as_mut().expect("being read").progress =
+        v.app.reading.as_mut().expect("being read").progress =
             building(BuildPhase::BuildingParts, 9, 12);
         assert_eq!(notice(&v).bar, ReadingBar::Done(0.75));
         assert_eq!(
