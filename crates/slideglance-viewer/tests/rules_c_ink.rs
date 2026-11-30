@@ -9,6 +9,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::opening::OpeningCore;
 use support::draw::{drawing, opened, run, traces, until};
 use support::pointer::{drag, line};
 use support::viewer_in;

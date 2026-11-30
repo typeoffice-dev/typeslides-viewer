@@ -5,6 +5,7 @@ mod support;
 
 use egui::{Event, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
+use slideglance_viewer::opening::OpeningCore;
 use support::touch::finger;
 use support::{Framed, deck_in, framed_stepping, scratch, settle, viewer_in};
 use typecore_l10n::Language;

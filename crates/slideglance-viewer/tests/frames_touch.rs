@@ -68,6 +68,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::touch::{finger, tap};
 use support::{

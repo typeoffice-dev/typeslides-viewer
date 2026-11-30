@@ -17,6 +17,7 @@ use drawn::texts;
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_viewer::AppCore;
 use slideglance_viewer::hosts::HostsCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, keys};
 use support::{deck_in, scratch, viewer_in};
 use typecore_look::widgets::BarOutcome;

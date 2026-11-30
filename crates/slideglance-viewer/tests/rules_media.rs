@@ -16,6 +16,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::media::HostCommand;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, rewrite, with_presentation_properties};
 use support::media::{CLIP, Recorder, TONE};

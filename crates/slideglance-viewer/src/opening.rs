@@ -36,8 +36,8 @@ use typecore_look::widgets::{
 };
 // The session crate names what a thread opens `Opening`, as this module names its own state.
 use slideglance_session::Opening as OpenTarget;
-#[cfg(doc)]
-use typecore_session::Session;
+use typecore_package::Unlocking;
+use typecore_session::Opener;
 
 use crate::App;
 use crate::commands::Command;
@@ -53,6 +53,7 @@ use crate::recent::{
 use crate::refusal::{OpenRefusal, SlidesRefusal, is_pptx_extension};
 use crate::settings::Startup;
 use crate::shell::TitleView;
+use crate::windows::WindowsCore;
 use crate::{READ_LIMITS, Viewer, reason};
 use typecore_commands::CoreCommand;
 
@@ -70,6 +71,31 @@ struct Written {
 enum Target {
     Folder(PathBuf),
     Pptx(PathBuf),
+}
+
+/// The presentation folder or PPTX file at `path`, with its recent kind, or why it is
+/// neither.
+pub(crate) fn presentation_target(path: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
+    target(path).map(|target| match target {
+        Target::Folder(root) => (root, FOLDER),
+        Target::Pptx(file) => (file, PPTX),
+    })
+}
+
+/// What opens the presentation at `path` of `kind` on the session's thread: a folder, a PPTX
+/// file, or one answered with `unlocking`.
+pub(crate) fn presentation_opener(
+    path: PathBuf,
+    kind: RecentKind,
+    unlocking: Option<Unlocking>,
+    fonts: Option<Arc<AppFonts>>,
+) -> Opener {
+    let opening = match (kind.folder, unlocking) {
+        (true, _) => OpenTarget::Folder(path),
+        (false, Some(unlocking)) => OpenTarget::PptxUnlocked(path, READ_LIMITS, unlocking),
+        (false, None) => OpenTarget::Pptx(path, READ_LIMITS),
+    };
+    opening.opener(fonts)
 }
 
 /// What `path` opens, or why it opens nothing. A deck module chosen on its own (the open
@@ -209,7 +235,7 @@ pub trait OpeningCore: AppHooks {
     /// no presentation to open.
     fn open_startup(&mut self) {
         if self.app_settings().startup() == Startup::LastPresentation {
-            self.app_mut().open_recent(0);
+            self.open_recent(0);
         }
     }
 
@@ -232,6 +258,57 @@ pub trait OpeningCore: AppHooks {
                 &Args::new().text("name", name),
             ),
             None => self.app().l10n.text(keys::VIEWER_WINDOW_TITLE),
+        }
+    }
+
+    /// Opens the presentation folder or PPTX file at `path` in place of the one shown and
+    /// lists it first among the recent presentations; or, when it is neither or cannot be
+    /// read, keeps the one shown and answers with an [`OpenRefusal`].
+    fn open_path(&mut self, path: &Path) {
+        self.app_mut().forget_locked();
+        let (path, kind) = match self.path_target(path) {
+            Ok(target) => target,
+            Err(refusal) => {
+                self.app_mut().refuse(refusal);
+                return;
+            }
+        };
+        let fonts = self.app_mut().opening.fonts.clone();
+        let opener = self.path_opener(path.clone(), kind, None, fonts);
+        if !self
+            .app_mut()
+            .start_open(opener, path.clone(), kind, Unlocking::default())
+        {
+            self.app_mut().refuse(OpenRefusal::UnreadableFolder {
+                name: presentation_name(&path, kind),
+            });
+        }
+    }
+
+    /// Opens the presentation shown again from where it was opened, measured in the app font
+    /// set given since ([`App::set_app_fonts`]): the app does so when 「컴퓨터에 설치된 글꼴
+    /// 사용」 changes, which changes the fonts every slide may be measured in.
+    fn reopen(&mut self) {
+        if let Some((path, _)) = self.app_mut().opened().map(|(p, k)| (p.to_path_buf(), k)) {
+            self.open_path(&path);
+        }
+    }
+
+    /// Opens the recent entry `index` of the start page's rows; an entry no longer where it
+    /// was is dropped from the list and answered with [`OpenRefusal::NotFound`].
+    /// The entry is handed to the app's window host when the app answers windows
+    /// ([`crate::windows`]).
+    fn open_recent(&mut self, index: usize) {
+        if let Some(path) = self.app_mut().recent_path(index) {
+            self.open_chosen(&path);
+        }
+    }
+
+    /// Opens the first folder or file dropped on the window this frame.
+    fn take_dropped(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
+        if let Some(path) = dropped {
+            self.open_chosen(&path);
         }
     }
 }
@@ -341,38 +418,6 @@ impl App {
             .map(|(path, kind)| presentation_name(path, kind))
     }
 
-    /// Opens the presentation folder or PPTX file at `path` in place of the one shown and
-    /// lists it first among the recent presentations; or, when it is neither or cannot be
-    /// read, keeps the one shown and answers with an [`OpenRefusal`].
-    pub fn open_path(&mut self, path: &Path) {
-        self.forget_locked();
-        let target = match target(path) {
-            Ok(target) => target,
-            Err(refusal) => {
-                self.refuse(refusal);
-                return;
-            }
-        };
-        let (opening, path, kind) = match target {
-            Target::Folder(root) => (OpenTarget::Folder(root.clone()), root, FOLDER),
-            Target::Pptx(file) => (OpenTarget::Pptx(file.clone(), READ_LIMITS), file, PPTX),
-        };
-        if !self.start_open(opening, path.clone(), kind) {
-            self.refuse(OpenRefusal::UnreadableFolder {
-                name: presentation_name(&path, kind),
-            });
-        }
-    }
-
-    /// Opens the presentation shown again from where it was opened, measured in the app font
-    /// set given since ([`App::set_app_fonts`]): the app does so when 「컴퓨터에 설치된 글꼴
-    /// 사용」 changes, which changes the fonts every slide may be measured in.
-    pub fn reopen(&mut self) {
-        if let Some((path, _)) = self.opened().map(|(p, k)| (p.to_path_buf(), k)) {
-            self.open_path(&path);
-        }
-    }
-
     /// Whether `path` is neither a presentation folder nor a PPTX file: then the window answers
     /// with the refusal 「열기」 gives and keeps what it shows. The window host asks it of the
     /// window a presentation was chosen in before it opens a new window for it.
@@ -398,24 +443,6 @@ impl App {
                 .map_or(0, |d| d.as_secs()),
         });
         self.opening.opened = Some((opened, kind));
-    }
-
-    /// Opens the recent entry `index` of the start page's rows; an entry no longer where it
-    /// was is dropped from the list and answered with [`OpenRefusal::NotFound`].
-    /// The entry is handed to the app's window host when the app answers windows
-    /// ([`crate::windows`]).
-    pub fn open_recent(&mut self, index: usize) {
-        if let Some(path) = self.recent_path(index) {
-            self.open_chosen(&path);
-        }
-    }
-
-    /// Opens the first folder or file dropped on the window this frame.
-    pub(crate) fn take_dropped(&mut self, ctx: &egui::Context) {
-        let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
-        if let Some(path) = dropped {
-            self.open_chosen(&path);
-        }
     }
 
     fn remember(&mut self, entry: RecentEntry) {

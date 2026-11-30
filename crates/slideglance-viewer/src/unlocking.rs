@@ -40,7 +40,6 @@ use egui::Context;
 use slideglance_font::AppFonts;
 use slideglance_panels::unlocking::UNLOCKING_TEXTS;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_session::Opening as OpenTarget;
 use slideglance_session::PPTX;
 use typecore_doc::DocError;
 use typecore_look::widgets::{DialogOutcome, MessageKind};
@@ -54,8 +53,6 @@ use typecore_panels::unlocking::{
 };
 
 use crate::App;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::READ_LIMITS;
 use crate::hooks::AppHooks;
 use crate::hosts::ViewerDialog;
 use crate::reason;
@@ -219,7 +216,8 @@ pub(crate) trait UnlockingCore: AppHooks {
             return;
         };
         self.app_mut().reading = None;
-        let from = LockedFrom::Path { path, kind: PPTX };
+        let kind = self.file_kind();
+        let from = LockedFrom::Path { path, kind };
         let name = locked_name(&from);
         self.ask_question(from, name, Question::Unverified, unlocking);
     }
@@ -234,8 +232,12 @@ pub(crate) trait UnlockingCore: AppHooks {
         match from {
             #[cfg(not(target_arch = "wasm32"))]
             LockedFrom::Path { path, kind } => {
-                let target = OpenTarget::PptxUnlocked(path.clone(), READ_LIMITS, unlocking);
-                if !self.app_mut().start_open(target, path.clone(), kind) {
+                let fonts = self.app().opening.fonts.clone();
+                let opener = self.path_opener(path.clone(), kind, Some(unlocking.clone()), fonts);
+                if !self
+                    .app_mut()
+                    .start_open(opener, path.clone(), kind, unlocking)
+                {
                     // As `open_path` answers a thread that did not start.
                     self.app_mut().refuse(OpenRefusal::UnreadableFolder {
                         name: presentation_name(&path, kind),
@@ -263,7 +265,8 @@ pub(crate) trait UnlockingCore: AppHooks {
                     unlocking,
                 );
                 if opened && let Some(file) = &package {
-                    self.app_mut().named = Some(presentation_name(Path::new(file), PPTX));
+                    let kind = self.file_kind();
+                    self.app_mut().named = Some(presentation_name(Path::new(file), kind));
                 }
             }
         }

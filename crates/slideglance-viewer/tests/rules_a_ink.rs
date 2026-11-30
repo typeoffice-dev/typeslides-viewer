@@ -8,6 +8,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::draw::opened;
 use typecore_commands::CoreCommand;

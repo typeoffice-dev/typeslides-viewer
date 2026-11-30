@@ -18,6 +18,7 @@ use slideglance_viewer::keys::{
     VIEWER_COMMAND_RULER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PEN,
     VIEWER_SIGNATURE_DROPPED,
 };
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Page, resources};
 use support::draw::{WINDOW, drawing, run, traces, until};
 use support::pointer::{button, drag, line};

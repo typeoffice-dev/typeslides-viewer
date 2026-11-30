@@ -25,7 +25,7 @@ mod state;
 mod watch;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use background::SessionThread;
+pub use background::{Opener, SessionThread};
 #[cfg(target_arch = "wasm32")]
 pub use browser::{
     BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites, WriteFailure,

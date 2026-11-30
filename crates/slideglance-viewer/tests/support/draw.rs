@@ -13,6 +13,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::hosts::HostsCore;
+use slideglance_viewer::opening::OpeningCore;
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

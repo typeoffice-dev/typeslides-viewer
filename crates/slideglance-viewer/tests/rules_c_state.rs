@@ -17,6 +17,7 @@ use support::Framed;
 use typecore_l10n::Language;
 
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::live::{DECK_FACE, Live, replace_in};
 use typecore_canvas::Zoom;

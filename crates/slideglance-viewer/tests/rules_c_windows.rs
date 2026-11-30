@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, ViewportId, ViewportInfo, pos2, vec2};
 use slideglance_font::InstalledFonts;
 use slideglance_viewer::AppCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, View, Viewer};
 use support::live::{Live, add_picture, replace_in, write_picture};
 use support::{deck_in, fonts_with, scratch};

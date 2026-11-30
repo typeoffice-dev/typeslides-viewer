@@ -8,6 +8,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::settings::OpenView;
 use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::windows::WindowRequest;

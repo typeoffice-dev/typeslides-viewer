@@ -5,7 +5,7 @@
 //! through these calls.
 
 #[cfg(not(target_arch = "wasm32"))]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::any::Any;
@@ -21,6 +21,8 @@ use typecore_doc::Files;
 use typecore_package::deferred::PackageOrigin;
 use typecore_package::{ReadLimits, Unlocking};
 use typecore_registry::BuildProgress;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::Opener;
 use typecore_session::Session;
 
 use crate::App;
@@ -87,6 +89,21 @@ pub trait AppHooks {
 
     /// Builds again after font groups arrived.
     fn fonts_arrived(&mut self);
+
+    /// The document folder or file at `path`, with its recent kind, or why it is neither.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn path_target(&self, path: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal>;
+
+    /// What opens the document at `path` of `kind` on the session's thread, answered with
+    /// `unlocking` when a question was.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn path_opener(
+        &self,
+        path: PathBuf,
+        kind: RecentKind,
+        unlocking: Option<Unlocking>,
+        fonts: Option<Arc<AppFonts>>,
+    ) -> Opener;
 
     /// Whether a file named `name` is a document the product opens.
     fn opens_file(&self, name: &str) -> bool;

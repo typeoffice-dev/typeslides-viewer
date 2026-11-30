@@ -16,6 +16,7 @@ use slideglance_font::{AppFonts, app_font_files, app_font_groups};
 use slideglance_viewer::AppCore;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::fonts_ui::FontsUiCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{FontReport, UnreadFont, resources};
 use slideglance_viewer::{Page, Viewer};

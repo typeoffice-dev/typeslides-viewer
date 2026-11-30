@@ -131,11 +131,15 @@ use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, DerefMut};
 #[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 use typecore_look::style::apply_theme;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_session::Opener;
 
 use egui::{Context, Event, Rect, Theme, Ui};
 use slideglance_canvas::{CanvasState, Skipped};
@@ -196,6 +200,8 @@ use crate::hosts::HostsCore;
 use crate::hosts::SlidesDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::opening::OpeningCore;
 use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
@@ -594,6 +600,22 @@ impl AppHooks for Viewer {
 
     fn fonts_arrived(&mut self) {
         self.faces_arrived();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn path_target(&self, path: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
+        opening::presentation_target(path)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn path_opener(
+        &self,
+        path: PathBuf,
+        kind: RecentKind,
+        unlocking: Option<Unlocking>,
+        fonts: Option<Arc<AppFonts>>,
+    ) -> Opener {
+        opening::presentation_opener(path, kind, unlocking, fonts)
     }
 
     fn opens_file(&self, name: &str) -> bool {
@@ -1736,7 +1758,7 @@ pub trait AppCore: AppHooks {
     fn logic_at(&mut self, ctx: &Context, now: Instant) {
         self.step_document(ctx);
         self.poll_fonts(ctx);
-        self.app_mut().take_dropped(ctx);
+        self.take_dropped(ctx);
         self.follow_threads(ctx, now);
         self.follow_product(ctx);
         if self

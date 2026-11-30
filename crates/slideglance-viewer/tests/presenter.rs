@@ -38,6 +38,7 @@ use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_NEXT, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_RESUME_TIMER,
 };
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::settings::ShowDisplay;
 use slideglance_viewer::{Page, View, Viewer, resources};

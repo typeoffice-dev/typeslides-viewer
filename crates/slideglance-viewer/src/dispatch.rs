@@ -17,6 +17,8 @@ use crate::components::{CommandButton, Place};
 use crate::fonts_ui::FontsUiCore;
 use crate::hooks::AppHooks;
 use crate::normal::{ListPlace, Placement};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::opening::OpeningCore;
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
@@ -520,7 +522,7 @@ pub trait DispatchCore: AppHooks {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.app_mut().open_recent(index);
+        self.open_recent(index);
         #[cfg(target_arch = "wasm32")]
         let _ = index;
         true

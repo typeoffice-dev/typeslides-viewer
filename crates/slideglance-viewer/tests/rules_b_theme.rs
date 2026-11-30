@@ -6,6 +6,7 @@ mod support;
 use egui::{Rect, Theme};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_l10n::Language;

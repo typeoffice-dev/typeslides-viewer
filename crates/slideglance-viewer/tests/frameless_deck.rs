@@ -5,6 +5,7 @@ mod support;
 
 use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
+use slideglance_viewer::opening::OpeningCore;
 use support::{deck_in, scratch, viewer_in};
 
 /// A frameless viewer of the canvas's test deck: 「words」 with notes, 「columns」, and 「hidden」.

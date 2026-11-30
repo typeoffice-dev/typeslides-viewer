@@ -11,6 +11,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::hosts::HostsCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{ExportStage, View, Viewer};
 use support::export::RecordingHost;
 use support::{deck_in, scratch, viewer_in};

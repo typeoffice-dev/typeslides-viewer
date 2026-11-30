@@ -13,7 +13,7 @@ use typecore_package::deferred::PackageOrigin;
 use typecore_package::{ReadLimits, Unlocking};
 #[cfg(doc)]
 use typecore_session::Event;
-use typecore_session::{OpenError, Session, SessionThread};
+use typecore_session::{OpenError, Opener, Session, SessionThread};
 
 use crate::{SlidesEvent, SlidesSession};
 
@@ -31,6 +31,35 @@ pub enum Opening {
     /// A PPTX file that may be encrypted with a password, decrypted with what the
     /// [`Unlocking`] holds and imported within these limits ([`Session::view_pptx_unlocked`]).
     PptxUnlocked(PathBuf, ReadLimits, Unlocking),
+}
+
+impl Opening {
+    /// What opens it on the session's thread, measured in `fonts`.
+    pub fn opener(self, fonts: Option<Arc<AppFonts>>) -> Opener {
+        Box::new(move |progress| match self {
+            Opening::Folder(root) => {
+                Session::view_following(&root, fonts, Some(progress)).map_err(OpenError::Session)
+            }
+            Opening::Write(root) => {
+                Session::open_following(&root, fonts, Some(progress)).map_err(OpenError::Session)
+            }
+            Opening::Pptx(file, limits) => Session::view_pptx_following(
+                PackageOrigin::File(file),
+                &limits,
+                fonts,
+                Some(progress),
+            )
+            .map_err(OpenError::Doc),
+            Opening::PptxUnlocked(file, limits, unlocking) => Session::view_pptx_unlocked(
+                PackageOrigin::File(file),
+                &limits,
+                &unlocking,
+                fonts,
+                Some(progress),
+            )
+            .map_err(OpenError::Doc),
+        })
+    }
 }
 
 /// The presentation's part of a session thread.
@@ -67,30 +96,7 @@ impl<P: Send + 'static> SlidesThread for SessionThread<P> {
         fonts: Option<Arc<AppFonts>>,
         describe: fn(&DocError) -> P,
     ) -> Result<Self, std::io::Error> {
-        SessionThread::spawn(
-            Box::new(move |progress| match opening {
-                Opening::Folder(root) => Session::view_following(&root, fonts, Some(progress))
-                    .map_err(OpenError::Session),
-                Opening::Write(root) => Session::open_following(&root, fonts, Some(progress))
-                    .map_err(OpenError::Session),
-                Opening::Pptx(file, limits) => Session::view_pptx_following(
-                    PackageOrigin::File(file),
-                    &limits,
-                    fonts,
-                    Some(progress),
-                )
-                .map_err(OpenError::Doc),
-                Opening::PptxUnlocked(file, limits, unlocking) => Session::view_pptx_unlocked(
-                    PackageOrigin::File(file),
-                    &limits,
-                    &unlocking,
-                    fonts,
-                    Some(progress),
-                )
-                .map_err(OpenError::Doc),
-            }),
-            describe,
-        )
+        SessionThread::spawn(opening.opener(fonts), describe)
     }
 
     fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {

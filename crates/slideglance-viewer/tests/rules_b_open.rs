@@ -12,6 +12,7 @@ use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_session::PPTX_EXTENSIONS;
 use slideglance_viewer::AppCore;
 use slideglance_viewer::hosts::HostsCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, keys};
 use support::{deck_in, scratch, viewer_in};
 
@@ -94,6 +95,7 @@ mod repair {
     use typecore_l10n::{Language, Localizer};
 
     use super::support::{self, Framed, damaged_pptx_in, framed, scratch, viewer_in};
+    use slideglance_viewer::opening::OpeningCore;
 
     const WINDOW: (f32, f32) = (1280.0, 800.0);
 
