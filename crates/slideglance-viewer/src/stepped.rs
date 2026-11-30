@@ -29,9 +29,23 @@ use typecore_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use typecore_registry::BuildProgress;
 use typecore_session::{Completion, Session};
 
+use egui::Context;
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+use typecore_panels::stepping::completion_budget;
+use typecore_registry::steps::step;
+use typecore_session::BuildState;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
+
 use crate::App;
+use crate::AppCore;
+use crate::hooks::AppHooks;
 use crate::recent::RecentKind;
+use crate::recent::presentation_name;
 use crate::unlocking::LockedFrom;
+use crate::unlocking::UnlockingCore;
 
 /// The seconds the rest of a build waits for the slide shown first to be drawn.
 const COMPLETION_WAIT_SECONDS: f64 = 1.5;
@@ -100,6 +114,196 @@ impl App {
         });
     }
 }
+
+impl App {
+    /// Notes that faces arrived while the rest of the document is still being built, which
+    /// lays them out once the slides wanted are built again; answers whether it did.
+    pub(crate) fn defer_faces(&mut self) -> bool {
+        if self.completing.is_some() {
+            self.faces_late = true;
+        }
+        self.completing.is_some()
+    }
+
+    /// Whether the rest of the document is still being built after the page a host asked for
+    /// was shown: no command runs until it is.
+    #[must_use]
+    pub fn is_building(&self) -> bool {
+        self.completing.is_some()
+    }
+}
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait SteppedCore: AppHooks {
+    /// Runs the first build in steps for a frame's budget; shows the document once it ended,
+    /// or why it could not be made.
+    fn step_open(&mut self, ctx: &Context) {
+        let Some(open) = &mut self.app_mut().stepped else {
+            return;
+        };
+        let until = Instant::now() + completion_budget(ctx);
+        let ended = loop {
+            if let Some(ended) = step(open.build.as_mut()) {
+                break Some(ended);
+            }
+            if Instant::now() >= until {
+                break None;
+            }
+        };
+        let Some(ended) = ended else {
+            let app = self.app_mut();
+            if let Some(open) = &app.stepped {
+                let state = BuildState::of(&open.progress);
+                if let Some(reading) = &mut app.reading {
+                    reading.progress = state;
+                }
+            }
+            ctx.request_repaint();
+            return;
+        };
+        let Some(open) = self.app_mut().stepped.take() else {
+            return;
+        };
+        match ended {
+            Ok((mut session, completion)) => {
+                if let Some(file) = &open.package {
+                    self.name_built_package(&mut session, file);
+                }
+                self.open(session);
+                if let Some(completion) = completion {
+                    self.app_mut().completing = Some(Completing {
+                        completion,
+                        wanted: vec![open.start],
+                    });
+                    self.show_page(open.start);
+                }
+                let (name, kind) = open.chosen;
+                if let Some((_, unlocking)) = &open.locked {
+                    self.app_mut().tell_if_repaired(unlocking, name.clone());
+                }
+                self.app_mut().named = Some(presentation_name(Path::new(&name), kind));
+            }
+            Err(e) => match open.locked {
+                Some((from, unlocking)) => self.refuse_package(&e, from, unlocking),
+                None => {
+                    let refusal = self.unreadable_document(&e);
+                    self.app_mut().refuse(refusal);
+                }
+            },
+        }
+        ctx.request_repaint();
+    }
+
+    /// Wants the page `index` (kept within the document) built whole now, ahead of the rest
+    /// ([`Session::jump`]): the rest is dropped between two of its steps, a build of the pages
+    /// wanted so far replaces the one shown, and the rest starts again. Costs that build and
+    /// what the rest had built, which it builds again. Nothing when the page is built already.
+    /// Answers whether the page is built whole now.
+    fn want_page(&mut self, index: usize) -> bool {
+        if self.page_is_built(index) {
+            return true;
+        }
+        let index = index.min(self.page_count().saturating_sub(1));
+        let Some(completing) = &mut self.app_mut().completing else {
+            return true;
+        };
+        completing.wanted.push(index);
+        self.rejump();
+        true
+    }
+
+    /// Builds the pages wanted so far again ([`Session::jump`]) and starts the rest again: for a
+    /// page wanted, and for faces that arrived while the page shown waits for them.
+    fn rejump(&mut self) {
+        let app = self.app_mut();
+        let Some(completing) = app.completing.take() else {
+            return;
+        };
+        let wanted = completing.wanted.clone();
+        let Some(session) = &mut app.session else {
+            return;
+        };
+        let jumped = session.jump(completing.completion, &wanted);
+        crate::take_shown(&mut app.shown, session, app.l10n.language(), app.new_shown);
+        app.completion_waiting_since = None;
+        let completed = match jumped {
+            Some(completion) => {
+                app.completing = Some(Completing { completion, wanted });
+                false
+            }
+            None => true,
+        };
+        self.pages_jumped(completed);
+    }
+
+    /// Runs the rest of the build of the document shown for a frame's budget; shows it once it
+    /// ended, and builds the document again when faces arrived meanwhile.
+    fn step_completion(&mut self, ctx: &Context) {
+        if self.app().completing.is_none() {
+            return;
+        }
+        let drawing = self.page_still_drawing();
+        // Faces that arrived while the page shown waits for them are laid out in a build of the
+        // pages wanted, which the rest does not wait for.
+        if self.app().faces_late && drawing {
+            self.app_mut().faces_late = false;
+            self.rejump();
+            ctx.request_repaint();
+            return;
+        }
+        // A step cannot be cut short, and when the preview stood in for modules the first of
+        // them evaluates those: the page shown first is drawn before it starts, for at most
+        // [`COMPLETION_WAIT_SECONDS`] seconds (a page waiting for a font is not waited for
+        // longer).
+        let app = self.app_mut();
+        let waits = app.completing.as_ref().is_some_and(|completing| {
+            completing.completion.has_stand_ins() && !completing.completion.has_started()
+        });
+        let now = ctx.input(|i| i.time);
+        if defers(waits, drawing, &mut app.completion_waiting_since, now) {
+            ctx.request_repaint();
+            return;
+        }
+        let Some(completing) = &mut app.completing else {
+            return;
+        };
+        let until = Instant::now() + completion_budget(ctx);
+        let done = loop {
+            if let Some(done) = completing.completion.step() {
+                break done;
+            }
+            if Instant::now() >= until {
+                ctx.request_repaint();
+                return;
+            }
+        };
+        app.completing = None;
+        app.completion_waiting_since = None;
+        if let Some(session) = &mut app.session {
+            session.finish(done);
+            crate::take_shown(&mut app.shown, session, app.l10n.language(), app.new_shown);
+        }
+        self.build_completed();
+        if std::mem::take(&mut self.app_mut().faces_late) {
+            self.fonts_arrived();
+        }
+        ctx.request_repaint();
+    }
+
+    /// Whether the page `index` (kept within the document) is built whole: always, once the
+    /// rest of the document is built; before, only the page shown first and those asked for
+    /// since.
+    #[must_use]
+    fn page_is_built(&self, index: usize) -> bool {
+        let Some(completing) = &self.app().completing else {
+            return true;
+        };
+        let last = self.page_count().saturating_sub(1);
+        completing.wanted.contains(&index.min(last))
+    }
+}
+
+impl<H: AppHooks + ?Sized> SteppedCore for H {}
 
 #[cfg(test)]
 mod tests {
