@@ -4,18 +4,18 @@
 
 use std::path::{Path, PathBuf};
 
-/// One open window as the window host sees it when it decides where a presentation opens.
+/// One open window as the window host sees it when it decides where a document opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenWindow<W> {
     /// The host's name for the window.
     pub id: W,
-    /// The presentation it shows or is opening, by its canonical path.
+    /// The document it shows or is opening, by its canonical path.
     pub shows: Option<PathBuf>,
-    /// Whether it shows the start page: no presentation, none being opened.
+    /// Whether it shows the start page: no document, none being opened.
     pub empty: bool,
 }
 
-/// Where a presentation chosen in a window opens.
+/// Where a document chosen in a window opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenIn<W> {
     /// The window that shows it already: bring it forward.
@@ -26,7 +26,7 @@ pub enum OpenIn<W> {
     NewWindow,
 }
 
-/// Where the presentation at `path` (canonical) chosen in the window `from` opens among the
+/// Where the document at `path` (canonical) chosen in the window `from` opens among the
 /// open `windows` (viewer.md 「여러 창」): the window that shows it already, else `from` when it
 /// shows the start page and the user did not ask for a new window (`new_window`), else a new
 /// window. A `from` no longer open asks for a new window.
@@ -74,10 +74,10 @@ mod tests {
         }
     }
 
-    /// A presentation opens in the start page it was chosen in, in a new window from a window
+    /// A document opens in the start page it was chosen in, in a new window from a window
     /// that shows one, and brings forward the window that shows it already, from anywhere.
     #[test]
-    fn a_presentation_opens_where_powerpoint_opens_it() {
+    fn a_document_opens_in_its_start_page_a_new_window_or_where_it_is_shown() {
         let windows = [window(1, Some("/d/a.pptx")), window(2, None)];
         let b = Path::new("/d/b.pptx");
         assert_eq!(open_in(&windows, 2, b, false), OpenIn::Here(2));
