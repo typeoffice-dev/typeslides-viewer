@@ -15,7 +15,6 @@ use typecore_look::widgets::{
     Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, TextField, Tone,
 };
 
-use crate::App;
 use crate::hosts::ViewerDialog;
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT,
@@ -105,7 +104,7 @@ impl Viewer {
     }
 }
 
-impl App {
+impl Viewer {
     /// How many slides the presentation hides and shows.
     pub(crate) fn slide_counts(&self) -> (usize, usize) {
         let Some(deck) = self.deck() else {

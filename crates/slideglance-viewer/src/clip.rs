@@ -24,7 +24,6 @@ use slideglance_draw::NodeKey;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::MessageKind;
 
-use crate::App;
 use crate::Viewer;
 use crate::commands::Command;
 use crate::commands::ViewerCommand;
@@ -178,10 +177,10 @@ impl Viewer {
     }
 }
 
-impl App {
+impl Viewer {
     /// The origin locators of the presentation shown are written against.
     fn origin(&self) -> Option<DeckOrigin<'_>> {
-        let shown = self.shown.as_ref()?;
+        let shown = self.app.shown.as_ref()?;
         let package = shown
             .package()
             .inspect_err(|e| log::error!("no locator origin: {e}"))

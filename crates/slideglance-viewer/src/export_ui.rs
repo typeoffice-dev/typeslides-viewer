@@ -187,29 +187,6 @@ impl Viewer {
 }
 
 impl App {
-    /// Whether the form names a file, a folder and at least one slide.
-    fn export_form_ready(&self, form: &Form) -> bool {
-        let (hidden, shown) = self.export_counts();
-        let pages = if form.hidden { shown + hidden } else { shown };
-        form.file_name().is_some() && form.folder.is_some() && pages > 0
-    }
-
-    fn export_dialog_pressed(&mut self, dialog: ExportDialog, index: usize, ctx: &Context) {
-        match (dialog, index) {
-            (ExportDialog::Form(_), CANCEL) => {}
-            (ExportDialog::Form(form), PRIMARY) => self.submit_export(form, ctx),
-            (ExportDialog::Overwrite(form), CANCEL) => self
-                .hosts
-                .dialogs
-                .open(ViewerDialog::Export(ExportDialog::Form(form))),
-            (ExportDialog::Overwrite(mut form), PRIMARY) => {
-                form.replace = true;
-                self.submit_export(form, ctx);
-            }
-            _ => {}
-        }
-    }
-
     /// The bar the export shows once it ended, if it did.
     pub(crate) fn export_bar(&self) -> Option<ExportBar> {
         match &self.export.stage {
@@ -289,12 +266,39 @@ impl App {
             self.export.stage = Stage::Idle;
         }
     }
+}
+
+impl Viewer {
+    /// Whether the form names a file, a folder and at least one slide.
+    fn export_form_ready(&self, form: &Form) -> bool {
+        let (hidden, shown) = self.export_counts();
+        let pages = if form.hidden { shown + hidden } else { shown };
+        form.file_name().is_some() && form.folder.is_some() && pages > 0
+    }
+}
+
+impl Viewer {
+    fn export_dialog_pressed(&mut self, dialog: ExportDialog, index: usize, ctx: &Context) {
+        match (dialog, index) {
+            (ExportDialog::Form(_), CANCEL) => {}
+            (ExportDialog::Form(form), PRIMARY) => self.submit_export(form, ctx),
+            (ExportDialog::Overwrite(form), CANCEL) => self
+                .hosts
+                .dialogs
+                .open(ViewerDialog::Export(ExportDialog::Form(form))),
+            (ExportDialog::Overwrite(mut form), PRIMARY) => {
+                form.replace = true;
+                self.submit_export(form, ctx);
+            }
+            _ => {}
+        }
+    }
 
     /// Does what a button of the export's bar asks.
     pub(crate) fn export_bar_pressed(&mut self, action: ExportBarAction, ctx: &Context) {
         match action {
             ExportBarAction::Reveal | ExportBarAction::Open => {
-                let Stage::Saved(done) = &self.export.stage else {
+                let Stage::Saved(done) = &self.app.export.stage else {
                     return;
                 };
                 let (path, file) = (done.path.clone(), done.file.clone());
@@ -304,7 +308,7 @@ impl App {
                 }
             }
             ExportBarAction::Retry => {
-                if let Stage::Failed(failed) = std::mem::take(&mut self.export.stage) {
+                if let Stage::Failed(failed) = std::mem::take(&mut self.app.export.stage) {
                     self.submit_export(failed.form, ctx);
                 }
             }

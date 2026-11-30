@@ -479,29 +479,6 @@ pub(crate) trait ExportCore: AppHooks {
 impl<H: AppHooks + ?Sized> ExportCore for H {}
 
 impl App {
-    /// A copy of the presentation as it stands to export from another thread: the slides it
-    /// does not hide, and the hidden ones too when `hidden`.
-    ///
-    /// # Errors
-    ///
-    /// [`PdfExportError::NotBuilt`] when no presentation has built, and
-    /// [`PdfExportError::Fonts`] when its faces could not be read.
-    pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
-        let session = self.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
-        let built = session.built().ok_or(PdfExportError::NotBuilt)?;
-        let fonts = match self.shown.as_ref().and_then(Shown::deck_fonts) {
-            Some(Ok(fonts)) => fonts.clone(),
-            Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
-            None => return Err(PdfExportError::NotBuilt),
-        };
-        Ok(PdfSnapshot {
-            notices: Notices::of(&self.l10n, built.deck.slides.len()),
-            deck: Arc::clone(&built.deck),
-            fonts,
-            hidden,
-        })
-    }
-
     /// Gives the viewer the system's part of the export; from now on the toolbar's 「PDF로
     /// 내보내기」 opens the dialog instead of exporting at once.
     pub fn set_export_host(&mut self, host: Arc<dyn ExportHost>) {
@@ -549,12 +526,6 @@ impl App {
         }
     }
 
-    /// Whether a PDF export can start: a slide exists and none runs.
-    #[must_use]
-    pub fn pdf_export_available(&self) -> bool {
-        self.slide_count() > 0 && !matches!(self.export.stage, Stage::Running(_))
-    }
-
     /// Where the export is.
     #[must_use]
     pub fn pdf_export_stage(&self) -> ExportStage {
@@ -598,51 +569,6 @@ impl App {
         self.hosts.dialogs.close();
     }
 
-    /// Starts the export of `form`, or asks first when its file exists and the user has not
-    /// agreed to replace it.
-    pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
-        let Some(target) = form.target() else {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Export(ExportDialog::Form(form)));
-            return;
-        };
-        if !form.replace && target.exists() {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Export(ExportDialog::Overwrite(form)));
-            return;
-        }
-        let snapshot = match self.pdf_snapshot(form.hidden) {
-            Ok(snapshot) => snapshot,
-            Err(e) => {
-                let cause = match e {
-                    PdfExportError::Fonts(_) => ExportCause::Fonts,
-                    _ => ExportCause::NotBuilt,
-                };
-                self.export.stage = Stage::Failed(Failed { form, cause });
-                return;
-            }
-        };
-        let total = snapshot.page_count();
-        let replace = form.replace;
-        let started = self.export.jobs.start(
-            jobs::waker(ctx),
-            "slideglance-pdf-export",
-            total,
-            move |control| run(&snapshot, &target, replace, control),
-        );
-        match started {
-            Ok(job) => self.export.stage = Stage::Running(Run { form, total, job }),
-            Err(_) => {
-                self.export.stage = Stage::Failed(Failed {
-                    form,
-                    cause: ExportCause::Unstarted,
-                });
-            }
-        }
-    }
-
     /// Shows `folder` in the file manager (설정 › 글꼴 「Finder에서 보기」).
     pub(crate) fn reveal_folder(&mut self, folder: &Path) {
         let Some(host) = self.export.host.clone() else {
@@ -679,12 +605,6 @@ impl App {
         }
     }
 
-    /// How many slides the dialog's check box would add, and how many pages the export has
-    /// with and without them: `(hidden, shown)`.
-    pub(crate) fn export_counts(&self) -> (usize, usize) {
-        self.slide_counts()
-    }
-
     /// The status line's progress text while an export runs.
     pub(crate) fn export_progress(&self) -> Option<ScreenText> {
         let Stage::Running(run) = &self.export.stage else {
@@ -701,6 +621,92 @@ impl App {
                     .number("total", run.total as f64),
             ),
         )
+    }
+}
+
+impl Viewer {
+    /// Whether a PDF export can start: a slide exists and none runs.
+    #[must_use]
+    pub fn pdf_export_available(&self) -> bool {
+        self.slide_count() > 0 && !matches!(self.app.export.stage, Stage::Running(_))
+    }
+
+    /// How many slides the dialog's check box would add, and how many pages the export has
+    /// with and without them: `(hidden, shown)`.
+    pub(crate) fn export_counts(&self) -> (usize, usize) {
+        self.slide_counts()
+    }
+}
+
+impl Viewer {
+    /// A copy of the presentation as it stands to export from another thread: the slides it
+    /// does not hide, and the hidden ones too when `hidden`.
+    ///
+    /// # Errors
+    ///
+    /// [`PdfExportError::NotBuilt`] when no presentation has built, and
+    /// [`PdfExportError::Fonts`] when its faces could not be read.
+    pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
+        let session = self.app.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
+        let built = session.built().ok_or(PdfExportError::NotBuilt)?;
+        let fonts = match self.app.shown.as_ref().and_then(Shown::deck_fonts) {
+            Some(Ok(fonts)) => fonts.clone(),
+            Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
+            None => return Err(PdfExportError::NotBuilt),
+        };
+        Ok(PdfSnapshot {
+            notices: Notices::of(&self.app.l10n, built.deck.slides.len()),
+            deck: Arc::clone(&built.deck),
+            fonts,
+            hidden,
+        })
+    }
+
+    /// Starts the export of `form`, or asks first when its file exists and the user has not
+    /// agreed to replace it.
+    pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
+        let Some(target) = form.target() else {
+            self.app
+                .hosts
+                .dialogs
+                .open(ViewerDialog::Export(ExportDialog::Form(form)));
+            return;
+        };
+        if !form.replace && target.exists() {
+            self.app
+                .hosts
+                .dialogs
+                .open(ViewerDialog::Export(ExportDialog::Overwrite(form)));
+            return;
+        }
+        let snapshot = match self.pdf_snapshot(form.hidden) {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                let cause = match e {
+                    PdfExportError::Fonts(_) => ExportCause::Fonts,
+                    _ => ExportCause::NotBuilt,
+                };
+                self.app.export.stage = Stage::Failed(Failed { form, cause });
+                return;
+            }
+        };
+        let total = snapshot.page_count();
+        let replace = form.replace;
+        let started = self.app.export.jobs.start(
+            jobs::waker(ctx),
+            "slideglance-pdf-export",
+            total,
+            move |control| run(&snapshot, &target, replace, control),
+        );
+        match started {
+            Ok(job) => self.app.export.stage = Stage::Running(Run { form, total, job }),
+            Err(_) => {
+                self.app.export.stage = Stage::Failed(Failed {
+                    form,
+                    cause: ExportCause::Unstarted,
+                });
+            }
+        }
     }
 }
 

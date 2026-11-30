@@ -775,6 +775,11 @@ impl AppHooks for Viewer {
         self.write_settings_intent(intent);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn export_bar_action(&mut self, action: ExportBarAction, ctx: &Context) {
+        self.export_bar_pressed(action, ctx);
+    }
+
     fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>) {
         for (source, bar) in [
             (Source::Product(HIDE_BAR), &self.slides.hide_bar),
@@ -1580,12 +1585,6 @@ impl App {
         self.session.as_ref()
     }
 
-    /// The deck shown: the last build of the presentation open that succeeded.
-    #[must_use]
-    pub fn presentation(&self) -> Option<&Deck> {
-        self.deck()
-    }
-
     /// Whether a presentation chosen is being read, before it shows.
     #[must_use]
     pub fn is_reading(&self) -> bool {
@@ -1626,19 +1625,6 @@ impl App {
         self.message.as_ref()
     }
 
-    fn deck(&self) -> Option<&Deck> {
-        self.shown.as_ref()?.built().map(|b| b.deck.as_ref())
-    }
-
-    /// The deck shown, shared.
-    fn deck_arc(&self) -> Option<Arc<Deck>> {
-        self.shown.as_ref()?.built().map(|b| Arc::clone(&b.deck))
-    }
-
-    fn slide_count(&self) -> usize {
-        self.deck().map_or(0, |d| d.slides.len())
-    }
-
     /// Whether the rest of the presentation is still being built after the slide a host asked
     /// for was shown ([`Viewer::open_bytes_from`]): no command runs until it is.
     #[must_use]
@@ -1669,6 +1655,33 @@ impl App {
             }
         }
         self.notice.as_ref().map(|n| self.l10n.message(n))
+    }
+}
+
+impl Viewer {
+    fn slide_count(&self) -> usize {
+        self.deck().map_or(0, |d| d.slides.len())
+    }
+}
+
+impl Viewer {
+    /// The deck shown: the last build of the presentation open that succeeded.
+    #[must_use]
+    pub fn presentation(&self) -> Option<&Deck> {
+        self.deck()
+    }
+
+    fn deck(&self) -> Option<&Deck> {
+        self.app.shown.as_ref()?.built().map(|b| b.deck.as_ref())
+    }
+
+    /// The deck shown, shared.
+    fn deck_arc(&self) -> Option<Arc<Deck>> {
+        self.app
+            .shown
+            .as_ref()?
+            .built()
+            .map(|b| Arc::clone(&b.deck))
     }
 }
 

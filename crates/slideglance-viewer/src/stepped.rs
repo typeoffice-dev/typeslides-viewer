@@ -26,7 +26,6 @@ use std::time::Duration;
 use std::time::Instant;
 
 use egui::Context;
-use slideglance_doc::BuildProgress;
 use slideglance_doc::steps::step;
 use slideglance_session::SlidesSession;
 use typecore_doc::DocError;
@@ -34,6 +33,7 @@ use typecore_package::Unlocking;
 use typecore_panels::stepping::completion_budget;
 #[cfg(test)]
 use typecore_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
+use typecore_registry::BuildProgress;
 use typecore_session::BuildState;
 use typecore_session::{Completion, Session};
 #[cfg(target_arch = "wasm32")]
@@ -279,12 +279,14 @@ impl App {
             locked,
         });
     }
+}
 
+impl Viewer {
     /// Whether the slide `index` (kept within the deck) is built whole: always, once the rest of
     /// the presentation is built; before, only the slide shown first and those asked for since.
     #[must_use]
     pub fn slide_is_built(&self, index: usize) -> bool {
-        let Some(completing) = &self.completing else {
+        let Some(completing) = &self.app.completing else {
             return true;
         };
         let last = self.slide_count().saturating_sub(1);
