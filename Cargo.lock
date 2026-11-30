@@ -5315,6 +5315,7 @@ dependencies = [
  "slideglance-viewer",
  "typecore-app",
  "typecore-commands",
+ "typecore-embed",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -6459,6 +6460,21 @@ dependencies = [
  "typecore-registry",
  "typecore-script",
  "typecore-text",
+]
+
+[[package]]
+name = "typecore-embed"
+version = "0.1.0-preview.23"
+dependencies = [
+ "eframe",
+ "egui",
+ "js-sys",
+ "slideglance-font",
+ "typecore-app",
+ "typecore-commands",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
