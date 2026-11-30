@@ -1,17 +1,17 @@
-//! The fonts the desktop viewer measures and draws with: the app font set the app ships, read
-//! from the folder `$SLIDEGLANCE_FONTS` names or else from the one packaged with the app, the
-//! groups fetched on the user's confirmation, kept in the app data's font folder
+//! The fonts an app on the desktop measures and draws with: the app font set the app ships, read
+//! from the folder the product's environment variable names or else from the one packaged with
+//! the app, the groups fetched on the user's confirmation, kept in the app data's font folder
 //! ([`font_store`]), and the fonts installed on the machine (step 3 of the chain,
 //! `docs/design/architecture.md` 「글꼴」).
 //!
-//! When the app set reads none of its faces (the folder is missing or unreadable), the slides are
+//! When the app set reads none of its faces (the folder is missing or unreadable), the pages are
 //! drawn with the installed fonts alone, whose last resort the builder supplies
-//! ([`AppFonts::last_resort_faces`]), and the viewer says the app fonts could not be read.
+//! ([`AppFonts::last_resort_faces`]), and the app says the app fonts could not be read.
 //!
 //! The installed fonts are indexed once per process ([`InstalledFonts::system`]). A [`FontWatch`]
 //! over their folders marks a change; the window then reads the folders' listing again
-//! ([`InstalledFonts::refresh`]) and, when the index changed, builds the presentation again, which
-//! lays out again only the slides whose families the change touched.
+//! ([`InstalledFonts::refresh`]) and, when the index changed, builds the document again, which
+//! lays out again only the pages whose families the change touched.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -26,8 +26,8 @@ use typecore_apphost::app_data::AppData;
 use typecore_apphost::identity::AppIdentity;
 use typecore_l10n::{Key, Message};
 
-/// The folder of the app font set: the one `env` names (`$SLIDEGLANCE_FONTS`), else the one
-/// packaged with the executable at `exe` when it exists ([`packaged_fonts`]).
+/// The folder of the app font set: the one `env` names (the product's environment variable),
+/// else the one packaged with the executable at `exe` when it exists ([`packaged_fonts`]).
 pub fn app_font_dir(env: Option<OsString>, exe: Option<&Path>) -> Option<PathBuf> {
     if let Some(dir) = env.filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(dir));
@@ -57,9 +57,9 @@ pub fn font_store(identity: &AppIdentity, dir: Option<PathBuf>) -> Option<FontSt
         .ok()
 }
 
-/// The app font set over `store` reading `installed` between the deck's faces and its own (none
-/// while 「컴퓨터에 설치된 글꼴 사용」 is off), and the message the viewer shows about it: none
-/// when the set reads its faces, that the slides are drawn with the installed fonts when it reads
+/// The app font set over `store` reading `installed` between the document's faces and its own (none
+/// while 「컴퓨터에 설치된 글꼴 사용」 is off), and the message the app shows about it: none
+/// when the set reads its faces, that the pages are drawn with the installed fonts when it reads
 /// none of them, that no font could be read when the installed fonts end in no face either or
 /// there is no store (no set is returned then).
 pub fn desktop_fonts(
