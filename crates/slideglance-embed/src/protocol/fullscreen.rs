@@ -1,8 +1,8 @@
-//! The browser's full screen and screen wake lock, which a show asks for.
+//! The browser's full screen and screen wake lock, which a product's own view asks for.
 //!
 //! The browser lets a page go into full screen only from a person's action, so the call is made
 //! at once from the host's own call, not from a frame a moment later. A refusal is an answer, not
-//! an error: the show runs in the element at its size.
+//! an error: the view runs in the element at its size.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,11 +13,12 @@ use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::JsFuture;
 
 use super::calls::Shared;
+use super::frame::EmbedProduct;
 
 /// Asks the browser to take `element` (the page's root when none) into full screen, at once, in
 /// the call that runs inside the person's action. `Err` when the element has no full screen;
 /// otherwise the Promise the browser answers with, if it gives one.
-pub(super) fn request(element: Option<&web_sys::HtmlElement>) -> Result<Option<Promise>, JsValue> {
+pub fn request(element: Option<&web_sys::HtmlElement>) -> Result<Option<Promise>, JsValue> {
     let element: JsValue = match element {
         Some(element) => element.clone().into(),
         None => web_sys::window()
@@ -39,7 +40,7 @@ pub(super) fn request(element: Option<&web_sys::HtmlElement>) -> Result<Option<P
 }
 
 /// Waits for the browser's answer to a request.
-pub(super) async fn answer(asked: Option<Promise>) -> Result<(), JsValue> {
+pub async fn answer(asked: Option<Promise>) -> Result<(), JsValue> {
     if let Some(asked) = asked {
         JsFuture::from(asked).await?;
     }
@@ -47,7 +48,7 @@ pub(super) async fn answer(asked: Option<Promise>) -> Result<(), JsValue> {
 }
 
 /// Leaves the browser's full screen, if the page is in it.
-pub(super) fn exit() {
+pub fn exit() {
     let Some(document) = web_sys::window().and_then(|w| w.document()) else {
         return;
     };
@@ -57,7 +58,7 @@ pub(super) fn exit() {
 }
 
 /// Asks for the screen wake lock (`on`) or lets it go; whether the lock is held after.
-pub(super) async fn wake(shared: &Rc<RefCell<Shared>>, on: bool) -> bool {
+pub async fn wake<P: EmbedProduct>(shared: &Rc<RefCell<Shared<P>>>, on: bool) -> bool {
     shared.borrow_mut().wake_wanted = on;
     if !on {
         let held = shared.borrow_mut().wake_lock.take();

@@ -4,7 +4,8 @@
 use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
-use super::{View, convert};
+use super::View;
+use crate::protocol::convert::error;
 
 #[wasm_bindgen]
 impl View {
@@ -21,7 +22,7 @@ impl View {
         self.apply(|viewer| {
             let written = viewer
                 .export_pptx()
-                .map_err(|e| convert::error(e.code(), &e.to_string()))?;
+                .map_err(|e| error(e.code(), &e.to_string()))?;
             let out = Object::new();
             let name = JsValue::from_str(&viewer.pptx_name());
             let warnings: Array = written

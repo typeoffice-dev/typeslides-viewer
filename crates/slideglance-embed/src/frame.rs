@@ -14,8 +14,6 @@
 //! One canvas is one instance of the module: the page keeps one compiled module and makes a
 //! view for each canvas (`slideglance.js`).
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use js_sys::{Promise, Reflect};
@@ -24,13 +22,13 @@ use slideglance_viewer::WEB_FONT_CACHE;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::online_video::OnlineVideo;
 use typecore_app::web_page::fonts::Fonts;
-use typecore_app::web_page::input::{
-    Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap, track_pen,
-    watch_fullscreen, watch_visibility,
-};
-use wasm_bindgen::JsCast as _;
+use typecore_app::web_page::input::browser_languages;
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::future_to_promise;
+
+use crate::protocol::calls::{Call, Package};
+use crate::protocol::convert::{error, folder, hosted_faces, online_video};
+use crate::protocol::frame::{Handle, start};
 
 mod animations;
 mod app;
@@ -38,19 +36,15 @@ mod calls;
 mod convert;
 mod deck;
 mod export;
-mod fullscreen;
 mod thumbnail;
 
-use app::FrameApp;
-use calls::{Call, Package, Shared, function};
+use app::SlidesFrame;
+use calls::SlidesCall;
 
 /// One canvas of the page and the viewer in it.
 #[wasm_bindgen]
 pub struct View {
-    shared: Rc<RefCell<Shared>>,
-    runner: eframe::WebRunner,
-    canvas: web_sys::HtmlCanvasElement,
-    _listeners: Vec<Listener>,
+    handle: Handle<SlidesFrame>,
 }
 
 /// Runs the viewer without its frame in `canvas`. `options` may carry `fontsUrl` (the folder the
@@ -66,105 +60,37 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
         let fonts_url = option_text(&options, "fontsUrl").unwrap_or_else(|| "fonts/".to_owned());
         let language = option_text(&options, "language");
         let hosted = match Reflect::get(&options, &JsValue::from_str("hosted")) {
-            Ok(index) if !index.is_undefined() && !index.is_null() => {
-                convert::hosted_faces(&index)?
-            }
+            Ok(index) if !index.is_undefined() && !index.is_null() => hosted_faces(&index)?,
             _ => Vec::new(),
         };
         let links_open = match option_text(&options, "links").as_deref() {
             None | Some("host") => false,
             Some("open") => true,
             Some(_) => {
-                return Err(convert::error(
-                    "bad-arguments",
-                    "links is \"host\" or \"open\"",
-                ));
+                return Err(error("bad-arguments", "links is \"host\" or \"open\""));
             }
         };
         let online_video = match Reflect::get(&options, &JsValue::from_str("onlineVideo")) {
-            Ok(option) => convert::online_video(&option)?,
+            Ok(option) => online_video(&option)?,
             Err(_) => OnlineVideo::Off,
         };
-        let shared = Rc::new(RefCell::new(Shared::default()));
         let fonts = Fonts::start(&fonts_url, hosted, WEB_FONT_CACHE);
-        let mut listeners = Vec::new();
-        let clicks = Rc::clone(&shared);
-        listeners.extend(count_clicks(&canvas, move |count| {
-            clicks.borrow_mut().click_counts.push(count);
-        }));
-        let pen = Rc::clone(&shared);
-        listeners.extend(track_pen(&canvas, move |pressure| {
-            pen.borrow_mut().pen = pressure;
-        }));
-        let field = Rc::clone(&shared);
-        listeners.extend(give_keyboard_on_tap(&canvas, move || {
-            field.borrow().text_field
-        }));
-        let claimed = Rc::clone(&shared);
-        listeners.extend(claim_keys(canvas.as_ref(), move |key, modifiers| {
-            let shared = claimed.borrow();
-            !shared.keyboard_off.get() && shared.claimed.iter().any(|c| c.matches(key, modifiers))
-        }));
-        let shown = Rc::clone(&shared);
-        listeners.extend(watch_visibility(move |visible| {
-            if visible && shown.borrow().wake_wanted {
-                let again = Rc::clone(&shown);
-                wasm_bindgen_futures::spawn_local(async move {
-                    fullscreen::wake(&again, true).await;
-                });
-            }
-        }));
-        let screen = Rc::clone(&shared);
-        listeners.extend(watch_fullscreen(move |on| {
-            let mut shared = screen.borrow_mut();
-            shared.fullscreen.push((on, false));
-            if let Some(ctx) = &shared.repaint {
-                ctx.request_repaint();
-            }
-        }));
-        let view_canvas = canvas.clone();
-        let drawn_in = canvas.clone();
-        let app_shared = Rc::clone(&shared);
-        let creator: eframe::AppCreator<'static> = Box::new(move |creation| {
-            let mut viewer = Viewer::default();
-            let mut languages = browser_languages();
-            if let Some(language) = language {
-                languages.insert(0, language);
-            }
-            let media =
-                FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
-            viewer.set_links_open(links_open);
-            viewer.look().apply(&creation.egui_ctx);
-            fonts.set_repaint(&creation.egui_ctx);
-            {
-                let mut shared = app_shared.borrow_mut();
-                shared.repaint = Some(creation.egui_ctx.clone());
-                shared.media = Some(Arc::clone(&media));
-            }
-            Ok(Box::new(FrameApp::new(
-                viewer, fonts, app_shared, drawn_in, media,
-            )))
-        });
-        let runner = eframe::WebRunner::new();
-        // While the host takes the keyboard the canvas neither keeps the browser from acting on
-        // a key nor keeps the page's own listeners from getting it.
-        let mut web_options = eframe::WebOptions::default();
-        let off = Rc::clone(&shared.borrow().keyboard_off);
-        let (prevent, stop) = (Rc::clone(&off), off);
-        web_options.should_prevent_default = Box::new(move |event| {
-            !(prevent.get() && matches!(event, egui::Event::Key { .. } | egui::Event::Text(_)))
-        });
-        web_options.should_stop_propagation = Box::new(move |event| {
-            !(stop.get() && matches!(event, egui::Event::Key { .. } | egui::Event::Text(_)))
-        });
-        runner.start(canvas, web_options, creator).await?;
-        Ok(View {
-            shared,
-            runner,
-            canvas: view_canvas,
-            _listeners: listeners,
-        }
-        .into())
+        let handle =
+            start::<SlidesFrame>(canvas, fonts, move |creation, fonts, drawn_in, shared| {
+                let mut viewer = Viewer::default();
+                let mut languages = browser_languages();
+                if let Some(language) = language {
+                    languages.insert(0, language);
+                }
+                let media =
+                    SlidesFrame::configure(&mut viewer, fonts, drawn_in, languages, online_video);
+                viewer.set_links_open(links_open);
+                viewer.look().apply(&creation.egui_ctx);
+                shared.borrow_mut().product.media = Some(Arc::clone(&media));
+                SlidesFrame::new(viewer, media)
+            })
+            .await?;
+        Ok(View { handle }.into())
     })
 }
 
@@ -178,10 +104,7 @@ fn option_start(options: &JsValue) -> Result<Option<usize>, JsValue> {
     }
     match value.as_f64() {
         Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => Ok(Some(n as usize)),
-        _ => Err(convert::error(
-            "bad-arguments",
-            "start is a slide number from 0",
-        )),
+        _ => Err(error("bad-arguments", "start is a slide number from 0")),
     }
 }
 
@@ -200,17 +123,18 @@ impl View {
     /// `unknown-command`, `disabled`, `bad-arguments`, `declined` or `no-prompt`.
     pub fn run(&self, id: String, args: JsValue) -> Promise {
         let args = convert::call_args(&args);
-        Shared::promise(&self.shared, move |settle| Call::Run { id, args, settle })
+        self.handle
+            .call(move |settle| Call::Run { id, args, settle })
     }
 
     /// Whether the command `id` is enabled now.
     pub fn can(&self, id: String) -> Promise {
-        Shared::promise(&self.shared, move |settle| Call::Can { id, settle })
+        self.handle.call(move |settle| Call::Can { id, settle })
     }
 
     /// The commands a host can run: `[{ id, group, enabled, keys }]`.
     pub fn commands(&self) -> Promise {
-        Shared::promise(&self.shared, |settle| Call::Commands { settle })
+        self.handle.call(|settle| Call::Commands { settle })
     }
 
     /// Shows the slide `index` (from 0), kept within the deck, and resolves at once. While the rest
@@ -224,10 +148,12 @@ impl View {
             .ok()
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        Shared::promise(&self.shared, move |settle| Call::GoTo {
-            index: index as usize,
-            drawn,
-            settle,
+        self.handle.call(move |settle| {
+            Call::Product(SlidesCall::GoTo {
+                index: index as usize,
+                drawn,
+                settle,
+            })
         })
     }
 
@@ -237,9 +163,11 @@ impl View {
     /// `no-slide`, `not-ready` (no slide was drawn yet, so the size is not known) or
     /// `cannot-draw`.
     pub fn prepare(&self, index: u32) -> Promise {
-        Shared::promise(&self.shared, move |settle| Call::Prepare {
-            index: index as usize,
-            settle,
+        self.handle.call(move |settle| {
+            Call::Product(SlidesCall::Prepare {
+                index: index as usize,
+                settle,
+            })
         })
     }
 
@@ -250,7 +178,7 @@ impl View {
         let scale = match (scale.as_f64(), scale.as_string().as_deref()) {
             (Some(scale), _) => Some(scale as f32),
             (None, Some("fit")) => None,
-            _ => return Promise::reject(&convert::error("bad-arguments", "a scale or \"fit\"")),
+            _ => return Promise::reject(&error("bad-arguments", "a scale or \"fit\"")),
         };
         self.apply(move |viewer| {
             viewer.set_zoom(scale);
@@ -305,10 +233,7 @@ impl View {
         self.apply(
             move |viewer| match viewer.set_held_strokes(slide as usize, &strokes) {
                 true => Ok(JsValue::UNDEFINED),
-                false => Err(convert::error(
-                    "no-slide",
-                    "the presentation has no such slide",
-                )),
+                false => Err(error("no-slide", "the presentation has no such slide")),
             },
         )
     }
@@ -324,9 +249,9 @@ impl View {
     #[wasm_bindgen(js_name = setInk)]
     pub fn set_ink(&self, options: JsValue) -> Promise {
         match convert::ink_call(&options) {
-            Ok((id, args)) => {
-                Shared::promise(&self.shared, move |settle| Call::Run { id, args, settle })
-            }
+            Ok((id, args)) => self
+                .handle
+                .call(move |settle| Call::Run { id, args, settle }),
             Err(error) => Promise::reject(&error),
         }
     }
@@ -345,10 +270,7 @@ impl View {
         &self,
         apply: impl FnOnce(&mut Viewer) -> Result<JsValue, JsValue> + 'static,
     ) -> Promise {
-        Shared::promise(&self.shared, move |settle| Call::Apply {
-            apply: Box::new(apply),
-            settle,
-        })
+        self.handle.apply(apply)
     }
 
     /// Makes the PDF of the presentation; resolves to its bytes (`Uint8Array`). `options.includeHidden`
@@ -362,10 +284,8 @@ impl View {
             .ok()
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        Shared::promise(&self.shared, move |settle| Call::ExportPdf {
-            hidden,
-            settle,
-        })
+        self.handle
+            .call(move |settle| Call::Product(SlidesCall::ExportPdf { hidden, settle }))
     }
 
     /// Opens the PPTX package `bytes`, named `options.name`. Resolves with `{ slides }` when the
@@ -384,9 +304,9 @@ impl View {
             Ok(start) => start,
             Err(error) => return Promise::reject(&error),
         };
-        Shared::promise(&self.shared, move |settle| Call::Open {
+        self.handle.call(move |settle| Call::Open {
             name,
-            package: Package::Pptx(bytes),
+            package: Package::File(bytes),
             start,
             settle,
         })
@@ -395,7 +315,7 @@ impl View {
     /// Resolves with `{ slides }` once the presentation is built whole: at once when it is, and
     /// after the `deck-ready` event of an open with a first slide when it is not.
     pub fn built(&self) -> Promise {
-        Shared::promise(&self.shared, |settle| Call::Built { settle })
+        self.handle.call(|settle| Call::Built { settle })
     }
 
     /// Opens the presentation folder whose files are the properties of the object `files`
@@ -408,11 +328,11 @@ impl View {
             Ok(start) => start,
             Err(error) => return Promise::reject(&error),
         };
-        let files = match convert::folder(&files) {
+        let files = match folder(&files) {
             Ok(files) => files,
             Err(error) => return Promise::reject(&error),
         };
-        Shared::promise(&self.shared, move |settle| Call::Open {
+        self.handle.call(move |settle| Call::Open {
             name,
             package: Package::Folder(files),
             start,
@@ -426,11 +346,10 @@ impl View {
     /// fetched again.
     #[wasm_bindgen(js_name = setHostedFonts)]
     pub fn set_hosted_fonts(&self, index: JsValue) -> Promise {
-        match convert::hosted_faces(&index) {
-            Ok(faces) => Shared::promise(&self.shared, move |settle| Call::SetHosted {
-                faces,
-                settle,
-            }),
+        match hosted_faces(&index) {
+            Ok(faces) => self
+                .handle
+                .call(move |settle| Call::SetHosted { faces, settle }),
             Err(error) => Promise::reject(&error),
         }
     }
@@ -439,7 +358,7 @@ impl View {
     /// index gave. Resolves to an array of strings.
     #[wasm_bindgen(js_name = fetchedFonts)]
     pub fn fetched_fonts(&self) -> Promise {
-        Shared::promise(&self.shared, |settle| Call::Fetched { settle })
+        self.handle.call(|settle| Call::Fetched { settle })
     }
 
     /// The domains the view contacts to fetch fonts: the folder of the app font set (`fontsUrl`,
@@ -447,7 +366,7 @@ impl View {
     /// lower case and without scheme, port or path. Read-only. Resolves to an array of strings.
     #[wasm_bindgen(js_name = fontHosts)]
     pub fn font_hosts(&self) -> Promise {
-        Shared::promise(&self.shared, |settle| Call::FontHosts { settle })
+        self.handle.call(|settle| Call::FontHosts { settle })
     }
 
     /// The base addresses the view fetches fonts from, each once: the folder of the app font
@@ -456,18 +375,18 @@ impl View {
     /// Resolves to an array of strings.
     #[wasm_bindgen(js_name = fontOrigins)]
     pub fn font_origins(&self) -> Promise {
-        Shared::promise(&self.shared, |settle| Call::FontOrigins { settle })
+        self.handle.call(|settle| Call::FontOrigins { settle })
     }
 
     /// The values a host reads, as of the last frame; `null` before the first.
     pub fn state(&self) -> JsValue {
-        self.shared.borrow().state.clone().unwrap_or(JsValue::NULL)
+        self.handle.state()
     }
 
     /// Sets the callback that gets each event, in order, after the frame that made it.
     #[wasm_bindgen(js_name = onEvent)]
     pub fn on_event(&self, callback: JsValue) {
-        self.shared.borrow_mut().listener = function(&callback);
+        self.handle.on_event(&callback);
     }
 
     /// Lets the browser play sound in the media elements a show will use. Call it inside the
@@ -475,7 +394,7 @@ impl View {
     /// and the call made by `run("from-start")` a frame later may come too late for Safari.
     #[wasm_bindgen(js_name = primeMedia)]
     pub fn prime_media(&self) {
-        if let Some(media) = &self.shared.borrow().media {
+        if let Some(media) = &self.handle.shared().borrow().product.media {
             media.prime();
         }
     }
@@ -484,7 +403,7 @@ impl View {
     /// `"blocked"`). Call it inside a click or key.
     #[wasm_bindgen(js_name = resumeMedia)]
     pub fn resume_media(&self) {
-        if let Some(media) = &self.shared.borrow().media {
+        if let Some(media) = &self.handle.shared().borrow().product.media {
             media.resume();
         }
     }
@@ -493,18 +412,14 @@ impl View {
     /// the host says so.
     #[wasm_bindgen(js_name = setCamera)]
     pub fn set_camera(&self, allowed: bool) {
-        if let Some(media) = &self.shared.borrow().media {
+        if let Some(media) = &self.handle.shared().borrow().product.media {
             media.set_camera(allowed);
         }
     }
 
     /// Gives the canvas the keyboard focus, so that the keys a show reads reach it.
     pub fn focus(&self) {
-        let options = web_sys::FocusOptions::new();
-        options.set_prevent_scroll(true);
-        if let Err(e) = self.canvas.focus_with_options(&options) {
-            web_sys::console::error_1(&e);
-        }
+        self.handle.focus();
     }
 
     /// Whether the canvas reads the keyboard. Off, the canvas gives up the focus, reads no key
@@ -514,23 +429,14 @@ impl View {
     /// or `sendKey` for its own shortcuts.
     #[wasm_bindgen(js_name = setKeyboard)]
     pub fn set_keyboard(&self, on: bool) {
-        self.shared.borrow().keyboard_off.set(!on);
-        if !on && let Err(e) = self.canvas.blur() {
-            web_sys::console::error_1(&e);
-        }
+        self.handle.set_keyboard(on);
     }
 
     /// Hands the canvas a key as if it had got it: `{ key, code?, shift?, ctrl?, alt?, meta? }`,
     /// `key` the DOM `KeyboardEvent.key` name. Read even while `setKeyboard(false)`.
     #[wasm_bindgen(js_name = sendKey)]
     pub fn send_key(&self, key: JsValue) -> Result<(), JsValue> {
-        let events = convert::key_events(&key)?;
-        let mut shared = self.shared.borrow_mut();
-        shared.keys.extend(events);
-        if let Some(ctx) = &shared.repaint {
-            ctx.request_repaint();
-        }
-        Ok(())
+        self.handle.send_key(&key)
     }
 
     /// Whether the pointer stays visible over a show while it rests (it hides after three
@@ -560,57 +466,17 @@ impl View {
     /// screen. The media elements stand in the same element so that a video stays visible.
     #[wasm_bindgen(js_name = requestFullscreen)]
     pub fn request_fullscreen(&self, options: JsValue) -> Promise {
-        let element = Reflect::get(&options, &JsValue::from_str("element"))
-            .ok()
-            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
-            .or_else(|| {
-                self.canvas
-                    .parent_element()
-                    .and_then(|p| p.dyn_into::<web_sys::HtmlElement>().ok())
-            });
-        let end_on_exit = Reflect::get(&options, &JsValue::from_str("endOnExit"))
-            .ok()
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-        let shared = Rc::clone(&self.shared);
-        let canvas = self.canvas.clone();
-        // Asked now, inside the person's action; the answer is waited for after.
-        let asked = fullscreen::request(element.as_ref());
-        future_to_promise(async move {
-            let outcome = match asked {
-                Ok(asked) => fullscreen::answer(asked).await,
-                Err(e) => Err(e),
-            };
-            let refused = outcome.is_err();
-            {
-                let mut shared = shared.borrow_mut();
-                shared.end_on_exit = end_on_exit;
-                shared.in_fullscreen = !refused;
-                if refused {
-                    shared.fullscreen.push((false, true));
-                } else if let Some(media) = &shared.media {
-                    media.set_container(element.clone());
-                }
-                if let Some(ctx) = &shared.repaint {
-                    ctx.request_repaint();
-                }
+        self.handle.request_fullscreen(&options, |shared, element| {
+            if let Some(media) = &shared.product.media {
+                media.set_container(element);
             }
-            if !refused {
-                let _ = canvas.focus();
-            }
-            let result = js_sys::Object::new();
-            let _ = Reflect::set(&result, &"on".into(), &JsValue::from_bool(!refused));
-            let _ = Reflect::set(&result, &"refused".into(), &JsValue::from_bool(refused));
-            Ok(result.into())
         })
     }
 
     /// Leaves full screen if this view took the page into it.
     #[wasm_bindgen(js_name = exitFullscreen)]
     pub fn exit_fullscreen(&self) {
-        if std::mem::take(&mut self.shared.borrow_mut().in_fullscreen) {
-            fullscreen::exit();
-        }
+        self.handle.exit_fullscreen();
     }
 
     /// Keeps the screen from turning off (`true`) or lets it (`false`): the browser's screen
@@ -618,28 +484,12 @@ impl View {
     /// when it is shown. Resolves to whether the lock is held.
     #[wasm_bindgen(js_name = setWakeLock)]
     pub fn set_wake_lock(&self, on: bool) -> Promise {
-        let shared = Rc::clone(&self.shared);
-        future_to_promise(
-            async move { Ok(JsValue::from_bool(fullscreen::wake(&shared, on).await)) },
-        )
+        self.handle.set_wake_lock(on)
     }
 
     /// Stops the viewer. Calls still waiting, and those made after it, reject with `destroyed`;
     /// the listeners come off the page when the view is freed.
     pub fn destroy(&self) {
-        let waiting: Vec<Call> = {
-            let mut shared = self.shared.borrow_mut();
-            shared.destroyed = true;
-            shared.listener = None;
-            shared.calls.drain(..).collect()
-        };
-        let error = convert::error("destroyed", "the view was destroyed");
-        for call in waiting {
-            call.reject(&error);
-        }
-        self.exit_fullscreen();
-        // The camera goes off and the layer goes away with the last reference to the host.
-        self.shared.borrow_mut().media = None;
-        self.runner.destroy();
+        self.handle.destroy();
     }
 }
