@@ -6348,6 +6348,7 @@ dependencies = [
  "sha2",
  "slideglance-font",
  "typecore-apphost",
+ "typecore-look",
  "typecore-panels",
  "ureq",
  "url",
