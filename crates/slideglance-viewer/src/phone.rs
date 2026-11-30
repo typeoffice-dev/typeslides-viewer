@@ -19,7 +19,7 @@ impl Viewer {
         match Placement::of(self.form()).notes {
             NotesPlace::Sheet => self.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
-                self.deck_view.notes.open
+                self.slides.deck_view.notes.open
             }
         }
     }
@@ -29,7 +29,7 @@ impl Viewer {
         match Placement::of(self.form()).notes {
             NotesPlace::Sheet => self.notes_sheet_open = !self.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
-                self.deck_view.notes.open = !self.deck_view.notes.open;
+                self.slides.deck_view.notes.open = !self.slides.deck_view.notes.open;
             }
         }
     }
@@ -39,10 +39,10 @@ impl Viewer {
         if !self.drawer_open {
             return;
         }
-        let before = self.deck_view.slide;
+        let before = self.slides.deck_view.slide;
         let id = Id::unique("slideglance-viewer drawer");
         let answer = Drawer::new(id).show(ctx, |ui| self.slide_list(ui, false));
-        if answer.closed || self.deck_view.slide != before {
+        if answer.closed || self.slides.deck_view.slide != before {
             self.drawer_open = false;
         }
     }

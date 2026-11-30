@@ -117,12 +117,12 @@ impl Viewer {
     /// Whether the slide's animations are playing on the canvas.
     #[must_use]
     pub fn animations_playing(&self) -> bool {
-        self.animations.preview.is_some()
+        self.slides.animations.preview.is_some()
     }
 
     /// Starts 「모두 재생」, or stops it when it plays.
     fn toggle_preview(&mut self, from: usize) {
-        if self.animations.preview.is_some() {
+        if self.slides.animations.preview.is_some() {
             self.end_preview(EffectsEnd::Api);
             return;
         }
@@ -138,10 +138,10 @@ impl Viewer {
     /// [`EffectsError`] when no slide is shown or its timeline cannot be read.
     pub(crate) fn start_preview(&mut self, from: usize) -> Result<(), EffectsError> {
         let deck = self.deck().ok_or(EffectsError::NoDeck)?;
-        let timeline = SlideTimeline::read(deck, self.deck_view.slide)
+        let timeline = SlideTimeline::read(deck, self.slides.deck_view.slide)
             .map_err(|e| EffectsError::CannotPlay(e.to_string()))?;
-        self.animations.preview = Some(Preview {
-            slide: self.deck_view.slide,
+        self.slides.animations.preview = Some(Preview {
+            slide: self.slides.deck_view.slide,
             timeline: Arc::new(timeline),
             step: from,
             t: 0,
@@ -153,7 +153,7 @@ impl Viewer {
 
     /// Ends the play, and tells a host why when the viewer is frameless.
     pub(crate) fn end_preview(&mut self, reason: EffectsEnd) {
-        if self.animations.preview.take().is_some() && self.frame.on {
+        if self.slides.animations.preview.take().is_some() && self.frame.on {
             self.frame.push(FrameEvent::EffectsEnded(reason));
         }
     }
@@ -161,12 +161,12 @@ impl Viewer {
     /// Moves the play to this frame's time, ends it where it settled, on Escape or when another
     /// slide is shown, and asks for the next frame while it plays.
     pub(crate) fn preview_follow(&mut self, ctx: &Context) {
-        let Some(preview) = &mut self.animations.preview else {
+        let Some(preview) = &mut self.slides.animations.preview else {
             return;
         };
         let stopped = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let now = ctx.input(|i| i.time);
-        let ended = match (stopped, preview.slide != self.deck_view.slide) {
+        let ended = match (stopped, preview.slide != self.slides.deck_view.slide) {
             (true, _) => Some(EffectsEnd::Escape),
             (false, true) => Some(EffectsEnd::Slide),
             (false, false) => (!preview.tick(now)).then_some(EffectsEnd::Settled),
@@ -191,7 +191,8 @@ impl Viewer {
             return;
         };
         for one in skipped {
-            self.animations
+            self.slides
+                .animations
                 .left_out
                 .insert((key.clone(), one.key.clone()));
         }
@@ -200,7 +201,7 @@ impl Viewer {
 
     /// The slide's timeline and where the play stands, for the canvas to draw.
     pub(crate) fn preview_drawn(&self) -> Option<(Arc<SlideTimeline>, At)> {
-        let p = self.animations.preview.as_ref()?;
+        let p = self.slides.animations.preview.as_ref()?;
         Some((Arc::clone(&p.timeline), p.at()))
     }
 
@@ -209,27 +210,29 @@ impl Viewer {
     fn lowered(&mut self) -> BTreeSet<String> {
         let Some(key) = self
             .deck()
-            .and_then(|d| d.slides.get(self.deck_view.slide))
+            .and_then(|d| d.slides.get(self.slides.deck_view.slide))
             .map(|s| s.key.clone())
         else {
             return BTreeSet::new();
         };
         if self
+            .slides
             .animations
             .timeline
             .as_ref()
             .is_none_or(|(k, _)| *k != key)
             && let Some(deck) = self.deck()
-            && let Ok(tl) = SlideTimeline::read(deck, self.deck_view.slide)
+            && let Ok(tl) = SlideTimeline::read(deck, self.slides.deck_view.slide)
         {
-            self.animations.timeline = Some((key, Arc::new(tl)));
+            self.slides.animations.timeline = Some((key, Arc::new(tl)));
         }
         let timeline = self
+            .slides
             .animations
             .timeline
             .as_ref()
             .map(|(_, t)| Arc::clone(t));
-        self.lowered_with(self.deck_view.slide, timeline.as_deref())
+        self.lowered_with(self.slides.deck_view.slide, timeline.as_deref())
     }
 
     /// The `p:cNvPr` ids of the shapes slide `index` has an effect for that `timeline` (the
@@ -250,6 +253,7 @@ impl Viewer {
         // A play's left-out elements are named by their drawing key; their effect's shape is
         // the one that key stands for.
         let left: Vec<&str> = self
+            .slides
             .animations
             .left_out
             .iter()
@@ -273,20 +277,20 @@ impl Viewer {
     /// Whether the animation display is on.
     #[must_use]
     pub fn animations_open(&self) -> bool {
-        self.animations.open
+        self.slides.animations.open
     }
 
     /// Whether the slide shown has an animation.
     pub(crate) fn slide_animated(&self) -> bool {
         self.deck()
-            .and_then(|d| d.slides.get(self.deck_view.slide))
+            .and_then(|d| d.slides.get(self.slides.deck_view.slide))
             .and_then(|s| s.slide.timing.as_deref())
             .is_some_and(|t| !effect_rows(t).is_empty())
     }
 
     /// The effects of the slide shown, in order, each with its shape.
     fn slide_effects(&self) -> Vec<SlideEffect> {
-        self.effects_of(self.deck_view.slide)
+        self.effects_of(self.slides.deck_view.slide)
     }
 
     /// The effects of slide `index`, in order, each with its shape.
@@ -299,12 +303,12 @@ impl Viewer {
 
     /// Whether the shape `key` is selected on the canvas, or one of its members is.
     fn shape_selected(&self, key: &NodeKey) -> bool {
-        shape_selected(&self.deck_view.canvas.edit.selected, key)
+        shape_selected(&self.slides.deck_view.canvas.edit.selected, key)
     }
 
     /// Selects the shape `key` on the canvas.
     fn select_shape(&mut self, key: NodeKey) {
-        self.deck_view.canvas.edit.selected = vec![key];
+        self.slides.deck_view.canvas.edit.selected = vec![key];
     }
 
     /// The rows of the slide shown and the effects they stand for.
@@ -313,7 +317,7 @@ impl Viewer {
         let lowered = self.lowered();
         let items = effect_items(
             &effects,
-            &self.deck_view.canvas.edit.selected,
+            &self.slides.deck_view.canvas.edit.selected,
             &lowered,
             &self.l10n,
         );
@@ -323,7 +327,7 @@ impl Viewer {
     /// The pane's content: its header, 「모두 재생」 or 「재생 중지」 and the rows.
     fn animations_list(&self, ui: &mut Ui, items: &[EffectItem]) -> Option<AnimationsAnswer> {
         let l10n = &self.l10n;
-        let playing = self.animations.preview.is_some();
+        let playing = self.slides.animations.preview.is_some();
         let names = AnimationNames {
             title: l10n.text(VIEWER_ANIMATIONS_PANE_NAME),
             close: l10n.text(VIEWER_ANIMATIONS_CLOSE),
@@ -347,7 +351,7 @@ impl Viewer {
     /// What was pressed in the pane.
     fn answer_animations(&mut self, answer: Option<AnimationsAnswer>, effects: &[SlideEffect]) {
         match answer {
-            Some(AnimationsAnswer::Close) => self.animations.open = false,
+            Some(AnimationsAnswer::Close) => self.slides.animations.open = false,
             Some(AnimationsAnswer::Row(i)) => {
                 if let Some(key) = effects.get(i).and_then(|e| e.key.clone()) {
                     self.select_shape(key);
@@ -373,7 +377,7 @@ impl Viewer {
     /// The animation pane at the right of the window, when the display is on; a phone has the
     /// notes' sheet instead ([`Viewer::animations_sheet`]).
     pub(crate) fn animations_pane(&mut self, layout: &mut WindowLayout<'_>) {
-        if !self.animations.open || self.form().phone {
+        if !self.slides.animations.open || self.form().phone {
             return;
         }
         let (effects, items) = self.animation_items();
@@ -386,7 +390,7 @@ impl Viewer {
     /// The animation sheet along a phone's bottom, as the notes sheet stands, when the display
     /// is on.
     pub(crate) fn animations_sheet(&mut self, ctx: &Context) {
-        if !self.animations.open || !self.form().phone {
+        if !self.slides.animations.open || !self.form().phone {
             return;
         }
         let (effects, items) = self.animation_items();
@@ -402,15 +406,18 @@ impl Viewer {
 
     /// The order tags of the slide shown over its canvas, placed by the transform `t`.
     pub(crate) fn animation_tags(&mut self, ui: &mut Ui, t: &SlideTransform) {
-        if !self.animations.open {
+        if !self.slides.animations.open {
             return;
         }
         let effects = self.slide_effects();
-        let Some(slide) = self.deck().and_then(|d| d.slides.get(self.deck_view.slide)) else {
+        let Some(slide) = self
+            .deck()
+            .and_then(|d| d.slides.get(self.slides.deck_view.slide))
+        else {
             return;
         };
         let mut pressed = None;
-        for placed in animation_tags(&self.deck_view, slide, &effects, t, &self.l10n) {
+        for placed in animation_tags(&self.slides.deck_view, slide, &effects, t, &self.l10n) {
             if ui.put(placed.rect, placed.tag).clicked() {
                 pressed = Some(placed.key);
             }

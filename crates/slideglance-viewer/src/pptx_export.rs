@@ -168,16 +168,16 @@ impl Viewer {
         // The package handed over holds the ink that the notice of a presentation read from
         // memory says would be lost, so that notice goes and the download's own takes its place
         // (a warning about a dropped signature stays).
-        if exported.is_ok() && matches!(self.ink_bar, Some((MessageKind::Info, _))) {
-            self.ink_bar = None;
+        if exported.is_ok() && matches!(self.slides.ink_bar, Some((MessageKind::Info, _))) {
+            self.slides.ink_bar = None;
         }
-        self.pptx = Some(exported);
+        self.slides.pptx = Some(exported);
     }
 
     /// The package the viewer's 「Export as PPTX」 made, once; the app saves it where it saves
     /// files, under [`Viewer::pptx_name`], and tells the person where with
     /// [`Viewer::tell_download`].
     pub fn take_pptx(&mut self) -> Option<Result<Written, PptxExportError>> {
-        self.pptx.take()
+        self.slides.pptx.take()
     }
 }

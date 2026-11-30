@@ -94,7 +94,7 @@ fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
         date: None,
         text: "Check this.".to_owned(),
     };
-    viewer.deck_view.comments.threads.push(Thread {
+    viewer.slides.deck_view.comments.threads.push(Thread {
         page: 1,
         key: deck.slides[1].key.clone(),
         comment: note,
@@ -105,6 +105,7 @@ fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
     viewer.show_thread(0);
     assert_eq!(viewer.slide(), 1, "the thread's slide is shown");
     let (slide, rect, started) = viewer
+        .slides
         .deck_view
         .comments
         .flash
@@ -116,9 +117,12 @@ fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
     viewer.follow_flash(10.0, &ctx);
     viewer.follow_flash(10.0 + FLASH_SECONDS - 0.1, &ctx);
     assert!(
-        viewer.deck_view.comments.flash_on(1).is_some(),
+        viewer.slides.deck_view.comments.flash_on(1).is_some(),
         "still outlined"
     );
     viewer.follow_flash(10.0 + FLASH_SECONDS + 0.1, &ctx);
-    assert!(viewer.deck_view.comments.flash_on(1).is_none(), "let go");
+    assert!(
+        viewer.slides.deck_view.comments.flash_on(1).is_none(),
+        "let go"
+    );
 }

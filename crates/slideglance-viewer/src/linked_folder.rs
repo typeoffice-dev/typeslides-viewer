@@ -35,7 +35,7 @@ impl Viewer {
     /// plays; says whether it was taken. A link pressed while one is built, or past the depth,
     /// opens nothing and the status line says why.
     pub(crate) fn open_linked_in_folder(&mut self, request: &LinkRequest) -> bool {
-        let base = self.linked_folder.top_path().unwrap_or("");
+        let base = self.slides.linked_folder.top_path().unwrap_or("");
         let Some((path, slide)) = named_in_folder(request, base) else {
             return false;
         };
@@ -45,10 +45,10 @@ impl Viewer {
         let Ok(bytes) = session.files().read(&path) else {
             return false;
         };
-        if self.linked_folder.building() {
+        if self.slides.linked_folder.building() {
             return true;
         }
-        if let Some(top) = self.linked_folder.playing(&path) {
+        if let Some(top) = self.slides.linked_folder.playing(&path) {
             // A presentation already playing is not opened again; the one on top goes to its
             // first slide.
             if top {
@@ -56,7 +56,7 @@ impl Viewer {
             }
             return true;
         }
-        if !self.linked.can_open() {
+        if !self.slides.linked.can_open() {
             self.notify(Message::new(
                 keys::VIEWER_LINK_DEPTH,
                 Args::new().number("count", LINKED_DEPTH as f64),
@@ -65,7 +65,8 @@ impl Viewer {
         }
         let fonts = session.fonts().cloned();
         let slide = slide.map_or(0, |s| s.saturating_sub(1) as usize);
-        self.linked_folder
+        self.slides
+            .linked_folder
             .start((path, slide), &bytes, fonts, reason::doc_error);
         true
     }
@@ -73,16 +74,17 @@ impl Viewer {
     /// Whether a linked presentation of the folder is being built.
     #[must_use]
     pub fn linked_building(&self) -> bool {
-        self.linked_folder.building()
+        self.slides.linked_folder.building()
     }
 
     /// Runs the build of the linked presentation for a frame's budget; plays it once built, or
     /// says on the status line why it could not be.
     pub(crate) fn step_linked(&mut self, ctx: &Context) {
-        if !self.linked_folder.building() {
+        if !self.slides.linked_folder.building() {
             return;
         }
         let Some(read) = self
+            .slides
             .linked_folder
             .step(|build| step_for_a_frame(build.as_mut(), ctx))
         else {
@@ -100,18 +102,18 @@ impl Viewer {
                 let name = name_of(&path);
                 let shown = Shown::new(*snapshot, render_language(self.l10n.language()));
                 let message = unreadable(&name);
-                let linked = LinkedShow::new(shown, name, slide, self.images.clone());
+                let linked = LinkedShow::new(shown, name, slide, self.slides.images.clone());
                 // The show on screen stops where it stands under the linked one.
                 self.with_show(None, |cx| cx.cover_show());
-                if self.linked.push(linked).is_err() {
-                    self.linked_folder.pop();
+                if self.slides.linked.push(linked).is_err() {
+                    self.slides.linked_folder.pop();
                     return;
                 }
                 let view = self.view;
                 let start = self.show_start();
                 self.with_show(None, |cx| cx.set_view(view, &start));
                 // A presentation whose first build made no deck has no show to play.
-                if !self.linked.top().is_some_and(LinkedShow::running) {
+                if !self.slides.linked.top().is_some_and(LinkedShow::running) {
                     self.linked_folder_ended();
                     self.notify(message);
                 }
@@ -123,12 +125,12 @@ impl Viewer {
 
     /// The linked show of the folder on top ended: its session goes.
     pub(crate) fn linked_folder_ended(&mut self) {
-        self.linked.pop();
-        self.linked_folder.pop();
+        self.slides.linked.pop();
+        self.slides.linked_folder.pop();
     }
 
     /// Every linked show of the folder and the build under way go.
     pub(crate) fn forget_linked_folder(&mut self) {
-        self.linked_folder.clear();
+        self.slides.linked_folder.clear();
     }
 }

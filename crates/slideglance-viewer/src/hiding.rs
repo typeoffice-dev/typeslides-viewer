@@ -74,13 +74,13 @@ impl Viewer {
     /// list or in 「여러 슬라이드」, else the slide shown.
     #[must_use]
     pub fn slide_targets(&self) -> BTreeSet<usize> {
-        targets_of(&self.deck_view.picked, self.deck_view.slide)
+        targets_of(&self.slides.deck_view.picked, self.slides.deck_view.slide)
     }
 
     /// The slides picked in the slide list or in 「여러 슬라이드」 besides the one shown.
     #[must_use]
     pub fn picked_slides(&self) -> &BTreeSet<usize> {
-        &self.deck_view.picked
+        &self.slides.deck_view.picked
     }
 
     /// Whether one of the slides the commands act on is hidden (`hidden`) or played.
@@ -93,7 +93,7 @@ impl Viewer {
     /// it, adds it to the picked slides or takes it out (⌘), or picks the slides from the one
     /// shown to it (⇧).
     pub fn pick_slide(&mut self, index: usize, modifiers: Modifiers) {
-        if let Some(slide) = self.deck_view.pick(index, modifiers) {
+        if let Some(slide) = self.slides.deck_view.pick(index, modifiers) {
             self.go_to(slide);
         }
     }
@@ -101,7 +101,7 @@ impl Viewer {
     /// What a list's slide menu asked: the slide pressed is picked alone unless it is one of
     /// the picked slides, then the row chosen runs.
     pub(crate) fn tile_menu_pressed(&mut self, ctx: &Context, slide: usize, row: Option<Command>) {
-        if let Some(slide) = self.deck_view.menu_opened(slide) {
+        if let Some(slide) = self.slides.deck_view.menu_opened(slide) {
             self.go_to(slide);
         }
         if let Some(command) = row {
@@ -144,15 +144,15 @@ impl Viewer {
     /// presentation's file, that a digital signature was removed by writing it, once that it
     /// lives only in memory, and why it was refused.
     pub(crate) fn hidden_answered(&mut self, result: Result<Saved, SessionError>) {
-        self.hide_bar = match result {
+        self.slides.hide_bar = match result {
             Ok(Saved::File) => None,
             Ok(Saved::FileSignatureDropped) => Some((
                 MessageKind::Warning,
                 Message::from(VIEWER_SIGNATURE_DROPPED),
             )),
-            Ok(Saved::Memory) if self.memory_told => None,
+            Ok(Saved::Memory) if self.slides.memory_told => None,
             Ok(Saved::Memory) => {
-                self.memory_told = true;
+                self.slides.memory_told = true;
                 Some((MessageKind::Info, Message::from(VIEWER_HIDE_MEMORY)))
             }
             Err(e) => Some((
@@ -175,14 +175,14 @@ mod tests {
         let mut v = Viewer::default();
         v.hidden_answered(Ok(Saved::FileSignatureDropped));
         assert_eq!(
-            v.hide_bar,
+            v.slides.hide_bar,
             Some((
                 MessageKind::Warning,
                 Message::from(VIEWER_SIGNATURE_DROPPED)
             ))
         );
         v.hidden_answered(Ok(Saved::File));
-        assert_eq!(v.hide_bar, None);
+        assert_eq!(v.slides.hide_bar, None);
     }
 
     #[test]

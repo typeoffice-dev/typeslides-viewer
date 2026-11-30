@@ -14,15 +14,15 @@ impl Viewer {
     /// Whether the comments pane is open.
     #[must_use]
     pub fn comments_open(&self) -> bool {
-        self.deck_view.comments.open
+        self.slides.deck_view.comments.open
     }
 
     /// The comment threads of the build shown, and the one last shown.
     #[must_use]
     pub fn comment_threads(&self) -> (&[Thread], Option<usize>) {
         (
-            &self.deck_view.comments.threads,
-            self.deck_view.comments.current,
+            &self.slides.deck_view.comments.threads,
+            self.slides.deck_view.comments.current,
         )
     }
 
@@ -37,11 +37,11 @@ impl Viewer {
             form: self.window_form.form(),
             waits: &self.font_downloads,
         };
-        let Some(answer) = comments_pane(layout, shown, &mut self.deck_view, &env) else {
+        let Some(answer) = comments_pane(layout, shown, &mut self.slides.deck_view, &env) else {
             return;
         };
         match answer {
-            CommentsAnswer::Close => self.deck_view.comments.open = false,
+            CommentsAnswer::Close => self.slides.deck_view.comments.open = false,
             CommentsAnswer::Previous => self.step_thread(false),
             CommentsAnswer::Next => self.step_thread(true),
             CommentsAnswer::Thread(i) => self.show_thread(i),
@@ -53,7 +53,7 @@ impl Viewer {
     /// Steps to the next thread, or the previous one, and shows it.
     fn step_thread(&mut self, forward: bool) {
         if let Some(shown) = &self.shown {
-            self.deck_view.step_thread(shown, forward);
+            self.slides.deck_view.step_thread(shown, forward);
         }
         self.mark_hits();
     }
@@ -61,7 +61,7 @@ impl Viewer {
     /// Shows the thread `i`: its slide, and the element it points at outlined for a moment.
     pub fn show_thread(&mut self, i: usize) {
         if let Some(shown) = &self.shown {
-            self.deck_view.show_thread(shown, i);
+            self.slides.deck_view.show_thread(shown, i);
         }
         self.mark_hits();
     }
@@ -69,7 +69,7 @@ impl Viewer {
     /// Starts the outline's time on its first frame and lets it go when its time passes,
     /// asking for the frame that does.
     pub(crate) fn follow_flash(&mut self, now: f64, ctx: &Context) {
-        if self.deck_view.follow_flash(now, ctx) {
+        if self.slides.deck_view.follow_flash(now, ctx) {
             self.mark_hits();
         }
     }

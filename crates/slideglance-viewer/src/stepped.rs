@@ -214,7 +214,7 @@ impl Viewer {
             None => self.frame.completed = true,
         }
         // A slide that waited for faces is drawn again, whether or not the build changed it.
-        self.deck_view.canvas.cache_mut().retry_failed();
+        self.slides.deck_view.canvas.cache_mut().retry_failed();
         self.forget_ahead();
         self.rebuilt(true);
     }

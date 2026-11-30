@@ -214,10 +214,10 @@ impl Viewer {
             return;
         }
         let now = ctx.input(|i| i.time);
-        self.deck_view.changed.follow(now, &ctx);
+        self.slides.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         if self.page.is_none()
-            && !self.deck_view.find.query.is_empty()
+            && !self.slides.deck_view.find.query.is_empty()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.close_find();
@@ -299,13 +299,14 @@ impl Viewer {
     fn notes_rest(&self, body: Vec2, place: Placement) -> f32 {
         let aspect = self
             .deck()
-            .and_then(|d| d.slides.get(self.deck_view.slide).map(|_| d))
+            .and_then(|d| d.slides.get(self.slides.deck_view.slide).map(|_| d))
             .map(|d| {
                 let (w, h) = self
+                    .slides
                     .deck_view
                     .canvas
                     .cache()
-                    .size_ahead(d, self.deck_view.slide);
+                    .size_ahead(d, self.slides.deck_view.slide);
                 if w > 0.0 { (h / w) as f32 } else { 0.5625 }
             })
             .unwrap_or(0.5625);
@@ -335,13 +336,13 @@ impl Viewer {
         let answers = status_bar(
             layout,
             self.shown.as_ref(),
-            &self.deck_view,
+            &self.slides.deck_view,
             &env,
             self.status_left(),
             self.status_right(),
         );
         if let Some(shown) = &self.shown {
-            self.deck_view.drew(Panel::StatusBar, shown);
+            self.slides.deck_view.drew(Panel::StatusBar, shown);
         }
         let mut presses = Vec::new();
         for answer in answers {
@@ -417,9 +418,9 @@ impl Viewer {
                     // 「메모」 stands only when the presentation has comments.
                     if !spec.on_this_platform()
                         || (command == Command::Product(ViewerCommand::Comments)
-                            && self.deck_view.comments.threads.is_empty())
+                            && self.slides.deck_view.comments.threads.is_empty())
                         || (command == Command::Product(ViewerCommand::Animations)
-                            && !(self.animations.open || self.slide_animated()))
+                            && !(self.slides.animations.open || self.slide_animated()))
                     {
                         return None;
                     }
@@ -436,7 +437,7 @@ impl Viewer {
                     let number = if count == 0 {
                         0.0
                     } else {
-                        self.deck_view.slide as f64 + 1.0
+                        self.slides.deck_view.slide as f64 + 1.0
                     };
                     let text = l10n.text_with(
                         VIEWER_SLIDE_POSITION,
@@ -465,8 +466,11 @@ impl Viewer {
     fn toolbar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         let l10n = &self.l10n;
         let mut after = Vec::new();
-        match (self.deck_view.find.hits().len(), self.deck_view.find.hit) {
-            (0, _) if self.deck_view.find.found_none => {
+        match (
+            self.slides.deck_view.find.hits().len(),
+            self.slides.deck_view.find.hit,
+        ) {
+            (0, _) if self.slides.deck_view.find.found_none => {
                 after.push(Label::new(l10n.text(VIEWER_FIND_NONE)).tone(Tone::Error));
             }
             (0, _) => {}
@@ -485,7 +489,7 @@ impl Viewer {
                 after.push(Label::new(found).tone(Tone::Secondary));
             }
         }
-        let mut query = self.deck_view.find.query.clone();
+        let mut query = self.slides.deck_view.find.query.clone();
         // 「슬라이드에서 찾기」 (Command::Core(CoreCommand::Find)) gives the field the keyboard.
         let focus = std::mem::take(&mut self.find_focus);
         // The field is named and hinted as its command, 「슬라이드에서 찾기」, with its key; a
@@ -513,7 +517,7 @@ impl Viewer {
         }
         // The previous and next result buttons stand beside a search's count (viewer.md 「찾기」
         // 결과 있음, 결과 없음).
-        if !self.deck_view.find.hits().is_empty() || self.deck_view.find.found_none {
+        if !self.slides.deck_view.find.hits().is_empty() || self.slides.deck_view.find.found_none {
             find = find.steps(FindSteps {
                 previous: l10n.text(Command::Core(CoreCommand::PreviousResult).spec().label),
                 next: l10n.text(Command::Core(CoreCommand::NextResult).spec().label),
@@ -557,7 +561,7 @@ impl Viewer {
             None => {}
         }
         if let Some(popup) = answer.find_popup {
-            self.deck_view.find.popup = Some(popup);
+            self.slides.deck_view.find.popup = Some(popup);
         }
         match answer.step {
             Some(FindStep::Previous) => {
@@ -572,7 +576,9 @@ impl Viewer {
             self.text_field = Some(field.rect);
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
-                match query == self.deck_view.find.query && !self.deck_view.find.hits().is_empty() {
+                match query == self.slides.deck_view.find.query
+                    && !self.slides.deck_view.find.hits().is_empty()
+                {
                     true => {
                         let command = match field.ctx.input(|i| i.modifiers.shift) {
                             true => Command::Core(CoreCommand::PreviousResult),
@@ -583,12 +589,12 @@ impl Viewer {
                     false => self.search(&query),
                 }
                 field.request_focus();
-            } else if query != self.deck_view.find.query {
+            } else if query != self.slides.deck_view.find.query {
                 // The hits are the text searched before: a changed text is searched on Return,
                 // never stepped through as that text's hits.
-                self.deck_view.find.query = query;
-                self.deck_view.find.found_none = false;
-                self.deck_view.find.forget_hits();
+                self.slides.deck_view.find.query = query;
+                self.slides.deck_view.find.found_none = false;
+                self.slides.deck_view.find.forget_hits();
                 self.mark_hits();
             }
         }
@@ -762,12 +768,13 @@ impl Viewer {
                 // 「메모」 stands only when the presentation has comments (viewer.md 「메모 창」);
                 // the phone keeps it and the view buttons in 「더 보기」.
                 Slot::Command(Command::Product(ViewerCommand::Comments), _)
-                    if (self.deck_view.comments.threads.is_empty() && self.reading.is_none())
+                    if (self.slides.deck_view.comments.threads.is_empty()
+                        && self.reading.is_none())
                         || phone => {}
                 // 「애니메이션」 stands where the slide shown has animations, or while its
                 // display is on, so it can be turned off (viewer.md 「애니메이션 표시」).
                 Slot::Command(Command::Product(ViewerCommand::Animations), _)
-                    if phone || !(self.animations.open || self.slide_animated()) => {}
+                    if phone || !(self.slides.animations.open || self.slide_animated()) => {}
                 Slot::IconOnly(..) if phone => {}
                 Slot::Command(command, label) => {
                     cells.push(StatusCell::App(Box::new(move |ui: &mut Ui| {
@@ -843,7 +850,7 @@ impl Viewer {
             menu: &menu,
             editing: None,
         };
-        let answers = slide_list(ui, shown, &mut self.deck_view, &env, &options);
+        let answers = slide_list(ui, shown, &mut self.slides.deck_view, &env, &options);
         let ctx = ui.ctx().clone();
         for answer in answers {
             match answer {
@@ -924,7 +931,7 @@ impl Viewer {
         let ctx = ui.ctx().clone();
         self.follow_theme(ui);
         let now = ctx.input(|i| i.time);
-        self.deck_view.changed.follow(now, &ctx);
+        self.slides.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         WindowLayout::new(ui, "normal").body(Surface::Workspace, |ui| self.slide_view(ui));
     }
@@ -933,7 +940,7 @@ impl Viewer {
         self.preview_follow(ui.ctx());
         let shown_key = self
             .deck()
-            .and_then(|d| d.slides.get(self.deck_view.slide))
+            .and_then(|d| d.slides.get(self.slides.deck_view.slide))
             .map(|s| s.key.clone());
         if let Some(key) = shown_key {
             self.keep_selection_on(&key);
@@ -1011,26 +1018,33 @@ impl Viewer {
             ui.add(empty);
             return;
         }
-        self.deck_view.drew(Panel::Canvas, session);
+        self.slides.deck_view.drew(Panel::Canvas, session);
         let options = fonts.options();
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
         // slide a swipe moves to (viewer.md 「터치 제스처」). A press selects an element and
         // its words to copy them (viewer.md 「텍스트 선택과 복사」).
         let label = self.page_label();
         // A slide whose ink is replayed is drawn without it.
-        let deck_now = replayed_deck(self.replay.as_ref(), &built.deck, self.deck_view.slide);
+        let deck_now = replayed_deck(
+            self.slides.replay.as_ref(),
+            &built.deck,
+            self.slides.deck_view.slide,
+        );
         let playing = self.preview_drawn();
-        let canvas = Canvas::new(SlideDrawer::new(&deck_now, &options), self.deck_view.slide)
-            .mode(Mode::Read)
-            .label(label.as_str())
-            .reading(self.settings.announce)
-            .without_zoom_keys()
-            .fit_margin(self.placement().margin)
-            .shadow(SLIDE_SHADOW)
-            .touch_pan()
-            .ahead();
+        let canvas = Canvas::new(
+            SlideDrawer::new(&deck_now, &options),
+            self.slides.deck_view.slide,
+        )
+        .mode(Mode::Read)
+        .label(label.as_str())
+        .reading(self.settings.announce)
+        .without_zoom_keys()
+        .fit_margin(self.placement().margin)
+        .shadow(SLIDE_SHADOW)
+        .touch_pan()
+        .ahead();
         // 「모두 재생」 draws the slide's animations at their time; its own picture otherwise.
-        let (page, played) = self.deck_view.canvas.split();
+        let (page, played) = self.slides.deck_view.canvas.split();
         let scene = playing
             .as_ref()
             .map(|(timeline, at)| PlayedScene::new(Playing::Step { timeline, at }, played));
@@ -1041,7 +1055,7 @@ impl Viewer {
         let out = canvas.show(ui, page);
         let skipped = scene.map(|scene| scene.skipped());
         if let Some(skipped) = skipped {
-            self.preview_left_out(self.deck_view.slide, &skipped);
+            self.preview_left_out(self.slides.deck_view.slide, &skipped);
         }
         let waiting_fonts = matches!(
             &out.error,
@@ -1050,7 +1064,7 @@ impl Viewer {
         self.frame.note_drawing(
             DrawnAt {
                 show: false,
-                slide: self.deck_view.slide,
+                slide: self.slides.deck_view.slide,
                 step: None,
             },
             out.waiting || out.standing || waiting_fonts,
@@ -1064,23 +1078,25 @@ impl Viewer {
             && let Some(t) = out.transform
         {
             let size = self
+                .slides
                 .deck_view
                 .canvas
                 .cache()
-                .size_ahead(&deck_now, self.deck_view.slide);
+                .size_ahead(&deck_now, self.slides.deck_view.slide);
             ui.put(t.slide_rect(size.into()), PendingSlide);
         }
         if let (Some(error), Some(t)) = (&out.error, out.transform)
             && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
         {
             let size = self
+                .slides
                 .deck_view
                 .canvas
                 .cache()
-                .size_ahead(&deck_now, self.deck_view.slide);
+                .size_ahead(&deck_now, self.slides.deck_view.slide);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
-                &Args::new().number("number", self.deck_view.slide as f64 + 1.0),
+                &Args::new().number("number", self.slides.deck_view.slide as f64 + 1.0),
             );
             let reason = self.l10n.message(&reason::canvas_error(error));
             ui.add(FailedPage::new(
@@ -1090,7 +1106,7 @@ impl Viewer {
                 t.slide_rect(size.into()),
             ));
         }
-        if self.deck_view.canvas.zoom == Zoom::Fit
+        if self.slides.deck_view.canvas.zoom == Zoom::Fit
             && let Some(t) = out.transform
         {
             self.fitted = Some(t.scale);
@@ -1099,14 +1115,15 @@ impl Viewer {
             && let Some(t) = out.transform
         {
             let size = self
+                .slides
                 .deck_view
                 .canvas
                 .cache()
-                .size_ahead(&deck_now, self.deck_view.slide);
+                .size_ahead(&deck_now, self.slides.deck_view.slide);
             let scrolled =
                 SlideScrollBars::new(out.response.rect, t.slide_rect(size.into())).show(ui);
             if scrolled != Vec2::ZERO {
-                self.deck_view.canvas.pan += scrolled;
+                self.slides.deck_view.canvas.pan += scrolled;
             }
         }
         // A slide waiting for its fonts is not drawn in another face: its card says why, and
@@ -1115,26 +1132,28 @@ impl Viewer {
             (&out.error, out.transform)
         {
             let size = self
+                .slides
                 .deck_view
                 .canvas
                 .cache()
-                .size_ahead(&deck_now, self.deck_view.slide);
+                .size_ahead(&deck_now, self.slides.deck_view.slide);
             let groups = groups.clone();
             self.waiting_card(
                 ui,
                 t.slide_rect(size.into()),
-                self.deck_view.slide,
+                self.slides.deck_view.slide,
                 &groups,
                 true,
             );
         }
-        self.drew(self.deck_view.slide, out.error.as_ref());
+        self.drew(self.slides.deck_view.slide, out.error.as_ref());
         if let Some(t) = out.transform {
             let size = self
+                .slides
                 .deck_view
                 .canvas
                 .cache()
-                .size_ahead(&deck_now, self.deck_view.slide);
+                .size_ahead(&deck_now, self.slides.deck_view.slide);
             let slide_rect = t.slide_rect(size.into());
             // A drawing tool on takes the presses over the slide; with none (or the part
             // eraser) a press on a stroke picks it, and the strokes drawn and not yet written
@@ -1146,7 +1165,7 @@ impl Viewer {
                 self.draw_pending(ui, out.response.rect, slide_rect);
             }
             let ctx = ui.ctx().clone();
-            let shown = self.deck_view.slide;
+            let shown = self.slides.deck_view.slide;
             self.with_show(Some(&ctx), |cx| {
                 cx.draw_replay(ui, shown, slide_rect, out.response.rect);
             });

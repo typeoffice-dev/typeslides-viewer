@@ -236,7 +236,7 @@ impl Viewer {
                 slides: Vec::new(),
             })
             .collect();
-        for (index, groups) in self.deck_view.canvas.cache().waiting(deck) {
+        for (index, groups) in self.slides.deck_view.canvas.cache().waiting(deck) {
             for row in missing.iter_mut().filter(|m| groups.contains(&m.group)) {
                 row.slides.push(index);
             }

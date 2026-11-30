@@ -64,7 +64,7 @@ impl Viewer {
     /// Sets what opens the files and presentations links name once the person confirms.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_link_host(&mut self, host: Arc<dyn LinkHost>) {
-        self.link_host = Some(host);
+        self.slides.link_host = Some(host);
     }
 
     /// Follows `link`, pressed in a show, which the show leaves to the viewer: a link out of the
@@ -164,7 +164,9 @@ impl Viewer {
             // press as the confirmation, once their path is proven to lie on this computer's own
             // disks from the mount table alone; any other is asked about first.
             match &dialog {
-                LinkDialog::Open { path, .. } if skips && self.mount_table.proves_local(path) => {
+                LinkDialog::Open { path, .. }
+                    if skips && self.slides.mount_table.proves_local(path) =>
+                {
                     self.open_linked(&dialog);
                 }
                 _ => self.hosts.dialogs.open(ViewerDialog::Link(dialog)),
@@ -245,6 +247,7 @@ impl Viewer {
             return;
         }
         let opened = self
+            .slides
             .link_host
             .as_ref()
             .is_some_and(|host| host.open(&target).is_ok());

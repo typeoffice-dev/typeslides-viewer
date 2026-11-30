@@ -272,13 +272,13 @@ impl Viewer {
         if let Some((kind, message)) = &self.open_notice {
             bars.push((Source::Opened, Bar::new(*kind, message.clone()).closable()));
         }
-        if let Some((kind, message)) = &self.hide_bar {
+        if let Some((kind, message)) = &self.slides.hide_bar {
             bars.push((Source::Hidden, Bar::new(*kind, message.clone()).closable()));
         }
-        if let Some((kind, message)) = &self.skipped_bar {
+        if let Some((kind, message)) = &self.slides.skipped_bar {
             bars.push((Source::Skipped, Bar::new(*kind, message.clone()).closable()));
         }
-        if let Some((kind, message)) = &self.ink_bar {
+        if let Some((kind, message)) = &self.slides.ink_bar {
             bars.push((Source::Ink, Bar::new(*kind, message.clone()).closable()));
         }
         if let Some((kind, message)) = &self.download_bar {
@@ -383,9 +383,9 @@ impl Viewer {
             (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             (Source::Locator, BarOutcome::Closed) => self.locator_bar = None,
-            (Source::Hidden, BarOutcome::Closed) => self.hide_bar = None,
-            (Source::Skipped, BarOutcome::Closed) => self.skipped_bar = None,
-            (Source::Ink, BarOutcome::Closed) => self.ink_bar = None,
+            (Source::Hidden, BarOutcome::Closed) => self.slides.hide_bar = None,
+            (Source::Skipped, BarOutcome::Closed) => self.slides.skipped_bar = None,
+            (Source::Ink, BarOutcome::Closed) => self.slides.ink_bar = None,
             (Source::Opened, BarOutcome::Closed) => self.open_notice = None,
             (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
                 self.fonts_problem = None;

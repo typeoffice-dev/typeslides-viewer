@@ -20,7 +20,7 @@ impl Viewer {
     /// Turns edit mode's controls of the animation pane on or off. They are off for a viewer
     /// that only views a deck.
     pub fn set_animation_editing(&mut self, on: bool) {
-        self.animations.editing = on;
+        self.slides.animations.editing = on;
     }
 
     /// Gives the pane the values the effects of the slide shown write, one for each row. A
@@ -28,30 +28,30 @@ impl Viewer {
     pub fn set_effect_details(&mut self, details: Vec<EffectDetail>) {
         let Some(key) = self
             .deck()
-            .and_then(|d| d.slides.get(self.deck_view.slide))
+            .and_then(|d| d.slides.get(self.slides.deck_view.slide))
             .map(|s| s.key.clone())
         else {
             return;
         };
-        self.animations.details = Some((key, details));
+        self.slides.animations.details = Some((key, details));
     }
 
     /// The changes the pane asked for since the last call, each with the slide it was asked
     /// on, in order.
     pub fn take_effect_edits(&mut self) -> Vec<(usize, EffectEdit)> {
-        std::mem::take(&mut self.animations.requests)
+        std::mem::take(&mut self.slides.animations.requests)
     }
 
     /// How an effect names the shape selected on the canvas ([`effect_target`]); none when
     /// no shape is selected or the shape cannot take one.
     fn selected_shape(&self) -> Option<EffectTarget> {
-        let selected = self.deck_view.canvas.edit.selected.first()?;
-        effect_target(self.shown.as_ref()?, self.deck_view.slide, selected)
+        let selected = self.slides.deck_view.canvas.edit.selected.first()?;
+        effect_target(self.shown.as_ref()?, self.slides.deck_view.slide, selected)
     }
 
     /// The edit controls of the pane for `selected`, the index of the selected row.
     pub(super) fn edit_pane(&self, selected: Option<usize>) -> Option<EditPane> {
-        if !self.animations.editing || self.view != View::Normal {
+        if !self.slides.animations.editing || self.view != View::Normal {
             return None;
         }
         let names = effect_edit_names(&self.l10n);
@@ -60,8 +60,8 @@ impl Viewer {
             .map(|(_, text)| text)
             .collect();
         let detail = selected.and_then(|i| {
-            let (key, all) = self.animations.details.as_ref()?;
-            let slide = self.deck()?.slides.get(self.deck_view.slide)?;
+            let (key, all) = self.slides.animations.details.as_ref()?;
+            let slide = self.deck()?.slides.get(self.slides.deck_view.slide)?;
             let rows = self.slide_effects().len();
             (key == &slide.key && all.len() == rows)
                 .then(|| all.get(i).cloned())
@@ -79,7 +79,7 @@ impl Viewer {
 
     /// Turns what the pane asked for into the change it states and queues it for the host.
     pub(super) fn request_pane_edit(&mut self, edit: PaneEdit) {
-        let slide = self.deck_view.slide;
+        let slide = self.slides.deck_view.slide;
         let set = |index: usize, name: &str, value: Option<EffectValue>| EffectEdit::Set {
             index,
             name: name.to_string(),
@@ -151,6 +151,6 @@ impl Viewer {
                 }
             }
         };
-        self.animations.requests.push((slide, request));
+        self.slides.animations.requests.push((slide, request));
     }
 }
