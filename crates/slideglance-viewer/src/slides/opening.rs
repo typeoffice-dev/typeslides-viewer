@@ -19,7 +19,7 @@ use crate::recent::presentation_name;
 use crate::recent::shown;
 use crate::refusal::OpenRefusal;
 use crate::refusal::SlidesRefusal;
-use crate::refusal::is_pptx_extension;
+use crate::slides::refusal::is_pptx_extension;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_pptx::PptxError;

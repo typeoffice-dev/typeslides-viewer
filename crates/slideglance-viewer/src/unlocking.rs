@@ -38,8 +38,6 @@ use std::sync::Arc;
 
 use egui::Context;
 use slideglance_font::AppFonts;
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_session::PPTX;
 use typecore_doc::DocError;
 use typecore_look::widgets::{DialogOutcome, MessageKind};
 use typecore_package::Question;
@@ -134,7 +132,7 @@ fn locked_name(from: &LockedFrom) -> String {
 pub(crate) fn path_name(path: &Path) -> String {
     match path.file_name() {
         Some(name) => shown(name),
-        None => presentation_name(path, PPTX),
+        None => shown(path.as_os_str()),
     }
 }
 

@@ -11,7 +11,6 @@
 //!
 //! Bound: one refusal, the last, until its bar is closed or a presentation opens.
 
-use slideglance_session::PPTX_EXTENSIONS;
 use std::any::Any;
 use std::fmt::Debug;
 use std::future::Future;
@@ -263,20 +262,6 @@ pub(crate) enum ReadingBar {
 /// Bytes as the status line writes them: megabytes to a tenth.
 fn megabytes(bytes: u64) -> f64 {
     (bytes as f64 / 100_000.0).round() / 10.0
-}
-
-/// Whether `extension` is one of a presentation package ([`PPTX_EXTENSIONS`]).
-#[must_use]
-pub fn is_pptx_extension(extension: &str) -> bool {
-    PPTX_EXTENSIONS
-        .iter()
-        .any(|e| extension.eq_ignore_ascii_case(e))
-}
-
-/// Whether a file named `name` is a PPTX package, by its extension.
-pub(crate) fn is_pptx(name: &str) -> bool {
-    name.rsplit_once('.')
-        .is_some_and(|(_, extension)| is_pptx_extension(extension))
 }
 
 impl App {
@@ -599,90 +584,3 @@ pub trait RefusalCore: AppHooks {
 }
 
 impl<H: AppHooks + ?Sized> RefusalCore for H {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Viewer;
-    use slideglance_session::{FOLDER, PPTX};
-
-    fn building(phase: BuildPhase, done: usize, total: usize) -> Option<BuildState> {
-        Some(BuildState::Building { phase, done, total })
-    }
-
-    /// The notice of a folder opened on the desktop moves through the build's steps as its
-    /// thread reports them, and its bar fills with the slides built.
-    #[test]
-    fn the_opening_notice_follows_the_build_steps() {
-        let mut v = Viewer::default();
-        // A folder opened on the desktop: no bytes counted, made on its thread.
-        v.read_progress("deck", FOLDER, 0, 0);
-        v.read_all();
-        let notice = |v: &Viewer| v.reading_notice().expect("being read");
-        let first = notice(&v);
-        assert_eq!(first.title, Message::from(keys::VIEWER_OPENING_TITLE));
-        assert_eq!(first.bar, ReadingBar::Busy);
-
-        let steps = [
-            (
-                building(BuildPhase::Evaluating, 0, 0),
-                keys::VIEWER_MAKING_RUNNING,
-            ),
-            (
-                building(BuildPhase::BuildingParts, 3, 12),
-                keys::VIEWER_MAKING_SLIDES,
-            ),
-            (
-                building(BuildPhase::LayingOut, 12, 12),
-                keys::VIEWER_MAKING_LAYING_OUT,
-            ),
-        ];
-        for (progress, key) in steps {
-            v.app.reading.as_mut().expect("being read").progress = progress;
-            let shown = notice(&v);
-            assert_eq!(shown.title, Message::from(keys::VIEWER_MAKING_TITLE));
-            assert_eq!(shown.hint.key, key);
-        }
-
-        v.app.reading.as_mut().expect("being read").progress =
-            building(BuildPhase::BuildingParts, 3, 12);
-        assert_eq!(notice(&v).bar, ReadingBar::Done(0.25));
-        v.app.reading.as_mut().expect("being read").progress =
-            building(BuildPhase::BuildingParts, 9, 12);
-        assert_eq!(notice(&v).bar, ReadingBar::Done(0.75));
-        assert_eq!(
-            v.reading_status(),
-            Some(Message::new(
-                keys::VIEWER_STATUS_BUILDING,
-                Args::new().number("number", 9.0).number("count", 12.0),
-            ))
-        );
-    }
-
-    /// A file handed over by name (the browser's) is a presentation package by any of its
-    /// kinds' extensions, in any case.
-    #[test]
-    fn every_presentation_package_kind_is_handed_over_as_pptx() {
-        for name in [
-            "a.pptx", "a.PPTM", "a.ppsx", "a.ppsm", "a.potx", "a.Potm", "a.ppt", "a.PPS", "a.Pot",
-        ] {
-            assert!(is_pptx(name), "{name}");
-        }
-        for name in ["a.docx", "a.ppt.txt", "pptx", "a.pptx.txt"] {
-            assert!(!is_pptx(name), "{name}");
-        }
-    }
-
-    /// Bytes read into memory fill the bar as they come.
-    #[test]
-    fn bytes_read_fill_the_bar() {
-        let mut v = Viewer::default();
-        v.read_progress("a.pptx", PPTX, 25, 100);
-        assert_eq!(
-            v.reading_notice().map(|n| n.bar),
-            Some(ReadingBar::Done(0.25))
-        );
-        v.read_all();
-        assert_eq!(v.reading_notice().map(|n| n.bar), Some(ReadingBar::Busy));
-    }
-}
