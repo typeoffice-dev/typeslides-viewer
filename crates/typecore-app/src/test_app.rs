@@ -1,13 +1,20 @@
-//! A product made for the app's own tests: every sentence of the product is one key, it has no
-//! commands of its own, and it opens no document.
+//! A product made for the app's own tests and for the tests of the crates that host the app
+//! (the `test-support` feature): every sentence of the product is one key, it runs two commands
+//! of the app's own (「열기」 and the recent entries), and its documents only ever open. A
+//! document is a file named `*.doc`; its opening lasts while the product is alive, so the app
+//! holds it as the document the window shows (`App::document_path`, `App::shows_document`),
+//! which is all a window host reads of a window's document. What only an opened document
+//! reaches is unreachable.
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::any::Any;
 #[cfg(target_arch = "wasm32")]
 use std::collections::BTreeSet;
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::thread::sleep;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
 
 use egui::{Context, Event, Ui};
 use slideglance_font::AppFonts;
@@ -15,7 +22,7 @@ use typecore_apphost::appearance::Appearance;
 use typecore_apphost::identity::AppIdentity;
 use typecore_apphost::recent::RecentKind;
 use typecore_canvas::Zoom;
-use typecore_commands::{Command, CommandSpec};
+use typecore_commands::{Command, CommandSpec, CoreCommand, Platforms};
 use typecore_doc::{DocError, Files};
 use typecore_l10n::{FALLBACK, Localizer, Message};
 use typecore_look::form::StatusBarSize;
@@ -27,9 +34,10 @@ use typecore_panels::unlocking::UnlockingTexts;
 use typecore_registry::BuildProgress;
 use typecore_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
-use typecore_session::{Opener, SessionError};
+use typecore_session::{OpenError, Opener, SessionError};
 use typecore_session::{Session, Snapshot};
 
+use crate::app_data::AppData;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
 use crate::hooks::AppHooks;
@@ -42,6 +50,18 @@ use crate::shell::TitleView;
 use crate::texts::AppTexts;
 use crate::{App, AppProduct};
 
+/// The kind of the tests' documents: files named `*.doc`.
+pub const DOC_KIND: RecentKind = RecentKind {
+    name: "test-document",
+    folder: false,
+};
+
+/// The kind of a folder of the tests' product, which it never opens.
+const FOLDER_KIND: RecentKind = RecentKind {
+    name: "test-folder",
+    folder: true,
+};
+
 /// The identity of the tests' product.
 const IDENTITY: AppIdentity = AppIdentity {
     name: "Test App",
@@ -49,8 +69,8 @@ const IDENTITY: AppIdentity = AppIdentity {
     data_folder: "TypecoreTest",
     document_dir: ".typecore-test",
     default_stem: "document",
-    open_extensions: &[],
-    recent_kinds: &[],
+    open_extensions: &["doc"],
+    recent_kinds: &[DOC_KIND, FOLDER_KIND],
     earlier: &[],
     log_stem: "test",
     window_document: "test-window.json",
@@ -129,8 +149,33 @@ static TEXTS: AppTexts = AppTexts {
     settings_language: VIEWER_SETTINGS_BACK,
 };
 
+/// The commands the tests run: 「열기」 and the recent entries, the app's own.
+static ROWS: [CommandSpec<Command<()>, ()>; 2] = [
+    CommandSpec {
+        command: Command::Core(CoreCommand::Open),
+        id: "open",
+        label: VIEWER_SETTINGS_BACK,
+        icon: None,
+        inputs: &[],
+        platforms: Platforms::ALL,
+        product: (),
+    },
+    CommandSpec {
+        command: Command::Core(CoreCommand::OpenRecent),
+        id: "open-recent",
+        label: VIEWER_SETTINGS_BACK,
+        icon: None,
+        inputs: &[],
+        platforms: Platforms::ALL,
+        product: (),
+    },
+];
+
+/// What the tests' documents never reach: they never finish opening.
+const NEVER_OPENED: &str = "the tests' documents never finish opening";
+
 fn no_document(_: Snapshot<Message>, _: UiLanguage) -> Shown {
-    unreachable!("the app's tests open no document")
+    unreachable!("{NEVER_OPENED}")
 }
 
 fn doc_error(_: &DocError) -> Message {
@@ -140,29 +185,6 @@ fn doc_error(_: &DocError) -> Message {
 #[cfg(not(target_arch = "wasm32"))]
 fn session_error(_: &SessionError) -> Message {
     Message::from(VIEWER_SETTINGS_BACK)
-}
-
-/// An app over the tests' product, its texts in the fallback language.
-pub(crate) fn test_app() -> App {
-    App::new(AppProduct {
-        identity: &IDENTITY,
-        repository: "https://example.invalid/test",
-        texts: &TEXTS,
-        new_shown: no_document,
-        doc_error,
-        #[cfg(not(target_arch = "wasm32"))]
-        session_error,
-        #[cfg(not(target_arch = "wasm32"))]
-        document_entry: "index.tsx",
-        l10n: Localizer::new(
-            FALLBACK,
-            &[
-                &typecore_l10n::RESOURCES,
-                &typecore_look::RESOURCES,
-                &crate::RESOURCES,
-            ],
-        ),
-    })
 }
 
 /// The settings of the tests' product: every value its default.
@@ -176,7 +198,7 @@ impl AppSettings for TestSettings {
         Startup::default()
     }
     fn recent_count(&self) -> usize {
-        0
+        10
     }
     fn pdf_folder(&self) -> PdfFolder {
         PdfFolder::default()
@@ -204,19 +226,71 @@ impl AppSettings for TestSettings {
     }
 }
 
-/// The tests' product as the app's code sees it: it has no commands, no document and no view
-/// of its own, so the app's own code runs alone. What only a document reaches is unreachable.
-pub(crate) struct TestProduct {
+/// An app over the tests' product, its texts in the fallback language, answering 「열기」 with
+/// the host's way to choose a document.
+#[must_use]
+pub fn test_app() -> App {
+    let mut app = App::new(AppProduct {
+        identity: &IDENTITY,
+        repository: "https://example.invalid/test",
+        texts: &TEXTS,
+        new_shown: no_document,
+        doc_error,
+        #[cfg(not(target_arch = "wasm32"))]
+        session_error,
+        #[cfg(not(target_arch = "wasm32"))]
+        document_entry: "index.doc",
+        l10n: Localizer::new(
+            FALLBACK,
+            &[
+                &typecore_l10n::RESOURCES,
+                &typecore_look::RESOURCES,
+                &crate::RESOURCES,
+            ],
+        ),
+    });
+    app.answer_open();
+    app
+}
+
+/// The tests' product as the app's code sees it.
+pub struct TestProduct {
     app: App,
+    /// What the documents this product opens wait on: their opening ends once it is let go.
+    alive: Arc<()>,
+    /// What a host shares with every window's product, held while the product lives.
+    kept: Vec<Arc<dyn Any + Send + Sync>>,
 }
 
 /// The tests' product over [`test_app`].
-pub(crate) fn test_product() -> TestProduct {
-    TestProduct { app: test_app() }
+#[must_use]
+pub fn test_product() -> TestProduct {
+    TestProduct::default()
 }
 
-/// What the tests' product never reaches: it opens no document and runs no command of its own.
-const NO_DOCUMENT: &str = "the tests' product opens no document";
+impl Default for TestProduct {
+    fn default() -> Self {
+        TestProduct {
+            app: test_app(),
+            alive: Arc::new(()),
+            kept: Vec::new(),
+        }
+    }
+}
+
+impl TestProduct {
+    /// Reads the recent list from the app data folder `data` and keeps it there.
+    pub fn read_data(&mut self, data: &Path) {
+        *self.app.app_data_mut() = Some(AppData::new(IDENTITY, data.to_path_buf()));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.app.recent_loaded();
+    }
+
+    /// Holds `shared`, which a host shares with every window, while the product lives.
+    pub fn keep(&mut self, shared: Arc<dyn Any + Send + Sync>) {
+        self.kept.push(shared);
+    }
+}
 
 impl AppHooks for TestProduct {
     type Command = ();
@@ -232,16 +306,23 @@ impl AppHooks for TestProduct {
         &TestSettings
     }
     fn command_rows(&self) -> &'static [CommandSpec<Command<()>, ()>] {
-        &[]
+        &ROWS
     }
-    fn command_spec(&self, _: Command<()>) -> &'static CommandSpec<Command<()>, ()> {
-        unreachable!("the tests' product has no command rows")
+    fn command_spec(&self, command: Command<()>) -> &'static CommandSpec<Command<()>, ()> {
+        match ROWS.iter().find(|spec| spec.command == command) {
+            Some(spec) => spec,
+            None => unreachable!("the tests' product runs no {command:?}"),
+        }
     }
-    fn command_enabled(&self, _: Command<()>, _: bool) -> bool {
-        false
+    fn command_enabled(&self, command: Command<()>, _: bool) -> bool {
+        match command {
+            Command::Core(CoreCommand::Open) => true,
+            Command::Core(CoreCommand::OpenRecent) => !self.app.recent().entries().is_empty(),
+            _ => false,
+        }
     }
     fn runs_over_pages(&self, _: Command<()>) -> bool {
-        false
+        true
     }
     fn shows_without_frame(&self) -> bool {
         false
@@ -270,9 +351,18 @@ impl AppHooks for TestProduct {
     #[cfg(target_arch = "wasm32")]
     fn hosted_faces_changed(&mut self, _: Option<BTreeSet<String>>) {}
     #[cfg(not(target_arch = "wasm32"))]
-    fn path_target(&self, _: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
-        unreachable!("{NO_DOCUMENT}")
+    fn path_target(&self, path: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if path.is_file() && self.opens_file(&name) {
+            Ok((path.to_path_buf(), DOC_KIND))
+        } else {
+            Err(self.not_a_document(name, path.is_dir()))
+        }
     }
+    /// The document opens while the app is alive and is let go with it.
     #[cfg(not(target_arch = "wasm32"))]
     fn path_opener(
         &self,
@@ -281,25 +371,31 @@ impl AppHooks for TestProduct {
         _: Option<Unlocking>,
         _: Option<Arc<AppFonts>>,
     ) -> Opener {
-        unreachable!("{NO_DOCUMENT}")
+        let alive = Arc::downgrade(&self.alive);
+        Box::new(move |_| {
+            while alive.upgrade().is_some() {
+                sleep(Duration::from_millis(5));
+            }
+            Err(OpenError::Doc(DocError::Model(Vec::new())))
+        })
     }
     fn unlocking_texts(&self) -> &'static UnlockingTexts {
-        unreachable!("{NO_DOCUMENT}")
+        unreachable!("the tests' documents ask for no password")
     }
-    fn opens_file(&self, _: &str) -> bool {
-        false
+    fn opens_file(&self, name: &str) -> bool {
+        name.ends_with(".doc")
     }
     fn is_document_files(&self, _: &Files) -> bool {
         false
     }
     fn file_kind(&self) -> RecentKind {
-        unreachable!("{NO_DOCUMENT}")
+        DOC_KIND
     }
     fn folder_kind(&self) -> RecentKind {
-        unreachable!("{NO_DOCUMENT}")
+        FOLDER_KIND
     }
-    fn not_a_document(&self, _: String, _: bool) -> OpenRefusal {
-        unreachable!("{NO_DOCUMENT}")
+    fn not_a_document(&self, name: String, _: bool) -> OpenRefusal {
+        OpenRefusal::UnreadableFolder { name }
     }
     fn package_session(
         &self,
@@ -309,7 +405,7 @@ impl AppHooks for TestProduct {
         _: Option<Arc<AppFonts>>,
         _: Option<&str>,
     ) -> Result<Session, DocError> {
-        unreachable!("{NO_DOCUMENT}")
+        unreachable!("{NEVER_OPENED}")
     }
     fn package_build(
         &self,
@@ -320,10 +416,10 @@ impl AppHooks for TestProduct {
         _: Option<Arc<BuildProgress>>,
         _: Option<usize>,
     ) -> DocumentBuild {
-        unreachable!("{NO_DOCUMENT}")
+        unreachable!("{NEVER_OPENED}")
     }
     fn files_session(&self, _: Files, _: Option<Arc<AppFonts>>) -> Session {
-        unreachable!("{NO_DOCUMENT}")
+        unreachable!("{NEVER_OPENED}")
     }
     fn files_build(
         &self,
@@ -332,7 +428,7 @@ impl AppHooks for TestProduct {
         _: Option<Arc<BuildProgress>>,
         _: Option<usize>,
     ) -> DocumentBuild {
-        unreachable!("{NO_DOCUMENT}")
+        unreachable!("{NEVER_OPENED}")
     }
     fn document_opened(&mut self) {}
     fn set_drawn_language(&mut self, _: UiLanguage) {}
@@ -387,7 +483,9 @@ impl AppHooks for TestProduct {
         0
     }
     fn unreadable_document(&self, _: &DocError) -> OpenRefusal {
-        unreachable!("{NO_DOCUMENT}")
+        OpenRefusal::UnreadableFolder {
+            name: String::new(),
+        }
     }
     fn page_still_drawing(&self) -> bool {
         false

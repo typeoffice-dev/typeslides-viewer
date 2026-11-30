@@ -97,8 +97,8 @@ pub mod settings_ui;
 pub mod shell;
 pub mod shortcuts;
 pub mod stepped;
-#[cfg(test)]
-mod test_app;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_app;
 pub mod texts;
 pub mod unlocking;
 pub mod variants;

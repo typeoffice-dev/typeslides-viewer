@@ -1,7 +1,8 @@
 //! The host's window list: each window owns one app, and closing a window lets that app go;
 //! windows open, close, come back and take the dialogs' answers as the host keeps them. The host
-//! runs over the tests' product, whose documents only ever open, with seams of its own, so no
-//! system menu bar is built and no app data of the person running the test is read.
+//! runs over the app's test product (`typecore_app::test_app`), whose documents only ever open,
+//! with seams of its own, so no system menu bar is built and no app data of the person running
+//! the test is read.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,9 +17,51 @@ use typecore_app::window_place::{Display, Place, WindowPlaces};
 use typecore_apphost::recent::RecentEntry;
 use typecore_commands::{Command, CoreCommand};
 
-use super::test_product::{DOC_KIND, TestDesktop, TestProduct};
-use super::{Asked, Host, MenuSlot, Placement, Seams};
+use typecore_app::test_app::{DOC_KIND, TestProduct};
+
+use super::{Asked, DesktopProduct, Host, MenuSlot, Placement, Seams};
 use crate::dialogs::{Answered, Rfd};
+
+/// The pictures the windows of the tests' product share: nothing but the sharing.
+struct Images;
+
+/// The app's test product as the host takes it.
+struct TestDesktop;
+
+impl DesktopProduct for TestDesktop {
+    type App = TestProduct;
+    type Settings = ();
+
+    fn settings(_: &TestProduct) -> &() {
+        &()
+    }
+
+    fn installed_fonts_wanted(_: &TestProduct) -> bool {
+        false
+    }
+
+    type Images = Images;
+
+    fn images() -> Images {
+        Images
+    }
+
+    fn share_images(app: &mut TestProduct, images: Arc<Images>) {
+        app.keep(images);
+    }
+
+    fn press_counts(_: &mut TestProduct, _: Vec<u32>) {}
+
+    fn follows_pointer_path(_: &TestProduct) -> bool {
+        false
+    }
+
+    fn reread_app_data(app: &mut TestProduct) {
+        app.app_mut().recent_loaded();
+    }
+
+    fn installed_fonts_changed(_: &mut TestProduct) {}
+}
 
 /// How many times a window is opened and closed.
 const K: usize = 6;
