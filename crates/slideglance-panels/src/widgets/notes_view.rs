@@ -1,6 +1,7 @@
 //! The notes of the slide shown, as the canvas drew them (mockup `vwNotes`, `.notes.ro`).
 
 use crate::tokens::window::NOTES_INSET;
+use crate::tokens::window::NOTES_TEXT;
 use egui::{
     Frame, Label as EguiLabel, Margin, Rect, Response, RichText, Role, ScrollArea, Sense,
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
@@ -8,7 +9,7 @@ use egui::{
 use typecore_canvas::Highlight;
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
-use typecore_look::tokens::{AS_DRAWN, text};
+use typecore_look::tokens::AS_DRAWN;
 
 /// The notes of the slide shown in the notes pane: the canvas's picture of them at the pane's
 /// width with the find's marks over it, scrolled when taller than the pane, or the line
@@ -78,9 +79,7 @@ impl Widget for NotesView {
                     .empty
                     .map(|l| l.as_str().to_owned())
                     .unwrap_or_default();
-                let rich = RichText::new(line)
-                    .size(text::NOTES)
-                    .color(colors(ui).ink_3);
+                let rich = RichText::new(line).size(NOTES_TEXT).color(colors(ui).ink_3);
                 Frame::new()
                     .inner_margin(Margin::same(NOTES_INSET as i8))
                     .show(ui, |ui| {

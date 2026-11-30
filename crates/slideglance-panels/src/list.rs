@@ -12,6 +12,7 @@
 //! Bound: the previews on the screen and a screenful past each end of them, drawn through the
 //! window's canvas ([`slideglance_canvas::SlideCache`]).
 
+use crate::tokens::touch;
 use std::collections::BTreeSet;
 use std::mem;
 use std::ops::Range;
@@ -26,7 +27,6 @@ use typecore_canvas::Need;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::Look;
 use typecore_look::tokens::list::SECTION_INSET;
-use typecore_look::tokens::touch;
 use typecore_look::widgets::{
     ContextItem, ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
     SectionedList, context_menu_items,

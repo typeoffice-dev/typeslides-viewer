@@ -96,7 +96,7 @@ fn the_presentation_size_tokens_are_viewer_mds() {
             vec![
                 format!("923~{}", number(923.0 + window::NOTES_HEIGHT)),
                 format!("973~{}", number(973.0 + status::STATUS_BAR_HEIGHT)),
-                format!("노트 {}", number(text::NOTES)),
+                format!("노트 {}", number(window::NOTES_TEXT)),
                 format!("상태 표시줄 {}", number(text::STATUS)),
                 format!("아이콘 {}", IconSize::S15.points()),
             ],

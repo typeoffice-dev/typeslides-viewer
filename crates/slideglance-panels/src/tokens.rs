@@ -21,6 +21,24 @@ pub mod window {
     pub const NOTES_MAX: f32 = 480.0;
     /// The space between the notes pane's edges and its text (mockup `.notes` padding 10 12).
     pub const NOTES_INSET: f32 = 10.0;
+    /// The speaker notes pane's text size (viewer.md 「치수」 창: 노트 13).
+    pub const NOTES_TEXT: f32 = 13.0;
+}
+
+/// Touch input on the presentation's parts (viewer.md 「터치 치수」, 「터치 제스처」).
+pub mod touch {
+    use egui::Vec2;
+
+    /// In the show, two fingers drawn together to 70 % of their distance open the all-slides
+    /// grid, and spread to 140 % zoom the slide.
+    pub const PINCH_GRID: f32 = 0.7;
+    pub const SPREAD_ZOOM: f32 = 1.4;
+    /// The slide strip under the slide in portrait and the narrow class: its height, its
+    /// previews' size, the space between them and its insets.
+    pub const STRIP: f32 = 132.0;
+    pub const STRIP_PREVIEW: Vec2 = Vec2::new(160.0, 90.0);
+    pub const STRIP_GAP: f32 = 12.0;
+    pub const STRIP_INSET: Vec2 = Vec2::new(12.0, 10.0);
 }
 
 /// The slide show, the reading view and the presenter view (viewer.md 「치수」 발표자 보기,

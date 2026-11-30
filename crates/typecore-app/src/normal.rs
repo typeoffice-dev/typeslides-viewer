@@ -82,7 +82,7 @@ impl Placement {
             };
         }
         let margin = match form.phone {
-            true => touch::PHONE_SLIDE_MARGIN,
+            true => touch::PHONE_PAGE_MARGIN,
             false => fit_margin,
         };
         if form.phone && !form.portrait() {
