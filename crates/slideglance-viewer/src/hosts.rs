@@ -36,6 +36,7 @@ use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
 use crate::fonts_ui::FontBar;
+use crate::fonts_ui::FontsUiCore;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;

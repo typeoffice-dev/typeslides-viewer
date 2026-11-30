@@ -14,7 +14,7 @@ use crate::App;
 use crate::commands::{Command, Need, Notation, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::components::{CommandButton, Place};
-use crate::font_fetch::After;
+use crate::fonts_ui::FontsUiCore;
 use crate::hooks::AppHooks;
 use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
@@ -383,17 +383,16 @@ impl Viewer {
         false
     }
 
-    /// A show or a PDF export asks first while font groups the presentation needs were not
-    /// fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
-    pub(crate) fn fonts_before(&mut self, command: Command) -> bool {
-        let after = match command {
+    /// Whether `command` waits for the font groups the presentation needs: a show and a PDF
+    /// export ask first while they were not fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
+    pub(crate) fn waits_for_fonts_here(command: Command) -> bool {
+        matches!(
+            command,
             Command::Product(ViewerCommand::FromStart)
-            | Command::Product(ViewerCommand::FromCurrent)
-            | Command::Product(ViewerCommand::Presenter) => After::Show(command),
-            Command::Core(CoreCommand::ExportPdf) => After::Pdf,
-            _ => return false,
-        };
-        self.ask_fonts_before(after)
+                | Command::Product(ViewerCommand::FromCurrent)
+                | Command::Product(ViewerCommand::Presenter)
+                | Command::Core(CoreCommand::ExportPdf)
+        )
     }
 
     /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
@@ -557,13 +556,23 @@ pub trait DispatchCore: AppHooks {
         true
     }
 
+    /// The command whose identifier is `id`.
+    fn command_of(&self, id: &str) -> Option<SharedCommand<Self::Command>> {
+        self.command_rows()
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| s.command)
+    }
+
     /// Runs `command` if it is enabled, and says whether it ran. Every entry point (the bars,
     /// the keyboard, the pointer in a show and the menu bar) runs a command only through this.
     fn run(&mut self, ctx: &Context, command: SharedCommand<Self::Command>) -> bool {
         if !self.enabled(command) {
             return false;
         }
-        if self.interrupt(ctx, command) || self.wait_for_fonts(command) {
+        if self.interrupt(ctx, command)
+            || (self.waits_for_fonts(command) && self.ask_fonts_before(command))
+        {
             return true;
         }
         match command {

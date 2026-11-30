@@ -1,44 +1,11 @@
 //! The viewer's side of fetching a font group (viewer.md 「글꼴」, plan 04 D11): the fetching
-//! itself is the shared app's ([`typecore_app::font_fetch`]); the viewer names what it does once
-//! the groups it fetched for have arrived ([`After`]) and gives a failure its sentence.
+//! itself is the shared app's ([`typecore_app::font_fetch`]), which carries the identifier of
+//! the command that waits for the groups; the viewer gives a failure its sentence.
 
 use typecore_app::font_fetch::{self, FetchFailure};
 use typecore_l10n::Message;
 
-use crate::commands::{Command, ViewerCommands};
 use crate::keys;
-use typecore_commands::CoreCommand;
-
-/// What the viewer does once the groups it fetches for have arrived (「받고 시작」 ·
-/// 「받고 내보내기」).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum After {
-    /// Starts the show the way the command does.
-    Show(Command),
-    /// Opens the PDF export.
-    Pdf,
-}
-
-impl After {
-    /// The command it runs, by its identifier, which the shared fetching carries.
-    #[must_use]
-    pub fn id(self) -> &'static str {
-        match self {
-            After::Show(command) => command.id(),
-            After::Pdf => Command::Core(CoreCommand::ExportPdf).id(),
-        }
-    }
-
-    /// What the command identified by `id` does once the groups arrived; `None` for an
-    /// identifier no command of the table has.
-    #[must_use]
-    pub fn from_id(id: &str) -> Option<After> {
-        Some(match Command::from_id(id)? {
-            Command::Core(CoreCommand::ExportPdf) => After::Pdf,
-            command => After::Show(command),
-        })
-    }
-}
 
 /// How the desktop's font requests name the viewer.
 pub const FONT_USER_AGENT: &str = concat!("SlideGlance-Viewer/", env!("CARGO_PKG_VERSION"));

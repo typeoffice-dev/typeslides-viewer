@@ -21,6 +21,7 @@ use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::Cache;
 
+use crate::fonts_ui::FontsUiCore;
 use crate::fonts_ui::place_message;
 use crate::keys::{
     VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD, VIEWER_REASON_DOWNLOAD,

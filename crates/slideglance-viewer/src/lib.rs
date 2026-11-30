@@ -74,7 +74,7 @@ mod find;
 mod following;
 pub mod font_fetch;
 mod font_report;
-mod fonts_ui;
+pub mod fonts_ui;
 pub use fonts_ui::{place_message, place_summary};
 mod form;
 pub mod frameless;
@@ -180,6 +180,7 @@ use crate::dispatch::{DispatchCore, SHOW_ONLY_KEYS};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
+use crate::fonts_ui::FontsUiCore;
 use crate::form::FormCore;
 use crate::hooks::AppHooks;
 
@@ -546,8 +547,21 @@ impl AppHooks for Viewer {
         self.end_replay_for(ctx, command)
     }
 
-    fn wait_for_fonts(&mut self, command: Command) -> bool {
-        self.fonts_before(command)
+    fn waits_for_fonts(&self, command: Command) -> bool {
+        Viewer::waits_for_fonts_here(command)
+    }
+
+    fn fonts_waited_for(&self, each: &mut dyn FnMut(usize, &[String])) {
+        let Some(deck) = self.deck() else {
+            return;
+        };
+        for (index, groups) in self.slides.deck_view.canvas.cache().waiting(deck) {
+            each(index, groups);
+        }
+    }
+
+    fn fonts_arrived(&mut self) {
+        self.faces_arrived();
     }
 
     fn run_command(&mut self, ctx: &Context, command: Command) -> bool {

@@ -56,8 +56,14 @@ pub trait AppHooks {
     /// all the command does.
     fn interrupt(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
 
-    /// Asks before `command` when it waits for fonts not fetched, and says whether it asked.
-    fn wait_for_fonts(&mut self, command: Command<Self::Command>) -> bool;
+    /// Whether `command` asks first while the fonts the document needs were not fetched.
+    fn waits_for_fonts(&self, command: Command<Self::Command>) -> bool;
+
+    /// Calls `each` with every page drawn so far and the font groups it waits for.
+    fn fonts_waited_for(&self, each: &mut dyn FnMut(usize, &[String]));
+
+    /// Builds again after font groups arrived.
+    fn fonts_arrived(&mut self);
 
     /// Runs `command`, which the app does not run itself, and says whether it ran.
     fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
