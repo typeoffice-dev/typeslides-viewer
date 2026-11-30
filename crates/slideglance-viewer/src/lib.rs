@@ -390,17 +390,6 @@ pub struct App {
     /// is compared with ([`Viewer::installed_fonts_changed`]).
     #[cfg(not(target_arch = "wasm32"))]
     installed_seen: InstalledSeen,
-    /// The families a font change touched (installed fonts, or on a page the faces its host
-    /// serves), `Some(None)` for every family, until the build after it is shown
-    /// ([`Viewer::installed_fonts_changed`], [`Viewer::hosted_fonts_changed`]).
-    installed_changed: Option<Option<BTreeSet<String>>>,
-    /// The font files under the deck folder's `fonts/` the build shown was measured with, which
-    /// the next build's are compared with ([`Viewer::rebuilt`]).
-    folder_seen: Vec<FolderFace>,
-    /// The double presses on the slide area (「창에 맞춤」).
-    double_presses: DoublePressReader,
-    /// The file name typed in the download dialog, which the app saves the PDF under.
-    download_name: Option<String>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
     export: export::Export,
@@ -436,9 +425,6 @@ pub struct App {
     stepped: Option<stepped::SteppedOpen>,
     /// The rest of a presentation whose chosen slide was shown first, built between frames.
     completing: Option<stepped::Completing>,
-    /// Whether faces arrived while the rest of the presentation was being built: the deck is
-    /// built again once it is.
-    faces_late: bool,
     /// When the rest of the presentation began to wait for the slide shown first to be drawn.
     completion_waiting_since: Option<f64>,
     /// Whether the question about fonts not fetched was answered for the show or export run
@@ -520,8 +506,6 @@ pub struct App {
     /// What the viewer knows of its app's windows and asked of them.
     #[cfg(not(target_arch = "wasm32"))]
     windows: windows::Windows,
-    /// The theme the last frame drew in, whose selection colour the find's marks take.
-    theme: Theme,
 }
 
 // The app's part is what the shared library will hold; the presentation's app reads it through
@@ -947,6 +931,22 @@ impl AppHooks for Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    /// The double presses on the slide area (「창에 맞춤」).
+    pub(crate) double_presses: DoublePressReader,
+    /// The file name typed in the download dialog, which the app saves the PDF under.
+    pub(crate) download_name: Option<String>,
+    /// Whether faces arrived while the rest of the presentation was being built: the deck is
+    /// built again once it is.
+    pub(crate) faces_late: bool,
+    /// The font files under the deck folder's `fonts/` the build shown was measured with, which
+    /// the next build's are compared with ([`Viewer::rebuilt`]).
+    pub(crate) folder_seen: Vec<FolderFace>,
+    /// The families a font change touched (installed fonts, or on a page the faces its host
+    /// serves), `Some(None)` for every family, until the build after it is shown
+    /// ([`Viewer::installed_fonts_changed`], [`Viewer::hosted_fonts_changed`]).
+    pub(crate) installed_changed: Option<Option<BTreeSet<String>>>,
+    /// The theme the last frame drew in, whose selection colour the find's marks take.
+    pub(crate) theme: Theme,
     /// What a frameless viewer keeps for the page embedding it.
     pub(crate) frameless: frameless::Frame,
     /// What a frameless viewer keeps of the presentation.
@@ -1063,10 +1063,6 @@ impl Default for Viewer {
                 gone_closed: false,
                 #[cfg(not(target_arch = "wasm32"))]
                 installed_seen: InstalledSeen::default(),
-                installed_changed: None,
-                folder_seen: Vec::new(),
-                double_presses: DoublePressReader::default(),
-                download_name: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 export: export::Export::default(),
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1083,7 +1079,6 @@ impl Default for Viewer {
                 font_downloads: FontDownloads::default(),
                 stepped: None,
                 completing: None,
-                faces_late: false,
                 completion_waiting_since: None,
                 fonts_asked: false,
                 fonts_retry: false,
@@ -1124,9 +1119,14 @@ impl Default for Viewer {
                 opening: opening::Opening::new(),
                 #[cfg(not(target_arch = "wasm32"))]
                 windows: windows::Windows::default(),
-                theme: Theme::Light,
             },
             slides: SlidesPart {
+                double_presses: DoublePressReader::default(),
+                download_name: None,
+                faces_late: false,
+                folder_seen: Vec::new(),
+                installed_changed: None,
+                theme: Theme::Light,
                 frameless: frameless::Frame::default(),
                 frame: frameless::SlidesFrame::default(),
                 view: View::Normal,
@@ -1289,7 +1289,7 @@ impl Viewer {
     /// ([`Session::faces_arrived`]), keeping the slide and the view shown.
     pub fn faces_arrived(&mut self) {
         if self.app.completing.is_some() {
-            self.app.faces_late = true;
+            self.slides.faces_late = true;
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -1330,7 +1330,7 @@ impl Viewer {
             .as_ref()
             .map(|fonts| fonts.installed_seen())
             .unwrap_or_default();
-        self.app.installed_changed = Some(self.app.installed_seen.changed_families(&now));
+        self.slides.installed_changed = Some(self.app.installed_seen.changed_families(&now));
         self.app.installed_seen = now;
         self.faces_arrived();
     }
@@ -1341,7 +1341,7 @@ impl Viewer {
     /// one are drawn again.
     #[cfg(target_arch = "wasm32")]
     pub fn hosted_fonts_changed(&mut self, families: Option<BTreeSet<String>>) {
-        self.app.installed_changed = Some(families);
+        self.slides.installed_changed = Some(families);
         self.faces_arrived();
     }
 
@@ -1486,10 +1486,10 @@ impl Viewer {
         // its families are drawn again, in the faces read now.
         if session.built().is_some() {
             let faces = session.folder_faces().to_vec();
-            let changed = folder_faces_changed(&self.app.folder_seen, &faces);
-            self.app.folder_seen = faces;
+            let changed = folder_faces_changed(&self.slides.folder_seen, &faces);
+            self.slides.folder_seen = faces;
             if !changed.is_empty() {
-                match &mut self.app.installed_changed {
+                match &mut self.slides.installed_changed {
                     Some(None) => {}
                     Some(Some(families)) => families.extend(changed),
                     none => *none = Some(Some(changed)),
@@ -1763,7 +1763,7 @@ impl Viewer {
     /// build touched, so they are drawn again through faces read now; whether there was such a
     /// change.
     fn drop_installed_change(&mut self) -> bool {
-        let Some(families) = self.app.installed_changed.take() else {
+        let Some(families) = self.slides.installed_changed.take() else {
             return false;
         };
         match families {

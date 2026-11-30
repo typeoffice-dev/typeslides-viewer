@@ -737,7 +737,7 @@ fn the_download_dialog_starts_from_the_settings_and_exports_under_the_name_typed
         };
         assert_eq!(form.hidden, setting);
         v.app.hosts.dialogs.close();
-        v.app.download_name = Some("분기.pdf".into());
+        v.slides.download_name = Some("분기.pdf".into());
         v.slides.pdf = Some(v.export_pdf(form.hidden));
         assert_eq!(&v.take_pdf().unwrap().unwrap().pdf, expected);
         assert_eq!(v.pdf_name().as_deref(), Some("분기.pdf"));

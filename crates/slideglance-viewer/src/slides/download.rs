@@ -55,7 +55,7 @@ impl Viewer {
         if let Some(DialogOutcome::Pressed(ViewerDialog::Download(form), 1)) = outcome
             && let Some(name) = form.file_name()
         {
-            self.app.download_name = Some(name);
+            self.slides.download_name = Some(name);
             self.slides.pdf = Some(self.export_pdf(form.hidden));
         }
     }

@@ -34,7 +34,7 @@ impl Viewer {
     /// distance where the table's 「확대」 · 「축소」 rows are enabled.
     pub(crate) fn slide_gestures(&mut self, ctx: &Context, area: Rect, doubles: bool) {
         let (double, pinch) = ctx.input(|i| {
-            let double = self.app.double_presses.read(&i.events, i.time, area);
+            let double = self.slides.double_presses.read(&i.events, i.time, area);
             let pinch = i
                 .multi_touch()
                 .filter(|m| area.contains(m.center_pos))
