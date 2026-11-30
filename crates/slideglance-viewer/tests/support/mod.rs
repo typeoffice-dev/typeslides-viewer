@@ -38,6 +38,7 @@ use slideglance_doc::{ENTRY, EmbedFonts};
 use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
@@ -614,7 +615,11 @@ pub fn status_right<S>(
                 let name = l10n.text(label.unwrap_or(command.spec().label));
                 // 「메모」 stands only for a presentation with comments, 「애니메이션」 only where
                 // the slide shown has animations or its display is on.
-                if matches!(command, Command::Comments | Command::Animations) {
+                if matches!(
+                    command,
+                    Command::Product(ViewerCommand::Comments)
+                        | Command::Product(ViewerCommand::Animations)
+                ) {
                     optional.push(name.as_str().to_owned());
                 }
                 names.push(name);

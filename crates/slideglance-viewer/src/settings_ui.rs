@@ -28,6 +28,7 @@ use typecore_look::{Icon, Look};
 
 use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::commands::Command;
+use crate::commands::ViewerCommands;
 use crate::components::{AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup};
 use crate::keys::{
     VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_REPOSITORY,
@@ -52,6 +53,7 @@ use crate::settings_fonts::FontIntent;
 use crate::settings_show::ShowIntent;
 use crate::settings_view::ViewIntent;
 use crate::{BarCommand, Page, Viewer};
+use typecore_commands::CoreCommand;
 
 /// What the user did on a page of the settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -185,7 +187,7 @@ impl Viewer {
                         if narrow {
                             let crumb = Crumb::new(
                                 look,
-                                l10n.text(Command::Settings.spec().label),
+                                l10n.text(Command::Core(CoreCommand::Options).spec().label),
                                 l10n.text(section.label()),
                             );
                             if crumb.show(ui) {

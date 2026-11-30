@@ -14,10 +14,12 @@ use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::DeckModel;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::settings::{OpenView, OpenZoom};
 use slideglance_viewer::{HitPlace, View, Viewer};
 use support::{commented_deck, common, deck_in, scratch, viewer_in};
 use typecore_canvas::Zoom;
+use typecore_commands::CoreCommand;
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Session;
 
@@ -80,13 +82,19 @@ fn the_notes_command_folds_and_opens_the_notes_pane() {
     let ctx = Context::default();
     frame_at(&ctx, &mut v, Instant::now(), 0.0);
     assert!(v.notes_open(), "the pane opens with the presentation");
-    assert!(v.enabled(Command::Notes) && v.checked(Command::Notes));
-    assert!(v.run(&ctx, Command::Notes));
-    assert!(!v.notes_open() && !v.checked(Command::Notes));
-    assert!(v.run(&ctx, Command::Notes));
+    assert!(
+        v.enabled(Command::Product(ViewerCommand::Notes))
+            && v.checked(Command::Product(ViewerCommand::Notes))
+    );
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::Notes)));
+    assert!(!v.notes_open() && !v.checked(Command::Product(ViewerCommand::Notes)));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::Notes)));
     assert!(v.notes_open());
     v.set_view(View::Sorter);
-    assert!(!v.enabled(Command::Notes), "the sorter has no notes pane");
+    assert!(
+        !v.enabled(Command::Product(ViewerCommand::Notes)),
+        "the sorter has no notes pane"
+    );
 }
 
 #[test]
@@ -95,7 +103,7 @@ fn the_find_finds_the_notes_and_a_notes_hit_opens_a_folded_pane() {
     let (mut v, _) = watching(&dir);
     let ctx = Context::default();
     frame_at(&ctx, &mut v, Instant::now(), 0.0);
-    v.run(&ctx, Command::Notes);
+    v.run(&ctx, Command::Product(ViewerCommand::Notes));
     assert!(!v.notes_open());
     v.search("regions");
     let (hits, current) = v.hits();
@@ -191,7 +199,7 @@ fn a_slide_this_window_hid_is_no_change_from_outside() {
         frame_at(&ctx, &mut v, start + DRAIN_INTERVAL * k, 0.0);
     }
     v.go_to(1);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     let hidden = |v: &Viewer| {
         DeckModel::of(v.session().unwrap().built().unwrap())
             .deck
@@ -301,9 +309,9 @@ fn the_comments_pane_reads_both_kinds_of_comments_and_shows_a_thread_s_slide() {
     assert_eq!(threads[1].comment.author.as_deref(), Some("박서연"));
     assert_eq!(threads[1].comment.text.trim(), "Swap the columns.");
     assert!(!v.comments_open(), "the pane opens closed by default");
-    assert!(v.enabled(Command::Comments));
-    assert!(v.run(&ctx, Command::Comments));
-    assert!(v.comments_open() && v.checked(Command::Comments));
+    assert!(v.enabled(Command::Product(ViewerCommand::Comments)));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::Comments)));
+    assert!(v.comments_open() && v.checked(Command::Product(ViewerCommand::Comments)));
     v.show_thread(1);
     assert_eq!(v.slide(), 1);
     assert_eq!(v.comment_threads().1, Some(1));
@@ -316,8 +324,8 @@ fn a_presentation_without_comments_offers_no_comments_command() {
     let ctx = Context::default();
     frame_at(&ctx, &mut v, Instant::now(), 0.0);
     assert!(v.comment_threads().0.is_empty());
-    assert!(!v.enabled(Command::Comments));
-    assert!(!v.run(&ctx, Command::Comments));
+    assert!(!v.enabled(Command::Product(ViewerCommand::Comments)));
+    assert!(!v.run(&ctx, Command::Product(ViewerCommand::Comments)));
 }
 
 #[test]
@@ -345,7 +353,7 @@ fn the_view_settings_reach_what_a_presentation_opens_with() {
         s.open_zoom = OpenZoom::Last;
     });
     v.set_view(View::Normal);
-    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
     let zoom = v.settings().last_zoom;
     assert!(zoom.is_some());
     v.open(Session::view(&root, Some(common::app_fonts())).unwrap());

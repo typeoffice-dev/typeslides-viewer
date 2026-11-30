@@ -8,6 +8,7 @@ mod support;
 use egui::{Event, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::settings::LaserColour;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, with_presentation_properties};
@@ -89,7 +90,7 @@ fn run(h: &mut Harness<'static, Framed>, command: Command) {
 fn the_pen_starts_in_the_presentations_pen_colour_or_in_red() {
     let red = [0xD1, 0x34, 0x38];
     let mut with = show_of("rules-show-ink-penclr", PEN_CLR, |_| {});
-    run(&mut with, Command::Pen);
+    run(&mut with, Command::Product(ViewerCommand::Pen));
     drag(&mut with, &line(slide(), 0.2, 0.8, 0.5));
     let purple = pixels_of(&mut with, PURPLE, 12);
     assert!(purple > 100, "the stroke is {purple} purple pixels");
@@ -100,7 +101,7 @@ fn the_pen_starts_in_the_presentations_pen_colour_or_in_red() {
         "<p:showPr><p:sldAll/></p:showPr>",
         |_| {},
     );
-    run(&mut without, Command::Pen);
+    run(&mut without, Command::Product(ViewerCommand::Pen));
     drag(&mut without, &line(slide(), 0.2, 0.8, 0.5));
     assert!(
         pixels_of(&mut without, red, 12) > 100,
@@ -123,7 +124,7 @@ fn the_laser_uses_the_settings_colour_and_not_the_presentations() {
         let mut h = show_of("rules-show-ink-laser", LASER_CLR, |s| {
             s.laser_colour = colour
         });
-        run(&mut h, Command::Laser);
+        run(&mut h, Command::Product(ViewerCommand::Laser));
         let at = slide().center();
         h.event(Event::PointerMoved(pos2(at.x - 3.0, at.y)));
         h.step();

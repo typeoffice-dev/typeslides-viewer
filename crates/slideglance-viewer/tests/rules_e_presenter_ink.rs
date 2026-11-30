@@ -11,6 +11,7 @@ use egui::{Pos2, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_panels::widgets::PresenterLayout;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{View, Viewer};
 use support::pointer::button;
@@ -131,7 +132,11 @@ fn the_presenter_view_and_the_audience_draw_the_same_ink() {
     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(SIZE.0, SIZE.1)).shrink(KITTEST_MARGIN);
     let presenter_slide = PresenterLayout::new(screen).current();
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::Pen));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Pen))
+    );
     h.run();
     let along = |slide: Rect, y: f32| -> Vec<Pos2> {
         (0..=10)

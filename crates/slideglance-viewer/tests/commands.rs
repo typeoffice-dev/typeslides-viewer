@@ -29,10 +29,12 @@ use slideglance_viewer::commands::{
     TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,
     system_label,
 };
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommandSpec, ViewerCommands};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};
 use typecore_canvas::Zoom;
+use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input, MenuRow};
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
@@ -168,7 +170,7 @@ fn seen(v: &Viewer) -> Seen {
 fn the_table_is_in_command_order_and_its_identifiers_find_their_commands() {
     let mut ids = BTreeSet::new();
     for (i, spec) in COMMANDS.iter().enumerate() {
-        assert_eq!(spec.command as usize, i, "{:?}", spec.command);
+        assert_eq!(spec.command.spec().id, COMMANDS[i].id, "{:?}", spec.command);
         assert_eq!(spec.command.spec().command, spec.command);
         assert!(ids.insert(spec.id), "{} twice", spec.id);
         assert_eq!(Command::from_id(spec.id), Some(spec.command));
@@ -180,89 +182,98 @@ fn the_table_is_in_command_order_and_its_identifiers_find_their_commands() {
 fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
     frame(ctx, v);
     match command {
-        Command::NextResult | Command::PreviousResult => {
+        Command::Core(CoreCommand::NextResult) | Command::Core(CoreCommand::PreviousResult) => {
             v.search("e");
             assert!(v.hits().0.len() >= 3, "{:?}", v.hits().0.len());
             v.next_hit(true);
         }
-        Command::Normal => v.set_view(View::Sorter),
+        Command::Product(ViewerCommand::Normal) => v.set_view(View::Sorter),
         // The app answers 「열기」, as the web page does with its folder picker.
-        Command::Open => v.answer_open(),
+        Command::Core(CoreCommand::Open) => v.answer_open(),
         // The desktop app opens windows and has two open.
-        Command::NextWindow => {
+        Command::Core(CoreCommand::NextWindow) => {
             v.answer_windows();
             v.set_window_count(2);
         }
-        Command::ZoomIn | Command::ZoomOut | Command::ZoomFit => {
-            assert!(v.run(ctx, Command::ZoomIn));
+        Command::Core(CoreCommand::ZoomIn)
+        | Command::Core(CoreCommand::ZoomOut)
+        | Command::Core(CoreCommand::ZoomFit) => {
+            assert!(v.run(ctx, Command::Core(CoreCommand::ZoomIn)));
         }
-        Command::PreviousSlide | Command::FirstSlide => v.go_to(2),
-        Command::FromStart | Command::FromCurrent => v.go_to(1),
-        Command::Next | Command::EndShow => {
+        Command::Product(ViewerCommand::PreviousSlide)
+        | Command::Product(ViewerCommand::FirstSlide) => v.go_to(2),
+        Command::Product(ViewerCommand::FromStart)
+        | Command::Product(ViewerCommand::FromCurrent) => v.go_to(1),
+        Command::Product(ViewerCommand::Next) | Command::Product(ViewerCommand::EndShow) => {
             v.go_to(0);
             v.set_view(View::Show);
         }
-        Command::Previous => {
+        Command::Product(ViewerCommand::Previous) => {
             v.go_to(1);
             v.set_view(View::Show);
         }
-        Command::GoToNumber
-        | Command::AllSlides
-        | Command::BlackScreen
-        | Command::WhiteScreen
-        | Command::Pen
-        | Command::Highlighter
-        | Command::Eraser
-        | Command::Laser
-        | Command::SlideZoom
-        | Command::MoreOptions
-        | Command::InkSelect
-        | Command::StraightLine
-        | Command::ShapeRecognition
-        | Command::Pencil
-        | Command::InkBar
-        | Command::Ruler
-        | Command::ToolsBar => {
+        Command::Product(ViewerCommand::GoToNumber)
+        | Command::Product(ViewerCommand::AllSlides)
+        | Command::Product(ViewerCommand::BlackScreen)
+        | Command::Product(ViewerCommand::WhiteScreen)
+        | Command::Product(ViewerCommand::Pen)
+        | Command::Product(ViewerCommand::Highlighter)
+        | Command::Product(ViewerCommand::Eraser)
+        | Command::Product(ViewerCommand::Laser)
+        | Command::Product(ViewerCommand::SlideZoom)
+        | Command::Product(ViewerCommand::MoreOptions)
+        | Command::Product(ViewerCommand::InkSelect)
+        | Command::Product(ViewerCommand::StraightLine)
+        | Command::Product(ViewerCommand::ShapeRecognition)
+        | Command::Product(ViewerCommand::Pencil)
+        | Command::Product(ViewerCommand::InkBar)
+        | Command::Product(ViewerCommand::Ruler)
+        | Command::Product(ViewerCommand::ToolsBar) => {
             v.go_to(0);
             v.set_view(View::Show);
         }
         // The ruler on the slide of the show, to turn.
-        Command::RulerTurnLeft | Command::RulerTurnRight => {
+        Command::Product(ViewerCommand::RulerTurnLeft)
+        | Command::Product(ViewerCommand::RulerTurnRight) => {
             v.go_to(0);
             v.set_view(View::Show);
             until_drawn(ctx, v);
-            assert!(v.run(ctx, Command::Ruler));
+            assert!(v.run(ctx, Command::Product(ViewerCommand::Ruler)));
         }
         // A stroke drawn with the pen and undone or not; picked with 「잉크 선택」 to delete it.
-        Command::UndoInk | Command::RedoInk | Command::DeleteInk => {
+        Command::Product(ViewerCommand::UndoInk)
+        | Command::Product(ViewerCommand::RedoInk)
+        | Command::Product(ViewerCommand::DeleteInk) => {
             v.go_to(0);
             v.set_view(View::Show);
             until_drawn(ctx, v);
-            assert!(v.run(ctx, Command::Pen));
+            assert!(v.run(ctx, Command::Product(ViewerCommand::Pen)));
             frame(ctx, v);
             draw_stroke(ctx, v);
             match command {
-                Command::RedoInk => assert!(v.run(ctx, Command::UndoInk)),
-                Command::DeleteInk => {
-                    assert!(v.run(ctx, Command::InkSelect));
+                Command::Product(ViewerCommand::RedoInk) => {
+                    assert!(v.run(ctx, Command::Product(ViewerCommand::UndoInk)))
+                }
+                Command::Product(ViewerCommand::DeleteInk) => {
+                    assert!(v.run(ctx, Command::Product(ViewerCommand::InkSelect)));
                     frame(ctx, v);
                     click_at(ctx, v, pos2(500.0, 310.0));
                 }
                 _ => {}
             }
         }
-        Command::PenOff => {
+        Command::Product(ViewerCommand::PenOff) => {
             v.go_to(0);
             v.set_view(View::Show);
             frame(ctx, v);
-            assert!(v.run(ctx, Command::Pen));
+            assert!(v.run(ctx, Command::Product(ViewerCommand::Pen)));
         }
         // A stroke drawn with the pen across the slide's middle.
-        Command::ClearInk => {
+        Command::Product(ViewerCommand::ClearInk) => {
             v.go_to(0);
             v.set_view(View::Show);
             until_drawn(ctx, v);
-            assert!(v.run(ctx, Command::Pen));
+            assert!(v.run(ctx, Command::Product(ViewerCommand::Pen)));
             frame(ctx, v);
             draw_stroke(ctx, v);
         }
@@ -297,67 +308,99 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
     let hits = before.hits;
     match command {
         // No app takes the export's system part here: the browser's download dialog opens.
-        Command::ExportPdf => assert_eq!(v.pdf_export_stage(), ExportStage::Dialog),
-        Command::Open => assert!(v.take_open_request()),
-        Command::Find => assert!(ctx.memory(|m| m.focused()).is_some()),
-        Command::NextResult => assert_eq!(after.hit, before.hit.map(|i| (i + 1) % hits)),
-        Command::PreviousResult => {
+        Command::Core(CoreCommand::ExportPdf) => {
+            assert_eq!(v.pdf_export_stage(), ExportStage::Dialog)
+        }
+        Command::Core(CoreCommand::Open) => assert!(v.take_open_request()),
+        Command::Core(CoreCommand::Find) => assert!(ctx.memory(|m| m.focused()).is_some()),
+        Command::Core(CoreCommand::NextResult) => {
+            assert_eq!(after.hit, before.hit.map(|i| (i + 1) % hits))
+        }
+        Command::Core(CoreCommand::PreviousResult) => {
             assert_eq!(after.hit, before.hit.map(|i| (i + hits - 1) % hits));
         }
-        Command::Shortcuts => assert_eq!(after.page, Some(Page::Shortcuts)),
-        Command::Settings => {
+        Command::Product(ViewerCommand::Shortcuts) => assert_eq!(after.page, Some(Page::Shortcuts)),
+        Command::Core(CoreCommand::Options) => {
             assert_eq!(after.page, Some(Page::Settings(Section::General)));
         }
-        Command::About => assert_eq!(after.page, Some(Page::Settings(Section::About))),
-        Command::CloseWindow => assert!(viewport(out).contains(&ViewportCommand::Close)),
-        Command::NextWindow => {
+        Command::Core(CoreCommand::About) => {
+            assert_eq!(after.page, Some(Page::Settings(Section::About)))
+        }
+        Command::Core(CoreCommand::Close) => {
+            assert!(viewport(out).contains(&ViewportCommand::Close))
+        }
+        Command::Core(CoreCommand::NextWindow) => {
             assert_eq!(v.take_window_requests(), [WindowRequest::NextWindow]);
         }
-        Command::Normal => assert_eq!(after.view, View::Normal),
-        Command::Sorter => assert_eq!(after.view, View::Sorter),
-        Command::Reading => assert_eq!(after.view, View::Reading),
-        Command::ZoomIn | Command::ZoomOut => {
+        Command::Product(ViewerCommand::Normal) => assert_eq!(after.view, View::Normal),
+        Command::Product(ViewerCommand::Sorter) => assert_eq!(after.view, View::Sorter),
+        Command::Product(ViewerCommand::Reading) => assert_eq!(after.view, View::Reading),
+        Command::Core(CoreCommand::ZoomIn) | Command::Core(CoreCommand::ZoomOut) => {
             let (Zoom::Scale(from), Zoom::Scale(to)) = (before.zoom, after.zoom) else {
                 panic!("{:?} to {:?}", before.zoom, after.zoom);
             };
             assert_eq!(
-                command == Command::ZoomIn,
+                command == Command::Core(CoreCommand::ZoomIn),
                 to > from,
                 "{command:?} {from} to {to}"
             );
             assert_ne!(to, from);
         }
-        Command::ZoomFit => assert_eq!(after.zoom, Zoom::Fit),
-        Command::NextSlide => assert_eq!(after.slide, before.slide + 1),
-        Command::PreviousSlide => assert_eq!(after.slide, before.slide - 1),
-        Command::FirstSlide => assert_eq!(after.slide, 0),
-        Command::LastSlide => assert_eq!(after.slide, 2),
-        Command::FromStart => assert_eq!((after.view, after.showing), (View::Show, Some(0))),
-        Command::FromCurrent => assert_eq!((after.view, after.showing), (View::Show, Some(1))),
-        Command::Presenter => assert_eq!(after.view, View::Presenter),
-        Command::Next => assert_eq!(after.showing, Some(1)),
-        Command::Previous => assert_eq!(after.showing, Some(0)),
-        Command::EndShow => assert_eq!(after.view, View::Normal),
-        Command::GoToNumber => assert_eq!(after.showing, Some(2)),
-        Command::AllSlides
-        | Command::BlackScreen
-        | Command::WhiteScreen
-        | Command::Pen
-        | Command::Highlighter
-        | Command::Eraser
-        | Command::Laser
-        | Command::SlideZoom => assert!(v.checked(command), "{command:?} is on"),
-        Command::PenOff => assert!(!v.checked(Command::Pen)),
-        Command::ClearInk | Command::DeleteInk | Command::UndoInk => {
-            assert!(!v.enabled(Command::ClearInk), "the ink went");
+        Command::Core(CoreCommand::ZoomFit) => assert_eq!(after.zoom, Zoom::Fit),
+        Command::Product(ViewerCommand::NextSlide) => assert_eq!(after.slide, before.slide + 1),
+        Command::Product(ViewerCommand::PreviousSlide) => assert_eq!(after.slide, before.slide - 1),
+        Command::Product(ViewerCommand::FirstSlide) => assert_eq!(after.slide, 0),
+        Command::Product(ViewerCommand::LastSlide) => assert_eq!(after.slide, 2),
+        Command::Product(ViewerCommand::FromStart) => {
+            assert_eq!((after.view, after.showing), (View::Show, Some(0)))
         }
-        Command::RedoInk => assert!(v.enabled(Command::ClearInk), "the ink is back"),
-        Command::InkBar | Command::ToolsBar => assert!(!v.checked(command), "{command:?} closed"),
-        Command::Ruler => assert!(v.checked(command), "the ruler is on"),
-        Command::RulerTurnLeft | Command::RulerTurnRight => {
-            assert!(v.checked(Command::Ruler), "the ruler is still on");
+        Command::Product(ViewerCommand::FromCurrent) => {
+            assert_eq!((after.view, after.showing), (View::Show, Some(1)))
         }
-        Command::ViewBar | Command::Pencil => assert!(v.checked(command), "{command:?} is on"),
+        Command::Product(ViewerCommand::Presenter) => assert_eq!(after.view, View::Presenter),
+        Command::Product(ViewerCommand::Next) => assert_eq!(after.showing, Some(1)),
+        Command::Product(ViewerCommand::Previous) => assert_eq!(after.showing, Some(0)),
+        Command::Product(ViewerCommand::EndShow) => assert_eq!(after.view, View::Normal),
+        Command::Product(ViewerCommand::GoToNumber) => assert_eq!(after.showing, Some(2)),
+        Command::Product(ViewerCommand::AllSlides)
+        | Command::Product(ViewerCommand::BlackScreen)
+        | Command::Product(ViewerCommand::WhiteScreen)
+        | Command::Product(ViewerCommand::Pen)
+        | Command::Product(ViewerCommand::Highlighter)
+        | Command::Product(ViewerCommand::Eraser)
+        | Command::Product(ViewerCommand::Laser)
+        | Command::Product(ViewerCommand::SlideZoom) => {
+            assert!(v.checked(command), "{command:?} is on")
+        }
+        Command::Product(ViewerCommand::PenOff) => {
+            assert!(!v.checked(Command::Product(ViewerCommand::Pen)))
+        }
+        Command::Product(ViewerCommand::ClearInk)
+        | Command::Product(ViewerCommand::DeleteInk)
+        | Command::Product(ViewerCommand::UndoInk) => {
+            assert!(
+                !v.enabled(Command::Product(ViewerCommand::ClearInk)),
+                "the ink went"
+            );
+        }
+        Command::Product(ViewerCommand::RedoInk) => assert!(
+            v.enabled(Command::Product(ViewerCommand::ClearInk)),
+            "the ink is back"
+        ),
+        Command::Product(ViewerCommand::InkBar) | Command::Product(ViewerCommand::ToolsBar) => {
+            assert!(!v.checked(command), "{command:?} closed")
+        }
+        Command::Product(ViewerCommand::Ruler) => assert!(v.checked(command), "the ruler is on"),
+        Command::Product(ViewerCommand::RulerTurnLeft)
+        | Command::Product(ViewerCommand::RulerTurnRight) => {
+            assert!(
+                v.checked(Command::Product(ViewerCommand::Ruler)),
+                "the ruler is still on"
+            );
+        }
+        Command::Product(ViewerCommand::ViewBar) | Command::Product(ViewerCommand::Pencil) => {
+            assert!(v.checked(command), "{command:?} is on")
+        }
         other => panic!("{other:?} ran"),
     }
 }
@@ -470,14 +513,14 @@ fn a_press_on_the_slide_runs_the_click_command_in_each_of_its_views() {
 #[test]
 fn a_view_switch_takes_the_keyboard_from_the_find_field() {
     for (command, view) in [
-        (Command::Reading, View::Reading),
-        (Command::FromStart, View::Show),
-        (Command::Presenter, View::Presenter),
+        (Command::Product(ViewerCommand::Reading), View::Reading),
+        (Command::Product(ViewerCommand::FromStart), View::Show),
+        (Command::Product(ViewerCommand::Presenter), View::Presenter),
     ] {
         let ctx = Context::default();
         let mut v = viewer();
         frame(&ctx, &mut v);
-        assert!(v.run(&ctx, Command::Find));
+        assert!(v.run(&ctx, Command::Core(CoreCommand::Find)));
         frame(&ctx, &mut v);
         assert!(
             ctx.memory(|m| m.focused()).is_some(),
@@ -529,7 +572,11 @@ fn a_focused_control_leaves_the_keys_to_the_commands() {
     focus(&ctx);
     press(&ctx, &mut v, &key(Key::ArrowDown));
     assert_eq!(v.slide(), 1, "↓ turns the slide past a focused control");
-    let start = *Command::FromStart.spec().chords().next().unwrap();
+    let start = *Command::Product(ViewerCommand::FromStart)
+        .spec()
+        .chords()
+        .next()
+        .unwrap();
     press(&ctx, &mut v, &start);
     assert_eq!(v.view(), View::Show);
     frame(&ctx, &mut v);
@@ -563,13 +610,13 @@ fn a_chord_matches_its_modifiers_exactly() {
         mac_cmd: c.command,
         command: c.command,
     };
-    let next = chord(Command::NextResult);
-    let previous = chord(Command::PreviousResult);
+    let next = chord(Command::Core(CoreCommand::NextResult));
+    let previous = chord(Command::Core(CoreCommand::PreviousResult));
     assert!(next.matches(Key::G, mac(&next)));
     assert!(!next.matches(Key::G, mac(&previous)));
     assert!(previous.matches(Key::G, mac(&previous)));
-    let current = chord(Command::FromCurrent);
-    let start = chord(Command::FromStart);
+    let current = chord(Command::Product(ViewerCommand::FromCurrent));
+    let start = chord(Command::Product(ViewerCommand::FromStart));
     assert!(!current.matches(Key::Enter, mac(&start)));
     assert!(!start.matches(Key::Enter, mac(&current)));
     let with_control = Modifiers {
@@ -577,7 +624,7 @@ fn a_chord_matches_its_modifiers_exactly() {
         ..mac(&next)
     };
     assert!(!next.matches(Key::G, with_control));
-    let zoom = chord(Command::ZoomIn);
+    let zoom = chord(Command::Core(CoreCommand::ZoomIn));
     let shifted = Modifiers {
         shift: true,
         ..mac(&zoom)
@@ -589,7 +636,7 @@ fn a_chord_matches_its_modifiers_exactly() {
         command: true,
         ..Modifiers::NONE
     };
-    assert!(chord(Command::Find).matches(Key::F, windows));
+    assert!(chord(Command::Core(CoreCommand::Find)).matches(Key::F, windows));
 }
 
 /// While the find field has the keyboard, a bare key is typed and gives no command; a key
@@ -600,13 +647,21 @@ fn a_bare_key_is_typed_into_the_find_field() {
     let mut v = viewer();
     frame(&ctx, &mut v);
     v.search("e");
-    v.run(&ctx, Command::Find);
+    v.run(&ctx, Command::Core(CoreCommand::Find));
     frame(&ctx, &mut v);
     let (hit, slide) = (v.hits().1, v.slide());
-    let down = *Command::NextSlide.spec().chords().next().unwrap();
+    let down = *Command::Product(ViewerCommand::NextSlide)
+        .spec()
+        .chords()
+        .next()
+        .unwrap();
     press(&ctx, &mut v, &down);
     assert_eq!((v.hits().1, v.slide()), (hit, slide));
-    let next = *Command::NextResult.spec().chords().next().unwrap();
+    let next = *Command::Core(CoreCommand::NextResult)
+        .spec()
+        .chords()
+        .next()
+        .unwrap();
     press(&ctx, &mut v, &next);
     assert_ne!(v.hits().1, hit, "⌘G steps to the next hit from the field");
 }
@@ -648,10 +703,10 @@ fn a_command_out_of_its_view_or_under_a_page_does_nothing() {
     v.set_view(View::Show);
     frame(&ctx, &mut v);
     for command in [
-        Command::Normal,
-        Command::ZoomIn,
-        Command::Find,
-        Command::FromStart,
+        Command::Product(ViewerCommand::Normal),
+        Command::Core(CoreCommand::ZoomIn),
+        Command::Core(CoreCommand::Find),
+        Command::Product(ViewerCommand::FromStart),
     ] {
         let before = seen(&v);
         for chord in command.spec().chords() {
@@ -661,14 +716,14 @@ fn a_command_out_of_its_view_or_under_a_page_does_nothing() {
         assert_eq!(seen(&v), before, "{command:?}");
     }
 
-    assert!(v.run(&ctx, Command::Shortcuts));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::Shortcuts)));
     frame(&ctx, &mut v);
     let before = seen(&v);
     for command in [
-        Command::Next,
-        Command::Previous,
-        Command::EndShow,
-        Command::LastSlide,
+        Command::Product(ViewerCommand::Next),
+        Command::Product(ViewerCommand::Previous),
+        Command::Product(ViewerCommand::EndShow),
+        Command::Product(ViewerCommand::LastSlide),
     ] {
         assert!(!v.enabled(command), "{command:?} under the page");
         for chord in command.spec().chords() {
@@ -678,7 +733,11 @@ fn a_command_out_of_its_view_or_under_a_page_does_nothing() {
         }
     }
     assert_eq!(seen(&v), before);
-    let escape = *Command::EndShow.spec().chords().next().unwrap();
+    let escape = *Command::Product(ViewerCommand::EndShow)
+        .spec()
+        .chords()
+        .next()
+        .unwrap();
     press(&ctx, &mut v, &escape);
     assert_eq!(v.page(), None, "Escape closes the page first");
     assert_eq!(v.view(), View::Show, "and leaves the show running");
@@ -693,7 +752,8 @@ fn a_command_out_of_its_view_or_under_a_page_does_nothing() {
 fn the_shortcuts_page_lists_exactly_the_table() {
     let listed: Vec<Command> = sheet().into_iter().flat_map(|(_, rows)| rows).collect();
     let mut table: Vec<_> = commands().filter(|s| !s.inputs.is_empty()).collect();
-    table.sort_by_key(|s| (s.product.group as usize, s.command as usize));
+    let place = |s: &ViewerCommandSpec| COMMANDS.iter().position(|r| r.command == s.command);
+    table.sort_by_key(|s| (s.product.group as usize, place(s)));
     let table: Vec<Command> = table.into_iter().map(|s| s.command).collect();
     assert_eq!(listed, table);
 
@@ -703,14 +763,14 @@ fn the_shortcuts_page_lists_exactly_the_table() {
     assert_eq!(
         left_out,
         [
-            Command::CloseWindow,
-            Command::NextWindow,
-            Command::Presenter
+            Command::Core(CoreCommand::Close),
+            Command::Core(CoreCommand::NextWindow),
+            Command::Product(ViewerCommand::Presenter)
         ]
     );
     let web_has = |c: Command| c.spec().on(true);
     assert!(
-        !web_has(Command::OpenRecent),
+        !web_has(Command::Core(CoreCommand::OpenRecent)),
         "the web viewer keeps no recent list"
     );
 
@@ -718,7 +778,7 @@ fn the_shortcuts_page_lists_exactly_the_table() {
         let ctx = Context::default();
         let mut v = viewer();
         v.set_language(language);
-        v.run(&ctx, Command::Shortcuts);
+        v.run(&ctx, Command::Product(ViewerCommand::Shortcuts));
         let drawn = texts(&frame(&ctx, &mut v));
         let l10n = v.localizer();
         let notation = Notation::of(&ctx);
@@ -752,29 +812,43 @@ fn shortcuts_are_written_in_the_platform_notation() {
     let first = |c: Command| *c.spec().chords().next().unwrap();
     let mac = |c: Command| chord_text(&english, &first(c), Notation::Mac);
     let other = |c: Command| chord_text(&english, &first(c), Notation::Other);
-    assert_eq!(mac(Command::ExportPdf), "⇧⌘E");
-    assert_eq!(other(Command::ExportPdf), "Ctrl+Shift+E");
-    assert_eq!(mac(Command::ZoomFit), "⌥⌘O");
-    assert_eq!(other(Command::ZoomFit), "Ctrl+Alt+O");
-    assert_eq!(mac(Command::FromStart), "⇧⌘Return");
-    assert_eq!(other(Command::FromStart), "Ctrl+Shift+Enter");
-    assert_eq!(mac(Command::Presenter), "⌥Return");
-    assert_eq!(mac(Command::ZoomOut), "⌘\u{2212}");
-    assert_eq!(mac(Command::Settings), "⌘,");
-    assert_eq!(mac(Command::Normal), "⌘1");
+    assert_eq!(mac(Command::Core(CoreCommand::ExportPdf)), "⇧⌘E");
+    assert_eq!(other(Command::Core(CoreCommand::ExportPdf)), "Ctrl+Shift+E");
+    assert_eq!(mac(Command::Core(CoreCommand::ZoomFit)), "⌥⌘O");
+    assert_eq!(other(Command::Core(CoreCommand::ZoomFit)), "Ctrl+Alt+O");
+    assert_eq!(mac(Command::Product(ViewerCommand::FromStart)), "⇧⌘Return");
     assert_eq!(
-        shortcut_text(&korean, Command::Next, Notation::Mac)
-            .unwrap()
-            .as_str(),
+        other(Command::Product(ViewerCommand::FromStart)),
+        "Ctrl+Shift+Enter"
+    );
+    assert_eq!(mac(Command::Product(ViewerCommand::Presenter)), "⌥Return");
+    assert_eq!(mac(Command::Core(CoreCommand::ZoomOut)), "⌘\u{2212}");
+    assert_eq!(mac(Command::Core(CoreCommand::Options)), "⌘,");
+    assert_eq!(mac(Command::Product(ViewerCommand::Normal)), "⌘1");
+    assert_eq!(
+        shortcut_text(
+            &korean,
+            Command::Product(ViewerCommand::Next),
+            Notation::Mac
+        )
+        .unwrap()
+        .as_str(),
         "→ · ↓ · Space · Return · N · Page Down · 클릭"
     );
     assert_eq!(
-        shortcut_text(&korean, Command::GoToNumber, Notation::Mac)
-            .unwrap()
-            .as_str(),
+        shortcut_text(
+            &korean,
+            Command::Product(ViewerCommand::GoToNumber),
+            Notation::Mac
+        )
+        .unwrap()
+        .as_str(),
         "번호 · Return"
     );
-    assert_eq!(shortcut_text(&korean, Command::About, Notation::Mac), None);
+    assert_eq!(
+        shortcut_text(&korean, Command::Core(CoreCommand::About), Notation::Mac),
+        None
+    );
 }
 
 /// Every text the table names (commands and their other names, groups, keys, menus and the
@@ -845,10 +919,10 @@ fn the_menu_bar_rows_are_commands_of_the_table() {
                         // deck has no comments, so the comments pane never shows.
                         let on = matches!(
                             (command, view),
-                            (Command::Normal, View::Normal)
-                                | (Command::Sorter, View::Sorter)
-                                | (Command::Reading, View::Reading)
-                                | (Command::Notes, View::Normal)
+                            (Command::Product(ViewerCommand::Normal), View::Normal)
+                                | (Command::Product(ViewerCommand::Sorter), View::Sorter)
+                                | (Command::Product(ViewerCommand::Reading), View::Reading)
+                                | (Command::Product(ViewerCommand::Notes), View::Normal)
                         );
                         assert_eq!(v.checked(*command), on, "{command:?} in {view:?}");
                     }
@@ -1001,9 +1075,9 @@ fn scrolling_over_the_slide_turns_it_by_the_measured_thresholds() {
     frame(&ctx, &mut v);
     wheel(&ctx, &mut v, 5.0, pos2(120.0, 400.0), vec![notch(-1.0)]);
     assert_eq!(v.slide(), 1, "the list scrolls and changes no slide");
-    v.run(&ctx, Command::ZoomIn);
-    v.run(&ctx, Command::ZoomIn);
-    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
     frame(&ctx, &mut v);
     for i in 0..60 {
         wheel(
@@ -1035,9 +1109,9 @@ fn a_swipe_across_the_slide_moves_to_the_next_or_the_previous_slide() {
     swipe(&ctx, &mut v, list, list + vec2(0.0, -200.0));
     assert_eq!(v.slide(), 1, "the list scrolls and changes no slide");
     // A zoomed slide larger than its space scrolls under the finger and stays.
-    v.run(&ctx, Command::ZoomIn);
-    v.run(&ctx, Command::ZoomIn);
-    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
+    v.run(&ctx, Command::Core(CoreCommand::ZoomIn));
     frame(&ctx, &mut v);
     swipe(&ctx, &mut v, centre, centre + vec2(-300.0, 0.0));
     assert_eq!(v.slide(), 1, "a zoomed slide scrolls");
@@ -1295,9 +1369,15 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("normal.rs", "self.run(ctx, command)"),
         ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
         ("gestures.rs", "Some(command) => self.run(ctx, command)"),
-        ("sorter.rs", "self.run(ui.ctx(), Command::Normal)"),
+        (
+            "sorter.rs",
+            "self.run(ui.ctx(), Command::Product(ViewerCommand::Normal))",
+        ),
         ("desktop/host.rs", "window.viewer.run(&ctx, command)"),
-        ("web/main.rs", "self.viewer.run(ui.ctx(), Command::Open)"),
+        (
+            "web/main.rs",
+            "self.viewer.run(ui.ctx(), Command::Core(CoreCommand::Open))",
+        ),
     ] {
         let source = SOURCES.iter().find(|(f, _)| *f == file).unwrap().1;
         assert!(source.contains(entry), "{file}: {entry}");
@@ -1315,7 +1395,7 @@ fn the_edit_menu_copies_with_command_c() {
                 matches!(
                     r,
                     MenuRow::Command {
-                        command: Command::Find,
+                        command: Command::Core(CoreCommand::Find),
                         ..
                     }
                 )
@@ -1325,12 +1405,15 @@ fn the_edit_menu_copies_with_command_c() {
     assert!(matches!(
         edit.rows.first(),
         Some(MenuRow::Command {
-            command: Command::Copy,
+            command: Command::Core(CoreCommand::Copy),
             shortcut: true,
             ..
         })
     ));
-    let chord = Command::Copy.spec().menu_chord().expect("a chord");
+    let chord = Command::Core(CoreCommand::Copy)
+        .spec()
+        .menu_chord()
+        .expect("a chord");
     assert_eq!(
         (chord.key, chord.command, chord.alt, chord.shift),
         (Key::C, true, false, false)
@@ -1401,11 +1484,17 @@ fn a_pinch_opens_the_grid_and_a_spread_zooms_the_show() {
     v.set_view(View::Show);
     frame(&ctx, &mut v);
     pinch(&ctx, &mut v, 400.0, 160.0);
-    assert!(v.checked(Command::AllSlides), "the pinch opened no grid");
-    assert!(v.run(&ctx, Command::AllSlides));
+    assert!(
+        v.checked(Command::Product(ViewerCommand::AllSlides)),
+        "the pinch opened no grid"
+    );
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::AllSlides)));
     frame(&ctx, &mut v);
     pinch(&ctx, &mut v, 160.0, 400.0);
-    assert!(v.checked(Command::SlideZoom), "the spread zoomed nothing");
+    assert!(
+        v.checked(Command::Product(ViewerCommand::SlideZoom)),
+        "the spread zoomed nothing"
+    );
 }
 
 /// The keys a page claims from the browser: a ⌘ or ⌥ chord of a command that runs now, and no
@@ -1449,7 +1538,7 @@ fn a_page_claims_only_the_modified_keys_of_commands_that_run() {
             "the normal view leaves {c:?} to the browser"
         );
     }
-    assert!(v.run(&ctx, Command::FromStart));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::FromStart)));
     frame(&ctx, &mut v);
     assert_eq!(v.view(), View::Show);
     for c in [
@@ -1504,8 +1593,8 @@ fn export_pptx_runs_from_its_key_in_a_presentation_opened_from_memory() {
     let mut v = Viewer::default();
     assert!(v.open_bytes("deck.pptx", package, Some(common::app_fonts())));
     frame(&ctx, &mut v);
-    let spec = Command::ExportPptx.spec();
-    assert!(v.enabled(Command::ExportPptx));
+    let spec = Command::Product(ViewerCommand::ExportPptx).spec();
+    assert!(v.enabled(Command::Product(ViewerCommand::ExportPptx)));
     let [Input::Chord(chord)] = spec.inputs else {
         panic!("the command has one chord");
     };

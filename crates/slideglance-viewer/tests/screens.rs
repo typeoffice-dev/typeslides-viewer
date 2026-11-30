@@ -32,6 +32,7 @@ use slideglance_panels::tokens::slides::{
     LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
 };
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
 use slideglance_viewer::{Page, View, Viewer, resources};
 use typecore_doc::Files;
@@ -108,7 +109,10 @@ fn harness_of(
 /// Opens the shortcuts page the way ⌘/ does.
 fn open_sheet(h: &mut Harness<'static, Viewer>) {
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().run(&ctx, Command::Shortcuts));
+    assert!(
+        h.state_mut()
+            .run(&ctx, Command::Product(ViewerCommand::Shortcuts))
+    );
     h.run();
     assert_eq!(h.state().page(), Some(Page::Shortcuts));
 }
@@ -295,9 +299,15 @@ fn the_slide_list_and_the_sorter_fold_the_sections() {
 #[test]
 fn the_reading_bar_stands_on_one_centre_line_at_three_widths() {
     let l10n = Localizer::new(Language::Korean, &resources());
-    let previous = l10n.text(Command::Previous.spec().label).to_string();
-    let next = l10n.text(Command::Next.spec().label).to_string();
-    let end = l10n.text(Command::EndShow.spec().label).to_string();
+    let previous = l10n
+        .text(Command::Product(ViewerCommand::Previous).spec().label)
+        .to_string();
+    let next = l10n
+        .text(Command::Product(ViewerCommand::Next).spec().label)
+        .to_string();
+    let end = l10n
+        .text(Command::Product(ViewerCommand::EndShow).spec().label)
+        .to_string();
     let position = l10n
         .text_with(
             VIEWER_SLIDE_POSITION,
@@ -373,7 +383,8 @@ fn the_presenter_tips_snapshot() {
     h.run();
     // The timer at zero, whatever number of frames the run took.
     let ctx = h.ctx.clone();
-    h.state_mut().run(&ctx, Command::RestartTimer);
+    h.state_mut()
+        .run(&ctx, Command::Product(ViewerCommand::RestartTimer));
     h.step();
     h.snapshot("presenter_tips");
     let tips = Localizer::new(Language::Korean, &resources())
@@ -467,7 +478,7 @@ fn a_disabled_button_does_nothing() {
                 continue;
             };
             // 「메모」 is not drawn at all for a presentation without comments.
-            if h.state().enabled(command) || command == Command::Comments {
+            if h.state().enabled(command) || command == Command::Product(ViewerCommand::Comments) {
                 continue;
             }
             let name = l10n.text(label.unwrap_or(command.spec().label)).to_string();

@@ -26,6 +26,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, signed_pptx_in, viewer_in};
@@ -74,12 +75,12 @@ fn hiding_writes_the_slides_source_and_showing_again_gives_it_back() {
     let written = source(&deck, "slides/columns.tsx");
     assert_eq!(hidden(&v), vec![2]);
     v.go_to(1);
-    assert!(v.enabled(Command::HideSlide));
+    assert!(v.enabled(Command::Product(ViewerCommand::HideSlide)));
     assert!(
-        !v.enabled(Command::UnhideSlide),
+        !v.enabled(Command::Product(ViewerCommand::UnhideSlide)),
         "the slide shown is played"
     );
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| hidden(v) == vec![1, 2]);
     assert!(source(&deck, "slides/columns.tsx").contains("<Slide hidden"));
     assert!(
@@ -87,12 +88,12 @@ fn hiding_writes_the_slides_source_and_showing_again_gives_it_back() {
         "its own change is no change from outside"
     );
     assert!(v.bar().is_none(), "written to the folder: nothing to say");
-    assert!(v.run(&ctx, Command::UnhideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::UnhideSlide)));
     until(&ctx, &mut v, |v| hidden(v) == vec![2]);
     assert_eq!(source(&deck, "slides/columns.tsx"), written);
     // A slide whose element states show={false} loses it.
     v.go_to(2);
-    assert!(v.run(&ctx, Command::UnhideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::UnhideSlide)));
     until(&ctx, &mut v, |v| hidden(v).is_empty());
     assert!(!source(&deck, "slides/aside.tsx").contains("show={false}"));
 }
@@ -107,7 +108,7 @@ fn the_picked_slides_are_hidden_together() {
         v.slide_targets().into_iter().collect::<Vec<_>>(),
         vec![0, 1]
     );
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| hidden(v) == vec![0, 1, 2]);
     assert!(source(&deck, "slides/words.tsx").contains("<Slide hidden"));
     // ⇧ picks the run from the slide shown; a press alone picks one again.
@@ -121,20 +122,20 @@ fn the_picked_slides_are_hidden_together() {
 fn the_show_skips_the_hidden_slide_unless_the_setting_plays_it() {
     let ctx = Context::default();
     let (mut v, _) = opened("hide-show");
-    assert!(!v.checked(Command::ShowHidden));
+    assert!(!v.checked(Command::Product(ViewerCommand::ShowHidden)));
     v.go_to(1);
     v.set_view(View::Show);
     assert_eq!(v.showing(), Some(1));
-    v.run(&ctx, Command::Next);
+    v.run(&ctx, Command::Product(ViewerCommand::Next));
     assert_eq!(v.showing(), None, "past the last slide played: the end");
     v.end_show();
     // On during the show: the hidden slide is played in its place.
     v.go_to(1);
     v.set_view(View::Show);
-    assert!(v.run(&ctx, Command::ShowHidden));
-    assert!(v.checked(Command::ShowHidden));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::ShowHidden)));
+    assert!(v.checked(Command::Product(ViewerCommand::ShowHidden)));
     assert!(v.settings().show_hidden);
-    v.run(&ctx, Command::Next);
+    v.run(&ctx, Command::Product(ViewerCommand::Next));
     assert_eq!(v.showing(), Some(2));
     v.end_show();
     // A show started with it on starts on the hidden slide shown.
@@ -149,7 +150,7 @@ fn a_folder_another_program_writes_is_left_as_it_is_with_a_warning() {
     let (mut v, deck) = opened("hide-locked");
     let _writer = Session::open(&deck, None).unwrap();
     let written = source(&deck, "slides/words.tsx");
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| v.bar().is_some());
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Warning);
@@ -172,7 +173,7 @@ fn memory_viewer() -> Viewer {
 fn a_presentation_in_memory_is_hidden_there_and_says_so_once() {
     let ctx = Context::default();
     let mut v = memory_viewer();
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     assert_eq!(hidden(&v), vec![0, 2]);
     let bar = v.bar().unwrap();
     assert_eq!(
@@ -180,7 +181,7 @@ fn a_presentation_in_memory_is_hidden_there_and_says_so_once() {
         (MessageKind::Info, VIEWER_HIDE_MEMORY)
     );
     v.go_to(1);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     assert_eq!(hidden(&v), vec![0, 1, 2]);
     assert!(v.bar().is_none(), "said once");
 }
@@ -206,7 +207,7 @@ fn hiding_a_slide_of_a_signed_file_says_that_its_signature_was_removed() {
     let ctx = Context::default();
     let (mut v, file) = signed_viewer("hide-signed");
     assert!(entries(&file).contains(&"_xmlsignatures/sig1.xml".to_string()));
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| v.bar().is_some());
     let bar = v.bar().unwrap();
     assert_eq!(
@@ -287,7 +288,7 @@ fn locked_snapshot() {
     let ctx = Context::default();
     let (mut v, deck) = opened("hide-locked-shot");
     let _writer = Session::open(&deck, None).unwrap();
-    v.run(&ctx, Command::HideSlide);
+    v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
     until(&ctx, &mut v, |v| v.bar().is_some());
     harness(v).snapshot("hide_locked");
 }
@@ -296,7 +297,7 @@ fn locked_snapshot() {
 fn memory_snapshot() {
     let ctx = Context::default();
     let mut v = memory_viewer();
-    v.run(&ctx, Command::HideSlide);
+    v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
     harness(v).snapshot("hide_memory");
 }
 
@@ -304,7 +305,7 @@ fn memory_snapshot() {
 fn signed_snapshot() {
     let ctx = Context::default();
     let (mut v, _) = signed_viewer("hide-signed-shot");
-    v.run(&ctx, Command::HideSlide);
+    v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
     until(&ctx, &mut v, |v| v.bar().is_some());
     harness(v).snapshot("hide_signed");
 }
@@ -323,18 +324,20 @@ fn every_hiding_frame_fits_in_every_language() {
         h.key_press(egui::Key::Escape);
         h.run();
         let _writer = Session::open(&deck, None).unwrap();
-        h.state_mut().viewer.run(&ctx, Command::HideSlide);
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::HideSlide));
         until(&ctx, &mut h.state_mut().viewer, |v| v.bar().is_some());
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("locked bar, {language:?}"));
 
         let mut v = memory_viewer();
-        v.run(&ctx, Command::HideSlide);
+        v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
         let h = harness_in(v, language);
         pseudo::assert_fits(h.output(), screen, &format!("memory bar, {language:?}"));
 
         let (mut v, _) = signed_viewer(&format!("hide-signed-fits-{language:?}"));
-        v.run(&ctx, Command::HideSlide);
+        v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
         until(&ctx, &mut v, |v| v.bar().is_some());
         let h = harness_in(v, language);
         pseudo::assert_fits(h.output(), screen, &format!("signature bar, {language:?}"));

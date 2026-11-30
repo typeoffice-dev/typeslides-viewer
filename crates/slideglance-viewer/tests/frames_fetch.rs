@@ -31,6 +31,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::keys::{
     VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
@@ -235,9 +236,17 @@ fn question_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'
     until(&mut h, "the confirmation", |v| v.bar().is_some());
     // The third slide is shown, as the mockup's frame shows it: the question asks from there.
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::LastSlide));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::LastSlide))
+    );
     support::settle(&mut h, |s| &s.viewer);
-    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::FromStart))
+    );
     h.run();
     h
 }
@@ -253,9 +262,17 @@ fn touch_question_state(
     let mut h = harness_in(opened_touch(dir, Gated::new(0, false)), language, size);
     until(&mut h, "the confirmation", |v| v.bar().is_some());
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::LastSlide));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::LastSlide))
+    );
     support::settle(&mut h, |s| &s.viewer);
-    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::FromStart))
+    );
     h.run();
     h
 }

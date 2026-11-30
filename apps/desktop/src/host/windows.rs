@@ -16,6 +16,7 @@ use slideglance_viewer::commands::{Command, commands};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::settings::Startup;
 use slideglance_viewer::window_place::WindowPlaces;
+use typecore_commands::CoreCommand;
 
 use crate::dialogs::Answered;
 
@@ -270,7 +271,9 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
         );
     }
 
-    host.windows[0].asked.push(Asked::Command(Command::Open));
+    host.windows[0]
+        .asked
+        .push(Asked::Command(Command::Core(CoreCommand::Open)));
     host.hidden_root(&ctx);
     assert!(host.root_shown, "the start page's window is shown");
     assert_eq!(host.front, ViewportId::ROOT);

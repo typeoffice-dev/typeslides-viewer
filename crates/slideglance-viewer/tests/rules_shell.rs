@@ -8,8 +8,10 @@ use egui::{Pos2, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::resources;
 use support::{Framed, KITTEST_MARGIN, deck_in, framed, scratch, settle, status_right, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::form::{InputKind, StatusBarSize};
 use typecore_look::keys::LOOK_TOOLBAR_MORE;
@@ -142,9 +144,9 @@ fn open_more(h: &mut Harness<'static, Framed>, width: f32) {
 /// before the menu opened, while it lists the buttons that gave way.
 #[test]
 fn open_and_settings_stay_in_the_toolbar_and_never_move_into_more() {
-    let open = label_of(Command::Open);
-    let settings = label_of(Command::Settings);
-    let reading = label_of(Command::Reading);
+    let open = label_of(Command::Core(CoreCommand::Open));
+    let settings = label_of(Command::Core(CoreCommand::Options));
+    let reading = label_of(Command::Product(ViewerCommand::Reading));
     let mut h = window(
         "rules-shell-pinned",
         (1280.0, 800.0),
@@ -196,7 +198,7 @@ fn rest_on(h: &mut Harness<'static, Framed>, at: Pos2) {
 /// A button that gave up its name in a narrow window says it in its tooltip.
 #[test]
 fn a_toolbar_button_without_its_name_says_it_in_its_tooltip() {
-    let name = label_of(Command::FromStart);
+    let name = label_of(Command::Product(ViewerCommand::FromStart));
     let mut h = window(
         "rules-shell-tooltip",
         (1280.0, 800.0),

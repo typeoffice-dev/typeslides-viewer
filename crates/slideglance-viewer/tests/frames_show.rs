@@ -27,6 +27,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use support::show::{FRAME_SCREEN, key, long_show, point, press, run, show, viewer};
 use support::{Framed, settle};
 
@@ -49,7 +50,7 @@ fn tools_bar() {
 #[test]
 fn grid() {
     let mut h = show("frames-show-grid");
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     h.get_by_label("2");
     support::board::hold(
@@ -62,7 +63,7 @@ fn grid() {
     h.get_by_label("4 · 숨긴 슬라이드").click();
     h.run();
     assert_eq!(viewer(&h).showing(), Some(3));
-    assert!(!viewer(&h).checked(Command::AllSlides));
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)));
 }
 
 /// The label of the 24th slide, a repeat of the deck's hidden third slide.
@@ -79,7 +80,7 @@ fn on_screen(h: &Harness<'static, Framed>, label: &str) -> bool {
 #[test]
 fn grid_scrolls_past_the_screen() {
     let mut h = long_show("frames-show-grid-scroll", 0);
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     assert!(on_screen(&h, "1"));
     assert!(!on_screen(&h, LAST), "the last row starts below the screen");
@@ -102,7 +103,7 @@ fn grid_scrolls_past_the_screen() {
     );
     assert!(!on_screen(&h, "1"));
     assert!(
-        viewer(&h).checked(Command::AllSlides),
+        viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)),
         "the wheel closes no grid"
     );
     assert_eq!(viewer(&h).showing(), Some(0), "the wheel steps no slide");
@@ -121,7 +122,7 @@ fn grid_scrolls_past_the_screen() {
     }
     settle(&mut h, |s| &s.viewer);
     assert_eq!(viewer(&h).showing(), Some(0), "a notch steps no slide");
-    assert!(viewer(&h).checked(Command::AllSlides));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)));
     // Home chooses the first slide and scrolls back to it; the arrows move the choice, End and
     // Page Down bring the last row back, and Return goes to the slide chosen.
     key(&mut h, Key::Home);
@@ -137,7 +138,7 @@ fn grid_scrolls_past_the_screen() {
     key(&mut h, Key::ArrowUp);
     key(&mut h, Key::Enter);
     settle(&mut h, |s| &s.viewer);
-    assert!(!viewer(&h).checked(Command::AllSlides));
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)));
     assert_eq!(
         viewer(&h).showing(),
         Some(18),
@@ -148,7 +149,7 @@ fn grid_scrolls_past_the_screen() {
 #[test]
 fn grid_opens_on_the_slide_shown() {
     let mut h = long_show("frames-show-grid-reveal", 22);
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     assert!(on_screen(&h, "23"), "the slide shown is scrolled into view");
 }
@@ -156,7 +157,7 @@ fn grid_opens_on_the_slide_shown() {
 #[test]
 fn grid_draws_only_the_rows_on_screen() {
     let mut h = long_show("frames-show-grid-rows", 0);
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     let previews = |h: &Harness<'static, Framed>| {
         h.query_all_by_role(Role::Button)
@@ -203,7 +204,7 @@ fn finger_drag(h: &mut Harness<'static, Framed>, from: Pos2, to: Pos2) {
 #[test]
 fn grid_owns_finger_drags() {
     let mut h = long_show("frames-show-grid-finger", 22);
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     assert!(on_screen(&h, "23"));
     // Up and down scroll the rows; left and right, which step the show over its slide, and a
@@ -223,7 +224,7 @@ fn grid_owns_finger_drags() {
             "a drag {from:?} to {to:?} ended the show"
         );
         assert!(
-            viewer(&h).checked(Command::AllSlides),
+            viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)),
             "a drag {from:?} to {to:?} closed the grid"
         );
         assert_eq!(
@@ -244,14 +245,14 @@ fn grid_owns_finger_drags() {
     let one = h.get_by_label("1").rect().center();
     support::touch::tap(&mut h, one);
     settle(&mut h, |s| &s.viewer);
-    assert!(!viewer(&h).checked(Command::AllSlides));
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)));
     assert_eq!(viewer(&h).showing(), Some(0));
 }
 
 #[test]
 fn grid_scroll_bar_drags() {
     let mut h = long_show("frames-show-grid-bar", 0);
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     assert!(!on_screen(&h, LAST));
     // The bar stands at the screen's right edge, its handle at the top while the grid is.
@@ -269,35 +270,35 @@ fn grid_scroll_bar_drags() {
         "dragging the bar's handle down brings the last row"
     );
     assert!(!on_screen(&h, "1"));
-    assert!(viewer(&h).checked(Command::AllSlides));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::AllSlides)));
     assert_eq!(viewer(&h).showing(), Some(0), "the drag steps no slide");
 }
 
 #[test]
 fn black_and_white() {
     let mut h = show("frames-show-black");
-    run(&mut h, Command::BlackScreen);
+    run(&mut h, Command::Product(ViewerCommand::BlackScreen));
     support::board::hold(
         &mut h,
         "뷰어 · 슬라이드 쇼 · 검은 화면",
         &support::board::Options::new(),
     );
     h.snapshot("show_black");
-    run(&mut h, Command::BlackScreen);
-    run(&mut h, Command::WhiteScreen);
+    run(&mut h, Command::Product(ViewerCommand::BlackScreen));
+    run(&mut h, Command::Product(ViewerCommand::WhiteScreen));
     support::board::hold(
         &mut h,
         "뷰어 · 슬라이드 쇼 · 흰 화면",
         &support::board::Options::new(),
     );
     h.snapshot("show_white");
-    assert!(viewer(&h).checked(Command::WhiteScreen));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::WhiteScreen)));
 }
 
 #[test]
 fn laser() {
     let mut h = show("frames-show-laser");
-    run(&mut h, Command::Laser);
+    run(&mut h, Command::Product(ViewerCommand::Laser));
     point(&mut h, pos2(900.0, 500.0));
     support::board::hold(
         &mut h,
@@ -310,7 +311,7 @@ fn laser() {
 #[test]
 fn zoom() {
     let mut h = show("frames-show-zoom");
-    run(&mut h, Command::SlideZoom);
+    run(&mut h, Command::Product(ViewerCommand::SlideZoom));
     let at = pos2(400.0, 500.0);
     point(&mut h, at);
     press(&mut h, at, true);
@@ -332,7 +333,7 @@ fn zoom() {
 #[test]
 fn pen() {
     let mut h = show("frames-show-pen");
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     point(&mut h, pos2(300.0, 300.0));
     press(&mut h, pos2(300.0, 300.0), true);
     for x in [340.0, 400.0, 480.0, 560.0] {
@@ -343,7 +344,7 @@ fn pen() {
     h.run();
     assert_eq!(viewer(&h).showing(), Some(2), "the stroke stepped the show");
     assert!(
-        viewer(&h).enabled(Command::ClearInk),
+        viewer(&h).enabled(Command::Product(ViewerCommand::ClearInk)),
         "the stroke left no ink"
     );
     // The show tools bar's 「펜」, drawn after the ink tools bar's.
@@ -380,7 +381,7 @@ fn more() {
     h.snapshot("show_more");
     h.get_by_label("검은 화면").click();
     h.run();
-    assert!(viewer(&h).checked(Command::BlackScreen));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::BlackScreen)));
 }
 
 /// The show tools bar, the pen menu, the 「기타 슬라이드 쇼 옵션」 menu and the grid fit in the
@@ -402,7 +403,7 @@ fn every_show_frame_fits_in_every_language() {
                 .as_str()
                 .to_owned()
         };
-        h.query_all_by_role_and_label(Role::Button, &label(Command::Pen))
+        h.query_all_by_role_and_label(Role::Button, &label(Command::Product(ViewerCommand::Pen)))
             .last()
             .expect("the show tools bar's pen")
             .click();
@@ -411,12 +412,17 @@ fn every_show_frame_fits_in_every_language() {
         h.key_press(egui::Key::Escape);
         h.run();
         point(&mut h, pos2(600.0, 360.0));
-        h.get_by_label(&label(Command::MoreOptions)).click();
+        h.get_by_label(&label(Command::Product(ViewerCommand::MoreOptions)))
+            .click();
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("more options, {language:?}"));
         h.key_press(egui::Key::Escape);
         h.run();
-        assert!(h.state_mut().viewer.run(&ctx, Command::AllSlides));
+        assert!(
+            h.state_mut()
+                .viewer
+                .run(&ctx, Command::Product(ViewerCommand::AllSlides))
+        );
         settle(&mut h, |s| &s.viewer);
         pseudo::assert_fits(h.output(), screen, &format!("grid, {language:?}"));
     });
@@ -453,7 +459,7 @@ fn a_menu_keeps_the_tools_bar() {
         .expect("the pen menu's highlighter row")
         .click();
     h.run();
-    assert!(viewer(&h).checked(Command::Highlighter));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::Highlighter)));
     // With the menu closed the bar hides after its rest again.
     for _ in 0..20 {
         h.step();
@@ -472,7 +478,7 @@ fn end_screen() {
         if viewer(&h).showing().is_none() {
             break;
         }
-        run(&mut h, Command::Next);
+        run(&mut h, Command::Product(ViewerCommand::Next));
     }
     assert!(
         h.query_all_by_label("슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.")

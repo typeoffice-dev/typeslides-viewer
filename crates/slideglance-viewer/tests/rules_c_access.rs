@@ -11,11 +11,13 @@ use egui::{Key, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::settings::{EraserSize, InkColour, PenWidth};
 use slideglance_viewer::{Page, View, resources};
 use support::show::{key, point, run, show_in, viewer};
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
 
 const SCREEN: (f32, f32) = (1296.0, 736.0);
@@ -47,7 +49,10 @@ fn states(h: &Harness<'static, Framed>, name: &str) -> Vec<Option<bool>> {
 /// ways, pressed exactly while its tool is on.
 #[test]
 fn a_tool_button_reports_pressed_only_while_its_tool_is_on() {
-    let (pen, highlighter) = (name_of(Command::Pen), name_of(Command::Highlighter));
+    let (pen, highlighter) = (
+        name_of(Command::Product(ViewerCommand::Pen)),
+        name_of(Command::Product(ViewerCommand::Highlighter)),
+    );
     let mut h = bars("rules-c-access-pressed");
     let off = states(&h, &pen);
     assert!(!off.is_empty(), "the pen's button is on the bar");
@@ -55,9 +60,9 @@ fn a_tool_button_reports_pressed_only_while_its_tool_is_on() {
         off.iter().all(|s| *s == Some(false)),
         "off: a toggle button not pressed: {off:?}"
     );
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     point(&mut h, pos2(640.0, 360.0));
-    assert!(viewer(&h).checked(Command::Pen));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::Pen)));
     assert!(
         states(&h, &pen).contains(&Some(true)),
         "on: pressed {:?}",
@@ -67,7 +72,7 @@ fn a_tool_button_reports_pressed_only_while_its_tool_is_on() {
         states(&h, &highlighter).iter().all(|s| *s == Some(false)),
         "another tool's button stays unpressed"
     );
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     point(&mut h, pos2(640.0, 360.0));
     assert!(
         states(&h, &pen).iter().all(|s| *s == Some(false)),
@@ -80,7 +85,7 @@ fn a_tool_button_reports_pressed_only_while_its_tool_is_on() {
 #[test]
 fn a_button_that_only_runs_reports_no_pressed_state() {
     let h = bars("rules-c-access-plain");
-    let next = name_of(Command::Next);
+    let next = name_of(Command::Product(ViewerCommand::Next));
     let found = states(&h, &next);
     assert!(!found.is_empty(), "the bar has a button named {next}");
     assert!(
@@ -247,7 +252,7 @@ fn a_read_walks_the_slide_shown_alone_whatever_the_deck_holds() {
 fn space_and_return_press_the_widget_that_holds_the_focus() {
     let dir = scratch("rules-c-access-press");
     let mut h = framed(viewer_in(&dir), Language::Korean, (1280.0, 800.0));
-    let settings = name_of(Command::Settings);
+    let settings = name_of(Command::Core(CoreCommand::Options));
     h.get_by_label(&settings).focus();
     h.run();
     key(&mut h, Key::Enter);

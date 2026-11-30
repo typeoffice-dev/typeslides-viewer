@@ -64,12 +64,14 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
 use slideglance_viewer::{View, Viewer, resources};
 use support::touch::{finger, tap};
 use support::{
     Framed, KITTEST_MARGIN, deck_in, framed, framed_stepping, scratch, settle, viewer_in,
 };
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 
@@ -308,7 +310,9 @@ fn touch_show_end_snapshot() {
         if h.state().viewer.showing().is_none() {
             break;
         }
-        h.state_mut().viewer.run(&ctx, Command::Next);
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Next));
         h.run();
     }
     h.get_all_by_label("슬라이드 쇼를 마쳤습니다. 화면을 누르면 끝냅니다.")
@@ -328,7 +332,7 @@ fn find_with_keyboard(
     v.set_layout_size(Some(vec2(layout.0, layout.1)));
     v.search("Sales");
     let ctx = Context::default();
-    v.run(&ctx, Command::Find);
+    v.run(&ctx, Command::Core(CoreCommand::Find));
     drawn(v, size)
 }
 
@@ -351,7 +355,7 @@ fn touch_find_wide_keyboard_snapshot() {
 fn exporting(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     let mut v = touch_viewer(name);
     let ctx = Context::default();
-    assert!(v.run(&ctx, Command::ExportPdf));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
     drawn(v, size)
 }
 
@@ -387,7 +391,7 @@ fn touch_downloaded_snapshot() {
 fn settings(name: &str, size: (f32, f32), section: Option<&str>) -> Harness<'static, Framed> {
     let mut v = touch_viewer(name);
     let ctx = Context::default();
-    v.run(&ctx, Command::Settings);
+    v.run(&ctx, Command::Core(CoreCommand::Options));
     let mut h = drawn(v, size);
     if let Some(section) = section {
         let at = centre(&h, section);
@@ -520,7 +524,7 @@ fn phone_find_snapshot() {
     let mut v = touch_viewer("phone_find");
     v.set_layout_size(Some(vec2(PHONE_UPRIGHT.0, PHONE_UPRIGHT.1)));
     let ctx = Context::default();
-    v.run(&ctx, Command::Find);
+    v.run(&ctx, Command::Core(CoreCommand::Find));
     v.search("Sales");
     let mut h = drawn(v, (393.0, 380.0));
     h.get_by_label("닫기");
@@ -813,7 +817,11 @@ fn touch_drawing_in(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     v.go_to(2);
     let mut h = drawn(v, size);
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::Draw));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Draw))
+    );
     h.run();
     h
 }

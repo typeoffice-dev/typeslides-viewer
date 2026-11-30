@@ -10,6 +10,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::{VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEWER_SHOW_BAR_PIN};
 use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::resources;
 use support::Framed;
 use support::show::{key, run, show_in, viewer};
@@ -87,8 +88,14 @@ fn typed_digits_are_never_dropped_by_the_time_that_passes() {
 #[test]
 fn digits_and_return_go_to_their_slide_over_a_blank_screen() {
     for (name, command) in [
-        ("rules-show-digits-black", Command::BlackScreen),
-        ("rules-show-digits-white", Command::WhiteScreen),
+        (
+            "rules-show-digits-black",
+            Command::Product(ViewerCommand::BlackScreen),
+        ),
+        (
+            "rules-show-digits-white",
+            Command::Product(ViewerCommand::WhiteScreen),
+        ),
     ] {
         let mut h = shown(name, 0.25, 0);
         run(&mut h, command);
@@ -114,7 +121,7 @@ fn the_bars_change_in_one_frame_without_fading() {
     for _ in 0..steps + 30 {
         h.step();
     }
-    let laser = name_of(Command::Laser);
+    let laser = name_of(Command::Product(ViewerCommand::Laser));
     assert!(h.query_by_label(&laser).is_none(), "the bars rested away");
     let mut frames = Vec::new();
     fn picture(h: &mut Harness<'static, Framed>, frames: &mut Vec<image::RgbaImage>) {
@@ -163,8 +170,14 @@ fn stir_and_rest(h: &mut Harness<'static, Framed>) {
         h.event(Event::PointerMoved(at));
         h.run();
     }
-    assert!(shows(h, Command::Laser), "the show tools bar shows");
-    assert!(shows(h, Command::Highlighter), "the ink bar shows");
+    assert!(
+        shows(h, Command::Product(ViewerCommand::Laser)),
+        "the show tools bar shows"
+    );
+    assert!(
+        shows(h, Command::Product(ViewerCommand::Highlighter)),
+        "the ink bar shows"
+    );
     for _ in 0..20 {
         h.step();
     }
@@ -176,9 +189,12 @@ fn stir_and_rest(h: &mut Harness<'static, Framed>) {
 fn a_pinned_bar_stays_when_the_pointer_rests_and_the_other_goes() {
     let mut h = shown("rules-show-pin", 0.25, 0);
     stir_and_rest(&mut h);
-    assert!(!shows(&h, Command::Laser), "the show tools bar went");
     assert!(
-        !shows(&h, Command::Highlighter),
+        !shows(&h, Command::Product(ViewerCommand::Laser)),
+        "the show tools bar went"
+    );
+    assert!(
+        !shows(&h, Command::Product(ViewerCommand::Highlighter)),
         "the unpinned ink bar went"
     );
 
@@ -197,9 +213,12 @@ fn a_pinned_bar_stays_when_the_pointer_rests_and_the_other_goes() {
     for _ in 0..20 {
         h.step();
     }
-    assert!(!shows(&h, Command::Laser), "the show tools bar went again");
     assert!(
-        shows(&h, Command::Highlighter),
+        !shows(&h, Command::Product(ViewerCommand::Laser)),
+        "the show tools bar went again"
+    );
+    assert!(
+        shows(&h, Command::Product(ViewerCommand::Highlighter)),
         "the pinned ink bar stays while the pointer rests"
     );
 }
@@ -224,11 +243,14 @@ fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
 #[test]
 fn the_slide_zoom_and_the_ink_selection_keep_the_secondary_click() {
     let at = pos2(640.0, 360.0);
-    let black = name_of(Command::BlackScreen);
-    for command in [Command::SlideZoom, Command::InkSelect] {
+    let black = name_of(Command::Product(ViewerCommand::BlackScreen));
+    for command in [
+        Command::Product(ViewerCommand::SlideZoom),
+        Command::Product(ViewerCommand::InkSelect),
+    ] {
         let mut h = shown("rules-show-secondary", 0.25, 0);
-        run(&mut h, Command::ToolsBar);
-        assert!(!viewer(&h).checked(Command::ToolsBar));
+        run(&mut h, Command::Product(ViewerCommand::ToolsBar));
+        assert!(!viewer(&h).checked(Command::Product(ViewerCommand::ToolsBar)));
         run(&mut h, command);
         assert!(viewer(&h).checked(command), "{command:?} is on");
         secondary_press(&mut h, at);
@@ -239,8 +261,8 @@ fn the_slide_zoom_and_the_ink_selection_keep_the_secondary_click() {
     }
     // With a pen the click opens the menu, so the refusal above is the two tools'.
     let mut h = shown("rules-show-secondary-pen", 0.25, 0);
-    run(&mut h, Command::ToolsBar);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::ToolsBar));
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     secondary_press(&mut h, at);
     h.get_by_label(&black);
 }

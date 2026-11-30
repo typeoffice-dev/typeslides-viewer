@@ -39,6 +39,7 @@ use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 use crate::refusal::OpenRefusal;
+use typecore_commands::CoreCommand;
 
 /// The dialog the PDF export shows.
 #[cfg(not(target_arch = "wasm32"))]
@@ -345,7 +346,7 @@ impl Viewer {
             (Source::Refusal, outcome) => {
                 let again = self.open_refusal().map(|refusal| refusal.again());
                 if outcome == BarOutcome::Action(BarCommand::OpenAgain)
-                    && self.run(ctx, Command::Open)
+                    && self.run(ctx, Command::Core(CoreCommand::Open))
                     && let Some(again) = again
                 {
                     // The app that offers folders and files apart opens the one the button names.
@@ -365,7 +366,7 @@ impl Viewer {
             (Source::Updated, BarOutcome::Closed) => self.close_refresh_updated(),
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Gone, BarOutcome::Action(BarCommand::OpenAgain)) => {
-                self.run(ctx, Command::Open);
+                self.run(ctx, Command::Core(CoreCommand::Open));
             }
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Gone, BarOutcome::Closed) => self.gone_closed = true,

@@ -14,6 +14,8 @@ use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_viewer::commands::ViewerCommand;
+use slideglance_viewer::commands::ViewerCommands;
 use slideglance_viewer::commands::{Command, commands};
 use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, ShowEnd, ShowScreen,
@@ -906,7 +908,9 @@ fn a_show_leaves_by_the_end_screen_and_by_a_key_for_other_reasons() {
     events(&mut h);
     // Escape from a key is the show's own end.
     let ctx = h.ctx.clone();
-    h.state_mut().viewer.run(&ctx, Command::EndShow);
+    h.state_mut()
+        .viewer
+        .run(&ctx, Command::Product(ViewerCommand::EndShow));
     h.run();
     let ended = events(&mut h);
     assert!(

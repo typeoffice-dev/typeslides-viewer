@@ -65,37 +65,28 @@ use crate::keys::{
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
+// The shared command type, which the viewer names over its own commands as `Command`.
+use typecore_commands::Command as SharedCommand;
 use typecore_commands::{
-    CHORD_COPY, Chord, CommandSpec, IconName, Input, MenuRole, MenuRow, MenuSpec, Platforms,
-    SystemRow,
+    CHORD_COPY, Chord, CommandSpec, CommandTable, CoreCommand, IconName, Input, MenuRole, MenuRow,
+    MenuSpec, Platforms, SystemRow,
 };
 
-/// A command of the viewer. Its place in [`COMMANDS`] is its discriminant.
+/// A command of the viewer, the shared library's or its own ([`ViewerCommand`]).
+pub type Command = SharedCommand<ViewerCommand>;
+
+/// A command of the viewer's own: one the shared library does not give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Command {
-    Open,
-    OpenRecent,
+pub enum ViewerCommand {
     OpenInNewWindow,
-    ExportPdf,
     ExportPptx,
-    Find,
-    NextResult,
-    PreviousResult,
-    Settings,
-    About,
     Shortcuts,
-    CloseWindow,
-    NewWindow,
-    NextWindow,
     Normal,
     Sorter,
     Reading,
     Notes,
     Comments,
     Animations,
-    ZoomIn,
-    ZoomOut,
-    ZoomFit,
     NextSlide,
     PreviousSlide,
     FirstSlide,
@@ -137,7 +128,6 @@ pub enum Command {
     NotesLarger,
     NotesSmaller,
     EndShow,
-    Copy,
     CopyText,
     CopyLocation,
     CopySlideLocation,
@@ -167,32 +157,68 @@ pub enum Command {
     SegmentEraser,
 }
 
-impl Command {
+/// What the viewer reads of a command from its row of [`COMMANDS`].
+pub trait ViewerCommands: Sized {
     /// The look's icon its row names, `None` for a row drawn without one. A lookup is a binary
     /// search over the icon set's names, a handful of comparisons for each button drawn.
-    #[must_use]
-    pub fn icon(self) -> Option<Icon> {
+    fn icon(self) -> Option<Icon>;
+
+    /// The command's row of [`COMMANDS`].
+    fn spec(self) -> &'static ViewerCommandSpec;
+
+    /// The command's stable identifier, which a menu item carries.
+    fn id(self) -> &'static str;
+
+    /// The command whose identifier is `id`.
+    fn from_id(id: &str) -> Option<Self>;
+}
+
+impl ViewerCommands for Command {
+    fn icon(self) -> Option<Icon> {
         self.spec().icon.and_then(|name| Icon::named(name.0))
     }
 
-    /// The command's row of [`COMMANDS`].
-    #[must_use]
-    pub fn spec(self) -> &'static ViewerCommandSpec {
-        &COMMANDS[self as usize]
+    fn spec(self) -> &'static ViewerCommandSpec {
+        let row = match self {
+            Command::Core(core) => ROW_OF_CORE[core as usize],
+            Command::Product(own) => ROW_OF_OWN[own as usize],
+        };
+        &COMMANDS[row as usize]
     }
 
-    /// The command's stable identifier, which a menu item carries.
-    #[must_use]
-    pub fn id(self) -> &'static str {
+    fn id(self) -> &'static str {
         self.spec().id
     }
 
-    /// The command whose identifier is `id`.
-    #[must_use]
-    pub fn from_id(id: &str) -> Option<Command> {
-        COMMANDS.iter().find(|s| s.id == id).map(|s| s.command)
+    fn from_id(id: &str) -> Option<Command> {
+        TABLE.from_id(id)
     }
 }
+
+/// How many commands of the viewer's own there are.
+const OWN_COUNT: usize = ViewerCommand::SegmentEraser as usize + 1;
+
+/// Where each command's row stands in [`COMMANDS`], which lists the shared commands among the
+/// viewer's own: by the shared command, and by the viewer's own. A shared command the viewer
+/// gives no row stands at `u8::MAX`.
+const ROWS: ([u8; CoreCommand::COUNT], [u8; OWN_COUNT]) = {
+    let mut core = [u8::MAX; CoreCommand::COUNT];
+    let mut own = [u8::MAX; OWN_COUNT];
+    let mut i = 0;
+    while i < COMMANDS.len() {
+        match COMMANDS[i].command {
+            Command::Core(c) => core[c as usize] = i as u8,
+            Command::Product(p) => own[p as usize] = i as u8,
+        }
+        i += 1;
+    }
+    (core, own)
+};
+const ROW_OF_CORE: [u8; CoreCommand::COUNT] = ROWS.0;
+const ROW_OF_OWN: [u8; OWN_COUNT] = ROWS.1;
+
+/// The viewer's table over the shared command type.
+pub const TABLE: CommandTable<ViewerCommand, ViewerRow> = CommandTable { rows: COMMANDS };
 
 /// The groups the shortcuts sheet lists the commands in, in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -479,141 +505,153 @@ const fn row(
     }
 }
 
-/// The viewer's commands, in [`Command`]'s order, which is the order the shortcuts sheet
-/// lists them in within their groups.
+/// The viewer's commands, in the order the shortcuts sheet lists them in within their groups.
 #[rustfmt::skip]
 pub const COMMANDS: &[ViewerCommandSpec] = &[
-    row(C::Open, "open", P, VIEWER_COMMAND_OPEN, Some(Icon::FolderOpen), &[cmd(Key::O)], When { views: WINDOWED, over_pages: false, needs: Need::Opener }, false),
-    row(C::OpenRecent, "open-recent", P, VIEWER_COMMAND_OPEN_RECENT, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::Recent }, true),
-    row(C::OpenInNewWindow, "open-in-new-window", P, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::RecentWindow }, true),
-    row(C::ExportPdf, "export-pdf", P, VIEWER_COMMAND_EXPORT_PDF, Some(Icon::ArrowExport), &[cmd_shift(Key::E)], with_slides(WINDOWED), false),
-    row(C::ExportPptx, "export-pptx", P, VIEWER_COMMAND_EXPORT_PPTX, Some(Icon::ArrowExport), &[cmd_shift(Key::S)], When { views: WINDOWED, over_pages: false, needs: Need::Package }, false),
-    row(C::Find, "find", P, VIEWER_COMMAND_FIND, Some(Icon::Search), &[cmd(Key::F)], with_slides(BARRED), false),
-    row(C::NextResult, "next-result", P, VIEWER_COMMAND_NEXT_RESULT, Some(Icon::ChevronDown), &[cmd(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
-    row(C::PreviousResult, "previous-result", P, VIEWER_COMMAND_PREVIOUS_RESULT, Some(Icon::ChevronUp), &[cmd_shift(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
-    row(C::Settings, "settings", P, VIEWER_COMMAND_SETTINGS, Some(Icon::Settings), &[cmd(Key::Comma)], When { views: WINDOWED, over_pages: true, needs: Need::Nothing }, false),
-    row(C::About, "about", P, VIEWER_COMMAND_ABOUT, Some(Icon::Info), &[], When { views: WINDOWED, over_pages: true, needs: Need::About }, false),
-    row(C::Shortcuts, "shortcuts", P, VIEWER_COMMAND_SHORTCUTS, Some(Icon::Info), &[cmd(Key::Slash)], always(), false),
-    row(C::CloseWindow, "close-window", P, VIEWER_COMMAND_CLOSE_WINDOW, None, &[cmd(Key::W)], always(), true),
-    row(C::NewWindow, "new-window", P, VIEWER_COMMAND_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: true, needs: Need::NewWindow }, true),
-    row(C::NextWindow, "next-window", P, VIEWER_COMMAND_NEXT_WINDOW, None, &[cmd(Key::Backtick)], When { views: ALL, over_pages: true, needs: Need::OtherWindow }, true),
-    row(C::Normal, "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
-    row(C::Sorter, "sorter", V, VIEWER_COMMAND_SORTER, Some(Icon::SlideGrid), &[cmd(Key::Num2)], with_slides(WINDOWED), false),
-    row(C::Reading, "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num4)], with_slides(WINDOWED), false),
-    row(C::Notes, "notes", V, VIEWER_COMMAND_NOTES, Some(Icon::Notebook), &[], with_slides(NORMAL), false),
-    row(C::Comments, "comments", V, VIEWER_COMMAND_COMMENTS, Some(Icon::Comment), &[], When { views: BARRED, over_pages: false, needs: Need::Comments }, false),
-    row(C::Animations, "animations", V, VIEWER_COMMAND_ANIMATIONS, Some(Icon::Star), &[], with_slides(NORMAL), false),
-    row(C::ZoomIn, "zoom-in", V, VIEWER_COMMAND_ZOOM_IN, None, &[cmd(Key::Plus)], with_slides(NORMAL), false),
-    row(C::ZoomOut, "zoom-out", V, VIEWER_COMMAND_ZOOM_OUT, None, &[cmd(Key::Minus)], with_slides(NORMAL), false),
-    row(C::ZoomFit, "zoom-fit", V, VIEWER_COMMAND_ZOOM_FIT, Some(Icon::ZoomFit), &[cmd_alt(Key::O)], with_slides(NORMAL), false),
-    row(C::NextSlide, "next-slide", V, VIEWER_COMMAND_NEXT_SLIDE, None, &[bare(Key::ArrowDown), bare(Key::PageDown)], with_slides(NORMAL), false),
-    row(C::PreviousSlide, "previous-slide", V, VIEWER_COMMAND_PREVIOUS_SLIDE, None, &[bare(Key::ArrowUp), bare(Key::PageUp)], with_slides(NORMAL), false),
-    row(C::FirstSlide, "first-slide", V, VIEWER_COMMAND_FIRST_SLIDE, None, &[bare(Key::Home)], with_slides(ALL), false),
-    row(C::LastSlide, "last-slide", V, VIEWER_COMMAND_LAST_SLIDE, None, &[bare(Key::End)], with_slides(ALL), false),
-    row(C::FromStart, "from-start", S, VIEWER_COMMAND_FROM_START, Some(Icon::SlidePlay), &[cmd_shift(Key::Enter)], with_slides(WINDOWED), false),
-    row(C::FromCurrent, "from-current", S, VIEWER_COMMAND_FROM_CURRENT, Some(Icon::Play), &[cmd(Key::Enter)], with_slides(WINDOWED), false),
-    row(C::Presenter, "presenter", S, VIEWER_COMMAND_PRESENTER, Some(Icon::Presenter), &[alt(Key::Enter)], with_slides(WINDOWED), true),
+    row(C::Core(CoreCommand::Open), "open", P, VIEWER_COMMAND_OPEN, Some(Icon::FolderOpen), &[cmd(Key::O)], When { views: WINDOWED, over_pages: false, needs: Need::Opener }, false),
+    row(C::Core(CoreCommand::OpenRecent), "open-recent", P, VIEWER_COMMAND_OPEN_RECENT, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::Recent }, true),
+    row(C::Product(ViewerCommand::OpenInNewWindow), "open-in-new-window", P, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::RecentWindow }, true),
+    row(C::Core(CoreCommand::ExportPdf), "export-pdf", P, VIEWER_COMMAND_EXPORT_PDF, Some(Icon::ArrowExport), &[cmd_shift(Key::E)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::ExportPptx), "export-pptx", P, VIEWER_COMMAND_EXPORT_PPTX, Some(Icon::ArrowExport), &[cmd_shift(Key::S)], When { views: WINDOWED, over_pages: false, needs: Need::Package }, false),
+    row(C::Core(CoreCommand::Find), "find", P, VIEWER_COMMAND_FIND, Some(Icon::Search), &[cmd(Key::F)], with_slides(BARRED), false),
+    row(C::Core(CoreCommand::NextResult), "next-result", P, VIEWER_COMMAND_NEXT_RESULT, Some(Icon::ChevronDown), &[cmd(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
+    row(C::Core(CoreCommand::PreviousResult), "previous-result", P, VIEWER_COMMAND_PREVIOUS_RESULT, Some(Icon::ChevronUp), &[cmd_shift(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
+    row(C::Core(CoreCommand::Options), "settings", P, VIEWER_COMMAND_SETTINGS, Some(Icon::Settings), &[cmd(Key::Comma)], When { views: WINDOWED, over_pages: true, needs: Need::Nothing }, false),
+    row(C::Core(CoreCommand::About), "about", P, VIEWER_COMMAND_ABOUT, Some(Icon::Info), &[], When { views: WINDOWED, over_pages: true, needs: Need::About }, false),
+    row(C::Product(ViewerCommand::Shortcuts), "shortcuts", P, VIEWER_COMMAND_SHORTCUTS, Some(Icon::Info), &[cmd(Key::Slash)], always(), false),
+    row(C::Core(CoreCommand::Close), "close-window", P, VIEWER_COMMAND_CLOSE_WINDOW, None, &[cmd(Key::W)], always(), true),
+    row(C::Core(CoreCommand::NewWindow), "new-window", P, VIEWER_COMMAND_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: true, needs: Need::NewWindow }, true),
+    row(C::Core(CoreCommand::NextWindow), "next-window", P, VIEWER_COMMAND_NEXT_WINDOW, None, &[cmd(Key::Backtick)], When { views: ALL, over_pages: true, needs: Need::OtherWindow }, true),
+    row(C::Product(ViewerCommand::Normal), "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::Sorter), "sorter", V, VIEWER_COMMAND_SORTER, Some(Icon::SlideGrid), &[cmd(Key::Num2)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::Reading), "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num4)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::Notes), "notes", V, VIEWER_COMMAND_NOTES, Some(Icon::Notebook), &[], with_slides(NORMAL), false),
+    row(C::Product(ViewerCommand::Comments), "comments", V, VIEWER_COMMAND_COMMENTS, Some(Icon::Comment), &[], When { views: BARRED, over_pages: false, needs: Need::Comments }, false),
+    row(C::Product(ViewerCommand::Animations), "animations", V, VIEWER_COMMAND_ANIMATIONS, Some(Icon::Star), &[], with_slides(NORMAL), false),
+    row(C::Core(CoreCommand::ZoomIn), "zoom-in", V, VIEWER_COMMAND_ZOOM_IN, None, &[cmd(Key::Plus)], with_slides(NORMAL), false),
+    row(C::Core(CoreCommand::ZoomOut), "zoom-out", V, VIEWER_COMMAND_ZOOM_OUT, None, &[cmd(Key::Minus)], with_slides(NORMAL), false),
+    row(C::Core(CoreCommand::ZoomFit), "zoom-fit", V, VIEWER_COMMAND_ZOOM_FIT, Some(Icon::ZoomFit), &[cmd_alt(Key::O)], with_slides(NORMAL), false),
+    row(C::Product(ViewerCommand::NextSlide), "next-slide", V, VIEWER_COMMAND_NEXT_SLIDE, None, &[bare(Key::ArrowDown), bare(Key::PageDown)], with_slides(NORMAL), false),
+    row(C::Product(ViewerCommand::PreviousSlide), "previous-slide", V, VIEWER_COMMAND_PREVIOUS_SLIDE, None, &[bare(Key::ArrowUp), bare(Key::PageUp)], with_slides(NORMAL), false),
+    row(C::Product(ViewerCommand::FirstSlide), "first-slide", V, VIEWER_COMMAND_FIRST_SLIDE, None, &[bare(Key::Home)], with_slides(ALL), false),
+    row(C::Product(ViewerCommand::LastSlide), "last-slide", V, VIEWER_COMMAND_LAST_SLIDE, None, &[bare(Key::End)], with_slides(ALL), false),
+    row(C::Product(ViewerCommand::FromStart), "from-start", S, VIEWER_COMMAND_FROM_START, Some(Icon::SlidePlay), &[cmd_shift(Key::Enter)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::FromCurrent), "from-current", S, VIEWER_COMMAND_FROM_CURRENT, Some(Icon::Play), &[cmd(Key::Enter)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::Presenter), "presenter", S, VIEWER_COMMAND_PRESENTER, Some(Icon::Presenter), &[alt(Key::Enter)], with_slides(WINDOWED), true),
     row(
-        C::Next, "next", S, VIEWER_COMMAND_NEXT, Some(Icon::ChevronRight),
+        C::Product(ViewerCommand::Next), "next", S, VIEWER_COMMAND_NEXT, Some(Icon::ChevronRight),
         &[bare(Key::ArrowRight), bare(Key::ArrowDown), bare(Key::Space), bare(Key::Enter), bare(Key::N), bare(Key::PageDown), Input::Click],
         within(SHOWS), false,
     ),
     row(
-        C::Previous, "previous", S, VIEWER_COMMAND_PREVIOUS, Some(Icon::ChevronLeft),
+        C::Product(ViewerCommand::Previous), "previous", S, VIEWER_COMMAND_PREVIOUS, Some(Icon::ChevronLeft),
         &[bare(Key::ArrowLeft), bare(Key::ArrowUp), bare(Key::Backspace), bare(Key::P), bare(Key::PageUp)],
         within(SHOWS), false,
     ),
-    row(C::PlayTrigger, "play-trigger", S, VIEWER_COMMAND_PLAY_TRIGGER, None, &[Input::ShapeClick], When { views: SHOWS, over_pages: false, needs: Need::Trigger }, false),
+    row(C::Product(ViewerCommand::PlayTrigger), "play-trigger", S, VIEWER_COMMAND_PLAY_TRIGGER, None, &[Input::ShapeClick], When { views: SHOWS, over_pages: false, needs: Need::Trigger }, false),
     // The media of the slide shown: the one whose controls the pointer stands on, else the one
     // started last (viewer.md 「보기」 미디어).
-    row(C::MediaPlayPause, "media-play-pause", S, VIEWER_COMMAND_MEDIA_PLAY_PAUSE, None, &[alt(Key::P)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaStop, "media-stop", S, VIEWER_COMMAND_MEDIA_STOP, None, &[alt(Key::Q)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaSeekForward, "media-seek-forward", S, VIEWER_COMMAND_MEDIA_SEEK_FORWARD, None, &[alt_shift(Key::PageDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaSeekBack, "media-seek-back", S, VIEWER_COMMAND_MEDIA_SEEK_BACK, None, &[alt_shift(Key::PageUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaNextBookmark, "media-next-bookmark", S, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, None, &[alt(Key::End)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaPreviousBookmark, "media-previous-bookmark", S, VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, None, &[alt(Key::Home)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaVolumeUp, "media-volume-up", S, VIEWER_COMMAND_MEDIA_VOLUME_UP, None, &[alt(Key::ArrowUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaVolumeDown, "media-volume-down", S, VIEWER_COMMAND_MEDIA_VOLUME_DOWN, None, &[alt(Key::ArrowDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaMute, "media-mute", S, VIEWER_COMMAND_MEDIA_MUTE, None, &[alt(Key::U)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::GoToNumber, "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], with_slides(SHOWS), false),
-    row(C::AllSlides, "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], with_slides(SHOW), false),
-    row(C::BlackScreen, "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], with_slides(SHOW), false),
-    row(C::WhiteScreen, "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], with_slides(SHOW), false),
-    row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], drawing(), false),
-    row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], drawing(), false),
-    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, Some(Icon::Highlight), &[], drawing(), false),
-    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, Some(Icon::Eraser), &[], drawing(), false),
-    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, Some(Icon::Delete), &[bare(Key::E)], When { views: INKED, over_pages: false, needs: Need::Ink }, false),
-    row(C::Laser, "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[cmd(Key::L)], with_slides(SHOW), false),
-    row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], with_slides(SHOW), false),
-    row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], with_slides(SHOW), false),
-    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], presenting(PRESENTER), true),
-    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], presenting(SHOW), true),
-    row(C::SwapDisplays, "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], presenting(PRESENTER), true),
-    row(C::UseSlideShow, "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], presenting(PRESENTER), true),
-    row(C::PauseTimer, "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], presenting(PRESENTER), true),
-    row(C::ResumeTimer, "resume-timer", S, VIEWER_COMMAND_RESUME_TIMER, Some(Icon::Play), &[], presenting(PRESENTER), true),
-    row(C::RestartTimer, "restart-timer", S, VIEWER_COMMAND_RESTART_TIMER, Some(Icon::ArrowCounterclockwise), &[], presenting(PRESENTER), true),
-    row(C::NotesLarger, "notes-larger", S, VIEWER_COMMAND_NOTES_LARGER, Some(Icon::FontIncrease), &[], presenting(PRESENTER), true),
-    row(C::NotesSmaller, "notes-smaller", S, VIEWER_COMMAND_NOTES_SMALLER, Some(Icon::FontDecrease), &[], presenting(PRESENTER), true),
-    row(C::EndShow, "end-show", S, VIEWER_COMMAND_END_SHOW, Some(Icon::DismissCircle), &[bare(Key::Escape)], within(SHOWS), false),
-    row(C::Copy, "copy", P, VIEWER_COMMAND_COPY, None, &[Input::Copy], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
-    row(C::CopyText, "copy-text", P, VIEWER_COMMAND_COPY_TEXT, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
-    row(C::CopyLocation, "copy-location", P, VIEWER_COMMAND_COPY_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
-    row(C::CopySlideLocation, "copy-slide-location", P, VIEWER_COMMAND_COPY_SLIDE_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
+    row(C::Product(ViewerCommand::MediaPlayPause), "media-play-pause", S, VIEWER_COMMAND_MEDIA_PLAY_PAUSE, None, &[alt(Key::P)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaStop), "media-stop", S, VIEWER_COMMAND_MEDIA_STOP, None, &[alt(Key::Q)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaSeekForward), "media-seek-forward", S, VIEWER_COMMAND_MEDIA_SEEK_FORWARD, None, &[alt_shift(Key::PageDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaSeekBack), "media-seek-back", S, VIEWER_COMMAND_MEDIA_SEEK_BACK, None, &[alt_shift(Key::PageUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaNextBookmark), "media-next-bookmark", S, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, None, &[alt(Key::End)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaPreviousBookmark), "media-previous-bookmark", S, VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, None, &[alt(Key::Home)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaVolumeUp), "media-volume-up", S, VIEWER_COMMAND_MEDIA_VOLUME_UP, None, &[alt(Key::ArrowUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaVolumeDown), "media-volume-down", S, VIEWER_COMMAND_MEDIA_VOLUME_DOWN, None, &[alt(Key::ArrowDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::MediaMute), "media-mute", S, VIEWER_COMMAND_MEDIA_MUTE, None, &[alt(Key::U)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::Product(ViewerCommand::GoToNumber), "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], with_slides(SHOWS), false),
+    row(C::Product(ViewerCommand::AllSlides), "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::BlackScreen), "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::WhiteScreen), "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::Pen), "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], drawing(), false),
+    row(C::Product(ViewerCommand::PenOff), "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], drawing(), false),
+    row(C::Product(ViewerCommand::Highlighter), "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, Some(Icon::Highlight), &[], drawing(), false),
+    row(C::Product(ViewerCommand::Eraser), "eraser", S, VIEWER_COMMAND_ERASER, Some(Icon::Eraser), &[], drawing(), false),
+    row(C::Product(ViewerCommand::ClearInk), "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, Some(Icon::Delete), &[bare(Key::E)], When { views: INKED, over_pages: false, needs: Need::Ink }, false),
+    row(C::Product(ViewerCommand::Laser), "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[cmd(Key::L)], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::SlideZoom), "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::MoreOptions), "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::HidePresenter), "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::ShowPresenter), "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], presenting(SHOW), true),
+    row(C::Product(ViewerCommand::SwapDisplays), "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::UseSlideShow), "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::PauseTimer), "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::ResumeTimer), "resume-timer", S, VIEWER_COMMAND_RESUME_TIMER, Some(Icon::Play), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::RestartTimer), "restart-timer", S, VIEWER_COMMAND_RESTART_TIMER, Some(Icon::ArrowCounterclockwise), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::NotesLarger), "notes-larger", S, VIEWER_COMMAND_NOTES_LARGER, Some(Icon::FontIncrease), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::NotesSmaller), "notes-smaller", S, VIEWER_COMMAND_NOTES_SMALLER, Some(Icon::FontDecrease), &[], presenting(PRESENTER), true),
+    row(C::Product(ViewerCommand::EndShow), "end-show", S, VIEWER_COMMAND_END_SHOW, Some(Icon::DismissCircle), &[bare(Key::Escape)], within(SHOWS), false),
+    row(C::Core(CoreCommand::Copy), "copy", P, VIEWER_COMMAND_COPY, None, &[Input::Copy], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
+    row(C::Product(ViewerCommand::CopyText), "copy-text", P, VIEWER_COMMAND_COPY_TEXT, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
+    row(C::Product(ViewerCommand::CopyLocation), "copy-location", P, VIEWER_COMMAND_COPY_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
+    row(C::Product(ViewerCommand::CopySlideLocation), "copy-slide-location", P, VIEWER_COMMAND_COPY_SLIDE_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
     // Keyboard only: a menu row carrying ⌘V would take the key before the platform's paste
     // event brings the clipboard's text, and neither app reads the clipboard on its own.
-    row(C::PasteLocation, "paste-location", P, VIEWER_COMMAND_PASTE_LOCATION, None, &[Input::Paste], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
-    row(C::HideSlide, "hide-slide", S, VIEWER_COMMAND_HIDE_SLIDE, Some(Icon::EyeOff), &[], When { views: BARRED, over_pages: false, needs: Need::ShownSlide }, false),
-    row(C::UnhideSlide, "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
-    row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
-    row(C::SlideList, "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
-    row(C::InkSelect, "ink-select", S, VIEWER_COMMAND_INK_SELECT, Some(Icon::Lasso), &[], drawing(), false),
-    row(C::PartEraser, "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], with_slides(INKED), false),
-    row(C::StraightLine, "straight-line", S, VIEWER_COMMAND_STRAIGHT_LINE, Some(Icon::LineHorizontal1), &[], drawing(), false),
+    row(C::Product(ViewerCommand::PasteLocation), "paste-location", P, VIEWER_COMMAND_PASTE_LOCATION, None, &[Input::Paste], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
+    row(C::Product(ViewerCommand::HideSlide), "hide-slide", S, VIEWER_COMMAND_HIDE_SLIDE, Some(Icon::EyeOff), &[], When { views: BARRED, over_pages: false, needs: Need::ShownSlide }, false),
+    row(C::Product(ViewerCommand::UnhideSlide), "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
+    row(C::Product(ViewerCommand::ShowHidden), "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
+    row(C::Product(ViewerCommand::SlideList), "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
+    row(C::Product(ViewerCommand::InkSelect), "ink-select", S, VIEWER_COMMAND_INK_SELECT, Some(Icon::Lasso), &[], drawing(), false),
+    row(C::Product(ViewerCommand::PartEraser), "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], with_slides(INKED), false),
+    row(C::Product(ViewerCommand::StraightLine), "straight-line", S, VIEWER_COMMAND_STRAIGHT_LINE, Some(Icon::LineHorizontal1), &[], drawing(), false),
     // In a show Backspace is 「이전」, which comes first in the table.
-    row(C::DeleteInk, "delete-ink", V, VIEWER_COMMAND_DELETE_INK, None, &[bare(Key::Delete), bare(Key::Backspace)], When { views: INKED, over_pages: false, needs: Need::InkPicked }, false),
-    row(C::UndoInk, "undo-ink", V, VIEWER_COMMAND_UNDO_INK, Some(Icon::ArrowUndo), &[cmd(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkUndo }, false),
-    row(C::RedoInk, "redo-ink", V, VIEWER_COMMAND_REDO_INK, Some(Icon::ArrowRedo), &[cmd_shift(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkRedo }, false),
-    row(C::ShapeRecognition, "shape-recognition", S, VIEWER_COMMAND_SHAPE_RECOGNITION, Some(Icon::Shapes), &[], drawing(), false),
-    row(C::InkBar, "ink-bar", S, VIEWER_COMMAND_INK_BAR, None, &[cmd_shift(Key::I)], When { views: INK_BARS, over_pages: false, needs: Need::Drawable }, false),
-    row(C::ToolsBar, "tools-bar", S, VIEWER_COMMAND_TOOLS_BAR, None, &[cmd_shift(Key::T)], with_slides(SHOW), false),
+    row(C::Product(ViewerCommand::DeleteInk), "delete-ink", V, VIEWER_COMMAND_DELETE_INK, None, &[bare(Key::Delete), bare(Key::Backspace)], When { views: INKED, over_pages: false, needs: Need::InkPicked }, false),
+    row(C::Product(ViewerCommand::UndoInk), "undo-ink", V, VIEWER_COMMAND_UNDO_INK, Some(Icon::ArrowUndo), &[cmd(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkUndo }, false),
+    row(C::Product(ViewerCommand::RedoInk), "redo-ink", V, VIEWER_COMMAND_REDO_INK, Some(Icon::ArrowRedo), &[cmd_shift(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkRedo }, false),
+    row(C::Product(ViewerCommand::ShapeRecognition), "shape-recognition", S, VIEWER_COMMAND_SHAPE_RECOGNITION, Some(Icon::Shapes), &[], drawing(), false),
+    row(C::Product(ViewerCommand::InkBar), "ink-bar", S, VIEWER_COMMAND_INK_BAR, None, &[cmd_shift(Key::I)], When { views: INK_BARS, over_pages: false, needs: Need::Drawable }, false),
+    row(C::Product(ViewerCommand::ToolsBar), "tools-bar", S, VIEWER_COMMAND_TOOLS_BAR, None, &[cmd_shift(Key::T)], with_slides(SHOW), false),
     // The normal view's ⌘C copies picked ink through 「복사」; the show's through this.
-    row(C::CopyInk, "copy-ink", V, VIEWER_COMMAND_COPY_INK, None, &[Input::Copy], When { views: SHOW, over_pages: false, needs: Need::InkPicked }, false),
-    row(C::PasteInk, "paste-ink", V, VIEWER_COMMAND_PASTE_INK, None, &[Input::Paste], When { views: SHOW, over_pages: false, needs: Need::InkClip }, false),
-    row(C::Pencil, "pencil", S, VIEWER_COMMAND_PENCIL, Some(Icon::InkingTool), &[], drawing(), false),
-    row(C::Ruler, "ruler", S, VIEWER_COMMAND_RULER, Some(Icon::Ruler), &[alt(Key::R)], drawing(), false),
-    row(C::RulerTurnLeft, "ruler-turn-left", S, VIEWER_COMMAND_RULER_TURN_LEFT, None, &[alt(Key::ArrowLeft), alt_shift(Key::ArrowLeft)], When { views: INKED, over_pages: false, needs: Need::Ruler }, false),
-    row(C::RulerTurnRight, "ruler-turn-right", S, VIEWER_COMMAND_RULER_TURN_RIGHT, None, &[alt(Key::ArrowRight), alt_shift(Key::ArrowRight)], When { views: INKED, over_pages: false, needs: Need::Ruler }, false),
-    row(C::InkReplay, "ink-replay", V, VIEWER_COMMAND_INK_REPLAY, Some(Icon::Play), &[], When { views: REPLAYS, over_pages: false, needs: Need::InkReplay }, false),
-    row(C::Draw, "draw", V, VIEWER_COMMAND_DRAW, Some(Icon::Pen), &[], When { views: NORMAL, over_pages: false, needs: Need::Drawable }, false),
-    row(C::ViewBar, "view-bar", V, VIEWER_COMMAND_VIEW_BAR, None, &[cmd_shift(Key::T)], When { views: NORMAL, over_pages: false, needs: Need::Drawable }, false),
-    row(C::SegmentEraser, "segment-eraser", S, VIEWER_COMMAND_SEGMENT_ERASER, Some(Icon::EraserTool), &[], drawing(), false),
+    row(C::Product(ViewerCommand::CopyInk), "copy-ink", V, VIEWER_COMMAND_COPY_INK, None, &[Input::Copy], When { views: SHOW, over_pages: false, needs: Need::InkPicked }, false),
+    row(C::Product(ViewerCommand::PasteInk), "paste-ink", V, VIEWER_COMMAND_PASTE_INK, None, &[Input::Paste], When { views: SHOW, over_pages: false, needs: Need::InkClip }, false),
+    row(C::Product(ViewerCommand::Pencil), "pencil", S, VIEWER_COMMAND_PENCIL, Some(Icon::InkingTool), &[], drawing(), false),
+    row(C::Product(ViewerCommand::Ruler), "ruler", S, VIEWER_COMMAND_RULER, Some(Icon::Ruler), &[alt(Key::R)], drawing(), false),
+    row(C::Product(ViewerCommand::RulerTurnLeft), "ruler-turn-left", S, VIEWER_COMMAND_RULER_TURN_LEFT, None, &[alt(Key::ArrowLeft), alt_shift(Key::ArrowLeft)], When { views: INKED, over_pages: false, needs: Need::Ruler }, false),
+    row(C::Product(ViewerCommand::RulerTurnRight), "ruler-turn-right", S, VIEWER_COMMAND_RULER_TURN_RIGHT, None, &[alt(Key::ArrowRight), alt_shift(Key::ArrowRight)], When { views: INKED, over_pages: false, needs: Need::Ruler }, false),
+    row(C::Product(ViewerCommand::InkReplay), "ink-replay", V, VIEWER_COMMAND_INK_REPLAY, Some(Icon::Play), &[], When { views: REPLAYS, over_pages: false, needs: Need::InkReplay }, false),
+    row(C::Product(ViewerCommand::Draw), "draw", V, VIEWER_COMMAND_DRAW, Some(Icon::Pen), &[], When { views: NORMAL, over_pages: false, needs: Need::Drawable }, false),
+    row(C::Product(ViewerCommand::ViewBar), "view-bar", V, VIEWER_COMMAND_VIEW_BAR, None, &[cmd_shift(Key::T)], When { views: NORMAL, over_pages: false, needs: Need::Drawable }, false),
+    row(C::Product(ViewerCommand::SegmentEraser), "segment-eraser", S, VIEWER_COMMAND_SEGMENT_ERASER, Some(Icon::EraserTool), &[], drawing(), false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md
 /// 「텍스트 선택과 복사」).
-pub const ELEMENT_MENU: &[Command] = &[C::CopyText, C::CopyLocation, C::CopySlideLocation];
+pub const ELEMENT_MENU: &[Command] = &[
+    C::Product(ViewerCommand::CopyText),
+    C::Product(ViewerCommand::CopyLocation),
+    C::Product(ViewerCommand::CopySlideLocation),
+];
 
 /// The rows of the menu a secondary click on the slide where no element is opens; of
 /// 「슬라이드 숨기기」 and 「숨기기 취소」 only the one that applies is shown.
 pub const SLIDE_MENU: &[Command] = &[
-    C::CopySlideLocation,
-    C::HideSlide,
-    C::UnhideSlide,
-    C::InkReplay,
+    C::Product(ViewerCommand::CopySlideLocation),
+    C::Product(ViewerCommand::HideSlide),
+    C::Product(ViewerCommand::UnhideSlide),
+    C::Product(ViewerCommand::InkReplay),
 ];
 
 /// The rows of the menu a secondary click on a slide of the slide list or of 「여러 슬라이드」
 /// opens, for the slides picked there; of 「슬라이드 숨기기」 and 「숨기기 취소」 only the one
 /// that applies is shown.
-pub const SLIDE_LIST_MENU: &[Command] = &[C::HideSlide, C::UnhideSlide, C::CopySlideLocation];
+pub const SLIDE_LIST_MENU: &[Command] = &[
+    C::Product(ViewerCommand::HideSlide),
+    C::Product(ViewerCommand::UnhideSlide),
+    C::Product(ViewerCommand::CopySlideLocation),
+];
 
 /// Whether a context menu leaves `command` out now: 「슬라이드 숨기기」 or 「숨기기 취소」 when it
 /// does not apply to the slides it acts on.
 #[must_use]
 pub fn left_out_of_menus(command: Command, enabled: bool) -> bool {
-    matches!(command, C::HideSlide | C::UnhideSlide | C::InkReplay) && !enabled
+    matches!(
+        command,
+        C::Product(ViewerCommand::HideSlide)
+            | C::Product(ViewerCommand::UnhideSlide)
+            | C::Product(ViewerCommand::InkReplay)
+    ) && !enabled
 }
 
 /// The commands the viewer built for this platform has, in table order.
@@ -630,10 +668,10 @@ pub enum Slot {
     IconOnly(Command, Option<TextKey>),
     /// A command the toolbar keeps in 「더 보기」 however wide the window is.
     Menu(Command),
-    /// The slide's position as a button that runs [`Command::SlideList`], in the row's right
+    /// The slide's position as a button that runs [`Command::Product(ViewerCommand::SlideList)`], in the row's right
     /// group (the phone held landscape).
     Position,
-    /// [`Command::Find`] as its icon in the row's right group, which opens the phone's find
+    /// [`Command::Core(CoreCommand::Find)`] as its icon in the row's right group, which opens the phone's find
     /// bar in place of the toolbar.
     FindButton,
     Separator,
@@ -645,7 +683,10 @@ pub enum Slot {
 /// 「창 구성」 좁은 창).
 #[must_use]
 pub fn pinned(command: Command) -> bool {
-    matches!(command, C::Open | C::Settings)
+    matches!(
+        command,
+        C::Core(CoreCommand::Open) | C::Core(CoreCommand::Options)
+    )
 }
 
 impl Slot {
@@ -655,8 +696,8 @@ impl Slot {
         match self {
             Slot::Command(c, l) | Slot::IconOnly(c, l) => Some((c, l)),
             Slot::Menu(c) => Some((c, None)),
-            Slot::Position => Some((C::SlideList, None)),
-            Slot::FindButton => Some((C::Find, None)),
+            Slot::Position => Some((C::Product(ViewerCommand::SlideList), None)),
+            Slot::FindButton => Some((C::Core(CoreCommand::Find), None)),
             Slot::Separator | Slot::Find | Slot::Zoom => None,
         }
     }
@@ -666,21 +707,21 @@ impl Slot {
 /// find field, as its icon alone; 「열기」 and 「설정」 stay in the row however narrow the window
 /// is ([`pinned`]).
 pub const TOOLBAR: &[Slot] = &[
-    Slot::Command(C::Open, None),
+    Slot::Command(C::Core(CoreCommand::Open), None),
     Slot::Separator,
-    Slot::Command(C::FromStart, None),
-    Slot::Command(C::FromCurrent, None),
-    Slot::Command(C::Presenter, None),
+    Slot::Command(C::Product(ViewerCommand::FromStart), None),
+    Slot::Command(C::Product(ViewerCommand::FromCurrent), None),
+    Slot::Command(C::Product(ViewerCommand::Presenter), None),
     Slot::Separator,
-    Slot::Command(C::Normal, None),
-    Slot::Command(C::Sorter, None),
-    Slot::Command(C::Reading, None),
+    Slot::Command(C::Product(ViewerCommand::Normal), None),
+    Slot::Command(C::Product(ViewerCommand::Sorter), None),
+    Slot::Command(C::Product(ViewerCommand::Reading), None),
     Slot::Separator,
-    Slot::Command(C::Draw, None),
+    Slot::Command(C::Product(ViewerCommand::Draw), None),
     Slot::Separator,
-    Slot::Command(C::ExportPdf, None),
+    Slot::Command(C::Core(CoreCommand::ExportPdf), None),
     Slot::Find,
-    Slot::IconOnly(C::Settings, None),
+    Slot::IconOnly(C::Core(CoreCommand::Options), None),
 ];
 
 /// A touch gesture the command table answers (viewer.md 「터치 제스처」), the shared show's.
@@ -708,18 +749,38 @@ const ZOOMED: &[View] = &[View::Normal, View::Sorter];
 /// The gestures as inputs of the command table (viewer.md 「터치 제스처」): each gesture runs
 /// its command through [`crate::Viewer::run`] like a key or a button.
 pub const GESTURES: &[GestureRow] = &[
-    gesture(NORMAL, Gesture::SwipeLeft, C::NextSlide),
-    gesture(NORMAL, Gesture::SwipeUp, C::NextSlide),
-    gesture(NORMAL, Gesture::SwipeRight, C::PreviousSlide),
-    gesture(NORMAL, Gesture::SwipeDown, C::PreviousSlide),
-    gesture(ZOOMED, Gesture::Spread, C::ZoomIn),
-    gesture(ZOOMED, Gesture::Pinch, C::ZoomOut),
-    gesture(NORMAL, Gesture::DoublePress, C::ZoomFit),
-    gesture(SHOWS, Gesture::SwipeLeft, C::Next),
-    gesture(SHOWS, Gesture::SwipeRight, C::Previous),
-    gesture(SHOW, Gesture::Pinch, C::AllSlides),
-    gesture(SHOW, Gesture::Spread, C::SlideZoom),
-    gesture(SHOW, Gesture::LongPress, C::Laser),
+    gesture(
+        NORMAL,
+        Gesture::SwipeLeft,
+        C::Product(ViewerCommand::NextSlide),
+    ),
+    gesture(
+        NORMAL,
+        Gesture::SwipeUp,
+        C::Product(ViewerCommand::NextSlide),
+    ),
+    gesture(
+        NORMAL,
+        Gesture::SwipeRight,
+        C::Product(ViewerCommand::PreviousSlide),
+    ),
+    gesture(
+        NORMAL,
+        Gesture::SwipeDown,
+        C::Product(ViewerCommand::PreviousSlide),
+    ),
+    gesture(ZOOMED, Gesture::Spread, C::Core(CoreCommand::ZoomIn)),
+    gesture(ZOOMED, Gesture::Pinch, C::Core(CoreCommand::ZoomOut)),
+    gesture(NORMAL, Gesture::DoublePress, C::Core(CoreCommand::ZoomFit)),
+    gesture(SHOWS, Gesture::SwipeLeft, C::Product(ViewerCommand::Next)),
+    gesture(
+        SHOWS,
+        Gesture::SwipeRight,
+        C::Product(ViewerCommand::Previous),
+    ),
+    gesture(SHOW, Gesture::Pinch, C::Product(ViewerCommand::AllSlides)),
+    gesture(SHOW, Gesture::Spread, C::Product(ViewerCommand::SlideZoom)),
+    gesture(SHOW, Gesture::LongPress, C::Product(ViewerCommand::Laser)),
 ];
 
 /// The command `gesture` runs in `view`, if the table has one.
@@ -735,61 +796,75 @@ pub fn gesture_command(view: View, gesture: Gesture) -> Option<Command> {
 /// buttons, then 「슬라이드에서 찾기」, 「더 보기」 and 「설정」 at the right end; 「더 보기」 holds
 /// the view buttons │ 「메모」 │ 「PDF로 내보내기」.
 pub const TOOLBAR_PHONE: &[Slot] = &[
-    Slot::Command(C::Open, None),
-    Slot::Command(C::FromStart, None),
-    Slot::Command(C::FromCurrent, None),
-    Slot::Menu(C::Normal),
-    Slot::Menu(C::Sorter),
-    Slot::Menu(C::Reading),
+    Slot::Command(C::Core(CoreCommand::Open), None),
+    Slot::Command(C::Product(ViewerCommand::FromStart), None),
+    Slot::Command(C::Product(ViewerCommand::FromCurrent), None),
+    Slot::Menu(C::Product(ViewerCommand::Normal)),
+    Slot::Menu(C::Product(ViewerCommand::Sorter)),
+    Slot::Menu(C::Product(ViewerCommand::Reading)),
     Slot::Separator,
-    Slot::Menu(C::Comments),
-    Slot::Menu(C::Animations),
+    Slot::Menu(C::Product(ViewerCommand::Comments)),
+    Slot::Menu(C::Product(ViewerCommand::Animations)),
     Slot::Separator,
-    Slot::Menu(C::ExportPdf),
-    Slot::Menu(C::ExportPptx),
+    Slot::Menu(C::Core(CoreCommand::ExportPdf)),
+    Slot::Menu(C::Product(ViewerCommand::ExportPptx)),
     Slot::FindButton,
-    Slot::IconOnly(C::Settings, None),
+    Slot::IconOnly(C::Core(CoreCommand::Options), None),
 ];
 
 /// The phone's toolbar held landscape: the regular class's icons with no separators, and
 /// 「슬라이드 n/N」 and 「노트」, which open the slide list drawer and the notes sheet.
 pub const TOOLBAR_PHONE_WIDE: &[Slot] = &[
-    Slot::Command(C::Open, None),
-    Slot::IconOnly(C::FromStart, None),
-    Slot::IconOnly(C::FromCurrent, None),
-    Slot::IconOnly(C::Normal, None),
-    Slot::IconOnly(C::Sorter, None),
-    Slot::IconOnly(C::Reading, None),
-    Slot::IconOnly(C::ExportPdf, None),
+    Slot::Command(C::Core(CoreCommand::Open), None),
+    Slot::IconOnly(C::Product(ViewerCommand::FromStart), None),
+    Slot::IconOnly(C::Product(ViewerCommand::FromCurrent), None),
+    Slot::IconOnly(C::Product(ViewerCommand::Normal), None),
+    Slot::IconOnly(C::Product(ViewerCommand::Sorter), None),
+    Slot::IconOnly(C::Product(ViewerCommand::Reading), None),
+    Slot::IconOnly(C::Core(CoreCommand::ExportPdf), None),
     Slot::Position,
-    Slot::IconOnly(C::Notes, None),
+    Slot::IconOnly(C::Product(ViewerCommand::Notes), None),
     Slot::FindButton,
-    Slot::IconOnly(C::Settings, None),
+    Slot::IconOnly(C::Core(CoreCommand::Options), None),
 ];
 
 /// The status bar's right group, left to right after the slide position and the indicators:
 /// 「노트」 and 「메모」, the view buttons as their icons, then the zoom control.
 pub const STATUS_BAR: &[Slot] = &[
-    Slot::Command(C::Notes, None),
-    Slot::Command(C::Comments, None),
-    Slot::Command(C::Animations, Some(VIEWER_COMMAND_ANIMATIONS__STATUS)),
-    Slot::IconOnly(C::Normal, None),
-    Slot::IconOnly(C::Sorter, None),
-    Slot::IconOnly(C::Reading, None),
-    Slot::IconOnly(C::FromStart, Some(VIEWER_COMMAND_FROM_START__VIEW)),
+    Slot::Command(C::Product(ViewerCommand::Notes), None),
+    Slot::Command(C::Product(ViewerCommand::Comments), None),
+    Slot::Command(
+        C::Product(ViewerCommand::Animations),
+        Some(VIEWER_COMMAND_ANIMATIONS__STATUS),
+    ),
+    Slot::IconOnly(C::Product(ViewerCommand::Normal), None),
+    Slot::IconOnly(C::Product(ViewerCommand::Sorter), None),
+    Slot::IconOnly(C::Product(ViewerCommand::Reading), None),
+    Slot::IconOnly(
+        C::Product(ViewerCommand::FromStart),
+        Some(VIEWER_COMMAND_FROM_START__VIEW),
+    ),
     Slot::Zoom,
 ];
 
 /// The presenter view's bottom tools, left to right (viewer.md 「발표자 보기」).
-pub const PRESENTER_BOTTOM: &[Command] =
-    &[C::Pen, C::Laser, C::SlideZoom, C::AllSlides, C::MoreOptions];
+pub const PRESENTER_BOTTOM: &[Command] = &[
+    C::Product(ViewerCommand::Pen),
+    C::Product(ViewerCommand::Laser),
+    C::Product(ViewerCommand::SlideZoom),
+    C::Product(ViewerCommand::AllSlides),
+    C::Product(ViewerCommand::MoreOptions),
+];
 
 /// The presenter view's top tools, left to right.
 pub const PRESENTER_TOP: &[Slot] = &[
-    Slot::Command(C::EndShow, None),
-    Slot::Command(C::Shortcuts, Some(VIEWER_COMMAND_SHORTCUTS__TIPS)),
-    Slot::Command(C::SwapDisplays, None),
-    Slot::Command(C::UseSlideShow, None),
+    Slot::Command(C::Product(ViewerCommand::EndShow), None),
+    Slot::Command(
+        C::Product(ViewerCommand::Shortcuts),
+        Some(VIEWER_COMMAND_SHORTCUTS__TIPS),
+    ),
+    Slot::Command(C::Product(ViewerCommand::SwapDisplays), None),
+    Slot::Command(C::Product(ViewerCommand::UseSlideShow), None),
 ];
 
 const fn item(command: Command, label: Option<TextKey>) -> MenuRow<Command> {
@@ -816,9 +891,12 @@ pub const MENU_BAR: &[MenuSpec<Command>] = &[
         title: VIEWER_MENU_APP,
         role: MenuRole::App,
         rows: &[
-            item(C::About, None),
+            item(C::Core(CoreCommand::About), None),
             MenuRow::Separator,
-            item(C::Settings, Some(VIEWER_COMMAND_SETTINGS__MENU)),
+            item(
+                C::Core(CoreCommand::Options),
+                Some(VIEWER_COMMAND_SETTINGS__MENU),
+            ),
             MenuRow::Separator,
             MenuRow::System(SystemRow::Services),
             MenuRow::Separator,
@@ -833,67 +911,82 @@ pub const MENU_BAR: &[MenuSpec<Command>] = &[
         title: VIEWER_MENU_FILE,
         role: MenuRole::Plain,
         rows: &[
-            item(C::Open, Some(VIEWER_COMMAND_OPEN__MENU)),
-            item(C::OpenRecent, None),
+            item(C::Core(CoreCommand::Open), Some(VIEWER_COMMAND_OPEN__MENU)),
+            item(C::Core(CoreCommand::OpenRecent), None),
             MenuRow::Separator,
-            item(C::CloseWindow, Some(VIEWER_COMMAND_CLOSE_WINDOW__MENU)),
+            item(
+                C::Core(CoreCommand::Close),
+                Some(VIEWER_COMMAND_CLOSE_WINDOW__MENU),
+            ),
             MenuRow::Separator,
-            item(C::ExportPdf, Some(VIEWER_COMMAND_EXPORT_PDF__MENU)),
+            item(
+                C::Core(CoreCommand::ExportPdf),
+                Some(VIEWER_COMMAND_EXPORT_PDF__MENU),
+            ),
         ],
     },
     MenuSpec {
         title: VIEWER_MENU_EDIT,
         role: MenuRole::Plain,
         rows: &[
-            item(C::Copy, None),
+            item(C::Core(CoreCommand::Copy), None),
             MenuRow::Separator,
-            item(C::UndoInk, None),
-            item(C::RedoInk, None),
+            item(C::Product(ViewerCommand::UndoInk), None),
+            item(C::Product(ViewerCommand::RedoInk), None),
             MenuRow::Separator,
-            item(C::Find, Some(VIEWER_COMMAND_FIND__MENU)),
-            item(C::NextResult, None),
-            item(C::PreviousResult, None),
+            item(C::Core(CoreCommand::Find), Some(VIEWER_COMMAND_FIND__MENU)),
+            item(C::Core(CoreCommand::NextResult), None),
+            item(C::Core(CoreCommand::PreviousResult), None),
         ],
     },
     MenuSpec {
         title: VIEWER_MENU_VIEW,
         role: MenuRole::Plain,
         rows: &[
-            checked(C::Normal, None),
-            checked(C::Sorter, None),
-            checked(C::Reading, None),
-            item(C::Presenter, None),
+            checked(C::Product(ViewerCommand::Normal), None),
+            checked(C::Product(ViewerCommand::Sorter), None),
+            checked(C::Product(ViewerCommand::Reading), None),
+            item(C::Product(ViewerCommand::Presenter), None),
             MenuRow::Command {
-                command: C::FromStart,
+                command: C::Product(ViewerCommand::FromStart),
                 label: Some(VIEWER_COMMAND_FROM_START__VIEW),
                 shortcut: false,
                 check: false,
             },
             MenuRow::Separator,
-            checked(C::Notes, Some(VIEWER_COMMAND_NOTES__MENU)),
-            checked(C::Comments, None),
-            checked(C::Animations, None),
+            checked(
+                C::Product(ViewerCommand::Notes),
+                Some(VIEWER_COMMAND_NOTES__MENU),
+            ),
+            checked(C::Product(ViewerCommand::Comments), None),
+            checked(C::Product(ViewerCommand::Animations), None),
             MenuRow::Separator,
-            checked(C::Draw, None),
-            checked(C::InkBar, None),
-            checked(C::ViewBar, None),
+            checked(C::Product(ViewerCommand::Draw), None),
+            checked(C::Product(ViewerCommand::InkBar), None),
+            checked(C::Product(ViewerCommand::ViewBar), None),
             MenuRow::Separator,
-            item(C::ZoomIn, None),
-            item(C::ZoomOut, None),
-            item(C::ZoomFit, None),
+            item(C::Core(CoreCommand::ZoomIn), None),
+            item(C::Core(CoreCommand::ZoomOut), None),
+            item(C::Core(CoreCommand::ZoomFit), None),
         ],
     },
     MenuSpec {
         title: VIEWER_MENU_SHOW,
         role: MenuRole::Plain,
         rows: &[
-            item(C::FromStart, Some(VIEWER_COMMAND_FROM_START__MENU)),
-            item(C::FromCurrent, Some(VIEWER_COMMAND_FROM_CURRENT__MENU)),
-            item(C::Presenter, None),
+            item(
+                C::Product(ViewerCommand::FromStart),
+                Some(VIEWER_COMMAND_FROM_START__MENU),
+            ),
+            item(
+                C::Product(ViewerCommand::FromCurrent),
+                Some(VIEWER_COMMAND_FROM_CURRENT__MENU),
+            ),
+            item(C::Product(ViewerCommand::Presenter), None),
             MenuRow::Separator,
-            item(C::HideSlide, None),
-            item(C::UnhideSlide, None),
-            checked(C::ShowHidden, None),
+            item(C::Product(ViewerCommand::HideSlide), None),
+            item(C::Product(ViewerCommand::UnhideSlide), None),
+            checked(C::Product(ViewerCommand::ShowHidden), None),
         ],
     },
     MenuSpec {
@@ -904,13 +997,13 @@ pub const MENU_BAR: &[MenuSpec<Command>] = &[
             MenuRow::System(SystemRow::Zoom),
             MenuRow::Separator,
             MenuRow::Command {
-                command: C::NewWindow,
+                command: C::Core(CoreCommand::NewWindow),
                 label: None,
                 shortcut: false,
                 check: false,
             },
             MenuRow::Command {
-                command: C::NextWindow,
+                command: C::Core(CoreCommand::NextWindow),
                 label: None,
                 shortcut: false,
                 check: false,
@@ -922,7 +1015,7 @@ pub const MENU_BAR: &[MenuSpec<Command>] = &[
     MenuSpec {
         title: VIEWER_MENU_HELP,
         role: MenuRole::Help,
-        rows: &[item(C::Shortcuts, None)],
+        rows: &[item(C::Product(ViewerCommand::Shortcuts), None)],
     },
 ];
 

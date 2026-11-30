@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use slideglance_viewer::commands::ViewerCommands;
 use slideglance_viewer::commands::{
     COMMANDS, Command, GESTURES, MENU_BAR, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE, system_label,

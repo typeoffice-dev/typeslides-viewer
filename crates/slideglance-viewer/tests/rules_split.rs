@@ -11,6 +11,7 @@ use egui::{Event, Modifiers, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use support::Framed;
 use support::draw::{drawing, run, until};
 use support::pointer::{button, drag};
@@ -91,7 +92,7 @@ fn a_pen_stroke_is_the_same_however_its_events_fall_into_frames() {
 /// A stroke across the slide at the share `y`, drawn by the pen as a person draws it, then
 /// `tool` picked up for the test to drive.
 fn stroke_then(h: &mut Harness<'static, Framed>, slide: Rect, y: f32, tool: Command) {
-    run(h, Command::Pen);
+    run(h, Command::Product(ViewerCommand::Pen));
     let before = trace_points(&h.state().viewer).len();
     drag(h, &path(slide, 0.2, 0.8, y, 7));
     until(h, |v| trace_points(v).len() > before);
@@ -105,8 +106,16 @@ fn stroke_then(h: &mut Harness<'static, Framed>, slide: Rect, y: f32, tool: Comm
 fn an_eraser_takes_the_same_however_its_drag_falls_into_frames() {
     let mut failures = Vec::new();
     for (name, tool, net) in [
-        ("split-segment", Command::SegmentEraser, 0usize),
-        ("split-part", Command::PartEraser, 1usize),
+        (
+            "split-segment",
+            Command::Product(ViewerCommand::SegmentEraser),
+            0usize,
+        ),
+        (
+            "split-part",
+            Command::Product(ViewerCommand::PartEraser),
+            1usize,
+        ),
     ] {
         let (mut h, _, slide) = drawing(name);
         for cuts in 0..8u32 {
@@ -139,7 +148,7 @@ fn a_lasso_picks_what_it_surrounds_however_its_ring_falls_into_frames() {
     let mut failures = Vec::new();
     for cuts in 0..32u32 {
         let y = 0.1 + 0.025 * cuts as f32;
-        stroke_then(&mut h, slide, y, Command::InkSelect);
+        stroke_then(&mut h, slide, y, Command::Product(ViewerCommand::InkSelect));
         let before = trace_points(&h.state().viewer).len();
         let at = |x: f32, dy: f32| slide.min + vec2(x * slide.width(), (y + dy) * slide.height());
         let ring = [
@@ -151,11 +160,15 @@ fn a_lasso_picks_what_it_surrounds_however_its_ring_falls_into_frames() {
         ];
         divided(&mut h, &ring, cuts);
         h.run();
-        if !h.state().viewer.enabled(Command::DeleteInk) {
+        if !h
+            .state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk))
+        {
             failures.push(format!("cuts {cuts:05b}: nothing was picked"));
             break;
         }
-        run(&mut h, Command::DeleteInk);
+        run(&mut h, Command::Product(ViewerCommand::DeleteInk));
         let gone = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             until(&mut h, |v| trace_points(v).len() < before);
         }));
@@ -178,7 +191,7 @@ fn a_shift_press_adds_to_the_picks_by_the_modifier_it_carries() {
         until(&mut h, |v| trace_points(v).len() >= n);
     }
     until(&mut h, |v| trace_points(v).len() == 2);
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     let at = |y: f32| slide.min + vec2(0.35 * slide.width(), (y + 0.002) * slide.height());
     for (y, modifiers) in [(0.3, Modifiers::NONE), (0.6, Modifiers::SHIFT)] {
         h.event(Event::PointerMoved(at(y)));
@@ -198,6 +211,6 @@ fn a_shift_press_adds_to_the_picks_by_the_modifier_it_carries() {
         });
         h.run();
     }
-    run(&mut h, Command::DeleteInk);
+    run(&mut h, Command::Product(ViewerCommand::DeleteInk));
     until(&mut h, |v| trace_points(v).is_empty());
 }

@@ -14,6 +14,7 @@ use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_PANE_NAME,
     VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_COMMAND_ANIMATIONS, VIEWER_SETTINGS_OPEN_ANIMATIONS,
@@ -53,17 +54,17 @@ fn the_display_is_off_until_the_command_turns_it_on() {
             .next()
             .is_none()
     );
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     assert!(h.state().viewer.animations_open());
     h.get_by_label("애니메이션 창 닫기");
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     assert!(!h.state().viewer.animations_open());
 }
 
 #[test]
 fn the_shapes_of_two_click_steps_carry_a_tag_each_and_the_pane_lists_the_effects_in_order() {
     let mut h = viewer_on("animations-tags", 1);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     // One tag a shape, named by its step and shape.
     h.get_by_label_contains("애니메이션 1단계");
     h.get_by_label_contains("애니메이션 2단계");
@@ -84,7 +85,7 @@ fn the_shapes_of_two_click_steps_carry_a_tag_each_and_the_pane_lists_the_effects
 #[test]
 fn a_slide_without_animations_says_so_and_carries_no_tag() {
     let mut h = viewer_on("animations-none", 0);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("이 슬라이드에는 애니메이션이 없습니다.");
     assert!(
         h.query_all_by_label_contains("애니메이션 1단계")
@@ -96,7 +97,7 @@ fn a_slide_without_animations_says_so_and_carries_no_tag() {
 #[test]
 fn a_row_pressed_selects_its_shape_and_a_selected_shape_lights_its_row() {
     let mut h = viewer_on("animations-select", 1);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     let selected = |h: &Harness<'static, Framed>| {
         h.query_all_by_label_contains("번째 효과")
             .map(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
@@ -155,7 +156,7 @@ fn the_mockups_slide_with_four_effects_lists_them_in_order_with_their_steps() {
     v.go_to(2);
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
     settle(&mut h, |s| &s.viewer);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     let rows: Vec<String> = h
         .query_all_by_label_contains("번째 효과")
         .map(|n| n.accesskit_node().label().unwrap_or_default())
@@ -193,7 +194,7 @@ fn the_animation_display_fits_in_every_language() {
         v.go_to(2);
         let mut h = framed(v, language, (1280.0, 800.0));
         settle(&mut h, |s| &s.viewer);
-        assert!(run(&mut h, Command::Animations));
+        assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
         pseudo::assert_fits_with_status_bar(
             h.output(),
             screen,
@@ -210,7 +211,7 @@ fn the_animation_display_snapshot() {
     v.go_to(2);
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     settle(&mut h, |s| &s.viewer);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     // The frame stands with the third effect's row selected: its button plays from it.
     h.get_by_label_contains("3번째 효과").click();
     h.run();
@@ -228,7 +229,7 @@ fn the_animation_display_of_a_slide_without_animations_snapshot() {
     v.go_to(1);
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     settle(&mut h, |s| &s.viewer);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     held(&mut h, frame);
     h.snapshot("animations_none");
 }
@@ -251,7 +252,7 @@ fn play_out(h: &mut Harness<'static, Framed>, most: usize) {
 #[test]
 fn all_played_draws_the_slides_animations_and_gives_the_canvas_back_unchanged() {
     let mut h = viewer_on("animations-play", 1);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     // The pointer stands on the button both before and after the play.
     h.get_by_label("모두 재생").hover();
     h.run();
@@ -280,7 +281,7 @@ fn all_played_draws_the_slides_animations_and_gives_the_canvas_back_unchanged() 
 #[test]
 fn a_play_stops_on_the_button_and_on_escape() {
     let mut h = viewer_on("animations-stop", 1);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("모두 재생").click();
     h.step();
     h.step();
@@ -309,7 +310,7 @@ fn a_play_changes_nothing_of_the_deck() {
         .unwrap()
         .built()
         .map(|b| std::sync::Arc::as_ptr(&DeckModel::of(b).deck));
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("모두 재생").click();
     h.step();
     h.step();
@@ -337,7 +338,7 @@ fn an_effect_the_play_leaves_out_has_a_lowered_row_and_the_information_bar_says_
     support::opened(&mut v);
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
     settle(&mut h, |s| &s.viewer);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("모두 재생").click();
     h.step();
     h.step();
@@ -364,7 +365,7 @@ fn the_animation_display_while_the_animations_play_snapshot() {
     v.go_to(2);
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     settle(&mut h, |s| &s.viewer);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("모두 재생").click();
     h.step();
     h.step();
@@ -386,7 +387,7 @@ fn the_animation_pane_of_a_phone_is_a_sheet_snapshot() {
     v.go_to(2);
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     settle(&mut h, |s| &s.viewer);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("모두 재생");
     held(&mut h, frame);
     h.snapshot("animations_phone");
@@ -395,7 +396,7 @@ fn the_animation_pane_of_a_phone_is_a_sheet_snapshot() {
 #[test]
 fn with_an_effect_selected_the_button_plays_from_it_and_a_row_menu_offers_the_same() {
     let mut h = viewer_on("animations-from", 1);
-    assert!(run(&mut h, Command::Animations));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
     h.get_by_label("모두 재생");
     h.get_by_label_contains("2번째 효과").click();
     h.run();

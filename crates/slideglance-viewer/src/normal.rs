@@ -35,6 +35,7 @@ use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE, left_out_of_menus, pinned, shortcut_text,
 };
+use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::components::{
     BuildFailure, ErrorRow, FailedPage, NumberPlace, PendingSlide, Place, SlideScrollBars,
     SlideTile,
@@ -68,6 +69,7 @@ use slideglance_panels::{
     LIST_GAP, Panel, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell, ZoomCell,
     ZoomStep, list_leading, slide_list, status_bar,
 };
+use typecore_commands::CoreCommand;
 use typecore_panels::PanelEnv;
 
 /// What a cell the viewer draws on the status bar answers.
@@ -345,9 +347,9 @@ impl Viewer {
             match answer {
                 StatusAnswer::App(press) => presses.push(press),
                 StatusAnswer::Zoom(step) => presses.push(StatusPress::Command(match step {
-                    ZoomStep::Fit => Command::ZoomFit,
-                    ZoomStep::In => Command::ZoomIn,
-                    ZoomStep::Out => Command::ZoomOut,
+                    ZoomStep::Fit => Command::Core(CoreCommand::ZoomFit),
+                    ZoomStep::In => Command::Core(CoreCommand::ZoomIn),
+                    ZoomStep::Out => Command::Core(CoreCommand::ZoomOut),
                     ZoomStep::Scale(scale) => {
                         self.zoom_to(scale);
                         continue;
@@ -413,9 +415,9 @@ impl Viewer {
                     let spec = command.spec();
                     // 「메모」 stands only when the presentation has comments.
                     if !spec.on_this_platform()
-                        || (command == Command::Comments
+                        || (command == Command::Product(ViewerCommand::Comments)
                             && self.deck_view.comments.threads.is_empty())
-                        || (command == Command::Animations
+                        || (command == Command::Product(ViewerCommand::Animations)
                             && !(self.animations.open || self.slide_animated()))
                     {
                         return None;
@@ -441,10 +443,13 @@ impl Viewer {
                             .number("number", number)
                             .number("count", count as f64),
                     );
-                    let button = ToolbarCommand::text(text, Pressed::Command(Command::SlideList))
-                        .on(self.checked(Command::SlideList))
-                        .enabled(self.enabled(Command::SlideList))
-                        .at_end();
+                    let button = ToolbarCommand::text(
+                        text,
+                        Pressed::Command(Command::Product(ViewerCommand::SlideList)),
+                    )
+                    .on(self.checked(Command::Product(ViewerCommand::SlideList)))
+                    .enabled(self.enabled(Command::Product(ViewerCommand::SlideList)))
+                    .at_end();
                     Some(ToolbarItem::Button(button))
                 }
                 Slot::Separator => Some(ToolbarItem::Separator),
@@ -480,17 +485,21 @@ impl Viewer {
             }
         }
         let mut query = self.deck_view.find.query.clone();
-        // 「슬라이드에서 찾기」 (Command::Find) gives the field the keyboard.
+        // 「슬라이드에서 찾기」 (Command::Core(CoreCommand::Find)) gives the field the keyboard.
         let focus = std::mem::take(&mut self.find_focus);
         // The field is named and hinted as its command, 「슬라이드에서 찾기」, with its key; a
         // touch screen shows no key, and keeps room for the count and the result buttons so
         // opening the find changes no step of the row (viewer.md 「너비 등급과 터치 배치」).
         let form = self.form();
-        let mut find = FindField::new(&mut query, l10n.text(Command::Find.spec().label))
-            .enabled(self.enabled(Command::Find))
-            .focus(focus);
+        let mut find = FindField::new(
+            &mut query,
+            l10n.text(Command::Core(CoreCommand::Find).spec().label),
+        )
+        .enabled(self.enabled(Command::Core(CoreCommand::Find)))
+        .focus(focus);
         if !form.touch()
-            && let Some(keys) = shortcut_text(l10n, Command::Find, Notation::of(ctx))
+            && let Some(keys) =
+                shortcut_text(l10n, Command::Core(CoreCommand::Find), Notation::of(ctx))
         {
             find = find.shortcut(keys);
         }
@@ -505,9 +514,9 @@ impl Viewer {
         // 결과 있음, 결과 없음).
         if !self.deck_view.find.hits().is_empty() || self.deck_view.find.found_none {
             find = find.steps(FindSteps {
-                previous: l10n.text(Command::PreviousResult.spec().label),
-                next: l10n.text(Command::NextResult.spec().label),
-                enabled: self.enabled(Command::NextResult),
+                previous: l10n.text(Command::Core(CoreCommand::PreviousResult).spec().label),
+                next: l10n.text(Command::Core(CoreCommand::NextResult).spec().label),
+                enabled: self.enabled(Command::Core(CoreCommand::NextResult)),
             });
         }
         // The phone's find bar stands in the toolbar's place: the field across the row and
@@ -551,10 +560,10 @@ impl Viewer {
         }
         match answer.step {
             Some(FindStep::Previous) => {
-                self.run(ctx, Command::PreviousResult);
+                self.run(ctx, Command::Core(CoreCommand::PreviousResult));
             }
             Some(FindStep::Next) => {
-                self.run(ctx, Command::NextResult);
+                self.run(ctx, Command::Core(CoreCommand::NextResult));
             }
             None => {}
         }
@@ -565,8 +574,8 @@ impl Viewer {
                 match query == self.deck_view.find.query && !self.deck_view.find.hits().is_empty() {
                     true => {
                         let command = match field.ctx.input(|i| i.modifiers.shift) {
-                            true => Command::PreviousResult,
-                            false => Command::NextResult,
+                            true => Command::Core(CoreCommand::PreviousResult),
+                            false => Command::Core(CoreCommand::NextResult),
                         };
                         self.run(ctx, command);
                     }
@@ -751,12 +760,12 @@ impl Viewer {
             match *slot {
                 // 「메모」 stands only when the presentation has comments (viewer.md 「메모 창」);
                 // the phone keeps it and the view buttons in 「더 보기」.
-                Slot::Command(Command::Comments, _)
+                Slot::Command(Command::Product(ViewerCommand::Comments), _)
                     if (self.deck_view.comments.threads.is_empty() && self.reading.is_none())
                         || phone => {}
                 // 「애니메이션」 stands where the slide shown has animations, or while its
                 // display is on, so it can be turned off (viewer.md 「애니메이션 표시」).
-                Slot::Command(Command::Animations, _)
+                Slot::Command(Command::Product(ViewerCommand::Animations), _)
                     if phone || !(self.animations.open || self.slide_animated()) => {}
                 Slot::IconOnly(..) if phone => {}
                 Slot::Command(command, label) => {
@@ -814,7 +823,7 @@ impl Viewer {
             self.pending_list(ui, across);
             return;
         };
-        let copy = self.enabled(Command::CopySlideLocation);
+        let copy = self.enabled(Command::Product(ViewerCommand::CopySlideLocation));
         let notation = Notation::of(ui.ctx());
         let l10n = &self.l10n;
         let deck = shown.built().map(|b| Arc::clone(&b.deck));
@@ -1185,8 +1194,8 @@ impl Viewer {
         };
         for turn in turns {
             let command = match turn {
-                Turn::Next => Command::NextSlide,
-                Turn::Previous => Command::PreviousSlide,
+                Turn::Next => Command::Product(ViewerCommand::NextSlide),
+                Turn::Previous => Command::Product(ViewerCommand::PreviousSlide),
             };
             self.run(ui.ctx(), command);
         }

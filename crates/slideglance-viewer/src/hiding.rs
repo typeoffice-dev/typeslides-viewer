@@ -25,6 +25,7 @@ use typecore_session::Saved;
 use typecore_session::SessionError;
 
 use crate::commands::{Command, Notation, SLIDE_LIST_MENU, left_out_of_menus, shortcut_text};
+use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use crate::{Viewer, reason, shown_in_show};
 
@@ -49,8 +50,8 @@ pub(crate) fn slide_menu_rows(
         .iter()
         .filter_map(|&command| {
             let enabled = match command {
-                Command::HideSlide => holds(deck, targets, false),
-                Command::UnhideSlide => holds(deck, targets, true),
+                Command::Product(ViewerCommand::HideSlide) => holds(deck, targets, false),
+                Command::Product(ViewerCommand::UnhideSlide) => holds(deck, targets, true),
                 _ => copy,
             };
             (!left_out_of_menus(command, enabled)).then(|| {

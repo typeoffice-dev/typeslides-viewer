@@ -19,9 +19,11 @@ use slideglance_session::SlidesError;
 use slideglance_session::SlidesSession;
 use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
 };
+use typecore_commands::CoreCommand;
 use typecore_doc::Files;
 use typecore_l10n::Key;
 use typecore_l10n::{Language, Localizer};
@@ -156,7 +158,7 @@ fn open_from_the_command_table_asks_for_either() {
     let ctx = Context::default();
     let mut v = Viewer::default();
     v.answer_open();
-    assert!(v.run(&ctx, Command::Open));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::Open)));
     assert_eq!(v.take_open(), Some(OpenRequest::Any));
     assert_eq!(v.take_open(), None, "asked once");
 }
@@ -253,12 +255,12 @@ fn a_presentation_opened_from_memory_is_exported_as_a_pptx_with_the_changes_it_h
     let mut v = Viewer::default();
     assert!(v.open_bytes("분기 보고.pptx", pptx(), Some(app())));
     assert!(v.holds_package());
-    assert!(v.enabled(Command::ExportPptx));
+    assert!(v.enabled(Command::Product(ViewerCommand::ExportPptx)));
     assert!(!v.package_changed());
     v.go_to(1);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     assert!(v.package_changed());
-    assert!(v.run(&ctx, Command::ExportPptx));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::ExportPptx)));
     let exported = v
         .take_pptx()
         .expect("the export is kept for the page")
@@ -276,10 +278,10 @@ fn a_presentation_opened_from_memory_is_exported_as_a_pptx_with_the_changes_it_h
 #[test]
 fn a_presentation_that_is_not_a_package_from_memory_has_nothing_to_export() {
     let mut v = Viewer::default();
-    assert!(!v.enabled(Command::ExportPptx));
+    assert!(!v.enabled(Command::Product(ViewerCommand::ExportPptx)));
     assert!(v.open_files("분기 보고", deck(), Some(app())));
     assert!(!v.holds_package());
-    assert!(!v.enabled(Command::ExportPptx));
+    assert!(!v.enabled(Command::Product(ViewerCommand::ExportPptx)));
     assert!(matches!(
         v.export_pptx(),
         Err(PptxExportError::Session(e)) if matches!(e.product(), Some(SlidesError::NoPackage))

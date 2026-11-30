@@ -10,6 +10,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::OpenView;
 use slideglance_viewer::windows::WindowRequest;
 use support::{deck_in, framed, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::Language;
 
 /// 「새 창」 opens the presentation shown on the slide shown, in the normal view, whatever view
@@ -27,7 +28,7 @@ fn a_new_window_shows_the_slide_of_the_window_in_front_in_the_normal_view() {
     v.answer_windows();
     v.set_window_count(1);
     v.go_to(2);
-    assert!(v.run(&ctx, Command::NewWindow));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::NewWindow)));
     let requests = v.take_window_requests();
     let [WindowRequest::NewWindow { path, slide }] = requests.as_slice() else {
         panic!("one request for a new window");

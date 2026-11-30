@@ -33,6 +33,7 @@ use slideglance_panels::keys::{
 };
 use slideglance_panels::widgets::PresenterLayout;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_NEXT, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_RESUME_TIMER,
 };
@@ -105,7 +106,9 @@ fn presenter(name: &str) -> Harness<'static, Framed> {
 /// the slides took to be drawn.
 fn clock_at_zero(h: &mut Harness<'static, Framed>) {
     let ctx = h.ctx.clone();
-    h.state_mut().viewer.run(&ctx, Command::RestartTimer);
+    h.state_mut()
+        .viewer
+        .run(&ctx, Command::Product(ViewerCommand::RestartTimer));
     h.step();
 }
 
@@ -179,7 +182,7 @@ fn the_timer_pauses_resumes_and_restarts_and_the_show_runs_on() {
         running && at > 0.0,
         "it runs from the show's first frame: {at}"
     );
-    assert!(run(&mut h, Command::PauseTimer));
+    assert!(run(&mut h, Command::Product(ViewerCommand::PauseTimer)));
     let (paused, running) = elapsed(&h);
     assert!(!running);
     for _ in 0..8 {
@@ -188,17 +191,21 @@ fn the_timer_pauses_resumes_and_restarts_and_the_show_runs_on() {
     assert_eq!(elapsed(&h).0, paused, "a paused timer stands");
     h.get_by_label(&text(VIEWER_PRESENTER_PAUSED));
     h.get_by_label(&text(VIEWER_COMMAND_RESUME_TIMER));
-    assert!(!h.state().viewer.enabled(Command::PauseTimer));
+    assert!(
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::PauseTimer))
+    );
     // The show steps on while the timer is paused.
-    assert!(run(&mut h, Command::Next));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert_eq!(h.state().viewer.showing(), Some(1));
-    assert!(run(&mut h, Command::ResumeTimer));
+    assert!(run(&mut h, Command::Product(ViewerCommand::ResumeTimer)));
     for _ in 0..4 {
         h.step();
     }
     assert!(elapsed(&h).0 > paused);
     h.get_by_label(&text(VIEWER_COMMAND_PAUSE_TIMER));
-    assert!(run(&mut h, Command::RestartTimer));
+    assert!(run(&mut h, Command::Product(ViewerCommand::RestartTimer)));
     assert!(elapsed(&h).0 <= 1.0, "back to zero and running");
 }
 
@@ -206,7 +213,7 @@ fn the_timer_pauses_resumes_and_restarts_and_the_show_runs_on() {
 fn the_paused_timer_snapshot() {
     let mut h = presenter("presenter-paused");
     clock_at_zero(&mut h);
-    assert!(run(&mut h, Command::PauseTimer));
+    assert!(run(&mut h, Command::Product(ViewerCommand::PauseTimer)));
     h.snapshot("presenter_paused");
 }
 
@@ -229,18 +236,26 @@ fn the_notes_grow_and_shrink_within_their_bounds() {
     let mut h = presenter("presenter-notes");
     let size = |h: &Harness<'static, Framed>| h.state().viewer.notes_size().unwrap();
     assert_eq!(size(&h), 22.0);
-    assert!(run(&mut h, Command::NotesLarger));
+    assert!(run(&mut h, Command::Product(ViewerCommand::NotesLarger)));
     assert_eq!(size(&h), 26.0);
-    while h.state().viewer.enabled(Command::NotesSmaller) {
-        run(&mut h, Command::NotesSmaller);
+    while h
+        .state()
+        .viewer
+        .enabled(Command::Product(ViewerCommand::NotesSmaller))
+    {
+        run(&mut h, Command::Product(ViewerCommand::NotesSmaller));
     }
     assert_eq!(size(&h), 10.0);
     assert!(
-        !run(&mut h, Command::NotesSmaller),
+        !run(&mut h, Command::Product(ViewerCommand::NotesSmaller)),
         "no smaller than the least"
     );
-    while h.state().viewer.enabled(Command::NotesLarger) {
-        run(&mut h, Command::NotesLarger);
+    while h
+        .state()
+        .viewer
+        .enabled(Command::Product(ViewerCommand::NotesLarger))
+    {
+        run(&mut h, Command::Product(ViewerCommand::NotesLarger));
     }
     assert_eq!(size(&h), 58.0);
 }
@@ -248,7 +263,7 @@ fn the_notes_grow_and_shrink_within_their_bounds() {
 #[test]
 fn the_last_slide_shows_the_end_of_the_show_next_and_no_notes() {
     let mut h = presenter("presenter-last");
-    assert!(run(&mut h, Command::Next));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert_eq!(
         h.state().viewer.showing(),
         Some(1),
@@ -259,7 +274,7 @@ fn the_last_slide_shows_the_end_of_the_show_next_and_no_notes() {
     h.get_by_label("이 슬라이드에는 발표자 노트가 없습니다.");
     clock_at_zero(&mut h);
     h.snapshot("presenter_last");
-    assert!(run(&mut h, Command::Next));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert_eq!(h.state().viewer.showing(), None, "the end screen");
     h.get_by_label("쇼 끝");
 }
@@ -280,7 +295,7 @@ fn a_press_on_the_strip_goes_to_its_slide_hidden_too() {
 #[test]
 fn the_displays_swap_and_the_slide_show_alone_takes_its_display() {
     let mut h = presenter("presenter-swap");
-    assert!(run(&mut h, Command::SwapDisplays));
+    assert!(run(&mut h, Command::Product(ViewerCommand::SwapDisplays)));
     assert_eq!(
         h.state().viewer.show_screens(),
         Some(Screens {
@@ -288,11 +303,15 @@ fn the_displays_swap_and_the_slide_show_alone_takes_its_display() {
             audience: 0
         })
     );
-    assert!(run(&mut h, Command::Next));
-    assert!(run(&mut h, Command::UseSlideShow));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
+    assert!(run(&mut h, Command::Product(ViewerCommand::UseSlideShow)));
     assert_eq!(h.state().viewer.view(), View::Show);
     assert_eq!(h.state().viewer.showing(), Some(1), "the show runs on");
-    assert!(!h.state().viewer.enabled(Command::SwapDisplays));
+    assert!(
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::SwapDisplays))
+    );
 }
 
 #[test]
@@ -300,7 +319,7 @@ fn a_show_starts_with_the_presenter_view_on_two_displays_as_the_settings_say() {
     let ctx = Context::default();
     let dir = scratch("presenter-start");
     let mut v = opened(&dir, TWO);
-    assert!(v.run(&ctx, Command::FromStart));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::FromStart)));
     assert_eq!(
         v.view(),
         View::Presenter,
@@ -308,7 +327,7 @@ fn a_show_starts_with_the_presenter_view_on_two_displays_as_the_settings_say() {
     );
     v.end_show();
     v.change_settings(|s| s.presenter_view = false);
-    assert!(v.run(&ctx, Command::FromStart));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::FromStart)));
     assert_eq!(
         v.view(),
         View::Show,
@@ -323,7 +342,7 @@ fn a_show_starts_with_the_presenter_view_on_two_displays_as_the_settings_say() {
     );
     v.end_show();
     v.change_settings(|s| s.show_display = ShowDisplay::Named("Built-in Retina Display".into()));
-    assert!(v.run(&ctx, Command::Presenter));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::Presenter)));
     assert_eq!(
         v.show_screens(),
         Some(Screens {
@@ -334,7 +353,7 @@ fn a_show_starts_with_the_presenter_view_on_two_displays_as_the_settings_say() {
     );
     v.end_show();
     let mut one = opened(&scratch("presenter-start-one"), ONE);
-    assert!(one.run(&ctx, Command::FromStart));
+    assert!(one.run(&ctx, Command::Product(ViewerCommand::FromStart)));
     assert_eq!(one.view(), View::Show, "one display: the show alone");
     assert_eq!(one.show_screens(), None);
 }
@@ -355,11 +374,11 @@ fn with_the_black_end_off_the_show_ends_after_its_last_slide() {
     let ctx = Context::default();
     let mut v = opened(&scratch("presenter-black-off"), ONE);
     v.change_settings(|s| s.end_black = false);
-    assert!(v.run(&ctx, Command::FromStart));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::FromStart)));
     let mut h = drawn(v, (1280.0, 800.0));
-    assert!(run(&mut h, Command::Next));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert_eq!(h.state().viewer.showing(), Some(1));
-    assert!(run(&mut h, Command::Next));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert_eq!(
         h.state().viewer.view(),
         View::Normal,
@@ -478,8 +497,8 @@ fn the_all_slides_button_opens_the_grid_in_the_presenter_view_and_a_slide_presse
 #[test]
 fn the_black_and_white_screens_cover_the_slide_shown_in_the_presenter_view_until_pressed() {
     for (command, name) in [
-        (Command::BlackScreen, "검은 화면"),
-        (Command::WhiteScreen, "흰 화면"),
+        (Command::Product(ViewerCommand::BlackScreen), "검은 화면"),
+        (Command::Product(ViewerCommand::WhiteScreen), "흰 화면"),
     ] {
         let mut h = presenter("presenter-cover");
         assert!(run(&mut h, command));
@@ -497,7 +516,7 @@ fn the_black_and_white_screens_cover_the_slide_shown_in_the_presenter_view_until
 #[test]
 fn the_cover_leaves_the_presenter_views_tools_pressable() {
     let mut h = presenter("presenter-cover-tools");
-    assert!(run(&mut h, Command::BlackScreen));
+    assert!(run(&mut h, Command::Product(ViewerCommand::BlackScreen)));
     h.get_by_label(&text(VIEWER_COMMAND_NEXT)).click();
     h.run();
     h.get_by_label("슬라이드 2/3");
@@ -507,7 +526,7 @@ fn the_cover_leaves_the_presenter_views_tools_pressable() {
 fn the_black_screen_covers_the_slide_shown_in_the_presenter_view_snapshot() {
     let frame = "뷰어 · 발표자 보기 · 검은 화면";
     let mut h = presenter_of_frames("presenter-black", frame);
-    assert!(run(&mut h, Command::BlackScreen));
+    assert!(run(&mut h, Command::Product(ViewerCommand::BlackScreen)));
     h.get_by_label("검은 화면");
     support::board::hold(&mut h, frame, &presenter_options());
     clock_at_zero(&mut h);

@@ -6,6 +6,7 @@ use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use support::Framed;
 use support::draw::{drawing, run, traces, until};
 use support::pointer::{drag, line};
@@ -62,11 +63,16 @@ fn two_picked(name: &str) -> Harness<'static, Framed> {
     drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
     until(&mut h, |v| traces(v) == [2]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     let on = |y: f32| slide.min + vec2(0.4 * slide.width(), (y + 0.002) * slide.height());
     press(&mut h, on(0.3), Modifiers::NONE);
     press(&mut h, on(0.6), Modifiers::SHIFT);
-    assert!(h.state().viewer.enabled(Command::DeleteInk), "picked");
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk)),
+        "picked"
+    );
     // Between the strokes, inside the box around both: the picking stays.
     secondary_press(&mut h, on(0.45));
     h
@@ -100,7 +106,7 @@ fn a_colour_given_to_picked_strokes_is_one_edit() {
     let now = brushes(&h);
     assert_eq!(now[0].0, now[1].0, "one colour on both strokes");
     assert_eq!(now[0].1, start[0].1, "the colour leaves the width");
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     wait(&mut h, "one undo did not take the colour back", |b| {
         b == start.as_slice()
     });
@@ -121,7 +127,7 @@ fn a_width_given_to_picked_strokes_is_one_edit() {
     let now = brushes(&h);
     assert_eq!(now[0].1, now[1].1, "one width on both strokes");
     assert_eq!(now[0].0, start[0].0, "the width leaves the colour");
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     wait(&mut h, "one undo did not take the width back", |b| {
         b == start.as_slice()
     });
@@ -146,10 +152,15 @@ fn sizing_picked_strokes_is_one_edit_at_the_release() {
     drag(&mut h, &line(slide, 0.2, 0.5, 0.3));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     let on_stroke = slide.min + vec2(0.35 * slide.width(), 0.302 * slide.height());
     press(&mut h, on_stroke, Modifiers::NONE);
-    assert!(h.state().viewer.enabled(Command::DeleteInk), "picked");
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk)),
+        "picked"
+    );
     let (start, fx, fy) = far_end(&h).expect("a stroke");
     let corner = slide.min + vec2(fx as f32 * slide.width(), fy as f32 * slide.height());
     let to = corner + vec2(80.0, 40.0);
@@ -173,7 +184,7 @@ fn sizing_picked_strokes_is_one_edit_at_the_release() {
         h.step();
     }
     assert!(far_end(&h).unwrap().0 > start, "the stroke grew");
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while far_end(&h).is_some_and(|f| f.0 != start) {
         assert!(
@@ -199,7 +210,7 @@ fn the_pointer_over_the_slide_is_a_crosshair_while_the_pen_is_on() {
         egui::CursorIcon::Crosshair,
         "the pen is on"
     );
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     h.event(Event::PointerMoved(over + vec2(3.0, 0.0)));
     h.step();
     assert_ne!(
@@ -217,7 +228,7 @@ fn a_handle_is_grabbed_where_the_button_went_down_whatever_the_first_move() {
     drag(&mut h, &line(slide, 0.2, 0.5, 0.3));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     let on_stroke = slide.min + vec2(0.35 * slide.width(), 0.302 * slide.height());
     press(&mut h, on_stroke, Modifiers::NONE);
     let (start, fx, fy) = far_end(&h).expect("a stroke");

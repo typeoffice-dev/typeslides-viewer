@@ -40,6 +40,7 @@ use slideglance_session::Opening as OpenTarget;
 use typecore_session::Session;
 
 use crate::commands::Command;
+use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::keys;
 use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
@@ -48,6 +49,7 @@ use crate::recent::{
 use crate::refusal::{OpenRefusal, is_pptx_extension};
 use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
+use typecore_commands::CoreCommand;
 
 /// The start page's rows written in one language on one day.
 struct Written {
@@ -216,16 +218,24 @@ impl Viewer {
         let texts = start_texts(&self.l10n);
         let mut page = StartPage::new(&self.look, &self.l10n, entries, &texts);
         // 「새 창에서 열기」 is a row's shortcut menu where the app opens windows.
-        if self.enabled(Command::OpenInNewWindow) {
-            page = page.row_menu(self.l10n.text(Command::OpenInNewWindow.spec().label));
+        if self.enabled(Command::Product(ViewerCommand::OpenInNewWindow)) {
+            page = page.row_menu(
+                self.l10n.text(
+                    Command::Product(ViewerCommand::OpenInNewWindow)
+                        .spec()
+                        .label,
+                ),
+            );
         }
         match page.show(ui) {
             Some(StartAction::Browse) => {
                 let ctx = ui.ctx().clone();
-                self.run(&ctx, Command::Open);
+                self.run(&ctx, Command::Core(CoreCommand::Open));
             }
             Some(StartAction::Open(index)) => self.open_recent(index),
-            Some(StartAction::RowMenu(index)) if self.enabled(Command::OpenInNewWindow) => {
+            Some(StartAction::RowMenu(index))
+                if self.enabled(Command::Product(ViewerCommand::OpenInNewWindow)) =>
+            {
                 self.open_recent_in_new_window(index);
             }
             // The viewer's page has no new presentation row.

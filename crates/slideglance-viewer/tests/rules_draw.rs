@@ -10,6 +10,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_RULER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PEN,
     VIEWER_SIGNATURE_DROPPED,
@@ -65,14 +66,14 @@ fn the_slide_area_names_the_tool_and_the_strokes_it_holds() {
     until(&mut h, |v| traces(v) == [1]);
     settle(&mut h, |s| &s.viewer);
     area(&h, VIEWER_DRAW_AREA_PEN, 1);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     area(&h, VIEWER_DRAW_AREA_HIGHLIGHTER, 1);
     assert!(
         h.query_by_label(&plain_name(1)).is_none(),
         "with a tool on the slide is not named as with none"
     );
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v).is_empty());
     settle(&mut h, |s| &s.viewer);
     area(&h, VIEWER_DRAW_AREA_PEN, 0);
@@ -111,7 +112,7 @@ fn a_drawing_tool_drops_the_selection_and_takes_the_press_from_the_element() {
         "with no tool the press selects the element"
     );
 
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     assert_eq!(
         viewer_selected(&h),
         0,
@@ -125,7 +126,7 @@ fn a_drawing_tool_drops_the_selection_and_takes_the_press_from_the_element() {
         "with the pen on the press selects nothing"
     );
 
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     let slide = h.get_by_label(&plain_name(1)).rect();
     press_on_slide(&mut h, slide, BELOW_WORDS);
     assert_eq!(
@@ -180,7 +181,10 @@ fn a_page_over_the_window_leaves_the_tool_on_and_takes_no_stroke() {
         slideglance_viewer::settings::Section::General,
     ));
     h.run();
-    assert!(viewer(&h).checked(Command::Pen), "the tool stays on");
+    assert!(
+        viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
+        "the tool stays on"
+    );
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     wait(&mut h);
     assert!(traces(viewer(&h)).is_empty(), "the page took no stroke");
@@ -188,7 +192,7 @@ fn a_page_over_the_window_leaves_the_tool_on_and_takes_no_stroke() {
     h.run();
     assert_eq!(viewer(&h).page(), None);
     assert!(
-        viewer(&h).checked(Command::Pen),
+        viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
         "the tool is on after the page"
     );
     settle(&mut h, |s| &s.viewer);
@@ -216,8 +220,8 @@ fn ruler(h: &Harness<'static, Framed>) -> Option<(Rect, f64)> {
 #[test]
 fn the_ruler_stays_across_slides_and_goes_with_the_ink_bar() {
     let (mut h, _, _) = drawing("rules-draw-ruler");
-    run(&mut h, Command::Ruler);
-    assert!(viewer(&h).checked(Command::Ruler));
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::Ruler)));
     let before = ruler(&h).expect("the ruler is on the slide").0;
     for slide in [1, 2, 0] {
         h.state_mut().viewer.go_to(slide);
@@ -228,10 +232,10 @@ fn the_ruler_stays_across_slides_and_goes_with_the_ink_bar() {
             "slide {slide}"
         );
     }
-    run(&mut h, Command::InkBar);
-    assert!(!viewer(&h).checked(Command::InkBar));
+    run(&mut h, Command::Product(ViewerCommand::InkBar));
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::InkBar)));
     assert!(
-        !viewer(&h).checked(Command::Ruler),
+        !viewer(&h).checked(Command::Product(ViewerCommand::Ruler)),
         "the ruler went with the bar"
     );
     assert!(ruler(&h).is_none());
@@ -257,7 +261,7 @@ fn wheel_at(h: &mut Harness<'static, Framed>, at: egui::Pos2, dy: f32) {
 #[test]
 fn the_wheel_over_the_ruler_turns_the_ruler_and_no_slide() {
     let (mut h, _, slide) = drawing("rules-draw-ruler-wheel");
-    run(&mut h, Command::Ruler);
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
     let (body, angle) = ruler(&h).expect("the ruler is on the slide");
     // A point of the slide the ruler is not over.
     let off = pos2(slide.center().x, slide.min.y + 8.0);
@@ -289,7 +293,7 @@ fn a_warning_of_a_write_is_told_in_a_bar_and_the_tool_stays_on() {
     let mut h = framed(opened, Language::Korean, WINDOW);
     settle(&mut h, |s| &s.viewer);
     let slide = h.get_by_label(&plain_name(1)).rect();
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| v.bar().is_some());
     let bar = viewer(&h).bar().expect("a bar");
@@ -297,8 +301,11 @@ fn a_warning_of_a_write_is_told_in_a_bar_and_the_tool_stays_on() {
         (bar.kind, bar.message.key),
         (MessageKind::Warning, VIEWER_SIGNATURE_DROPPED)
     );
-    assert!(viewer(&h).checked(Command::Pen), "the tool is still on");
-    assert!(viewer(&h).checked(Command::Draw));
+    assert!(
+        viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
+        "the tool is still on"
+    );
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::Draw)));
 }
 
 /// The ink tools bar covers the slide, so a stroke cannot start under it: a drag that starts on
@@ -306,7 +313,10 @@ fn a_warning_of_a_write_is_told_in_a_bar_and_the_tool_stays_on() {
 #[test]
 fn a_stroke_cannot_start_under_the_bar() {
     let (mut h, _, slide) = drawing("rules-draw-under-bar");
-    let pen = l10n().text(Command::Pen.spec().label).as_str().to_owned();
+    let pen = l10n()
+        .text(Command::Product(ViewerCommand::Pen).spec().label)
+        .as_str()
+        .to_owned();
     let button = h.get_by_label(&pen).rect();
     assert!(
         slide.contains(button.center()),

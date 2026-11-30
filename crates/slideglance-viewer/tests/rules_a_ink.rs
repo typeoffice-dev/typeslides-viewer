@@ -5,8 +5,10 @@ mod support;
 
 use egui::Context;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{View, Viewer};
 use support::draw::opened;
+use typecore_commands::CoreCommand;
 
 fn run(v: &mut Viewer, command: Command) -> bool {
     let ctx = Context::default();
@@ -18,28 +20,55 @@ fn run(v: &mut Viewer, command: Command) -> bool {
 #[test]
 fn draw_opens_the_bar_turns_on_the_last_tool_and_a_second_press_turns_it_off() {
     let (mut v, _) = opened("rules-a-draw-toggle");
-    assert!(!v.checked(Command::Draw) && !v.checked(Command::InkBar));
-    assert!(run(&mut v, Command::Draw));
-    assert!(v.checked(Command::Draw), "the tool is on");
-    assert!(v.checked(Command::InkBar), "the bar opened");
-    assert!(v.checked(Command::Pen), "the first tool is the pen");
-    assert!(run(&mut v, Command::Highlighter));
-    assert!(v.checked(Command::Highlighter));
-    assert!(run(&mut v, Command::Draw));
-    assert!(!v.checked(Command::Draw), "pressed with a tool on: off");
-    assert!(v.checked(Command::InkBar), "and the bar stays");
-    assert!(run(&mut v, Command::Draw));
-    assert!(v.checked(Command::Highlighter), "the last tool used");
-    assert!(!v.checked(Command::Pen));
+    assert!(
+        !v.checked(Command::Product(ViewerCommand::Draw))
+            && !v.checked(Command::Product(ViewerCommand::InkBar))
+    );
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(
+        v.checked(Command::Product(ViewerCommand::Draw)),
+        "the tool is on"
+    );
+    assert!(
+        v.checked(Command::Product(ViewerCommand::InkBar)),
+        "the bar opened"
+    );
+    assert!(
+        v.checked(Command::Product(ViewerCommand::Pen)),
+        "the first tool is the pen"
+    );
+    assert!(run(&mut v, Command::Product(ViewerCommand::Highlighter)));
+    assert!(v.checked(Command::Product(ViewerCommand::Highlighter)));
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(
+        !v.checked(Command::Product(ViewerCommand::Draw)),
+        "pressed with a tool on: off"
+    );
+    assert!(
+        v.checked(Command::Product(ViewerCommand::InkBar)),
+        "and the bar stays"
+    );
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(
+        v.checked(Command::Product(ViewerCommand::Highlighter)),
+        "the last tool used"
+    );
+    assert!(!v.checked(Command::Product(ViewerCommand::Pen)));
     // A bar already open is left as it is.
-    assert!(run(&mut v, Command::Draw));
-    assert!(run(&mut v, Command::Draw));
-    assert!(v.checked(Command::InkBar));
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(v.checked(Command::Product(ViewerCommand::InkBar)));
     // Closing the bar turns the tool off; 「그리기」 opens it again.
-    assert!(run(&mut v, Command::InkBar));
-    assert!(!v.checked(Command::InkBar) && !v.checked(Command::Draw));
-    assert!(run(&mut v, Command::Draw));
-    assert!(v.checked(Command::InkBar) && v.checked(Command::Draw));
+    assert!(run(&mut v, Command::Product(ViewerCommand::InkBar)));
+    assert!(
+        !v.checked(Command::Product(ViewerCommand::InkBar))
+            && !v.checked(Command::Product(ViewerCommand::Draw))
+    );
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(
+        v.checked(Command::Product(ViewerCommand::InkBar))
+            && v.checked(Command::Product(ViewerCommand::Draw))
+    );
 }
 
 /// Going to a view other than the normal one, or opening another presentation, turns the tool
@@ -47,22 +76,37 @@ fn draw_opens_the_bar_turns_on_the_last_tool_and_a_second_press_turns_it_off() {
 #[test]
 fn leaving_the_normal_view_or_opening_another_presentation_turns_the_tool_off_and_keeps_the_bar() {
     let (mut v, file) = opened("rules-a-draw-leave");
-    assert!(run(&mut v, Command::Draw));
-    assert!(run(&mut v, Command::Ruler));
-    assert!(v.checked(Command::Ruler));
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
+    assert!(run(&mut v, Command::Product(ViewerCommand::Ruler)));
+    assert!(v.checked(Command::Product(ViewerCommand::Ruler)));
     v.set_view(View::Reading);
     v.set_view(View::Normal);
-    assert!(!v.checked(Command::Draw), "the tool went off");
-    assert!(!v.checked(Command::Ruler), "the ruler went with it");
-    assert!(v.checked(Command::InkBar), "the bar stays open");
+    assert!(
+        !v.checked(Command::Product(ViewerCommand::Draw)),
+        "the tool went off"
+    );
+    assert!(
+        !v.checked(Command::Product(ViewerCommand::Ruler)),
+        "the ruler went with it"
+    );
+    assert!(
+        v.checked(Command::Product(ViewerCommand::InkBar)),
+        "the bar stays open"
+    );
     // Another presentation.
-    assert!(run(&mut v, Command::Draw));
+    assert!(run(&mut v, Command::Product(ViewerCommand::Draw)));
     let other = file.with_file_name("other.pptx");
     std::fs::copy(&file, &other).unwrap();
     v.open_path(&other);
     support::opened(&mut v);
-    assert!(!v.checked(Command::Draw), "the tool went off");
-    assert!(v.checked(Command::InkBar), "the bar stays open");
+    assert!(
+        !v.checked(Command::Product(ViewerCommand::Draw)),
+        "the tool went off"
+    );
+    assert!(
+        v.checked(Command::Product(ViewerCommand::InkBar)),
+        "the bar stays open"
+    );
 }
 
 // ---- the normal view's ink, driven through the window ----
@@ -165,39 +209,50 @@ fn stroke(h: &mut Harness<'static, Framed>, slide: Rect, y: f32, x0: f32, x1: f3
 fn shift_adds_and_takes_strokes_and_the_reach_is_three_points() {
     let (mut h, _, slide) = drawing("rules-a-ink-shift");
     stroke(&mut h, slide, 0.3, 0.2, 0.6, 1);
-    run_h(&mut h, Command::Highlighter);
+    run_h(&mut h, Command::Product(ViewerCommand::Highlighter));
     stroke(&mut h, slide, 0.6, 0.2, 0.6, 2);
-    run_h(&mut h, Command::PenOff);
+    run_h(&mut h, Command::Product(ViewerCommand::PenOff));
     let first = on(slide, 0.4, 0.304);
     let second = on(slide, 0.4, 0.604);
-    let picked = |h: &Harness<'static, Framed>| h.state().viewer.enabled(Command::DeleteInk);
+    let picked = |h: &Harness<'static, Framed>| {
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk))
+    };
     // The reach is 3 pt of the slide, 4 slide pixels, past the stroke's own width (about 3
     // pixels either side of the line).
     let pixel = slide.width() / 1280.0;
     let picks_at = |h: &mut Harness<'static, Framed>, pixels: f32| {
         // A tool turned on and off lets go of the picked strokes.
-        run_h(h, Command::Draw);
-        run_h(h, Command::PenOff);
-        assert!(!h.state().viewer.enabled(Command::DeleteInk), "cleared");
+        run_h(h, Command::Product(ViewerCommand::Draw));
+        run_h(h, Command::Product(ViewerCommand::PenOff));
+        assert!(
+            !h.state()
+                .viewer
+                .enabled(Command::Product(ViewerCommand::DeleteInk)),
+            "cleared"
+        );
         press(h, first + vec2(0.0, pixels * pixel), Modifiers::NONE);
-        h.state().viewer.enabled(Command::DeleteInk)
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk))
     };
     assert!(picks_at(&mut h, 3.0), "3 slide pixels from the stroke");
     assert!(!picks_at(&mut h, 12.0), "12 slide pixels from the stroke");
-    run_h(&mut h, Command::Draw);
-    run_h(&mut h, Command::PenOff);
+    run_h(&mut h, Command::Product(ViewerCommand::Draw));
+    run_h(&mut h, Command::Product(ViewerCommand::PenOff));
     press(&mut h, first, Modifiers::NONE);
     assert!(picked(&h), "on the stroke");
     press(&mut h, second, Modifiers::SHIFT);
-    run_h(&mut h, Command::DeleteInk);
+    run_h(&mut h, Command::Product(ViewerCommand::DeleteInk));
     wait(&mut h, "both strokes go", |h| inks(h).is_empty());
-    run_h(&mut h, Command::UndoInk);
+    run_h(&mut h, Command::Product(ViewerCommand::UndoInk));
     wait(&mut h, "one undo brings both back", |h| inks(h).len() == 2);
     // ⇧ on a picked stroke takes it from the picking.
     press(&mut h, first, Modifiers::NONE);
     press(&mut h, second, Modifiers::SHIFT);
     press(&mut h, first, Modifiers::SHIFT);
-    run_h(&mut h, Command::DeleteInk);
+    run_h(&mut h, Command::Product(ViewerCommand::DeleteInk));
     wait(&mut h, "the second stroke goes", |h| inks(h).len() == 1);
     let left = inks(&h);
     assert!(
@@ -214,14 +269,14 @@ fn a_pasted_stroke_is_offset_and_new_with_the_time_of_the_paste() {
     let (mut h, _, slide) = drawing("rules-a-ink-paste");
     stroke(&mut h, slide, 0.3, 0.2, 0.6, 1);
     let drawn_at = inks(&h)[0][0].0.expect("a drawn stroke has its time");
-    run_h(&mut h, Command::Highlighter);
+    run_h(&mut h, Command::Product(ViewerCommand::Highlighter));
     stroke(&mut h, slide, 0.6, 0.2, 0.6, 2);
-    run_h(&mut h, Command::PenOff);
+    run_h(&mut h, Command::Product(ViewerCommand::PenOff));
     let before = inks(&h);
     press(&mut h, on(slide, 0.4, 0.302), Modifiers::NONE);
     press(&mut h, on(slide, 0.4, 0.602), Modifiers::SHIFT);
     std::thread::sleep(std::time::Duration::from_millis(30));
-    run_h(&mut h, Command::Copy);
+    run_h(&mut h, Command::Core(CoreCommand::Copy));
     secondary_press(&mut h, on(slide, 0.4, 0.45));
     h.get_by_label("잉크 붙여넣기").click();
     h.run();
@@ -257,7 +312,7 @@ fn times(h: &Harness<'static, Framed>) -> Vec<Option<f64>> {
 fn edits_keep_the_time_a_stroke_was_drawn_at() {
     let (mut h, _, slide) = drawing("rules-a-ink-time");
     stroke(&mut h, slide, 0.3, 0.2, 0.6, 1);
-    run_h(&mut h, Command::PenOff);
+    run_h(&mut h, Command::Product(ViewerCommand::PenOff));
     let drawn = times(&h);
     assert!(drawn[0].is_some(), "a drawn stroke has its time");
     let on_stroke = on(slide, 0.4, 0.302);
@@ -288,7 +343,7 @@ fn edits_keep_the_time_a_stroke_was_drawn_at() {
     wait(&mut h, "the move lands", |h| first_x(h) != x0);
     assert_eq!(times(&h), drawn, "a move keeps the time");
     // The part eraser across the stroke leaves two strokes, each with the time of the one.
-    run_h(&mut h, Command::PartEraser);
+    run_h(&mut h, Command::Product(ViewerCommand::PartEraser));
     let across = line(slide, 0.5, 0.5, 0.3);
     let mid = on(
         slide,
@@ -338,7 +393,7 @@ fn slide_area(h: &Harness<'static, Framed>) -> Rect {
 #[test]
 fn the_bars_stand_eight_points_inside_the_slide_area_and_cover_nothing_beside_it() {
     let (mut h, _, _) = drawing("rules-a-bars-area");
-    run_h(&mut h, Command::ViewBar);
+    run_h(&mut h, Command::Product(ViewerCommand::ViewBar));
     // The pane starts where the slide list ends and at the slide's top.
     let list_right = support::KITTEST_MARGIN + slideglance_panels::tokens::window::SLIDE_LIST_WIDTH;
     let top = slide_area(&h).top();
@@ -385,8 +440,8 @@ fn the_bars_stand_eight_points_inside_the_slide_area_and_cover_nothing_beside_it
 #[test]
 fn the_view_bar_buttons_run_the_commands_of_the_command_table() {
     let (mut h, _, _) = drawing("rules-a-view-bar");
-    run_h(&mut h, Command::PenOff);
-    run_h(&mut h, Command::ViewBar);
+    run_h(&mut h, Command::Product(ViewerCommand::PenOff));
+    run_h(&mut h, Command::Product(ViewerCommand::ViewBar));
     let slide = |h: &Harness<'static, Framed>| h.state().viewer.slide();
     assert_eq!(slide(&h), 0);
     // Below the window's tool bar, whose buttons carry some of the same names; the status bar
@@ -444,7 +499,7 @@ fn eraser_frame(
     h.state_mut()
         .viewer
         .change_settings(|s| s.eraser_size = size);
-    run_h(&mut h, Command::PartEraser);
+    run_h(&mut h, Command::Product(ViewerCommand::PartEraser));
     h.event(Event::PointerMoved(slide.center()));
     h.run();
     (

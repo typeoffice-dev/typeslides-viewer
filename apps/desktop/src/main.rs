@@ -320,12 +320,13 @@ mod desktop {
 mod tests {
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::window_place::WindowPlaces;
+    use typecore_commands::CoreCommand;
 
     /// The window answers 「열기」 with its dialog, so the command runs from the start.
     #[test]
     fn the_desktop_viewer_answers_open() {
         let (viewer, _) = super::desktop::viewer(false, None);
-        assert!(viewer.enabled(Command::Open));
+        assert!(viewer.enabled(Command::Core(CoreCommand::Open)));
     }
 
     /// The window carries the SlideGlance icon, so eframe sets it as the app's icon in place of

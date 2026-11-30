@@ -26,6 +26,7 @@ use slideglance_viewer::keys::VIEWER_REFRESH_UPDATED;
 use slideglance_viewer::{Viewer, resources};
 use support::export::RecordingHost;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -168,7 +169,7 @@ fn variants_export_snapshot() {
     let (mut v, _) = opened("variants-export-shot", true);
     v.set_variant(language("en"));
     until(&ctx, &mut v, |v| v.variant() == Some(&language("en")));
-    assert!(v.run(&ctx, Command::ExportPdf));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
     let mut h = harness(v, Language::Korean);
     h.get_by_label_contains("보는 문서 변형으로 내보냅니다(English).");
     h.snapshot("variants_export");
@@ -190,7 +191,9 @@ fn every_variants_frame_fits_in_every_language() {
         pseudo::assert_fits(h.output(), screen, &format!("variant list, {lang:?}"));
         h.key_press(egui::Key::Escape);
         h.run();
-        h.state_mut().viewer.run(&ctx, Command::ExportPdf);
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Core(CoreCommand::ExportPdf));
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("export dialog, {lang:?}"));
     });

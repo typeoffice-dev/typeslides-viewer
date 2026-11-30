@@ -14,6 +14,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use image::RgbaImage;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};
@@ -282,11 +283,10 @@ fn a_press_selects_the_same_element_and_copy_gives_the_same_words() {
         let at = on_slide(h, LINE);
         press_at(h, at);
         let ctx = h.ctx.clone();
-        assert!(
-            h.state_mut()
-                .viewer
-                .run(&ctx, slideglance_viewer::commands::Command::CopyText)
-        );
+        assert!(h.state_mut().viewer.run(
+            &ctx,
+            slideglance_viewer::commands::Command::Product(ViewerCommand::CopyText)
+        ));
         h.step();
         copies.push((h.state().viewer.frame_state().selection, copied(h)));
         h.run();
@@ -390,8 +390,14 @@ fn the_hidden_slides_are_the_same_and_a_show_of_them_follows() {
     for h in [&mut framed, &mut bare] {
         let ctx = h.ctx.clone();
         let viewer = &mut h.state_mut().viewer;
-        assert!(viewer.run(&ctx, slideglance_viewer::commands::Command::ShowHidden));
-        assert!(viewer.run(&ctx, slideglance_viewer::commands::Command::FromStart));
+        assert!(viewer.run(
+            &ctx,
+            slideglance_viewer::commands::Command::Product(ViewerCommand::ShowHidden)
+        ));
+        assert!(viewer.run(
+            &ctx,
+            slideglance_viewer::commands::Command::Product(ViewerCommand::FromStart)
+        ));
         h.run();
         settle(h);
         key(h, Key::End);
@@ -433,9 +439,10 @@ fn transitions_and_animations_are_drawn_alike_frame_by_frame() {
     for round in 0..6 {
         for h in [&mut framed, &mut bare] {
             let ctx = h.ctx.clone();
-            h.state_mut()
-                .viewer
-                .run(&ctx, slideglance_viewer::commands::Command::Next);
+            h.state_mut().viewer.run(
+                &ctx,
+                slideglance_viewer::commands::Command::Product(ViewerCommand::Next),
+            );
         }
         // The show moves through a step's animation or a slide's transition frame by frame.
         for step in 0..14 {

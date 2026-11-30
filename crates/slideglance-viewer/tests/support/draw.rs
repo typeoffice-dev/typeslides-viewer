@@ -9,6 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
@@ -76,8 +77,12 @@ pub fn drawing(name: &str) -> (Harness<'static, Framed>, PathBuf, Rect) {
     let mut h = framed(v, Language::Korean, WINDOW);
     super::settle(&mut h, |s| &s.viewer);
     let slide = slide_rect(&h);
-    run(&mut h, Command::Draw);
-    assert!(h.state().viewer.checked(Command::Draw));
+    run(&mut h, Command::Product(ViewerCommand::Draw));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw))
+    );
     (h, file, slide)
 }
 

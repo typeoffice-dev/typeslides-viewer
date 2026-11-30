@@ -9,6 +9,7 @@ use egui::{Key, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::{View, resources};
 use support::Framed;
 use support::settle;
@@ -52,7 +53,10 @@ fn a_typed_number_reaches_the_hidden_slide() {
 /// further: the show stays on its slide.
 #[test]
 fn any_key_or_press_over_a_blank_screen_only_uncovers_the_slide() {
-    for command in [Command::BlackScreen, Command::WhiteScreen] {
+    for command in [
+        Command::Product(ViewerCommand::BlackScreen),
+        Command::Product(ViewerCommand::WhiteScreen),
+    ] {
         let mut h = shown("rules-keys-blank", 1);
         for pressed in [
             Some(Key::B),
@@ -77,9 +81,12 @@ fn any_key_or_press_over_a_blank_screen_only_uncovers_the_slide() {
             }
             assert_eq!(viewer(&h).view(), View::Show, "{what}: the show went on");
             assert_eq!(viewer(&h).showing(), Some(1), "{what}: the slide stayed");
-            let covered = [Command::BlackScreen, Command::WhiteScreen]
-                .into_iter()
-                .any(|c| viewer(&h).checked(c));
+            let covered = [
+                Command::Product(ViewerCommand::BlackScreen),
+                Command::Product(ViewerCommand::WhiteScreen),
+            ]
+            .into_iter()
+            .any(|c| viewer(&h).checked(c));
             assert!(!covered, "{what}: the cover went");
         }
     }
@@ -89,9 +96,12 @@ fn any_key_or_press_over_a_blank_screen_only_uncovers_the_slide() {
 /// again once the slide is back.
 #[test]
 fn no_show_bar_shows_over_a_blank_screen() {
-    let pen = name_of(Command::Laser);
-    let highlighter = name_of(Command::Highlighter);
-    for command in [Command::BlackScreen, Command::WhiteScreen] {
+    let pen = name_of(Command::Product(ViewerCommand::Laser));
+    let highlighter = name_of(Command::Product(ViewerCommand::Highlighter));
+    for command in [
+        Command::Product(ViewerCommand::BlackScreen),
+        Command::Product(ViewerCommand::WhiteScreen),
+    ] {
         let mut h = shown("rules-keys-blank-bars", 0);
         run(&mut h, command);
         point(&mut h, pos2(300.0, 300.0));
@@ -124,12 +134,12 @@ fn no_show_bar_shows_over_a_blank_screen() {
 fn the_more_options_menu_keeps_the_bar_past_its_rest() {
     let mut h = shown("rules-keys-more-menu", 0);
     point(&mut h, pos2(640.0, 360.0));
-    h.query_all_by_label(&name_of(Command::MoreOptions))
+    h.query_all_by_label(&name_of(Command::Product(ViewerCommand::MoreOptions)))
         .last()
         .expect("the show tools bar's 「기타 슬라이드 쇼 옵션」")
         .click();
     h.run();
-    let black = name_of(Command::BlackScreen);
+    let black = name_of(Command::Product(ViewerCommand::BlackScreen));
     let row = h.get_by_label(&black).rect().center();
     point(&mut h, row);
     for _ in 0..40 {
@@ -137,7 +147,8 @@ fn the_more_options_menu_keeps_the_bar_past_its_rest() {
     }
     assert!(h.query_by_label(&black).is_some(), "the open menu stays");
     assert!(
-        h.query_by_label(&name_of(Command::Laser)).is_some(),
+        h.query_by_label(&name_of(Command::Product(ViewerCommand::Laser)))
+            .is_some(),
         "the bar hid under its open menu"
     );
 }
@@ -178,11 +189,11 @@ fn chosen(h: &mut Harness<'static, Framed>) -> usize {
     key(h, Key::Enter);
     settle(h, |s| &s.viewer);
     assert!(
-        !viewer(h).checked(Command::AllSlides),
+        !viewer(h).checked(Command::Product(ViewerCommand::AllSlides)),
         "Return closed the grid"
     );
     let at = viewer(h).showing().expect("Return went to a slide");
-    run(h, Command::AllSlides);
+    run(h, Command::Product(ViewerCommand::AllSlides));
     settle(h, |s| &s.viewer);
     at
 }
@@ -193,7 +204,7 @@ fn chosen(h: &mut Harness<'static, Framed>) -> usize {
 #[test]
 fn the_grid_keys_move_the_selection_and_return_goes_to_it() {
     let mut h = long_show("rules-keys-grid", 0);
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     assert_eq!(chosen(&mut h), 0, "the selection starts on the slide shown");
     key(&mut h, Key::ArrowRight);

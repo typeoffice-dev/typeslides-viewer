@@ -33,6 +33,7 @@ use slideglance_viewer::keys::{
 };
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, deck_in, framed, framed_stepping, pptx_in, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::widgets::MessageKind;
 
@@ -141,16 +142,19 @@ fn select_words(h: &mut Harness<'static, Framed>) {
 #[test]
 fn a_press_selects_the_element_and_copy_takes_its_text() {
     let mut h = harness("select-element", Language::Korean);
-    assert!(!h.state().viewer.enabled(Command::Copy), "nothing selected");
+    assert!(
+        !h.state().viewer.enabled(Command::Core(CoreCommand::Copy)),
+        "nothing selected"
+    );
     assert_eq!(copy(&mut h), None);
     select_element(&mut h);
     assert_eq!(h.state().viewer.canvas().edit.selected.len(), 1);
-    assert!(h.state().viewer.enabled(Command::Copy));
+    assert!(h.state().viewer.enabled(Command::Core(CoreCommand::Copy)));
     assert_eq!(copy(&mut h).as_deref(), Some(NOTE));
     // A press on nothing clears the selection.
     let p = at(&h, 1200.0, 700.0);
     press(&mut h, p, PointerButton::Primary);
-    assert!(!h.state().viewer.enabled(Command::Copy));
+    assert!(!h.state().viewer.enabled(Command::Core(CoreCommand::Copy)));
 }
 
 #[test]
@@ -226,7 +230,7 @@ fn moving_to_another_slide_drops_the_selection() {
     select_element(&mut h);
     h.state_mut().viewer.go_to(1);
     h.run();
-    assert!(!h.state().viewer.enabled(Command::Copy));
+    assert!(!h.state().viewer.enabled(Command::Core(CoreCommand::Copy)));
 }
 
 #[test]
@@ -357,7 +361,7 @@ fn a_pasted_locator_goes_to_its_slide_and_selects_its_element() {
     assert_eq!(h.state().viewer.canvas().edit.selected, selected);
     assert_eq!(bar(&h), None, "a slide unchanged says nothing");
     assert!(
-        h.state().viewer.enabled(Command::Copy),
+        h.state().viewer.enabled(Command::Core(CoreCommand::Copy)),
         "the element is selected"
     );
     // A slide locator goes to the slide and selects nothing.
@@ -415,7 +419,9 @@ fn a_paste_into_a_text_field_is_left_to_it() {
     h.state_mut().viewer.go_to(2);
     h.run();
     let ctx = h.ctx.clone();
-    h.state_mut().viewer.run(&ctx, Command::Find);
+    h.state_mut()
+        .viewer
+        .run(&ctx, Command::Core(CoreCommand::Find));
     h.run();
     paste(&mut h, &slide);
     assert_eq!(h.state().viewer.slide(), 2, "the find field took the paste");

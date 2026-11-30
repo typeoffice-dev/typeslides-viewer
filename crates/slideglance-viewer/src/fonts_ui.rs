@@ -31,6 +31,7 @@ use crate::font_fetch::{After, FetchFailure, FontDownloads, FontPlace};
 use crate::font_store::FontStore;
 use crate::hosts::ViewerDialog;
 use crate::keys;
+use typecore_commands::CoreCommand;
 
 /// The answer to the question before a show or a PDF export that waits for font groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -490,7 +491,7 @@ impl Viewer {
         match self.frame.on {
             true => self.frame.pdf_ready = true,
             false => {
-                self.run(ctx, Command::ExportPdf);
+                self.run(ctx, Command::Core(CoreCommand::ExportPdf));
             }
         }
     }

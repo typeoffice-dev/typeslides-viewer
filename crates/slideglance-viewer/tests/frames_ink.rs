@@ -40,6 +40,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::settings::Edge;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, viewer_in};
@@ -189,7 +190,7 @@ fn pen_line(h: &mut Harness<'static, Framed>, x0: f32, x1: f32, y: f32) {
 
 /// Keeps the show's ink: ends the show and answers 「예」.
 fn keep(h: &mut Harness<'static, Framed>) {
-    run(h, Command::EndShow);
+    run(h, Command::Product(ViewerCommand::EndShow));
     h.get_by_label("예").click();
     h.run();
 }
@@ -200,11 +201,11 @@ fn the_show_s_ink_is_kept_in_the_file_and_its_prompt_drops_it_on_no() {
     let before = std::fs::read(&file).unwrap();
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.5);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     pen_line(&mut h, 0.2, 0.6, 0.7);
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     assert!(
         h.query_by_role_and_label(Role::Dialog, "잉크 주석을 유지하시겠습니까?")
             .is_some()
@@ -220,9 +221,9 @@ fn the_show_s_ink_is_kept_in_the_file_and_its_prompt_drops_it_on_no() {
     );
     // A show ended on 「아니요」 keeps nothing.
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.3);
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     h.get_by_label("아니요").click();
     h.run();
     assert_eq!(h.state().viewer.view(), View::Normal);
@@ -268,7 +269,7 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
     let (v, _) = opened("ink-replay");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.5, 0.3);
     pen_line(&mut h, 0.2, 0.5, 0.6);
     keep(&mut h);
@@ -281,7 +282,11 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
     assert!(whole > 500, "the saved ink is drawn: {whole}");
     // The replay asks a frame after frame, so the frames are stepped, not run to rest.
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
+    );
     h.step();
     let start = red_pixels(&mut h);
     assert!(
@@ -318,7 +323,11 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
         "{ended} of {whole}"
     );
     // Left alone, the replay runs its course and the slide's own ink takes its place.
-    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
+    );
     for _ in 0..16 {
         h.step();
     }
@@ -336,20 +345,30 @@ fn the_normal_view_replays_the_saved_ink_too() {
     let mut h = framed(v, Language::Korean, WINDOW);
     let ctx = h.ctx.clone();
     assert!(
-        !h.state().viewer.enabled(Command::InkReplay),
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::InkReplay)),
         "a slide with no ink has nothing to replay"
     );
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.5, 0.3);
     keep(&mut h);
     until(&mut h, |v| parts(v) == 1);
     support::settle(&mut h, |s| &s.viewer);
-    assert!(h.state().viewer.enabled(Command::InkReplay));
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::InkReplay))
+    );
     let slide = slide_rect(&h);
     let whole = red_in(&mut h, slide);
     assert!(whole > 100, "{whole}");
-    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
+    );
     h.step();
     let start = red_in(&mut h, slide);
     assert!(start < whole / 10, "{start} of {whole}");
@@ -368,9 +387,13 @@ fn a_stroke_started_beside_the_ruler_runs_along_its_edge() {
     let (v, _) = opened("ink-ruler");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::Ruler);
-    assert!(h.state().viewer.checked(Command::Ruler));
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Ruler))
+    );
     // The ruler stands level in the middle: its upper edge is at 0.455 of the slide's height.
     // A wavering stroke begun 0.012 above it comes out straight.
     let wavering: Vec<Pos2> = (0..=6)
@@ -392,8 +415,8 @@ fn a_stroke_away_from_the_ruler_is_drawn_as_it_is() {
     let (v, _) = opened("ink-ruler-away");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::Ruler);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
     let wavering: Vec<Pos2> = (0..=6)
         .map(|i| on_show(0.3 + 0.05 * i as f32, 0.2 + 0.02 * (i % 3) as f32))
         .collect();
@@ -411,8 +434,8 @@ fn keys_turn_the_ruler_and_a_press_on_its_body_moves_it() {
     let (v, _) = opened("ink-ruler-keys");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::Ruler);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
     let alt = Modifiers {
         alt: true,
         ..Modifiers::NONE
@@ -451,8 +474,8 @@ fn ruler_snapshot() {
     let (v, _) = opened("ink-ruler-frame");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::Ruler);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
     let alt_shift = Modifiers {
         alt: true,
         shift: true,
@@ -510,7 +533,7 @@ fn ruler_center(h: &Harness<'static, Framed>) -> Pos2 {
 
 /// Ends the show with no ink to keep: no prompt comes.
 fn keep_nothing(h: &mut Harness<'static, Framed>) {
-    run(h, Command::EndShow);
+    run(h, Command::Product(ViewerCommand::EndShow));
     assert!(h.query_by_label("잉크 주석을 유지하시겠습니까?").is_none());
     assert_eq!(h.state().viewer.view(), View::Normal);
 }
@@ -521,9 +544,9 @@ fn copying_picked_ink_puts_a_line_on_the_platform_s_clipboard() {
     let (v, _) = opened("ink-copy-line");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.3, 0.4, 0.3);
-    run(&mut h, Command::InkSelect);
+    run(&mut h, Command::Product(ViewerCommand::InkSelect));
     let ring = [
         on_show(0.25, 0.25),
         on_show(0.45, 0.25),
@@ -574,9 +597,9 @@ fn return_keeps_the_show_s_ink_as_the_prompt_s_default() {
     let (v, _) = opened("ink-keep-return");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.5);
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     assert!(
         h.query_by_role_and_label(Role::Dialog, "잉크 주석을 유지하시겠습니까?")
             .is_some()
@@ -596,7 +619,7 @@ fn a_picked_stroke_is_deleted_with_backspace_in_the_normal_view_and_comes_back_o
     let (v, _) = opened("ink-delete");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.5);
     keep(&mut h);
     until(&mut h, |v| parts(v) == 1);
@@ -608,13 +631,15 @@ fn a_picked_stroke_is_deleted_with_backspace_in_the_normal_view_and_comes_back_o
         Modifiers::NONE,
     );
     assert!(
-        h.state().viewer.enabled(Command::DeleteInk),
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk)),
         "the stroke is picked"
     );
     h.key_press(Key::Backspace);
     h.run();
     until(&mut h, |v| parts(v) == 0);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| parts(v) == 1);
 }
 
@@ -623,7 +648,7 @@ fn strokes_picked_together_move_in_one_edit() {
     let (v, _) = opened("ink-move");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.4, 0.4);
     pen_line(&mut h, 0.2, 0.4, 0.6);
     keep(&mut h);
@@ -656,7 +681,7 @@ fn strokes_picked_together_move_in_one_edit() {
         "and the second with it"
     );
     // One edit: one undo puts both back.
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| {
         v.presentation().is_some_and(|d| {
             slideglance_render::slide_inks(d, 0)[0].traces[0].points[0].x == first(&was[0], 0)
@@ -669,10 +694,10 @@ fn a_lasso_picks_the_strokes_it_holds_and_delete_takes_them_out() {
     let (v, _) = opened("ink-lasso");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.3, 0.4, 0.3);
     pen_line(&mut h, 0.6, 0.7, 0.7);
-    run(&mut h, Command::InkSelect);
+    run(&mut h, Command::Product(ViewerCommand::InkSelect));
     let ring = [
         on_show(0.25, 0.25),
         on_show(0.45, 0.25),
@@ -697,8 +722,8 @@ fn shape_recognition_makes_a_rough_box_a_rectangle_and_undo_takes_strokes_back()
     let (v, _) = opened("ink-shape");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::ShapeRecognition);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::ShapeRecognition));
     let corners = [
         (0.3, 0.3),
         (0.6, 0.31),
@@ -719,9 +744,9 @@ fn shape_recognition_makes_a_rough_box_a_rectangle_and_undo_takes_strokes_back()
     drag(&mut h, &points);
     // A second stroke, undone in the show and redone.
     pen_line(&mut h, 0.2, 0.4, 0.8);
-    run(&mut h, Command::UndoInk);
-    run(&mut h, Command::RedoInk);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
+    run(&mut h, Command::Product(ViewerCommand::RedoInk));
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     keep(&mut h);
     until(&mut h, |v| parts(v) == 1);
     let inks = slideglance_render::slide_inks(h.state().viewer.presentation().unwrap(), 0);
@@ -752,7 +777,7 @@ fn every_pointer_move_of_a_frame_reaches_the_stroke() {
     let (v, _) = opened("ink-moves-in-a-frame");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     let points: Vec<Pos2> = [
         (0.2, 0.3),
         (0.25, 0.35),
@@ -781,8 +806,8 @@ fn the_corners_of_a_rough_box_drawn_within_one_frame_make_it_a_rectangle() {
     let (v, _) = opened("ink-corners-in-a-frame");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::ShapeRecognition);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::ShapeRecognition));
     // The rough box of the shape test, its thirty-three samples all in one frame.
     let corners = [
         (0.3, 0.3),
@@ -843,7 +868,11 @@ fn the_ink_bar_folds_moves_closes_and_opens_again() {
     h.run();
     h.get_by_label("닫기").click();
     h.run();
-    assert!(!h.state().viewer.checked(Command::InkBar));
+    assert!(
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar))
+    );
     assert!(h.query_by_label("형광펜").is_none());
     // ⇧⌘I, as the platform the context reads gives ⌘.
     let mac = h.ctx.os() == egui::os::OperatingSystem::Mac;
@@ -857,7 +886,9 @@ fn the_ink_bar_folds_moves_closes_and_opens_again() {
     h.key_press_modifiers(chord, Key::I);
     h.run();
     assert!(
-        h.state().viewer.checked(Command::InkBar),
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar)),
         "⇧⌘I opens it again"
     );
 }
@@ -877,14 +908,24 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
     stir(&mut h);
-    assert!(h.state().viewer.checked(Command::InkBar));
-    assert!(h.state().viewer.checked(Command::ToolsBar));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar))
+    );
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::ToolsBar))
+    );
     h.get_by_label("기타 슬라이드 쇼 옵션").click();
     h.run();
     row(&h, "잉크 도구 막대").click();
     h.run();
     assert!(
-        !h.state().viewer.checked(Command::InkBar),
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar)),
         "closed by its row"
     );
     stir(&mut h);
@@ -893,7 +934,9 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     row(&h, "잉크 도구 막대").click();
     h.run();
     assert!(
-        h.state().viewer.checked(Command::InkBar),
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar)),
         "opened again by its row"
     );
     stir(&mut h);
@@ -902,7 +945,9 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     row(&h, "쇼 도구 막대").click();
     h.run();
     assert!(
-        !h.state().viewer.checked(Command::ToolsBar),
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::ToolsBar)),
         "closed by its row"
     );
 }
@@ -935,8 +980,12 @@ fn a_secondary_click_opens_the_more_options_menu_while_the_show_tools_bar_is_clo
         h.query_by_label("검은 화면").is_none(),
         "the bar is open: its button holds the menu"
     );
-    run(&mut h, Command::ToolsBar);
-    assert!(!h.state().viewer.checked(Command::ToolsBar));
+    run(&mut h, Command::Product(ViewerCommand::ToolsBar));
+    assert!(
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::ToolsBar))
+    );
     secondary_press(&mut h, on_show(0.5, 0.5));
     h.get_by_label("검은 화면");
     h.get_by_label("쇼 도구 막대");
@@ -948,7 +997,9 @@ fn a_secondary_click_opens_the_more_options_menu_while_the_show_tools_bar_is_clo
     h.get_by_label("쇼 도구 막대").click();
     h.run();
     assert!(
-        h.state().viewer.checked(Command::ToolsBar),
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::ToolsBar)),
         "a row of the menu opens the bar again"
     );
     assert!(
@@ -968,7 +1019,9 @@ fn the_picker_gives_the_pen_its_colour_and_keeps_it_in_the_settings() {
     h.get_by_label("파랑").click();
     h.run();
     assert!(
-        h.state().viewer.checked(Command::Pen),
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Pen)),
         "a colour picked draws with the pen"
     );
     assert_eq!(
@@ -1013,7 +1066,7 @@ fn two_bars_snapshot() {
     let (v, _) = opened("ink-two-bars");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.5);
     stir(&mut h);
     support::board::hold(
@@ -1061,9 +1114,9 @@ fn keep_prompt_snapshot() {
     let (v, _) = opened("ink-keep-frame");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.5);
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     support::assert_dialog_body(
         &h,
         "잉크 주석을 유지하시겠습니까?",
@@ -1091,7 +1144,7 @@ fn closed_bar_more_options_snapshot() {
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
     stir(&mut h);
-    run(&mut h, Command::ToolsBar);
+    run(&mut h, Command::Product(ViewerCommand::ToolsBar));
     // The frame's pointer: its menu opens at the pointer, in the frame's own place.
     secondary_press(&mut h, pos2(1100.0 + 8.0, 560.0 + 8.0));
     h.get_by_label("쇼 도구 막대");
@@ -1108,7 +1161,7 @@ fn reopen_the_bars_snapshot() {
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
     stir(&mut h);
-    run(&mut h, Command::InkBar);
+    run(&mut h, Command::Product(ViewerCommand::InkBar));
     stir(&mut h);
     h.get_by_label("기타 슬라이드 쇼 옵션").click();
     h.run();
@@ -1125,7 +1178,7 @@ fn ink_bar_on_the_top_with_the_highlighter_snapshot() {
     let (v, _) = opened("ink-frame-horizontal");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     stir(&mut h);
     h.query_all_by_label("막대 메뉴").next().unwrap().click();
     h.run();
@@ -1144,7 +1197,7 @@ fn both_bars_folded_snapshot() {
     let (v, _) = opened("ink-frame-folded");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.5);
     stir(&mut h);
     // The ink bar's grip, then the show tools bar's (the bar folded leaves its grip first).
@@ -1181,9 +1234,9 @@ fn lasso_selection_snapshot() {
     // The frame's menu stands where the pointer was, under the picked strokes.
     let at = pos2(1440.0 + 8.0, 900.0 + 8.0);
     let (x, y) = show_share(at);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, x - 0.06, x + 0.06, y);
-    run(&mut h, Command::InkSelect);
+    run(&mut h, Command::Product(ViewerCommand::InkSelect));
     drag(
         &mut h,
         &[
@@ -1205,9 +1258,9 @@ fn ink_selection_snapshot() {
     show(&mut h);
     let at = pos2(1240.0 + 8.0, 900.0 + 8.0);
     let (x, y) = show_share(at);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, x - 0.06, x + 0.06, y);
-    run(&mut h, Command::InkSelect);
+    run(&mut h, Command::Product(ViewerCommand::InkSelect));
     press(&mut h, at, Modifiers::NONE);
     secondary_press(&mut h, at);
     frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 잉크 선택", "ink_select");
@@ -1218,8 +1271,8 @@ fn shape_recognition_snapshot() {
     let (v, _) = opened("ink-frame-shape");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
-    run(&mut h, Command::ShapeRecognition);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
+    run(&mut h, Command::Product(ViewerCommand::ShapeRecognition));
     let rough: Vec<Pos2> = (0..=30)
         .map(|i| {
             let a = i as f32 / 30.0 * std::f32::consts::TAU;
@@ -1236,7 +1289,7 @@ fn straight_line_snapshot() {
     let (v, _) = opened("ink-frame-straight");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     h.event(Event::PointerMoved(on_show(0.3, 0.5)));
     h.run();
     h.event(Event::ModifiersChanged(Modifiers::SHIFT));
@@ -1258,7 +1311,7 @@ fn text_highlighter_snapshot() {
     let (v, _) = opened("ink-frame-text-highlight");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     drag(
         &mut h,
         &[on_show(0.05, 0.07), on_show(0.15, 0.09), on_show(0.3, 0.11)],
@@ -1297,7 +1350,7 @@ fn replay_snapshot() {
     let (v, _) = opened("ink-frame-replay");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.5, 0.3);
     pen_line(&mut h, 0.2, 0.5, 0.6);
     keep(&mut h);
@@ -1305,7 +1358,11 @@ fn replay_snapshot() {
     show(&mut h);
     support::settle(&mut h, |s| &s.viewer);
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
+    );
     for _ in 0..4 {
         h.step();
     }
@@ -1338,7 +1395,7 @@ fn kept_ink_at(name: &str, x0: f32, x1: f32, ys: &[f32]) -> Harness<'static, Fra
     let (v, _) = opened(name);
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     for y in ys {
         pen_line(&mut h, x0, x1, *y);
     }

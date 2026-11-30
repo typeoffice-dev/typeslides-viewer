@@ -24,9 +24,11 @@ use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, UsedBy};
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR};
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer};
 use support::{common, scratch};
+use typecore_commands::CoreCommand;
 use typecore_doc::Files;
 use typecore_l10n::Language;
 use typecore_look::widgets::focus_shown;
@@ -263,7 +265,10 @@ fn the_bars_name_their_commands_as_the_command_table_does() {
     for (command, label) in slots.filter_map(|s| s.command()) {
         // 「메모」 stands in the status bar only when the presentation holds comments.
         // 「애니메이션」 stands only where the slide shown has animations.
-        if matches!(command, Command::Comments | Command::Animations) {
+        if matches!(
+            command,
+            Command::Product(ViewerCommand::Comments) | Command::Product(ViewerCommand::Animations)
+        ) {
             continue;
         }
         let name = l10n.text(label.unwrap_or(command.spec().label));
@@ -400,7 +405,10 @@ fn the_focus_ring_shows_after_the_keyboard_and_after_a_press_only_when_asked() {
     h.key_press(Key::Tab);
     h.run();
     assert!(focus_shown(&h.ctx, false), "Tab shows the ring");
-    let settings = h.state().localizer().text(Command::Settings.spec().label);
+    let settings = h
+        .state()
+        .localizer()
+        .text(Command::Core(CoreCommand::Options).spec().label);
     h.get_by_role_and_label(Role::Button, settings.as_str())
         .click();
     h.run();

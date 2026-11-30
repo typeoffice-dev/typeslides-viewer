@@ -6,6 +6,7 @@
 mod support;
 
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use support::draw::{drawing, opened, run, traces, until};
 use support::pointer::{drag, line};
 use support::viewer_in;
@@ -42,17 +43,28 @@ fn another_presentation_lets_go_of_the_ink_history() {
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
-    assert!(h.state().viewer.enabled(Command::UndoInk), "a step to undo");
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::UndoInk)),
+        "a step to undo"
+    );
     let (_, other) = opened("rules-c-ink-history-other");
     h.state_mut().viewer.open_path(&other);
     support::opened(&mut h.state_mut().viewer);
     support::settle(&mut h, |s| &s.viewer);
     assert!(
-        !h.state().viewer.enabled(Command::UndoInk),
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::UndoInk)),
         "the first presentation's steps are gone"
     );
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.4));
     until(&mut h, |v| traces(v) == [1]);
-    assert!(h.state().viewer.enabled(Command::UndoInk));
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::UndoInk))
+    );
 }
