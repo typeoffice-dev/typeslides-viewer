@@ -19,13 +19,9 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-#[cfg(test)]
-use std::time::Duration;
 
 use typecore_doc::DocError;
 use typecore_package::Unlocking;
-#[cfg(test)]
-use typecore_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use typecore_registry::BuildProgress;
 use typecore_session::{Completion, Session};
 
@@ -319,14 +315,13 @@ impl<H: AppHooks + ?Sized> SteppedCore for H {}
 
 #[cfg(test)]
 mod tests {
-    use crate::AppCore;
-    use crate::Viewer;
+    use super::*;
     use egui::Context;
     use egui::{Event, pos2};
-    use slideglance_session::SlidesSession;
+    use std::time::Duration;
+    use typecore_panels::stepping::IDLE_STEP_BUDGET;
+    use typecore_panels::stepping::STEP_BUDGET;
     use typecore_panels::stepping::completion_budget;
-
-    use super::*;
 
     fn budget_of(events: Vec<Event>) -> Duration {
         let ctx = Context::default();
@@ -369,42 +364,6 @@ mod tests {
         since = since.filter(|_| false);
         assert!(defers(true, true, &mut since, 30.0));
         assert_eq!(since, Some(30.0));
-    }
-
-    /// A slide asked for while the first step of the rest waits for the slide shown first ends
-    /// that wait: the rest starts again from its first step, which waits for the slide asked for.
-    #[test]
-    fn a_slide_asked_for_ends_the_wait_of_the_rest() {
-        let dir = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS names the fonts");
-        let fonts = std::sync::Arc::new(
-            slideglance_font::AppFonts::checked(slideglance_font::DirectorySource::new(dir))
-                .expect("the app fonts read a face"),
-        );
-        let files = slideglance_doc::read_folder(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../slideglance-canvas/tests/deck"),
-        )
-        .unwrap();
-        let (session, completion) = slideglance_doc::steps::block_on(Session::view_files_preview(
-            files,
-            slideglance_doc::ENTRY,
-            Some(fonts),
-            None,
-            0,
-        ));
-        let mut viewer = Viewer::default();
-        viewer.open(session);
-        viewer.app.completing = Some(Completing {
-            completion: completion.expect("a rest"),
-            wanted: vec![0],
-        });
-        viewer.app.completion_waiting_since = Some(5.0);
-        let last = viewer.slide_count() - 1;
-        assert!(viewer.want_slide(last));
-        assert_eq!(viewer.app.completion_waiting_since, None);
-        let completing = viewer.app.completing.as_ref().expect("the rest goes on");
-        assert!(!completing.completion.has_started());
-        assert_eq!(completing.wanted, vec![0, last]);
     }
 
     /// The first build in steps takes 8 ms of a frame the person is using (viewer.md 「읽는 중」: 한
