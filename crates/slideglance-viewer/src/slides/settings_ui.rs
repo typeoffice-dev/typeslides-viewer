@@ -106,9 +106,9 @@ pub(crate) enum SlidesIntent {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
+    use crate::APP_NAME;
     use crate::Page;
     use crate::Viewer;
-    use crate::about::APP_NAME;
     use egui::{Context, OutputCommand};
     use typecore_l10n::Language;
 
