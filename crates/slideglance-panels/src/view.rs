@@ -20,11 +20,12 @@ use typecore_registry::part::PartChanges;
 
 use crate::SlidesShownOf;
 use crate::comments::CommentsPane;
-use crate::find::{Find, SearchFailure};
+use crate::find::Find;
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
 use crate::show::ShowState;
 use typecore_panels::changed::ChangedMarks;
+use typecore_panels::find::SearchFailure;
 use typecore_panels::shown::Shown;
 
 /// What draws from the build shown in a window: the shared panels and the app's centre slide,

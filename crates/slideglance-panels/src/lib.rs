@@ -55,7 +55,7 @@ pub use comments::{
     CommentDraft, CommentWriter, CommentsPane, FLASH_SECONDS, Note, Thread, comments_body,
     comments_pane, element_found, element_key, has_comments, threads,
 };
-pub use find::{Find, FindAnswer, Hit, HitPlace, SearchFailure, find_results};
+pub use find::{Find, Hit, HitPlace, find_results};
 pub use l10n::{RESOURCES, keys};
 pub use list::{
     Dragging, LIST_GAP, ListEditing, ListMotion, ListState, MenuRow, SectionRename,

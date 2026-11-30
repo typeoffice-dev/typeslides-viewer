@@ -3,9 +3,10 @@
 //! its hits and a comment's element, and the results list over the slide area.
 
 use egui::{Rect as ScreenRect, Theme, Ui};
-use slideglance_panels::{FindAnswer, SearchFailure, find_results};
+use slideglance_panels::find_results;
 pub use slideglance_panels::{Hit, HitPlace};
 use typecore_panels::PanelEnv;
+use typecore_panels::find::{FindAnswer, SearchFailure};
 
 use crate::show_host::slide_failed;
 use crate::{View, Viewer};

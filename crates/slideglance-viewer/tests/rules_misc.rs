@@ -90,7 +90,7 @@ fn the_find_reads_the_hidden_slides() {
     // 「지역별 매출」 is the title of the hidden fourth slide and a word of the first slide's
     // notes.
     v.search("지역별 매출");
-    let hits = v.hits().0.iter().map(|h| h.slide).collect::<Vec<_>>();
+    let hits = v.hits().0.iter().map(|h| h.page).collect::<Vec<_>>();
     assert_eq!(
         hits,
         vec![0, 3],
