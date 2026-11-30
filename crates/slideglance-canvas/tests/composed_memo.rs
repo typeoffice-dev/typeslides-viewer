@@ -11,8 +11,10 @@ mod screen;
 use std::sync::Arc;
 
 use egui::vec2;
-use screen::{deck_files, font_dir, screen, session};
-use slideglance_canvas::{DeckFonts, DrawnSlide, SlideCache, SlideDrawer, slide_layout};
+use screen::{deck_files, differing, enter, font_dir, preedit, screen, session};
+use slideglance_canvas::{
+    CanvasState, DeckFonts, DrawnSlide, SlideCache, SlideDrawer, slide_layout,
+};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_draw::NodeKey;
 use slideglance_font::{AppFonts, ArrivingSource};
@@ -20,7 +22,7 @@ use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::{
-    Answers, Composition, DrawnFor, PageDrawer, PageDrawing, SlideLayout, Words, Zoom,
+    Answers, Composition, DrawnFor, EditState, PageDrawer, PageDrawing, SlideLayout, Words, Zoom,
 };
 use typecore_render::element_style::Composing;
 use typecore_render::text::Composed;
@@ -263,10 +265,11 @@ fn the_memo_holds_the_same_over_many_keys() {
     );
 }
 
-/// The canvas draws again only the rows a key changes over the box's texture where the box
-/// stays: for the key series at the start, the middle and the end of every element holding
-/// words, at one and two device pixels a slide px, more than ninety keys raster fewer pixels
-/// than the series' first box. That those rows are the box's rows byte for byte is the
+/// The canvas draws again only the rows a key changes over the box's texture, and the screen
+/// after a series of keys is, byte for byte, the screen of its last key rastered whole: for the
+/// key series an input method sends at the start, the middle and the end of every element
+/// holding words, at one and two device pixels a slide px; more than a hundred keys raster
+/// fewer pixels than the series' first box. That those rows are the box's rows byte for byte is the
 /// canvas's own unit test of the same name.
 #[test]
 fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
@@ -291,17 +294,16 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
         for scale in [1.0, 2.0] {
             let zoom = Zoom::Scale(scale);
             let mut series = screen(session(), index, zoom, vec2(0.0, 0.0));
+            let mut fresh = screen(session(), index, zoom, vec2(0.0, 0.0));
             for (key, cell, length) in bodies(&base) {
                 for offset in [0, length / 2, length] {
                     let at = TextPos::new(0, offset);
-                    series.state_mut().canvas.edit.editing = None;
-                    series.run();
+                    series.state_mut().canvas.edit = EditState::default();
+                    enter(&mut series, Words::at(key.clone(), cell, at));
                     let mut first = None;
                     for text in KEYS {
                         let before = series.state().canvas.compose_work();
-                        series.state_mut().canvas.edit.editing =
-                            Some(composing(&key, cell, at, text));
-                        series.run();
+                        preedit(&mut series, text);
                         let after = series.state().canvas.compose_work();
                         let pixels = after.pixels - before.pixels;
                         match (after.rastered - before.rastered, first) {
@@ -311,14 +313,27 @@ fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
                             (_, Some(_)) => whole += 1,
                         }
                     }
+                    // The last key composed at once by a canvas that kept nothing of the box.
+                    let kept = std::mem::take(&mut fresh.state_mut().canvas);
+                    let mut canvas = CanvasState::default();
+                    canvas.zoom = kept.zoom;
+                    canvas.overlay_style = kept.overlay_style;
+                    fresh.state_mut().canvas = canvas;
+                    enter(&mut fresh, Words::at(key.clone(), cell, at));
+                    preedit(&mut fresh, KEYS[KEYS.len() - 1]);
+                    assert_eq!(
+                        differing(&series.render().unwrap(), &fresh.render().unwrap(), 0),
+                        0,
+                        "slide {index} {key:?} {cell:?} at {offset} at {scale}: the box with its rows drawn again"
+                    );
                 }
             }
         }
     }
-    // The canvas rasters a box whole when its target moves (a key that widens the reach):
-    // 300 of the keys here, against 93 drawing only their rows (measured).
+    // A key that widens the box's reach moves its target, and the canvas rasters the new box
+    // whole: 137 keys here, against 253 drawing only their rows (measured).
     assert!(
-        redrawn > 90,
+        redrawn > 100,
         "rows drawn again {redrawn} times, whole boxes {whole}"
     );
 }

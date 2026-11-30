@@ -7,7 +7,7 @@
 mod screen;
 
 use egui::vec2;
-use screen::{SCREEN_LEVELS, differing, screen, session};
+use screen::{SCREEN_LEVELS, differing, enter, preedit, screen, session};
 use slideglance_canvas::{DeckFonts, SlideCache, SlideDrawer, slide_layout};
 use slideglance_doc::DeckModel;
 use slideglance_draw::{NodeKey, Rect as SlideRect};
@@ -39,6 +39,13 @@ struct Case {
 }
 
 impl Case {
+    /// The words edited, their selection where the composition stands.
+    fn entered(self) -> Words {
+        let mut words = self.words();
+        words.composition = None;
+        words
+    }
+
     /// The words edited, with the composition over their selection.
     fn words(self) -> Words {
         let key = NodeKey::new(self.key).unwrap();
@@ -106,9 +113,21 @@ fn shows_the_commit(case: Case, scale: f64, shown: Option<SlideRect>) {
     let mut h = screen(session(), 0, Zoom::Scale(scale as f32), pan);
     h.run();
     let before = h.render().unwrap();
+    enter(&mut h, case.entered());
     let composed = h.state().canvas.compose_work().composed;
-    h.state_mut().canvas.edit.editing = Some(case.words());
-    h.run();
+    preedit(&mut h, case.text);
+    assert_eq!(
+        h.state()
+            .canvas
+            .edit
+            .editing
+            .as_ref()
+            .and_then(|w| w.composition.as_ref())
+            .map(|c| c.text.as_str()),
+        Some(case.text),
+        "{}: the composition stands",
+        case.key
+    );
     assert_eq!(
         h.state().canvas.compose_work().composed - composed,
         1,
