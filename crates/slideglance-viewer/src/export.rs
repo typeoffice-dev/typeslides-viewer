@@ -503,12 +503,11 @@ impl Viewer {
                 return ExportStage::Overwrite;
             }
             Some(
-                ViewerDialog::Link(_)
+                ViewerDialog::Product
                 | ViewerDialog::Failure(_)
                 | ViewerDialog::Fonts(_)
                 | ViewerDialog::Password(_)
                 | ViewerDialog::Unverified(_)
-                | ViewerDialog::KeepInk
                 | ViewerDialog::Repair(_),
             )
             | None => {}

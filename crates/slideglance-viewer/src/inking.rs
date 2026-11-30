@@ -28,7 +28,7 @@ use typecore_session::SessionError;
 
 use crate::components::InkPick;
 use crate::frameless::{FrameEvent, InkTarget};
-use crate::hosts::ViewerDialog;
+use crate::hosts::SlidesDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, erase_segments, erase_traces,
     recoloured, rewidthed,
@@ -202,8 +202,8 @@ impl Viewer {
         if !self.show_ink_to_keep() {
             return false;
         }
-        if self.hosts.dialogs.current() != Some(&ViewerDialog::KeepInk) {
-            self.hosts.dialogs.open(ViewerDialog::KeepInk);
+        if self.slides_dialog() != Some(&SlidesDialog::KeepInk) {
+            self.open_slides_dialog(SlidesDialog::KeepInk);
         }
         true
     }
@@ -211,7 +211,7 @@ impl Viewer {
     /// Draws the keep prompt while it is open; 「예」 and Return, its default, keep the show's
     /// ink, 「아니요」 and Esc drop it, and either ends the show.
     pub(crate) fn show_keep_ink_dialog(&mut self, ctx: &Context) {
-        if self.hosts.dialogs.current() != Some(&ViewerDialog::KeepInk) {
+        if self.slides_dialog() != Some(&SlidesDialog::KeepInk) {
             return;
         }
         let (look, l10n) = (&self.look, &self.l10n);

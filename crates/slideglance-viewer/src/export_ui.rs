@@ -18,7 +18,7 @@ use crate::Viewer;
 use crate::download::download_spec;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
 use crate::fonts_ui::fonts_spec;
-use crate::hosts::{ExportDialog, ViewerDialog, failure_body, failure_spec};
+use crate::hosts::{ExportDialog, SlidesDialog, ViewerDialog, failure_body, failure_spec};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
@@ -76,6 +76,7 @@ impl Viewer {
             .as_ref()
             .and_then(|s| combination_name(l10n, s.variants(), s.variant()));
         let installed = self.font_report.export_warnings(l10n);
+        let product = self.slides.dialog.as_ref();
         let mut locate = None;
         let outcome = self.hosts.dialogs.show(
             ctx,
@@ -104,13 +105,15 @@ impl Viewer {
                         DialogButton::primary(l10n.text(VIEWER_PDF_REPLACE)),
                     ],
                 },
-                ViewerDialog::Link(link) => link_spec(l10n, link),
+                ViewerDialog::Product => match product {
+                    Some(SlidesDialog::Link(link)) => link_spec(l10n, link),
+                    Some(SlidesDialog::KeepInk) | None => keep_ink_spec(l10n),
+                },
                 ViewerDialog::Failure(_) => failure_spec(l10n),
                 ViewerDialog::Fonts(after) => fonts_spec(l10n, *after),
                 ViewerDialog::Download(form) => download_spec(l10n, form),
                 ViewerDialog::Password(_) => password_spec(l10n),
                 ViewerDialog::Unverified(_) => unverified_spec(l10n),
-                ViewerDialog::KeepInk => keep_ink_spec(l10n),
                 ViewerDialog::Repair(_) => repair_spec(l10n, &UNLOCKING_TEXTS),
             },
             |dialog, ui| match dialog {
@@ -129,11 +132,13 @@ impl Viewer {
                 ViewerDialog::Export(ExportDialog::Overwrite(form)) => {
                     export_question_body(ui, l10n, form);
                 }
-                ViewerDialog::Link(link) => link_body_ui(ui, l10n, link),
+                ViewerDialog::Product => match product {
+                    Some(SlidesDialog::Link(link)) => link_body_ui(ui, l10n, link),
+                    Some(SlidesDialog::KeepInk) | None => keep_ink_body(ui, l10n),
+                },
                 ViewerDialog::Failure(problem) => failure_body(ui, l10n, problem),
                 ViewerDialog::Fonts(_) => {}
                 ViewerDialog::Download(_) => {}
-                ViewerDialog::KeepInk => keep_ink_body(ui, l10n),
                 ViewerDialog::Password(form) => {
                     password_body(ui, look, l10n, &UNLOCKING_TEXTS, form)
                 }

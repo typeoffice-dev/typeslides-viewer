@@ -55,6 +55,8 @@ use typecore_panels::unlocking::{
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::hosts::SlidesDialog;
 use crate::hosts::ViewerDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
@@ -115,12 +117,10 @@ impl Viewer {
                 Some(Question::Password | Question::Unverified | Question::Repair)
             )
         {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Link(LinkDialog::Unreadable {
-                    name,
-                    reason: Some(reason::doc_error(error)),
-                }));
+            self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
+                name,
+                reason: Some(reason::doc_error(error)),
+            }));
             return;
         }
         let Some(question) = question else {

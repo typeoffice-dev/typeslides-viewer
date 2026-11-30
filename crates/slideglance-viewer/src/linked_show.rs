@@ -37,7 +37,7 @@ use typecore_package::Unlocking;
 use typecore_panels::shown::Shown;
 use typecore_session::OpenError;
 
-use crate::hosts::ViewerDialog;
+use crate::hosts::SlidesDialog;
 use crate::links::{LinkDialog, link_folder};
 use crate::recent::RecentKind;
 use crate::unlocking::{LockedFrom, path_name};
@@ -84,9 +84,7 @@ impl Viewer {
             None => {}
         }
         if !self.slides.linked.can_open() {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Link(LinkDialog::Depth));
+            self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Depth));
             return;
         }
         let fonts = self.opening.fonts.clone();
@@ -99,12 +97,10 @@ impl Viewer {
             reason::doc_error,
         );
         if started.is_err() {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Link(LinkDialog::Unreadable {
-                    name: path_name(&path),
-                    reason: None,
-                }));
+            self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
+                name: path_name(&path),
+                reason: None,
+            }));
         }
     }
 
@@ -131,9 +127,7 @@ impl Viewer {
                 self.with_show(None, |cx| cx.cover_show());
                 if self.slides.linked.push(linked).is_err() {
                     self.slides.linked_sessions.pop();
-                    self.hosts
-                        .dialogs
-                        .open(ViewerDialog::Link(LinkDialog::Depth));
+                    self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Depth));
                     return;
                 }
                 self.start_linked_show();
@@ -142,12 +136,10 @@ impl Viewer {
                 if !self.slides.linked.top().is_some_and(LinkedShow::running) {
                     let name = self.linked_name().unwrap_or_default();
                     self.linked_show_ended();
-                    self.hosts
-                        .dialogs
-                        .open(ViewerDialog::Link(LinkDialog::Unreadable {
-                            name,
-                            reason: None,
-                        }));
+                    self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
+                        name,
+                        reason: None,
+                    }));
                 }
                 ctx.request_repaint();
             }
@@ -160,12 +152,10 @@ impl Viewer {
                 self.refuse_package(&error, LockedFrom::Linked { path, slide }, unlocking);
             }
             LinkedRead::Refused { path, .. } => {
-                self.hosts
-                    .dialogs
-                    .open(ViewerDialog::Link(LinkDialog::Unreadable {
-                        name: path_name(&path),
-                        reason: None,
-                    }));
+                self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
+                    name: path_name(&path),
+                    reason: None,
+                }));
             }
         }
     }
