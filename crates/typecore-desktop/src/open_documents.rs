@@ -230,8 +230,8 @@ mod tests {
     #[test]
     fn a_file_url_gives_its_decoded_path() {
         assert_eq!(
-            file_url_path("file:///Users/me/Decks/%EB%B6%84%EA%B8%B0%20%EB%B3%B4%EA%B3%A0/"),
-            Some(PathBuf::from("/Users/me/Decks/분기 보고"))
+            file_url_path("file:///Users/me/Documents/%EB%B6%84%EA%B8%B0%20%EB%B3%B4%EA%B3%A0/"),
+            Some(PathBuf::from("/Users/me/Documents/분기 보고"))
         );
         assert_eq!(
             file_url_path("file://localhost/tmp/%EB%A7%A4%EC%B6%9C.xlsx"),
@@ -247,8 +247,8 @@ mod tests {
     /// Another scheme, a remote host, a URL with no path and a broken escape are refused.
     #[test]
     fn other_urls_are_refused() {
-        assert_eq!(file_url_path("https://example.com/deck.pptx"), None);
-        assert_eq!(file_url_path("file://server/share/deck.pptx"), None);
+        assert_eq!(file_url_path("https://example.com/report.doc"), None);
+        assert_eq!(file_url_path("file://server/share/report.doc"), None);
         assert_eq!(file_url_path("file://"), None);
         assert_eq!(file_url_path("file:///tmp/%E"), None);
         assert_eq!(file_url_path("file:///tmp/%ZZ"), None);

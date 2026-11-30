@@ -194,7 +194,7 @@ impl App {
         std::mem::take(&mut self.windows.requests)
     }
 
-    /// Shows the page `slide` (from 0) first when the document being opened arrives, in
+    /// Shows the page `page` (from 0) first when the document being opened arrives, in
     /// place of the first: what a window opened by 「새 창」 shows. A page past the last shows
     /// the last.
     pub fn start_at_page(&mut self, page: usize) {

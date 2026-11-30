@@ -188,7 +188,7 @@ fn group_args(id: &str, bytes: u64, place: Message) -> Args {
     }
 }
 
-/// The page numbers of `slides` (indices from 0) as the sentences list them: 「4 · 9」.
+/// The page numbers of `pages` (indices from 0) as the sentences list them: 「4 · 9」.
 fn page_numbers(pages: &[usize]) -> String {
     pages
         .iter()
