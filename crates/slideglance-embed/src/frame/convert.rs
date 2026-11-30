@@ -1,55 +1,27 @@
 //! The values of the frameless viewer as JavaScript objects, and the call arguments back.
 
-use js_sys::{Array, Error, Object, Reflect};
-use slideglance_font::HostedFace;
+use js_sys::{Array, Object, Reflect};
 use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, InkState,
     PresenterData, Problem, Prompt, Properties, ShowState, StrokeInfo,
 };
-use typecore_app::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 
-/// Sets the property `name` of `object` to `value`.
-pub(super) fn set_property(object: &Object, name: &str, value: impl Into<JsValue>) {
-    set(object, name, value);
-}
+use crate::protocol::convert::{error, optional, set_property, strings};
 
 /// What `goTo(n, { drawn: true })` and `prepare(n)` resolve with: `{ slide }`.
 pub(super) fn drawn_slide(slide: usize) -> JsValue {
     let o = Object::new();
-    set(&o, "slide", slide as f64);
+    set_property(&o, "slide", slide as f64);
     o.into()
 }
 
 /// What `built()` resolves with, and the `deck-ready` event holds: the slides of the deck.
 pub(super) fn built(slides: usize) -> JsValue {
     let o = Object::new();
-    set(&o, "slides", slides as f64);
+    set_property(&o, "slides", slides as f64);
     o.into()
-}
-
-/// The `queued` event: a call that needs the presentation built whole waits for it.
-pub(super) fn queued(call: &str, command: Option<&str>) -> JsValue {
-    let o = Object::new();
-    set(&o, "type", "queued");
-    set(&o, "call", call);
-    set(&o, "command", optional(command));
-    o.into()
-}
-
-fn set(object: &Object, name: &str, value: impl Into<JsValue>) {
-    if let Err(e) = Reflect::set(object, &JsValue::from_str(name), &value.into()) {
-        web_sys::console::error_1(&e);
-    }
-}
-
-fn strings<'a>(items: impl IntoIterator<Item = &'a str>) -> Array {
-    items.into_iter().map(JsValue::from_str).collect()
-}
-
-fn optional<T: Into<JsValue>>(value: Option<T>) -> JsValue {
-    value.map_or(JsValue::NULL, Into::into)
 }
 
 /// The state as the object a host reads: `{ slides, hidden, slide, mode, zoom, selection, find,
@@ -57,34 +29,34 @@ fn optional<T: Into<JsValue>>(value: Option<T>) -> JsValue {
 /// effectsPlaying }`.
 pub(super) fn state(state: &FrameState) -> JsValue {
     let o = Object::new();
-    set(&o, "slides", state.slides as f64);
+    set_property(&o, "slides", state.slides as f64);
     let hidden: Array = state
         .hidden
         .iter()
         .map(|&i| JsValue::from_f64(i as f64))
         .collect();
-    set(&o, "hidden", hidden);
-    set(&o, "slide", state.slide as f64);
-    set(&o, "mode", state.mode.name());
+    set_property(&o, "hidden", hidden);
+    set_property(&o, "slide", state.slide as f64);
+    set_property(&o, "mode", state.mode.name());
     let zoom = Object::new();
-    set(&zoom, "fit", state.zoom.fit);
-    set(&zoom, "scale", optional(state.zoom.scale.map(f64::from)));
-    set(&zoom, "min", f64::from(state.zoom.min));
-    set(&zoom, "max", f64::from(state.zoom.max));
-    set(&o, "zoom", zoom);
-    set(&o, "selection", optional(state.selection.as_deref()));
-    set(&o, "find", find(state.find.as_ref()));
-    set(&o, "show", show(state.show.as_ref()));
-    set(&o, "showHidden", state.show_hidden);
-    set(&o, "drawing", state.drawing);
-    set(&o, "problems", state.problems as f64);
-    set(&o, "ink", ink(state.ink.as_ref()));
-    set(&o, "dirty", state.dirty);
-    set(&o, "canUndo", state.can_undo);
-    set(&o, "canRedo", state.can_redo);
-    set(&o, "building", state.building);
-    set(&o, "animationTags", state.animation_tags);
-    set(&o, "effectsPlaying", state.effects_playing);
+    set_property(&zoom, "fit", state.zoom.fit);
+    set_property(&zoom, "scale", optional(state.zoom.scale.map(f64::from)));
+    set_property(&zoom, "min", f64::from(state.zoom.min));
+    set_property(&zoom, "max", f64::from(state.zoom.max));
+    set_property(&o, "zoom", zoom);
+    set_property(&o, "selection", optional(state.selection.as_deref()));
+    set_property(&o, "find", find(state.find.as_ref()));
+    set_property(&o, "show", show(state.show.as_ref()));
+    set_property(&o, "showHidden", state.show_hidden);
+    set_property(&o, "drawing", state.drawing);
+    set_property(&o, "problems", state.problems as f64);
+    set_property(&o, "ink", ink(state.ink.as_ref()));
+    set_property(&o, "dirty", state.dirty);
+    set_property(&o, "canUndo", state.can_undo);
+    set_property(&o, "canRedo", state.can_redo);
+    set_property(&o, "building", state.building);
+    set_property(&o, "animationTags", state.animation_tags);
+    set_property(&o, "effectsPlaying", state.effects_playing);
     o.into()
 }
 
@@ -101,13 +73,13 @@ pub(super) fn ink(ink: Option<&InkState>) -> JsValue {
         return JsValue::NULL;
     };
     let o = Object::new();
-    set(&o, "tool", ink.tool);
-    set(&o, "color", color(ink.color));
-    set(&o, "width", ink.width);
-    set(&o, "straightLine", ink.straight_line);
-    set(&o, "shapes", ink.shapes);
-    set(&o, "target", ink.target.name());
-    set(&o, "selection", ink.selection as f64);
+    set_property(&o, "tool", ink.tool);
+    set_property(&o, "color", color(ink.color));
+    set_property(&o, "width", ink.width);
+    set_property(&o, "straightLine", ink.straight_line);
+    set_property(&o, "shapes", ink.shapes);
+    set_property(&o, "target", ink.target.name());
+    set_property(&o, "selection", ink.selection as f64);
     o.into()
 }
 
@@ -115,16 +87,16 @@ pub(super) fn ink(ink: Option<&InkState>) -> JsValue {
 /// of x and y in slide pixels, `pressure` one of the same length halved or `null`.
 pub(super) fn stroke(stroke: &StrokeInfo) -> JsValue {
     let o = Object::new();
-    set(&o, "slide", stroke.slide as f64);
-    set(&o, "tool", stroke.tool);
-    set(&o, "color", color(stroke.color));
-    set(&o, "width", stroke.width);
-    set(
+    set_property(&o, "slide", stroke.slide as f64);
+    set_property(&o, "tool", stroke.tool);
+    set_property(&o, "color", color(stroke.color));
+    set_property(&o, "width", stroke.width);
+    set_property(
         &o,
         "points",
         js_sys::Float32Array::from(stroke.points.as_slice()),
     );
-    set(
+    set_property(
         &o,
         "pressure",
         stroke
@@ -132,7 +104,7 @@ pub(super) fn stroke(stroke: &StrokeInfo) -> JsValue {
             .as_deref()
             .map_or(JsValue::NULL, |p| js_sys::Float32Array::from(p).into()),
     );
-    set(&o, "at", optional(stroke.at));
+    set_property(&o, "at", optional(stroke.at));
     o.into()
 }
 
@@ -145,37 +117,37 @@ fn show(show: Option<&ShowState>) -> JsValue {
         return JsValue::NULL;
     };
     let s = Object::new();
-    set(&s, "slide", optional(show.slide.map(|i| i as f64)));
-    set(&s, "step", show.step as f64);
-    set(&s, "steps", show.steps as f64);
-    set(&s, "transition", show.transition);
-    set(
+    set_property(&s, "slide", optional(show.slide.map(|i| i as f64)));
+    set_property(&s, "step", show.step as f64);
+    set_property(&s, "steps", show.steps as f64);
+    set_property(&s, "transition", show.transition);
+    set_property(
         &s,
         "screen",
         optional(show.screen.map(|screen| screen.name())),
     );
-    set(&s, "tool", show.tool);
-    set(&s, "grid", show.grid);
-    set(&s, "zoomed", show.zoomed);
-    set(
+    set_property(&s, "tool", show.tool);
+    set_property(&s, "grid", show.grid);
+    set_property(&s, "zoomed", show.zoomed);
+    set_property(
         &s,
         "digits",
         optional((!show.digits.is_empty()).then_some(show.digits.as_str())),
     );
-    set(&s, "idle", show.idle);
+    set_property(&s, "idle", show.idle);
     let media: Array = show
         .media
         .iter()
         .map(|m| {
             let o = Object::new();
-            set(&o, "id", m.id.as_str());
-            set(&o, "kind", m.kind);
-            set(&o, "paused", m.paused);
-            set(&o, "muted", m.muted);
+            set_property(&o, "id", m.id.as_str());
+            set_property(&o, "kind", m.kind);
+            set_property(&o, "paused", m.paused);
+            set_property(&o, "muted", m.muted);
             JsValue::from(o)
         })
         .collect();
-    set(&s, "media", media);
+    set_property(&s, "media", media);
     s.into()
 }
 
@@ -186,22 +158,22 @@ pub(super) fn presenter(data: Option<&PresenterData>) -> JsValue {
         return JsValue::NULL;
     };
     let o = Object::new();
-    set(&o, "slide", optional(data.slide.map(|i| i as f64)));
-    set(&o, "step", data.step as f64);
-    set(&o, "steps", data.steps as f64);
+    set_property(&o, "slide", optional(data.slide.map(|i| i as f64)));
+    set_property(&o, "step", data.step as f64);
+    set_property(&o, "steps", data.steps as f64);
     let next = match data.next {
         Some((slide, step)) => {
             let n = Object::new();
-            set(&n, "slide", slide as f64);
-            set(&n, "step", step as f64);
+            set_property(&n, "slide", slide as f64);
+            set_property(&n, "step", step as f64);
             n.into()
         }
         None => JsValue::NULL,
     };
-    set(&o, "next", next);
-    set(&o, "notes", strings(data.notes.iter().map(String::as_str)));
-    set(&o, "elapsedMs", data.elapsed_ms as f64);
-    set(&o, "slideMs", data.slide_ms as f64);
+    set_property(&o, "next", next);
+    set_property(&o, "notes", strings(data.notes.iter().map(String::as_str)));
+    set_property(&o, "elapsedMs", data.elapsed_ms as f64);
+    set_property(&o, "slideMs", data.slide_ms as f64);
     o.into()
 }
 
@@ -210,9 +182,9 @@ pub(super) fn find(find: Option<&FindState>) -> JsValue {
     match find {
         Some(find) => {
             let f = Object::new();
-            set(&f, "query", find.query.as_str());
-            set(&f, "count", find.count as f64);
-            set(&f, "index", optional(find.index.map(|i| i as f64)));
+            set_property(&f, "query", find.query.as_str());
+            set_property(&f, "count", find.count as f64);
+            set_property(&f, "index", optional(find.index.map(|i| i as f64)));
             f.into()
         }
         None => JsValue::NULL,
@@ -221,14 +193,14 @@ pub(super) fn find(find: Option<&FindState>) -> JsValue {
 
 fn prompt(prompt: &Prompt) -> Object {
     let o = Object::new();
-    set(&o, "type", "prompt");
-    set(&o, "kind", prompt.kind.name());
-    set(&o, "file", optional(prompt.file.as_deref()));
+    set_property(&o, "type", "prompt");
+    set_property(&o, "kind", prompt.kind.name());
+    set_property(&o, "file", optional(prompt.file.as_deref()));
     if let Some(attempt) = prompt.attempt {
-        set(&o, "attempt", f64::from(attempt));
+        set_property(&o, "attempt", f64::from(attempt));
     }
     if let Some(reason) = prompt.reason {
-        set(&o, "reason", reason.code());
+        set_property(&o, "reason", reason.code());
     }
     o
 }
@@ -241,59 +213,59 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             state: now,
         } => {
             let o = Object::new();
-            set(&o, "type", "state");
-            set(&o, "changed", strings(changed.iter().copied()));
-            set(&o, "state", state(now));
+            set_property(&o, "type", "state");
+            set_property(&o, "changed", strings(changed.iter().copied()));
+            set_property(&o, "state", state(now));
             o
         }
         FrameEvent::Prompt(asked) => prompt(asked),
         FrameEvent::Refused(refused) => {
             let o = Object::new();
-            set(&o, "type", "refused");
-            set(&o, "code", refused.code);
-            set(&o, "name", optional(refused.name.as_deref()));
+            set_property(&o, "type", "refused");
+            set_property(&o, "code", refused.code);
+            set_property(&o, "name", optional(refused.name.as_deref()));
             o
         }
         FrameEvent::Opened { slides } => {
             let o = Object::new();
-            set(&o, "type", "opened");
-            set(&o, "slides", *slides as f64);
+            set_property(&o, "type", "opened");
+            set_property(&o, "slides", *slides as f64);
             o
         }
         FrameEvent::SlideDrawn(at) => {
             let o = Object::new();
-            set(&o, "type", "slideDrawn");
-            set(&o, "mode", if at.show { "show" } else { "normal" });
-            set(&o, "slide", at.slide as f64);
-            set(&o, "step", optional(at.step.map(|step| step as f64)));
+            set_property(&o, "type", "slideDrawn");
+            set_property(&o, "mode", if at.show { "show" } else { "normal" });
+            set_property(&o, "slide", at.slide as f64);
+            set_property(&o, "step", optional(at.step.map(|step| step as f64)));
             o
         }
         FrameEvent::DeckReady { slides } => {
             let o = Object::new();
-            set(&o, "type", "deck-ready");
-            set(&o, "slides", *slides as f64);
+            set_property(&o, "type", "deck-ready");
+            set_property(&o, "slides", *slides as f64);
             o
         }
         FrameEvent::Deck(changes) => {
             let o = Object::new();
-            set(&o, "type", "deck");
-            set(&o, "all", changes.all);
+            set_property(&o, "type", "deck");
+            set_property(&o, "all", changes.all);
             let slides: Array = changes
                 .slides
                 .iter()
                 .map(|&i| JsValue::from_f64(i as f64))
                 .collect();
-            set(&o, "changed", slides);
+            set_property(&o, "changed", slides);
             o
         }
         FrameEvent::OpenRequest => {
             let o = Object::new();
-            set(&o, "type", "open-request");
+            set_property(&o, "type", "open-request");
             o
         }
         FrameEvent::Ink(done) => {
             let o = Object::from(stroke(done));
-            set(&o, "type", "ink");
+            set_property(&o, "type", "ink");
             o
         }
         FrameEvent::InkSaved {
@@ -302,10 +274,10 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             ticket,
         } => {
             let o = Object::new();
-            set(&o, "type", "ink-saved");
-            set(&o, "slide", optional(slide.map(|i| i as f64)));
-            set(&o, "saved", *saved);
-            set(&o, "ticket", *ticket as f64);
+            set_property(&o, "type", "ink-saved");
+            set_property(&o, "slide", optional(slide.map(|i| i as f64)));
+            set_property(&o, "saved", *saved);
+            set_property(&o, "ticket", *ticket as f64);
             o
         }
         FrameEvent::InkUnsaved {
@@ -314,54 +286,54 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             message,
         } => {
             let o = Object::new();
-            set(&o, "type", "ink-unsaved");
-            set(&o, "slide", optional(slide.map(|i| i as f64)));
-            set(&o, "code", *code);
-            set(&o, "message", message.as_str());
+            set_property(&o, "type", "ink-unsaved");
+            set_property(&o, "slide", optional(slide.map(|i| i as f64)));
+            set_property(&o, "code", *code);
+            set_property(&o, "message", message.as_str());
             o
         }
         FrameEvent::Show { slide, step } => {
             let o = Object::new();
-            set(&o, "type", "show");
-            set(&o, "slide", *slide as f64);
-            set(&o, "step", *step as f64);
+            set_property(&o, "type", "show");
+            set_property(&o, "slide", *slide as f64);
+            set_property(&o, "step", *step as f64);
             o
         }
         FrameEvent::ShowEnded(reason) => {
             let o = Object::new();
-            set(&o, "type", "showEnded");
-            set(&o, "reason", reason.name());
+            set_property(&o, "type", "showEnded");
+            set_property(&o, "reason", reason.name());
             o
         }
         FrameEvent::ShowClicked(click) => {
             let o = Object::new();
-            set(&o, "type", "showClicked");
-            set(&o, "action", click.action);
-            set(&o, "key", optional(click.key.as_deref()));
+            set_property(&o, "type", "showClicked");
+            set_property(&o, "action", click.action);
+            set_property(&o, "key", optional(click.key.as_deref()));
             o
         }
         FrameEvent::ShowMenu { x, y } => {
             let o = Object::new();
-            set(&o, "type", "showMenu");
-            set(&o, "x", f64::from(*x));
-            set(&o, "y", f64::from(*y));
+            set_property(&o, "type", "showMenu");
+            set_property(&o, "x", f64::from(*x));
+            set_property(&o, "y", f64::from(*y));
             o
         }
         FrameEvent::Link(link) => {
             let o = Object::new();
-            set(&o, "type", "link");
-            set(&o, "kind", link.kind);
-            set(&o, "target", link.target.as_str());
+            set_property(&o, "type", "link");
+            set_property(&o, "kind", link.kind);
+            set_property(&o, "target", link.target.as_str());
             if let Some(slide) = link.slide {
-                set(&o, "slide", f64::from(slide));
+                set_property(&o, "slide", f64::from(slide));
             }
             o
         }
         FrameEvent::Media(media) => {
             let o = Object::new();
-            set(&o, "type", "media");
-            set(&o, "phase", media.phase);
-            set(&o, "id", media.id.as_str());
+            set_property(&o, "type", "media");
+            set_property(&o, "phase", media.phase);
+            set_property(&o, "id", media.id.as_str());
             o
         }
         FrameEvent::EffectSelected {
@@ -372,9 +344,9 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
         FrameEvent::EffectsEnded(reason) => super::animations::ended_event(*reason),
         FrameEvent::Fullscreen { on, refused } => {
             let o = Object::new();
-            set(&o, "type", "fullscreen");
-            set(&o, "on", *on);
-            set(&o, "refused", *refused);
+            set_property(&o, "type", "fullscreen");
+            set_property(&o, "on", *on);
+            set_property(&o, "refused", *refused);
             o
         }
     };
@@ -387,23 +359,14 @@ pub(super) fn commands(infos: &[CommandInfo]) -> JsValue {
         .iter()
         .map(|info| {
             let o = Object::new();
-            set(&o, "id", info.id);
-            set(&o, "group", info.group);
-            set(&o, "enabled", info.enabled);
-            set(&o, "keys", strings(info.keys.iter().map(String::as_str)));
+            set_property(&o, "id", info.id);
+            set_property(&o, "group", info.group);
+            set_property(&o, "enabled", info.enabled);
+            set_property(&o, "keys", strings(info.keys.iter().map(String::as_str)));
             JsValue::from(o)
         })
         .collect::<Array>()
         .into()
-}
-
-/// The error a call is rejected with: an `Error` carrying `code`, which a host tests.
-pub(super) fn error(code: &str, message: &str) -> JsValue {
-    let error = Error::new(message);
-    if let Err(e) = Reflect::set(&error, &JsValue::from_str("code"), &JsValue::from_str(code)) {
-        web_sys::console::error_1(&e);
-    }
-    error.into()
 }
 
 /// The error a refused call is rejected with.
@@ -443,128 +406,15 @@ pub(super) fn call_args(object: &JsValue) -> CallArgs {
     args
 }
 
-/// The egui events of a key the host hands over: `{ key, code?, shift?, ctrl?, alt?, meta? }`,
-/// a press and a release, read as eframe reads a key of the browser (the key's name, else its
-/// code; ⌘ or Ctrl as the command modifier).
-pub(super) fn key_events(init: &JsValue) -> Result<Vec<egui::Event>, JsValue> {
-    let text = |name: &str| {
-        Reflect::get(init, &JsValue::from_str(name))
-            .ok()
-            .and_then(|v| v.as_string())
-    };
-    let flag = |name: &str| {
-        Reflect::get(init, &JsValue::from_str(name))
-            .ok()
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-    };
-    let key = text("key")
-        .and_then(|k| egui::Key::from_name(&k))
-        .or_else(|| text("code").and_then(|c| egui::Key::from_name(&c)))
-        .ok_or_else(|| error("bad-arguments", "a key has a known key name"))?;
-    let modifiers = egui::Modifiers {
-        alt: flag("alt"),
-        ctrl: flag("ctrl"),
-        shift: flag("shift"),
-        mac_cmd: flag("meta"),
-        command: flag("ctrl") || flag("meta"),
-    };
-    let event = |pressed| egui::Event::Key {
-        key,
-        physical_key: None,
-        pressed,
-        repeat: false,
-        modifiers,
-    };
-    Ok(vec![event(true), event(false)])
-}
-
-/// The faces of the hosted index the array `index` describes (`createView`'s `options.hosted`,
-/// `view.setHostedFonts`).
-pub(super) fn hosted_faces(index: &JsValue) -> Result<Vec<HostedFace>, JsValue> {
-    if !Array::is_array(index) {
-        return Err(error("bad-arguments", "the hosted index is an array"));
-    }
-    Array::from(index)
-        .iter()
-        .enumerate()
-        .map(|(at, entry)| {
-            hosted_face(&entry)
-                .map_err(|why| error("bad-arguments", &format!("hosted[{at}]: {why}")))
-        })
-        .collect()
-}
-
-/// The face the object `entry` describes: `{ families, bold, italic, url, faceIndex?, weight? }`.
-fn hosted_face(entry: &JsValue) -> Result<HostedFace, String> {
-    let field = |name: &str| {
-        Reflect::get(entry, &JsValue::from_str(name))
-            .ok()
-            .filter(|v| !v.is_undefined() && !v.is_null())
-    };
-    let url = field("url")
-        .and_then(|v| v.as_string())
-        .filter(|u| !u.is_empty())
-        .ok_or("an entry has a url")?;
-    let families: Vec<String> = field("families")
-        .filter(Array::is_array)
-        .map(|v| {
-            Array::from(&v)
-                .iter()
-                .filter_map(|n| n.as_string())
-                .collect()
-        })
-        .filter(|names: &Vec<String>| !names.is_empty())
-        .ok_or("an entry has families")?;
-    let flag = |name: &str| field(name).and_then(|v| v.as_bool()).unwrap_or(false);
-    let number = |name: &str| field(name).and_then(|v| v.as_f64());
-    let face_index = number("faceIndex").map_or(0, |n| n.clamp(0.0, f64::from(u32::MAX)) as u32);
-    let face = HostedFace::new(families, flag("bold"), flag("italic"), url, face_index);
-    Ok(match number("weight") {
-        Some(weight) => face.with_weight(weight.clamp(1.0, 1000.0) as u16),
-        None => face,
-    })
-}
-
-/// The names of the fonts fetched, as the array `fetchedFonts()` resolves to.
-pub(super) fn names(names: &[String]) -> JsValue {
-    strings(names.iter().map(String::as_str)).into()
-}
-
-/// The files of a folder the object `files` describes: each property a path below the folder
-/// and its value the bytes (`Uint8Array`).
-pub(super) fn folder(
-    files: &JsValue,
-) -> Result<std::collections::BTreeMap<String, Vec<u8>>, JsValue> {
-    let Some(object) = files.dyn_ref::<Object>() else {
-        return Err(error(
-            "bad-arguments",
-            "the files are an object of paths and bytes",
-        ));
-    };
-    let mut out = std::collections::BTreeMap::new();
-    for key in Object::keys(object).iter() {
-        let Some(path) = key.as_string() else {
-            continue;
-        };
-        let value = Reflect::get(object, &key)?;
-        let bytes = value
-            .dyn_into::<js_sys::Uint8Array>()
-            .map_err(|_| error("bad-arguments", &format!("{path} is not a Uint8Array")))?;
-        out.insert(path, bytes.to_vec());
-    }
-    Ok(out)
-}
-
 /// The diagnostics as the array `problems()` resolves to: `[{ slide, code, text }]`.
 pub(super) fn problems(problems: &[Problem]) -> JsValue {
     problems
         .iter()
         .map(|p| {
             let o = Object::new();
-            set(&o, "slide", optional(p.slide.map(|i| i as f64)));
-            set(&o, "code", p.code);
-            set(&o, "text", p.text.as_str());
+            set_property(&o, "slide", optional(p.slide.map(|i| i as f64)));
+            set_property(&o, "code", p.code);
+            set_property(&o, "text", p.text.as_str());
             JsValue::from(o)
         })
         .collect::<Array>()
@@ -577,39 +427,15 @@ pub(super) fn properties(properties: Option<Properties>) -> JsValue {
         return JsValue::NULL;
     };
     let o = Object::new();
-    set(&o, "title", optional(p.title));
-    set(&o, "subject", optional(p.subject));
-    set(&o, "author", optional(p.author));
-    set(&o, "keywords", optional(p.keywords));
-    set(&o, "description", optional(p.description));
-    set(&o, "lastModifiedBy", optional(p.last_modified_by));
-    set(&o, "created", optional(p.created));
-    set(&o, "modified", optional(p.modified));
+    set_property(&o, "title", optional(p.title));
+    set_property(&o, "subject", optional(p.subject));
+    set_property(&o, "author", optional(p.author));
+    set_property(&o, "keywords", optional(p.keywords));
+    set_property(&o, "description", optional(p.description));
+    set_property(&o, "lastModifiedBy", optional(p.last_modified_by));
+    set_property(&o, "created", optional(p.created));
+    set_property(&o, "modified", optional(p.modified));
     o.into()
-}
-
-/// The policy for online videos from `createView`'s `options.onlineVideo`: absent or `false` for
-/// none, `true` for the built-in providers, or `{ origins: [host or origin, ...] }` for those
-/// hosts and their subdomains.
-pub(super) fn online_video(option: &JsValue) -> Result<OnlineVideo, JsValue> {
-    if option.is_undefined() || option.is_null() || option.as_bool() == Some(false) {
-        return Ok(OnlineVideo::Off);
-    }
-    if option.as_bool() == Some(true) {
-        return Ok(OnlineVideo::providers());
-    }
-    let origins = Reflect::get(option, &JsValue::from_str("origins")).unwrap_or(JsValue::UNDEFINED);
-    if !Array::is_array(&origins) {
-        return Err(error(
-            "bad-arguments",
-            "onlineVideo is true or { origins: [hosts] }",
-        ));
-    }
-    let hosts: Vec<String> = Array::from(&origins)
-        .iter()
-        .filter_map(|o| o.as_string())
-        .collect();
-    Ok(OnlineVideo::Origins(hosts))
 }
 
 /// The command and arguments `setInk(options)` is: `null` turns the ink off (`pen-off`); an

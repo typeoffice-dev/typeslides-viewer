@@ -5,8 +5,10 @@
 use js_sys::{Promise, Reflect};
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
-use super::calls::{Call, Shared};
-use super::{View, convert};
+use super::View;
+use super::calls::SlidesCall;
+use crate::protocol::calls::Call;
+use crate::protocol::convert::error;
 
 #[wasm_bindgen]
 impl View {
@@ -36,14 +38,16 @@ impl View {
                 == Some(true)
         });
         if aborted {
-            return Promise::reject(&convert::error("cancelled", "the request was cancelled"));
+            return Promise::reject(&error("cancelled", "the request was cancelled"));
         }
-        Shared::promise(&self.shared, move |settle| Call::Thumbnail {
-            index: index as usize,
-            width: width as usize,
-            priority,
-            signal,
-            settle,
+        self.handle.call(move |settle| {
+            Call::Product(SlidesCall::Thumbnail {
+                index: index as usize,
+                width: width as usize,
+                priority,
+                signal,
+                settle,
+            })
         })
     }
 }
