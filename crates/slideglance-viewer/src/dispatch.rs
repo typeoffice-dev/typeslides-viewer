@@ -11,7 +11,7 @@ use typecore_canvas::{ZOOM_STEPS, Zoom};
 use typecore_l10n::Key as TextKey;
 
 use crate::App;
-use crate::commands::{Command, Need, Notation, commands, shortcut_text};
+use crate::commands::{Command, Need, Notation, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
@@ -28,7 +28,7 @@ use typecore_commands::{Chord, Input};
 
 /// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
 /// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
-const SHOW_ONLY_KEYS: [Command; 3] = [
+pub(crate) const SHOW_ONLY_KEYS: [Command; 3] = [
     Command::Product(ViewerCommand::Pen),
     Command::Product(ViewerCommand::PenOff),
     Command::Product(ViewerCommand::ClearInk),
@@ -58,6 +58,21 @@ pub enum OpenRequest {
 }
 
 impl Viewer {
+    /// The keys the presentation reads before the command table: a show's digits, blank
+    /// screens and Escape over a tool, or the normal view's drawing keys.
+    pub(crate) fn presentation_keys(
+        &mut self,
+        ctx: &Context,
+        events: &[Event],
+        typing: bool,
+    ) -> Vec<usize> {
+        match self.slides.view.is_show() {
+            true => self.show_keys(ctx, events),
+            false if !typing => self.draw_keys(events),
+            false => Vec::new(),
+        }
+    }
+
     /// Whether the presentation lets `command` run now, a press on a trigger shape under way
     /// (`trigger`) or not: its views and the state it needs.
     pub(crate) fn presentation_enabled(&self, command: Command, trigger: bool) -> bool {
@@ -390,116 +405,6 @@ impl Viewer {
         }
     }
 
-    /// The enabled command `key` with `modifiers` gives, the first in table order.
-    fn for_key(&self, key: Key, modifiers: Modifiers) -> Option<Command> {
-        commands()
-            .filter(|s| s.chords().any(|c| c.matches(key, modifiers)))
-            .map(|s| s.command)
-            .filter(|c| !(self.slides.view == View::Normal && SHOW_ONLY_KEYS.contains(c)))
-            .find(|c| self.enabled(*c))
-    }
-
-    /// The keyboard of this frame, read against the command table before anything else
-    /// reads it: each key that gives an enabled command runs it and is taken from the input,
-    /// so no widget handles it again; the others are left to the views (the sorter's arrows)
-    /// and the widgets. While a text field has the keyboard, only keys held with ⌘ (Ctrl) or
-    /// ⌥ (Alt) give commands. Escape closes an open page first. A dialog open takes the
-    /// keyboard: no key gives a command behind it, so Escape closes it rather than the show.
-    pub(crate) fn keyboard(&mut self, ui: &Ui) {
-        if self.app.hosts.dialogs.current().is_some() {
-            return;
-        }
-        let ctx = ui.ctx().clone();
-        // A list a dropdown of the page has open takes the key first: it closes the list.
-        if self.app.page.is_some()
-            && !Popup::is_any_open(&ctx)
-            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            self.close_page();
-            return;
-        }
-        // A text field with the keyboard types every plain key. Any other control the keyboard
-        // or a press focused (a button, a list row) takes only the keys that press it, Space
-        // and Return, outside a show, whose screen holds no such control.
-        let typing = ctx.text_edit_focused();
-        let control =
-            !typing && !self.slides.view.is_show() && ctx.memory(|m| m.focused().is_some());
-        self.app.typing = typing;
-        // A menu of the show tools open takes Escape: it closes the menu, not the show; the
-        // normal view's bar menus close the same way, not turning the drawing tool off.
-        if (self.slides.view.is_show() || self.slides.view == View::Normal)
-            && Popup::is_any_open(&ctx)
-            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            Popup::close_all(&ctx);
-            return;
-        }
-        let events = ui.input(|i| i.events.clone());
-        // The show reads its own keys first: digits, a blank screen, Escape over a tool.
-        let mut taken = match self.slides.view.is_show() {
-            true => self.show_keys(&ctx, &events),
-            false if !typing => self.draw_keys(&events),
-            false => Vec::new(),
-        };
-        for (index, event) in events.iter().enumerate() {
-            if taken.contains(&index) {
-                continue;
-            }
-            // ⌘C comes as the platform's copy event, inside the browser's own copy event on
-            // the web, where only then may the page write the clipboard; a text field with the
-            // keyboard copies its own selection.
-            if *event == Event::Copy {
-                if !typing
-                    && let Some(command) = self.for_input(Input::Copy)
-                    && self.run(&ctx, command)
-                {
-                    taken.push(index);
-                }
-                continue;
-            }
-            // ⌘V comes as the platform's paste event with the clipboard's text, inside the
-            // browser's own paste event on the web; a text field with the keyboard pastes it.
-            if let Event::Paste(text) = event {
-                if !typing && let Some(command) = self.for_input(Input::Paste) {
-                    self.app.pasted = Some(text.clone());
-                    self.run(&ctx, command);
-                    self.app.pasted = None;
-                    taken.push(index);
-                }
-                continue;
-            }
-            let Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
-            } = event
-            else {
-                continue;
-            };
-            if typing && !modifiers.command && !modifiers.alt {
-                continue;
-            }
-            if control && modifiers.is_none() && matches!(key, Key::Space | Key::Enter) {
-                continue;
-            }
-            if let Some(command) = self.for_key(*key, *modifiers) {
-                self.run(&ctx, command);
-                taken.push(index);
-            }
-        }
-        if !taken.is_empty() {
-            ui.input_mut(|i| {
-                let mut index = 0;
-                i.events.retain(|_| {
-                    let keep = !taken.contains(&index);
-                    index += 1;
-                    keep
-                });
-            });
-        }
-    }
-
     /// Draws the button of `command` at `place` (on the dark tools when `dark`), under `label`
     /// or its own name, on when the command is on and disabled when it does not run, its keys
     /// shown on hover, and says whether it was pressed; the bar runs the command pressed
@@ -688,6 +593,112 @@ pub trait DispatchCore: AppHooks {
             _ => return self.run_command(ctx, command),
         }
         true
+    }
+
+    /// The enabled command `key` with `modifiers` gives, the first in table order.
+    fn for_key(&self, key: Key, modifiers: Modifiers) -> Option<SharedCommand<Self::Command>> {
+        self.command_rows()
+            .iter()
+            .filter(|s| s.on_this_platform() && s.chords().any(|c| c.matches(key, modifiers)))
+            .map(|s| s.command)
+            .filter(|c| self.key_gives(*c))
+            .find(|c| self.enabled(*c))
+    }
+
+    /// The keyboard of this frame, read against the command table before anything else
+    /// reads it: each key that gives an enabled command runs it and is taken from the input,
+    /// so no widget handles it again; the others are left to the views (the sorter's arrows)
+    /// and the widgets. While a text field has the keyboard, only keys held with ⌘ (Ctrl) or
+    /// ⌥ (Alt) give commands. Escape closes an open page first. A dialog open takes the
+    /// keyboard: no key gives a command behind it, so Escape closes it rather than the show.
+    fn keyboard(&mut self, ui: &Ui) {
+        if self.app().hosts.dialogs.current().is_some() {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        // A list a dropdown of the page has open takes the key first: it closes the list.
+        if self.app().page.is_some()
+            && !Popup::is_any_open(&ctx)
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.app_mut().close_page();
+            return;
+        }
+        // A text field with the keyboard types every plain key. Any other control the keyboard
+        // or a press focused (a button, a list row) takes only the keys that press it, Space
+        // and Return, outside a show, whose screen holds no such control.
+        let typing = ctx.text_edit_focused();
+        let control = !typing && !self.full_screen() && ctx.memory(|m| m.focused().is_some());
+        self.app_mut().typing = typing;
+        // A menu of the show tools open takes Escape: it closes the menu, not the show; the
+        // normal view's bar menus close the same way, not turning the drawing tool off.
+        if self.escape_closes_popups()
+            && Popup::is_any_open(&ctx)
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            Popup::close_all(&ctx);
+            return;
+        }
+        let events = ui.input(|i| i.events.clone());
+        // The product reads its own keys first.
+        let mut taken = self.keys_first(&ctx, &events, typing);
+        for (index, event) in events.iter().enumerate() {
+            if taken.contains(&index) {
+                continue;
+            }
+            // ⌘C comes as the platform's copy event, inside the browser's own copy event on
+            // the web, where only then may the page write the clipboard; a text field with the
+            // keyboard copies its own selection.
+            if *event == Event::Copy {
+                if !typing
+                    && let Some(command) = self.for_input(Input::Copy)
+                    && self.run(&ctx, command)
+                {
+                    taken.push(index);
+                }
+                continue;
+            }
+            // ⌘V comes as the platform's paste event with the clipboard's text, inside the
+            // browser's own paste event on the web; a text field with the keyboard pastes it.
+            if let Event::Paste(text) = event {
+                if !typing && let Some(command) = self.for_input(Input::Paste) {
+                    self.app_mut().pasted = Some(text.clone());
+                    self.run(&ctx, command);
+                    self.app_mut().pasted = None;
+                    taken.push(index);
+                }
+                continue;
+            }
+            let Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            if typing && !modifiers.command && !modifiers.alt {
+                continue;
+            }
+            if control && modifiers.is_none() && matches!(key, Key::Space | Key::Enter) {
+                continue;
+            }
+            if let Some(command) = self.for_key(*key, *modifiers) {
+                self.run(&ctx, command);
+                taken.push(index);
+            }
+        }
+        if !taken.is_empty() {
+            ui.input_mut(|i| {
+                let mut index = 0;
+                i.events.retain(|_| {
+                    let keep = !taken.contains(&index);
+                    index += 1;
+                    keep
+                });
+            });
+        }
     }
 }
 

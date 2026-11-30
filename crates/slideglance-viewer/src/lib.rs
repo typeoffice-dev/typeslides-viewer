@@ -135,7 +135,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use typecore_look::style::apply_theme;
 
-use egui::{Context, Rect, Theme, Ui};
+use egui::{Context, Event, Rect, Theme, Ui};
 use slideglance_canvas::{CanvasState, Skipped};
 use slideglance_doc::folder_faces_changed;
 #[cfg(not(target_arch = "wasm32"))]
@@ -176,6 +176,7 @@ use typecore_session::{Session, Snapshot};
 use crate::commands::{
     COMMANDS, Command, ViewerCommand, ViewerCommandSpec, ViewerCommands, ViewerRow,
 };
+use crate::dispatch::{DispatchCore, SHOW_ONLY_KEYS};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
@@ -551,6 +552,24 @@ impl AppHooks for Viewer {
 
     fn run_command(&mut self, ctx: &Context, command: Command) -> bool {
         self.run_presentation(ctx, command)
+    }
+
+    fn full_screen(&self) -> bool {
+        self.slides.view.is_show()
+    }
+
+    fn escape_closes_popups(&self) -> bool {
+        // A menu of the show tools closes, not the show; the normal view's bar menus close
+        // the same way, not turning the drawing tool off.
+        self.slides.view.is_show() || self.slides.view == View::Normal
+    }
+
+    fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize> {
+        self.presentation_keys(ctx, events, typing)
+    }
+
+    fn key_gives(&self, command: Command) -> bool {
+        !(self.slides.view == View::Normal && SHOW_ONLY_KEYS.contains(&command))
     }
 }
 
