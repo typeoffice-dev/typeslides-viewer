@@ -157,7 +157,12 @@ impl Viewer {
             return;
         };
         session.set_variant(selection);
-        crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
+        crate::take_shown(
+            &mut self.app.shown,
+            session,
+            self.app.l10n.language(),
+            self.app.new_shown,
+        );
         self.rebuilt(true);
     }
 }

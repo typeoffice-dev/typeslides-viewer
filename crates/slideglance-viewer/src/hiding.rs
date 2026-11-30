@@ -135,7 +135,12 @@ impl Viewer {
         };
         let result = session.set_slides_hidden(&slides, hidden);
         if result.is_ok() {
-            crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
+            crate::take_shown(
+                &mut self.app.shown,
+                session,
+                self.app.l10n.language(),
+                self.app.new_shown,
+            );
             self.rebuilt(true);
         }
         self.hidden_answered(result);

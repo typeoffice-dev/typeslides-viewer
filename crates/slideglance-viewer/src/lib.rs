@@ -206,11 +206,13 @@ use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
 use slideglance_doc::ENTRY;
+use slideglance_panels::unlocking::UNLOCKING_TEXTS;
 use slideglance_session::{FOLDER, PPTX, SlidesSession};
 use typecore_apphost::recent::RecentKind;
 use typecore_doc::Files;
 use typecore_package::ReadLimits;
 use typecore_package::deferred::PackageOrigin;
+use typecore_panels::unlocking::UnlockingTexts;
 use typecore_registry::BuildProgress;
 
 use crate::hosts::Source;
@@ -335,6 +337,12 @@ pub struct Viewer {
 /// the build shown, the open flow and its questions, the hosts, the look, the language and the
 /// form, the app data, the fonts and the long jobs.
 pub struct App {
+    /// What makes the shown state of a document's first build.
+    new_shown: NewShown,
+    /// The file a document folder holds its document's entry in, by which the recent rows
+    /// tell a folder from what it is not.
+    #[cfg(not(target_arch = "wasm32"))]
+    document_entry: &'static str,
     session: Option<Session>,
     /// What the screens draw of the presentation's last build, from `session` or `thread`.
     shown: Option<Shown>,
@@ -616,6 +624,10 @@ impl AppHooks for Viewer {
         fonts: Option<Arc<AppFonts>>,
     ) -> Opener {
         opening::presentation_opener(path, kind, unlocking, fonts)
+    }
+
+    fn unlocking_texts(&self) -> &'static UnlockingTexts {
+        &UNLOCKING_TEXTS
     }
 
     fn opens_file(&self, name: &str) -> bool {
@@ -953,6 +965,9 @@ impl Default for Viewer {
     fn default() -> Self {
         Viewer {
             app: App {
+                new_shown: <Shown as SlidesShownOf>::new,
+                #[cfg(not(target_arch = "wasm32"))]
+                document_entry: ENTRY,
                 session: None,
                 shown: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1212,7 +1227,12 @@ impl Viewer {
         }
         if let Some(session) = &mut self.app.session {
             session.faces_arrived();
-            take_shown(&mut self.app.shown, session, self.app.l10n.language());
+            take_shown(
+                &mut self.app.shown,
+                session,
+                self.app.l10n.language(),
+                self.app.new_shown,
+            );
         }
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
@@ -1689,9 +1709,23 @@ pub(crate) fn render_language(language: Language) -> UiLanguage {
 
 /// Takes into `shown` what `session` holds now, its changes taken: the next build of the
 /// presentation shown, or the first when none is shown.
-pub(crate) fn take_shown(shown: &mut Option<Shown>, session: &mut Session, language: Language) {
-    adopt_snapshot(shown, Snapshot::take(session, reason::doc_error), language);
+pub(crate) fn take_shown(
+    shown: &mut Option<Shown>,
+    session: &mut Session,
+    language: Language,
+    make: NewShown,
+) {
+    adopt_snapshot(
+        shown,
+        Snapshot::take(session, reason::doc_error),
+        language,
+        make,
+    );
 }
+
+/// What makes the shown state of a document's first build, its renderer text drawn in a
+/// language: the product's, which holds its own part of it.
+pub type NewShown = fn(Snapshot<Message>, UiLanguage) -> Shown;
 
 /// Takes `snapshot` into `shown`: the next build of the presentation shown, or the first when
 /// none is shown.
@@ -1699,10 +1733,11 @@ pub(crate) fn adopt_snapshot(
     shown: &mut Option<Shown>,
     snapshot: Snapshot<Message>,
     language: Language,
+    make: NewShown,
 ) {
     match shown {
         Some(shown) => shown.update(snapshot),
-        None => *shown = Some(Shown::new(snapshot, render_language(language))),
+        None => *shown = Some(make(snapshot, render_language(language))),
     }
 }
 
@@ -1713,7 +1748,8 @@ pub trait AppCore: AppHooks {
         self.app_mut().completing = None;
         self.app_mut().completion_waiting_since = None;
         self.app_mut().refusal = None;
-        self.app_mut().shown = Some(Shown::new(
+        let make = self.app().new_shown;
+        self.app_mut().shown = Some(make(
             Snapshot::take(&mut session, reason::doc_error),
             render_language(self.app_mut().l10n.language()),
         ));
@@ -1792,7 +1828,7 @@ pub trait AppCore: AppHooks {
         match session.poll() {
             Ok(true) => {
                 let language = app.l10n.language();
-                take_shown(&mut app.shown, session, language);
+                take_shown(&mut app.shown, session, language, app.new_shown);
                 self.document_rebuilt(false);
             }
             Ok(false) => {}

@@ -40,8 +40,6 @@ use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 
 use crate::{Viewer, keys, reason};
-use slideglance_panels::SlidesShownOf;
-use typecore_panels::shown::Shown;
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
@@ -227,7 +225,7 @@ pub trait FollowingCore: AppHooks {
                     self.before_rebuild();
                     let app = self.app_mut();
                     let language = app.l10n.language();
-                    crate::adopt_snapshot(&mut app.shown, snapshot, language);
+                    crate::adopt_snapshot(&mut app.shown, snapshot, language, app.new_shown);
                     app.message = None;
                     let own = app.own_build;
                     self.document_rebuilt(own);
@@ -308,7 +306,7 @@ pub trait FollowingCore: AppHooks {
                 app.gone_closed = false;
                 app.session = None;
                 let language = crate::render_language(app.l10n.language());
-                app.shown = Some(Shown::new(snapshot, language));
+                app.shown = Some((app.new_shown)(snapshot, language));
                 app.thread = Some(thread);
                 self.document_opened();
                 self.app_mut()

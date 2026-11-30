@@ -175,7 +175,12 @@ impl Viewer {
             return;
         };
         let jumped = session.jump(completing.completion, &wanted);
-        crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
+        crate::take_shown(
+            &mut self.app.shown,
+            session,
+            self.app.l10n.language(),
+            self.app.new_shown,
+        );
         self.app.completion_waiting_since = None;
         match jumped {
             Some(completion) => self.app.completing = Some(Completing { completion, wanted }),
@@ -234,7 +239,12 @@ impl Viewer {
         self.app.completion_waiting_since = None;
         if let Some(session) = &mut self.app.session {
             session.finish(done);
-            crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
+            crate::take_shown(
+                &mut self.app.shown,
+                session,
+                self.app.l10n.language(),
+                self.app.new_shown,
+            );
         }
         self.rebuilt(true);
         self.app.frame.completed = true;
