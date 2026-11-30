@@ -3,4 +3,6 @@
 # listed, or a listed file without one, fails the viewer's rules_a_screens, which reads this list
 # beside its own.
 # file | category
+font_fetch.rs | files
+font_store.rs | files
 lib.rs | files
