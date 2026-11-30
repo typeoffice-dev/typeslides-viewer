@@ -48,13 +48,8 @@ pub enum OpenAgain {
 /// Why a chosen presentation was not opened. The presentation shown stays shown.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpenRefusal {
-    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
-    NotAPresentationFolder { name: String },
-    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
-    /// failure ([`reason::doc_error`]).
-    UnreadablePptx { reason: Message },
-    /// A file that is neither a presentation folder nor a PPTX file.
-    NotAPresentation { name: String },
+    /// A refusal of the presentation's own ([`SlidesRefusal`]).
+    Product(SlidesRefusal),
     /// A folder or file that is no longer where it was, as a recent entry or the command line
     /// named it; `listed` when it was a recent entry, which is dropped from the list.
     NotFound {
@@ -70,20 +65,32 @@ pub enum OpenRefusal {
     WrongPassword { name: String },
 }
 
+/// Why a chosen presentation was not opened, for what makes a presentation.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SlidesRefusal {
+    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
+    NotAPresentationFolder { name: String },
+    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
+    /// failure ([`reason::doc_error`]).
+    UnreadablePptx { reason: Message },
+    /// A file that is neither a presentation folder nor a PPTX file.
+    NotAPresentation { name: String },
+}
+
 impl OpenRefusal {
     /// The sentence of the error bar.
     #[must_use]
     pub fn message(&self) -> Message {
         match self {
-            OpenRefusal::NotAPresentationFolder { name } => Message::new(
+            OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder { name }) => Message::new(
                 keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
                 Args::new().text("name", name),
             ),
-            OpenRefusal::UnreadablePptx { reason } => Message::new(
+            OpenRefusal::Product(SlidesRefusal::UnreadablePptx { reason }) => Message::new(
                 keys::VIEWER_OPEN_PPTX,
                 Args::new().message("reason", reason.clone()),
             ),
-            OpenRefusal::NotAPresentation { name } => Message::new(
+            OpenRefusal::Product(SlidesRefusal::NotAPresentation { name }) => Message::new(
                 keys::VIEWER_OPEN_NOT_A_PRESENTATION,
                 Args::new().text("name", name),
             ),
@@ -106,13 +113,12 @@ impl OpenRefusal {
     #[must_use]
     pub fn again(&self) -> OpenAgain {
         match self {
-            OpenRefusal::NotAPresentationFolder { .. } | OpenRefusal::UnreadableFolder { .. } => {
-                OpenAgain::Folder
-            }
+            OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder { .. })
+            | OpenRefusal::UnreadableFolder { .. } => OpenAgain::Folder,
             OpenRefusal::NotFound { kind, .. } if kind.folder => OpenAgain::Folder,
-            OpenRefusal::UnreadablePptx { .. }
+            OpenRefusal::Product(SlidesRefusal::UnreadablePptx { .. })
             | OpenRefusal::WrongPassword { .. }
-            | OpenRefusal::NotAPresentation { .. }
+            | OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. })
             | OpenRefusal::NotFound { .. } => OpenAgain::File,
         }
     }
@@ -339,7 +345,7 @@ impl Viewer {
 
     /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
     /// shown ([`Session::view_pptx`]), and says whether it opened; a package the import
-    /// refuses keeps what was shown and is answered with [`OpenRefusal::UnreadablePptx`].
+    /// refuses keeps what was shown and is answered with [`OpenRefusal::Product(SlidesRefusal::UnreadablePptx)`].
     /// The desktop passes the file ([`PackageOrigin::File`]), whose binary parts are read
     /// from it again when they are loaded; the browser passes the bytes it was given.
     pub fn open_pptx(
@@ -439,7 +445,7 @@ impl Viewer {
     /// Opens the file named `name` whose `bytes` the app was given (picked or dropped in the
     /// browser) in place of what was shown: a PPTX package as [`Viewer::open_pptx`] does
     /// within [`READ_LIMITS`]; any other file is answered with
-    /// [`OpenRefusal::NotAPresentation`]. Says whether it opened.
+    /// [`OpenRefusal::Product(SlidesRefusal::NotAPresentation)`]. Says whether it opened.
     pub fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
         self.open_bytes_from(name, bytes, fonts, None)
     }
@@ -456,9 +462,9 @@ impl Viewer {
         start: Option<usize>,
     ) -> bool {
         if !is_pptx(name) {
-            self.refuse(OpenRefusal::NotAPresentation {
+            self.refuse(OpenRefusal::Product(SlidesRefusal::NotAPresentation {
                 name: shown_name(name),
-            });
+            }));
             return false;
         }
         let file = Path::new(name)
@@ -480,7 +486,7 @@ impl Viewer {
     /// Opens the files of the folder named `name`, read into memory by their paths below it,
     /// as a view session in place of what was shown ([`Session::view_files`]); a folder
     /// without the deck module ([`ENTRY`]) is answered with
-    /// [`OpenRefusal::NotAPresentationFolder`]. Says whether it opened.
+    /// [`OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder)`]. Says whether it opened.
     pub fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
         self.open_files_from(name, files, fonts, None)
     }
@@ -495,9 +501,11 @@ impl Viewer {
     ) -> bool {
         self.forget_locked();
         if !files.contains_key(ENTRY) {
-            self.refuse(OpenRefusal::NotAPresentationFolder {
-                name: shown_name(name),
-            });
+            self.refuse(OpenRefusal::Product(
+                SlidesRefusal::NotAPresentationFolder {
+                    name: shown_name(name),
+                },
+            ));
             return false;
         }
         // The browser runs the first build between its frames, and a presentation opened with

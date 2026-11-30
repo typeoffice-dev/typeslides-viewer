@@ -46,7 +46,7 @@ use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
     local_date_time, presentation_name, rows, shown,
 };
-use crate::refusal::{OpenRefusal, is_pptx_extension};
+use crate::refusal::{OpenRefusal, SlidesRefusal, is_pptx_extension};
 use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
 use typecore_commands::CoreCommand;
@@ -84,9 +84,9 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
             });
         }
         Err(e) if pptx => {
-            return Err(OpenRefusal::UnreadablePptx {
+            return Err(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
                 reason: reason::pptx_error(&PptxError::Io(e)),
-            });
+            }));
         }
         Err(_) => {
             return Err(OpenRefusal::UnreadableFolder {
@@ -99,10 +99,12 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         // A folder that cannot be read is told as such, not as a folder without the module.
         return match std::fs::metadata(path.join(ENTRY)) {
             Ok(entry) if entry.is_file() => Ok(Target::Folder(path.to_path_buf())),
-            Ok(_) => Err(OpenRefusal::NotAPresentationFolder { name: name() }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(OpenRefusal::NotAPresentationFolder { name: name() })
-            }
+            Ok(_) => Err(OpenRefusal::Product(
+                SlidesRefusal::NotAPresentationFolder { name: name() },
+            )),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(OpenRefusal::Product(
+                SlidesRefusal::NotAPresentationFolder { name: name() },
+            )),
             Err(_) => Err(OpenRefusal::UnreadableFolder { name: name() }),
         };
     }
@@ -114,9 +116,9 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
     {
         return Ok(Target::Folder(folder.to_path_buf()));
     }
-    Err(OpenRefusal::NotAPresentation {
+    Err(OpenRefusal::Product(SlidesRefusal::NotAPresentation {
         name: path.file_name().map_or_else(String::new, shown),
-    })
+    }))
 }
 
 /// The desktop viewer's opening state: the app font set every presentation is opened with,
@@ -463,7 +465,7 @@ mod tests {
         std::fs::write(&other, b"document").unwrap();
         assert!(matches!(
             target(&other),
-            Err(OpenRefusal::NotAPresentation { .. })
+            Err(OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. }))
         ));
         std::fs::remove_dir_all(&dir).unwrap();
     }

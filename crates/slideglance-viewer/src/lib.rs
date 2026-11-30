@@ -235,7 +235,7 @@ pub use pdf::PdfExportError;
 pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::RecentRow;
-pub use refusal::{OpenAgain, OpenRefusal, Reading, is_pptx_extension};
+pub use refusal::{OpenAgain, OpenRefusal, Reading, SlidesRefusal, is_pptx_extension};
 pub use slideglance_canvas::ImageCache;
 pub use slideglance_panels::THUMBNAIL_WIDTH;
 pub use slideglance_panels::show::clock;
