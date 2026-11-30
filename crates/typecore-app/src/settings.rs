@@ -25,7 +25,7 @@ use crate::keys;
 use crate::texts::AppTexts;
 use typecore_apphost::app_data::Fallback;
 
-/// How many recent presentations the start page may show: the counts the settings offer.
+/// How many recent documents the start page may show: the counts the settings offer.
 pub const RECENT_COUNTS: [usize; 3] = [5, 10, 20];
 
 /// The count the start page shows until the settings say otherwise.
@@ -48,7 +48,7 @@ pub enum Startup {
     /// The start page.
     #[default]
     StartPage,
-    /// The presentation opened last.
+    /// The document opened last.
     LastPresentation,
 }
 
@@ -61,7 +61,7 @@ pub enum PdfFolder {
     Last,
     /// The user's documents folder.
     Documents,
-    /// The folder the presentation's own folder is in.
+    /// The folder the document's own folder is in.
     Beside,
 }
 
@@ -69,13 +69,13 @@ pub enum PdfFolder {
 /// editor's options.
 pub use typecore_apphost::appearance::Appearance;
 
-/// How a show plays the steps' animations and the transitions between slides.
+/// How a show plays the steps' animations and the transitions between pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Motion {
     /// Plays them.
     Play,
-    /// Draws each step at its end and shows the next slide without a transition.
+    /// Draws each step at its end and shows the next page without a transition.
     Reduce,
     /// Reduces them when the system asks for reduced motion.
     #[default]
@@ -166,7 +166,7 @@ pub trait SettingsCore: AppHooks {
         }
     }
 
-    /// Shows as many recent presentations on the start page as the settings say.
+    /// Shows as many recent documents on the start page as the settings say.
     fn apply_recent_count(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {

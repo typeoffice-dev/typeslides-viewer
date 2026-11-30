@@ -86,13 +86,13 @@ pub struct AppTexts {
     pub recent_unread: Key,
     /// The key of the app's recent unsaved text.
     pub recent_unsaved: Key,
-    /// The key of the app's pdf cause no slides text.
+    /// The key of the app's pdf cause no pages text.
     pub pdf_cause_no_slides: Key,
     /// The key of the app's pdf cause not built text.
     pub pdf_cause_not_built: Key,
     /// The key of the app's pdf cause fonts text.
     pub pdf_cause_fonts: Key,
-    /// The key of the app's pdf cause slide text.
+    /// The key of the app's pdf cause page text.
     pub pdf_cause_slide: Key,
     /// The key of the app's pdf cause picture text.
     pub pdf_cause_picture: Key,
@@ -110,7 +110,7 @@ pub struct AppTexts {
     pub fonts_downloading_title_hint: Key,
     /// The key of the app's fonts missing title text.
     pub fonts_missing_title: Key,
-    /// The key of the app's fonts slides text.
+    /// The key of the app's fonts pages text.
     pub fonts_slides: Key,
     /// The key of the app's fonts substituted hint text.
     pub fonts_substituted_hint: Key,

@@ -1,11 +1,11 @@
-//! What the viewer shows of the font groups a presentation needs (viewer.md 「글꼴」): the
+//! What the viewer shows of the font groups a document needs (viewer.md 「글꼴」): the
 //! confirmation bar 「글꼴 받기 확인」, the bar while a group is fetched 「글꼴 받는 중」, the
 //! failure bar, the status bar's 「받지 않은 글꼴 n」 and 「글꼴 받는 중 n%」, the card in the
-//! place of a slide that waits, and the question before a show or a PDF export
+//! place of a page that waits, and the question before a show or a PDF export
 //! 「받지 않은 글꼴이 있습니다」. The fetching itself is [`crate::font_fetch`]'s.
 //!
-//! The groups a presentation needs are read from what the slides drawn so far recorded
-//! ([`crate::font_report::FontReport::waiting`]), so a slide not drawn yet adds its groups once
+//! The groups a document needs are read from what the pages drawn so far recorded
+//! ([`crate::font_report::FontReport::waiting`]), so a page not drawn yet adds its groups once
 //! it is drawn.
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,7 +49,7 @@ pub enum FontChoice {
 
 /// The bar the font groups call for now.
 pub enum FontBar {
-    /// A group the presentation needs was not fetched: 「받기」 · 「나중에」.
+    /// A group the document needs was not fetched: 「받기」 · 「나중에」.
     Confirm(Message),
     /// A group is being fetched, this share done: 「취소」.
     Fetching(Message, f32),
@@ -188,7 +188,7 @@ fn group_args(id: &str, bytes: u64, place: Message) -> Args {
     }
 }
 
-/// The slide numbers of `slides` (indices from 0) as the sentences list them: 「4 · 9」.
+/// The page numbers of `slides` (indices from 0) as the sentences list them: 「4 · 9」.
 fn slide_numbers(slides: &[usize]) -> String {
     slides
         .iter()
@@ -232,7 +232,7 @@ impl App {
         group_bytes(&self.font_downloads, id)
     }
 
-    /// Whether `error` is a slide waiting for groups the user is asked to fetch: one of them
+    /// Whether `error` is a page waiting for groups the user is asked to fetch: one of them
     /// is missing and none is being fetched.
     pub fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
         asks_for_fonts(&self.font_downloads, error)
@@ -263,7 +263,7 @@ pub fn fonts_spec(l10n: &Localizer, export: bool) -> DialogSpec {
     }
 }
 
-/// The question's body: which slides need which group and where it is downloaded from, and
+/// The question's body: which pages need which group and where it is downloaded from, and
 /// what starting without it shows.
 pub(crate) fn fonts_body(
     ui: &mut Ui,
@@ -294,7 +294,7 @@ pub(crate) fn fonts_body(
     ui.add(Label::new(hint).tone(Tone::Secondary).wrap());
 }
 
-/// Whether `error` is a slide waiting for groups the user is asked to fetch, as `downloads`
+/// Whether `error` is a page waiting for groups the user is asked to fetch, as `downloads`
 /// stand: one of them is missing and none is being fetched.
 pub fn asks_for_fonts(
     downloads: &FontDownloads<&'static str>,
@@ -310,7 +310,7 @@ pub fn asks_for_fonts(
     missing && !fetching
 }
 
-/// The card in the place of slide `index`, over `rect`, which failed waiting for `groups`, in
+/// The card in the place of page `index`, over `rect`, which failed waiting for `groups`, in
 /// `look` and `l10n` as `downloads` and the app fonts' `problem` stand: that a group was not
 /// fetched, with 「받기」 when `offer` (the normal view; a show only says it), that it is being
 /// fetched, or that the app's own faces are still on their way (web). Answers the card's
@@ -384,8 +384,8 @@ fn group_bytes(downloads: &FontDownloads<&'static str>, id: &str) -> u64 {
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait FontsUiCore: AppHooks {
-    /// The groups the slides asked for so far wait for that the app fetches on confirmation and
-    /// has not fetched, each with its slides (ascending) and its size, in the order the lock
+    /// The groups the pages asked for so far wait for that the app fetches on confirmation and
+    /// has not fetched, each with its pages (ascending) and its size, in the order the lock
     /// lists the groups.
     #[must_use]
     fn missing_fonts(&self) -> Vec<WaitingGroup> {
@@ -415,7 +415,7 @@ pub trait FontsUiCore: AppHooks {
         missing
     }
 
-    /// Fetches every group the presentation needs and has not fetched (「받기」).
+    /// Fetches every group the document needs and has not fetched (「받기」).
     fn fetch_missing_fonts(&mut self) {
         let groups: Vec<String> = self
             .missing_fonts()
@@ -458,7 +458,7 @@ pub trait FontsUiCore: AppHooks {
     }
 
     /// The bar the font groups call for: the failure, the group being fetched, or the
-    /// confirmation while a group the presentation needs was not fetched and 「나중에」 was not
+    /// confirmation while a group the document needs was not fetched and 「나중에」 was not
     /// pressed.
     fn font_bar(&self) -> Option<FontBar> {
         let texts = self.app().texts;
@@ -507,7 +507,7 @@ pub trait FontsUiCore: AppHooks {
     }
 
     /// 「글꼴 받는 중 n%」 while a group is fetched, else 「받지 않은 글꼴 n」 while the
-    /// presentation needs groups not fetched; answers the latter's response, whose press brings
+    /// document needs groups not fetched; answers the latter's response, whose press brings
     /// the confirmation bar back.
     fn fonts_status(&self, ui: &mut Ui) -> Option<Response> {
         if let Some((_, received, total)) = self.app().font_downloads.progress() {
@@ -548,7 +548,7 @@ pub trait FontsUiCore: AppHooks {
         )
     }
 
-    /// The card in the place of slide `index`, over `rect`, which failed waiting for
+    /// The card in the place of page `index`, over `rect`, which failed waiting for
     /// `groups` ([`waiting_card`]); its 「받기」 fetches them.
     fn waiting_card(
         &mut self,
@@ -572,7 +572,7 @@ pub trait FontsUiCore: AppHooks {
         response
     }
 
-    /// Asks before a show or a PDF export while the presentation needs groups not fetched
+    /// Asks before a show or a PDF export while the document needs groups not fetched
     /// (「받지 않은 글꼴이 있습니다」); answers whether the question was opened, in which case
     /// `after` waits for its answer.
     fn ask_fonts_before(&mut self, command: SharedCommand<Self::Command>) -> bool {

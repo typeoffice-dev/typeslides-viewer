@@ -1,6 +1,6 @@
 //! 「PDF로 내보내기」 where the browser saves the file (viewer.md 「휴대폰의 제약」, mockup
 //! 「뷰어 태블릿 · PDF로 내보내기」, 「뷰어 휴대폰 · PDF로 내보내기」): the dialog asks for the
-//! file name and whether the hidden slides go in, and has no location, since the browser's
+//! file name and whether the hidden pages go in, and has no location, since the browser's
 //! downloads decide where the file goes, and no warning of installed fonts, which the web never
 //! reads. 「내보내기」 makes the PDF of the build shown (the variant viewed) and hands it to the
 //! app under the name typed ([`Viewer::take_pdf`], [`App::pdf_name`]).
@@ -13,7 +13,7 @@
 pub struct DownloadForm {
     /// The file name as typed.
     pub name: String,
-    /// Whether the slides the presentation hides go in too.
+    /// Whether the pages the document hides go in too.
     pub hidden: bool,
 }
 

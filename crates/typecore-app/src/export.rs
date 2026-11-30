@@ -1,12 +1,12 @@
 //! The PDF export a desktop window runs: a dialog for the file name, the location and the
-//! hidden slides, a question when the file exists, the export itself off the UI thread with
+//! hidden pages, a question when the file exists, the export itself off the UI thread with
 //! its progress in the status line, and a bar that says where the file went or why there is
 //! none.
 //!
-//! The export reads a snapshot ([`PdfSnapshot`]), an owned copy of the deck the viewer shows
+//! The export reads a snapshot ([`PdfSnapshot`]), an owned copy of the document the viewer shows
 //! when the export starts and of what draws it. A writer's edit that arrives while the export
-//! runs is taken by the session as it always is: the canvas redraws the edited slide and
-//! nothing else, and the export keeps the deck it started with, so the PDF is one deck's pages.
+//! runs is taken by the session as it always is: the canvas redraws the edited page and
+//! nothing else, and the export keeps the document it started with, so the PDF is one document's pages.
 //! The copy is made once per export, never per edit.
 //!
 //! What only the system can do (showing a file in the Finder, opening it) is the app's: it
@@ -42,7 +42,7 @@ use typecore_apphost::names::shown_name;
 /// What the system does for the export dialog. The app implements it; every method may be
 /// called from the UI thread, and the viewer never calls one from the export thread.
 pub trait ExportHost: Send + Sync {
-    /// What a new export starts from when the presentation shown was handed to the viewer
+    /// What a new export starts from when the document shown was handed to the viewer
     /// ([`Viewer::open`]) rather than opened from a path, whose name and the folder it is in
     /// the viewer reads itself ([`App::open_path`]). Without one the user names the file.
     fn defaults(&self) -> ExportDefaults {
@@ -91,7 +91,7 @@ pub enum Location {
 /// What a new export starts from, read from the app when the dialog opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportDefaults {
-    /// The presentation's name, which the file name starts as (`<name>.pdf`).
+    /// The document's name, which the file name starts as (`<name>.pdf`).
     pub deck_name: String,
     /// The folder the location starts as when none was used before; `None` leaves the
     /// location to the user.
@@ -101,15 +101,15 @@ pub struct ExportDefaults {
 /// Why an export did not produce its file, as the failure bar states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExportCause {
-    /// There is no slide to export.
+    /// There is no page to export.
     NoSlides,
-    /// No presentation has built.
+    /// No document has built.
     NotBuilt,
-    /// The presentation's fonts could not be read.
+    /// The document's fonts could not be read.
     Fonts,
-    /// A slide could not be drawn into the PDF.
+    /// A page could not be drawn into the PDF.
     Slide {
-        /// The slide, from 1.
+        /// The page, from 1.
         number: usize,
         /// What about it.
         fault: SlideFault,
@@ -151,10 +151,10 @@ pub struct LeftOut {
     pub pages: Vec<usize>,
 }
 
-/// What stopped a slide from being drawn into the PDF.
+/// What stopped a page from being drawn into the PDF.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlideFault {
-    /// The slide's content could not be drawn.
+    /// The page's content could not be drawn.
     Content,
     /// A picture could not be read.
     Picture,
@@ -162,7 +162,7 @@ pub enum SlideFault {
     Effect,
     /// A link cannot be written into a document.
     Link,
-    /// A face the slide's text needs is missing.
+    /// A face the page's text needs is missing.
     Face,
 }
 
@@ -175,11 +175,11 @@ pub enum ExportStage {
     Dialog,
     /// The question about replacing the file is open.
     Overwrite,
-    /// The export runs: `done` of `total` slides are drawn.
+    /// The export runs: `done` of `total` pages are drawn.
     Running {
-        /// Slides drawn.
+        /// Pages drawn.
         done: usize,
-        /// Slides to draw.
+        /// Pages to draw.
         total: usize,
     },
     /// The file is saved and the bar says so.
@@ -203,7 +203,7 @@ pub struct Form {
     pub name: String,
     /// The folder the file goes in.
     pub folder: Option<PathBuf>,
-    /// Whether the slides the presentation hides are exported too.
+    /// Whether the pages the document hides are exported too.
     pub hidden: bool,
     /// Whether the user agreed to replace a file of that name.
     pub replace: bool,
@@ -289,7 +289,7 @@ pub struct Failed {
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait ExportCore: AppHooks {
     /// The folder the export dialog's location starts as: what the settings ask for (the
-    /// last folder a PDF was saved in, the documents folder, or the folder the presentation's
+    /// last folder a PDF was saved in, the documents folder, or the folder the document's
     /// own folder is in), the folder `beside` names when the setting's folder is not known.
     fn export_start_folder(&self, beside: Option<PathBuf>) -> Option<PathBuf> {
         let last = self.app().export.last_folder.clone();
@@ -439,8 +439,8 @@ impl App {
         }
     }
 
-    /// Drops the export of the presentation that was shown: a running one stops at its next
-    /// slide, and the dialog, the question and the bar go.
+    /// Drops the export of the document that was shown: a running one stops at its next
+    /// page, and the dialog, the question and the bar go.
     pub fn reset_export(&mut self) {
         self.export.jobs.cancel_all();
         self.export.stage = Stage::Idle;

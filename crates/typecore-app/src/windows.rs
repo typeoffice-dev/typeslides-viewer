@@ -122,21 +122,21 @@ mod tests {
 /// What a window asks its app's window host to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WindowRequest {
-    /// Open the presentation at the path: in this window when it shows no presentation, else
+    /// Open the document at the path: in this window when it shows no document, else
     /// in a new window; the window that shows it already is brought forward instead.
     Open(PathBuf),
-    /// Open the presentation at the path in a new window even when this window shows none
+    /// Open the document at the path in a new window even when this window shows none
     /// (「새 창에서 열기」); the window that shows it already is brought forward instead.
     OpenInNewWindow(PathBuf),
-    /// Open this window's presentation once more in a second window at this window's place and
-    /// size, on the slide this window shows (「새 창」).
+    /// Open this window's document once more in a second window at this window's place and
+    /// size, on the page this window shows (「새 창」).
     NewWindow { path: PathBuf, slide: usize },
     /// Bring the next window forward (「다음 창」).
     NextWindow,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-/// Why a presentation opened in a new window was refused, handed from that window to the one
+/// Why a document opened in a new window was refused, handed from that window to the one
 /// it was chosen in ([`App::take_refusal`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HandedRefusal(OpenRefusal);
@@ -150,13 +150,13 @@ pub struct Windows {
     /// How many windows the app has open.
     count: usize,
     pub requests: Vec<WindowRequest>,
-    /// The slide the next presentation opened shows first, in place of the first.
+    /// The page the next document opened shows first, in place of the first.
     start_slide: Option<usize>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Windows {
-    /// The slide the presentation being opened shows first, taken once.
+    /// The page the document being opened shows first, taken once.
     pub fn take_start_slide(&mut self) -> Option<usize> {
         self.start_slide.take()
     }
@@ -164,7 +164,7 @@ impl Windows {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl App {
-    /// Hands the presentations this window's user chooses, 「새 창」, 「새 창에서 열기」 and 「다음
+    /// Hands the documents this window's user chooses, 「새 창」, 「새 창에서 열기」 and 「다음
     /// 창」 to the app's window host ([`App::take_window_requests`]): what the desktop app
     /// calls once for each window it opens.
     pub fn answer_windows(&mut self) {
@@ -194,8 +194,8 @@ impl App {
         std::mem::take(&mut self.windows.requests)
     }
 
-    /// Shows the slide `slide` (from 0) first when the presentation being opened arrives, in
-    /// place of the first: what a window opened by 「새 창」 shows. A slide past the last shows
+    /// Shows the page `slide` (from 0) first when the document being opened arrives, in
+    /// place of the first: what a window opened by 「새 창」 shows. A page past the last shows
     /// the last.
     pub fn start_at_slide(&mut self, slide: usize) {
         self.windows.start_slide = Some(slide);
@@ -220,8 +220,8 @@ impl App {
         self.windows.requests.push(WindowRequest::NextWindow);
     }
 
-    /// The canonical path of the presentation the window shows or is opening, if it came from
-    /// a path: what the window host matches a chosen presentation against.
+    /// The canonical path of the document the window shows or is opening, if it came from
+    /// a path: what the window host matches a chosen document against.
     #[must_use]
     pub fn presentation_path(&self) -> Option<PathBuf> {
         if let Some(pending) = &self.pending {
@@ -232,9 +232,9 @@ impl App {
         self.opened().map(|(path, _)| path.to_path_buf())
     }
 
-    /// The refusal of the presentation this window was opened for, taken from it while it shows
+    /// The refusal of the document this window was opened for, taken from it while it shows
     /// nothing else: the window host closes such a window and shows the refusal in the window
-    /// the presentation was chosen in, which keeps what it shows (viewer.md 「열기」 여는 방법).
+    /// the document was chosen in, which keeps what it shows (viewer.md 「열기」 여는 방법).
     pub fn take_refusal(&mut self) -> Option<HandedRefusal> {
         if self.shows_presentation() {
             return None;
@@ -247,7 +247,7 @@ impl App {
         self.refuse(refusal.0);
     }
 
-    /// Whether 「새 창」 runs: the app opens windows and a presentation opened from a path is
+    /// Whether 「새 창」 runs: the app opens windows and a document opened from a path is
     /// shown.
     pub fn can_open_new_window(&self) -> bool {
         self.windows.answered && self.opened().is_some()
@@ -283,7 +283,7 @@ impl App {
 #[cfg(not(target_arch = "wasm32"))]
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub(crate) trait WindowsCore: AppHooks {
-    /// Opens the presentation its user chose at `path`: through the window host when the app
+    /// Opens the document its user chose at `path`: through the window host when the app
     /// answers windows, else in place ([`App::open_path`]).
     fn open_chosen(&mut self, path: &Path) {
         if self.app_mut().windows.answered {

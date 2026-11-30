@@ -2,9 +2,9 @@
 //! the one place that runs them ([`Viewer::run`]), the keyboard read against the command
 //! table, and the command buttons the bars place.
 //!
-//! Enablement reads the view, whether a page is open, the deck's slide count and whether the
+//! Enablement reads the view, whether a page is open, the document's page count and whether the
 //! last search hit: values the viewer holds, read in constant time, so the bars and the menu
-//! bar can ask for every command each frame and a writer's edit adds nothing per slide.
+//! bar can ask for every command each frame and a writer's edit adds nothing per page.
 
 use egui::{Context, Event, Key, Modifiers, Popup, Rect, Ui, ViewportCommand};
 use typecore_canvas::{ZOOM_STEPS, Zoom};
@@ -34,7 +34,7 @@ pub enum Page {
 /// What 「열기」 asked the app to let its user choose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenRequest {
-    /// A presentation folder or a PPTX file: 「열기」 from the bars, ⌘O, the menu bar or the
+    /// A document folder or an imported file: 「열기」 from the bars, ⌘O, the menu bar or the
     /// start page.
     Any,
     /// What the button of a refusal's error bar names: 「다른 폴더 열기…」 or 「다른 파일
@@ -272,8 +272,8 @@ pub trait DispatchCore: AppHooks {
         }
     }
 
-    /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
-    /// the last frame; 100 % before the slide was first drawn fitted.
+    /// The scale the page is shown at in the normal view: the zoom's, or the fitted scale of
+    /// the last frame; 100 % before the page was first drawn fitted.
     fn shown_scale(&self) -> f32 {
         match self.document_zoom() {
             Zoom::Scale(scale) => scale,
@@ -281,7 +281,7 @@ pub trait DispatchCore: AppHooks {
         }
     }
 
-    /// Shows the slide at the zoom step `scale` the status bar's slider was dragged to, when
+    /// Shows the page at the zoom step `scale` the status bar's slider was dragged to, when
     /// 「확대」 runs: the slider is that command's control.
     fn zoom_to(&mut self, scale: f32) -> bool {
         if !self.enabled(SharedCommand::Core(CoreCommand::ZoomIn)) {
@@ -291,8 +291,8 @@ pub trait DispatchCore: AppHooks {
         true
     }
 
-    /// Keeps the normal view's zoom as the one a presentation opens at under 「마지막 배율」.
-    /// Shows the slide of the normal view at `scale` (screen points per slide pixel, kept within
+    /// Keeps the normal view's zoom as the one a document opens at under 「마지막 배율」.
+    /// Shows the page of the normal view at `scale` (screen points per page pixel, kept within
     /// the zoom steps' ends), or fitted to the area for `None`; what the zoom commands set.
     fn set_zoom(&mut self, scale: Option<f32>) {
         let zoom = match scale {
@@ -346,20 +346,20 @@ impl App {
     }
 
     /// Says that the app answers 「열기」 ([`App::take_open_request`]) with a way to choose a
-    /// presentation; until it does, 「열기」 is disabled.
+    /// document; until it does, 「열기」 is disabled.
     pub fn answer_open(&mut self) {
         self.open_answered = true;
     }
 
-    /// Says whether the app's way to choose a presentation takes presentation folders as well
-    /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
+    /// Says whether the app's way to choose a document takes document folders as well
+    /// as imported files; a browser that picks no folders (iPadOS) takes files only, and what the
     /// viewer says of choosing names files only.
     pub fn offer_folders(&mut self, offered: bool) {
         self.folders = offered;
     }
 
-    /// Whether the app's way to choose a presentation takes presentation folders: never on a
-    /// phone, which opens PPTX files only (viewer.md 「휴대폰의 제약」).
+    /// Whether the app's way to choose a document takes document folders: never on a
+    /// phone, which opens imported files only (viewer.md 「휴대폰의 제약」).
     #[must_use]
     pub fn offers_folders(&self) -> bool {
         self.folders && !self.form().phone

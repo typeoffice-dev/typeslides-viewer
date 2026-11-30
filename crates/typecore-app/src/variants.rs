@@ -1,11 +1,11 @@
 //! Document variants (viewer.md 「문서 변형」, D8): the variant bar under the toolbar, one
-//! dropdown per axis, shown only for a presentation that has variants. Picking an option has
-//! the session build the whole presentation once in the combination picked; this window shows
-//! it, and its show and PDF export use it, since both read the build shown. The presentation's
+//! dropdown per axis, shown only for a document that has variants. Picking an option has
+//! the session build the whole document once in the combination picked; this window shows
+//! it, and its show and PDF export use it, since both read the build shown. The document's
 //! files do not change.
 //!
 //! Live editing: the pick is one full build (`Session::set_variant`), after which every edit is
-//! built through the fast path in the variant viewed and only the slides it changed are drawn
+//! built through the fast path in the variant viewed and only the pages it changed are drawn
 //! again; the bar itself reads the snapshot's settings and selection, a few options per axis.
 
 use typecore_l10n::{Args, Localizer, ScreenText};
@@ -15,7 +15,7 @@ use typecore_registry::variants::{Axis, VariantSelection};
 use crate::App;
 use crate::keys::{VIEWER_VARIANTS_DEFAULT, VIEWER_VARIANTS_OPTION};
 
-/// The name of the option `id` of `axis`: its label as the presentation writes it, or 「기본」.
+/// The name of the option `id` of `axis`: its label as the document writes it, or 「기본」.
 pub fn option_name(
     l10n: &Localizer,
     settings: &VariantChoices,
@@ -55,7 +55,7 @@ pub fn combination_name(
 }
 
 impl App {
-    /// The document variant the presentation shown was built in.
+    /// The document variant the document shown was built in.
     #[must_use]
     pub fn variant(&self) -> Option<&VariantSelection> {
         self.shown.as_ref().map(|s| s.variant())

@@ -197,7 +197,7 @@ pub trait AppHooks {
     fn product_event(&mut self, event: Box<dyn Any + Send>);
 
     /// Whether changes made to the document from outside wait while the product shows it as
-    /// it is now (a show).
+    /// it is now, in a view of its own.
     #[cfg(not(target_arch = "wasm32"))]
     fn holds_outside_changes(&self) -> bool;
 
@@ -214,8 +214,8 @@ pub trait AppHooks {
     /// Runs `command`, which the app does not run itself, and says whether it ran.
     fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
 
-    /// Whether the product shows the document in place of the window's bars and panes (a show,
-    /// the presenter view, the reading view).
+    /// Whether the product shows the document in place of the window's bars and panes, in a
+    /// view of its own.
     fn full_screen(&self) -> bool;
 
     /// Whether Escape closes an open menu before it gives a command.
@@ -260,7 +260,7 @@ pub trait AppHooks {
     /// Draws the product's download dialog while it is open.
     fn show_product_download(&mut self, ctx: &Context);
 
-    /// Places the product's other windows (the presenter view's).
+    /// Places the product's other windows.
     fn place_product_windows(&mut self, ui: &Ui);
 
     /// Reads which fonts the document shown asked for and which answered it.

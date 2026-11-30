@@ -1,19 +1,19 @@
-//! Opening a PPTX package encrypted with a password (viewer.md 「열기」 암호로 보호된 PPTX).
+//! Opening an imported package encrypted with a password (viewer.md 「열기」).
 //!
 //! An open that meets a package encrypted with a password asks for it in the 「열기 암호」
 //! dialog, which names the file and masks what is typed; 「열기」 (or Return in the field) opens
 //! it again with the password, 「취소」 (or Esc) keeps what was shown. A password that does not
 //! open it is answered with an error bar (「암호가 올바르지 않아 …」) whose 「암호 다시 입력…」
-//! asks again; the presentation shown stays shown, as every refusal leaves it. A package whose
+//! asks again; the document shown stays shown, as every refusal leaves it. A package whose
 //! integrity check is missing or does not match after the right password asks whether to open it
 //! anyway (「신뢰할 수 없는 파일」): 「예」 opens it with the same password and the check
 //! waived, 「아니요」 keeps what was shown. That answer is for the bytes the file had: when the
 //! file changes on disk and fails the check again, the question is asked again and the file
 //! shown stays shown until 「예」. An encryption reading does not implement, or damaged
-//! encryption streams, are refused as every unreadable PPTX is, with the sentence of their kind.
+//! encryption streams, are refused as every unreadable imported file is, with the sentence of their kind.
 //!
 //! A damaged package asks the same way before it is repaired (viewer.md 「열기」 복구): the
-//! 「프레젠테이션 복구」 question names the file, 「복구」 opens it again with the repair
+//! repair question names the file, 「복구」 opens it again with the repair
 //! answered (and the password it was given, if any), 「취소」 or Esc keeps what was shown. A
 //! package opened so says on a bar that it was repaired.
 //!
@@ -28,7 +28,7 @@
 //! Bound: one package waiting for its password ([`Locked`]): a file's path, or the bytes of a
 //! package read from memory, held while its dialog or its wrong-password bar is up, and released
 //! when the dialog is answered or dismissed, when the bar is closed, and when another
-//! presentation is chosen. The password typed is held by the dialog alone and is never printed
+//! document is chosen. The password typed is held by the dialog alone and is never printed
 //! ([`PasswordForm`]'s `Debug`).
 
 use std::path::Path;
@@ -77,7 +77,7 @@ pub enum LockedFrom {
         limits: ReadLimits,
         fonts: Option<Arc<AppFonts>>,
         package: Option<String>,
-        /// The slide to show first ([`Viewer::open_bytes_from`]).
+        /// The page to show first ([`Viewer::open_bytes_from`]).
         start: Option<usize>,
     },
 }
@@ -87,7 +87,7 @@ pub enum LockedFrom {
 pub(crate) type Locked = Waiting<LockedFrom>;
 
 impl App {
-    /// Forgets the package waiting for its password and closes its dialog: another presentation
+    /// Forgets the package waiting for its password and closes its dialog: another document
     /// was chosen.
     pub(crate) fn forget_locked(&mut self) {
         self.locked = None;
@@ -145,8 +145,8 @@ pub trait UnlockingCore: AppHooks {
         self.app_mut().reading = None;
         let name = locked_name(&from);
         let question = error.question();
-        // A linked presentation that cannot be read is told by a link dialog over the show; the
-        // presentation shown is not touched. A wrong password is such a failure there.
+        // A linked document that cannot be read is told by a link dialog over the show; the
+        // document shown is not touched. A wrong password is such a failure there.
         #[cfg(not(target_arch = "wasm32"))]
         if matches!(from, LockedFrom::Linked { .. })
             && !matches!(
@@ -197,7 +197,7 @@ pub trait UnlockingCore: AppHooks {
         }
     }
 
-    /// Asks the integrity question again of the PPTX file viewed when the import after a change
+    /// Asks the integrity question again of the imported file viewed when the import after a change
     /// on disk was refused for it: the answer given before was for the bytes the file had then.
     /// What is shown stays shown until 「예」 opens the file again. The question waits while
     /// another open or dialog is up.

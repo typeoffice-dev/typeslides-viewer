@@ -1,15 +1,15 @@
-//! What the viewer opens from memory, on every platform, and why a presentation chosen is not
+//! What the viewer opens from memory, on every platform, and why a document chosen is not
 //! opened ([`OpenRefusal`]), which the window shows as an error bar with the button that opens
 //! another one.
 //!
-//! A PPTX package is imported into a view session within the platform's read limits
+//! An imported package is imported into a view session within the platform's read limits
 //! ([`Viewer::open_pptx`]): the desktop passes the file ([`App::open_path`] on the desktop),
-//! the browser the bytes it was given ([`Viewer::open_bytes`]). The files of a presentation
+//! the browser the bytes it was given ([`Viewer::open_bytes`]). The files of a document
 //! folder read into memory open as a view session over them ([`Viewer::open_files`]) when they
-//! hold the deck module. Neither watches anything: what is shown is the presentation as it was
+//! hold the document module. Neither watches anything: what is shown is the document as it was
 //! read.
 //!
-//! Bound: one refusal, the last, until its bar is closed or a presentation opens.
+//! Bound: one refusal, the last, until its bar is closed or a document opens.
 
 use std::any::Any;
 use std::fmt::Debug;
@@ -98,9 +98,9 @@ pub enum OpenRefusal {
         kind: RecentKind,
         listed: bool,
     },
-    /// A presentation folder that could not be read or watched.
+    /// A document folder that could not be read or watched.
     UnreadableFolder { name: String },
-    /// A PPTX file encrypted with a password that the password given does not open:
+    /// An imported file encrypted with a password that the password given does not open:
     /// 「암호가 올바르지 않아 …」, whose button asks for the password again
     /// ([`crate::unlocking`]).
     WrongPassword { name: String },
@@ -163,8 +163,8 @@ impl OpenAgain {
     }
 }
 
-/// A presentation chosen and being read before it opens (viewer.md 「여는 중」): what it is
-/// called, whether it is a folder or a PPTX file, and how many of its bytes were read.
+/// A document chosen and being read before it opens (viewer.md 「여는 중」): what it is
+/// called, whether it is a folder or an imported file, and how many of its bytes were read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub name: String,
@@ -172,13 +172,13 @@ pub struct Reading {
     /// The bytes read so far and in all.
     pub read: u64,
     pub total: u64,
-    /// Whether every byte was read and the presentation is being made from them.
+    /// Whether every byte was read and the document is being made from them.
     pub making: bool,
     /// Where its first build stands while it is made, when the session building it says so.
     pub progress: Option<BuildState>,
 }
 
-/// What the slide area says of a presentation being read ([`App::reading_notice`]).
+/// What the page area says of a document being read ([`App::reading_notice`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadingNotice {
     pub title: Message,
@@ -186,7 +186,7 @@ pub struct ReadingNotice {
     pub bar: ReadingBar,
 }
 
-/// How far a presentation being read has come.
+/// How far a document being read has come.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ReadingBar {
     /// This much of it (0 to 1).
@@ -201,8 +201,8 @@ fn megabytes(bytes: u64) -> f64 {
 }
 
 impl App {
-    /// Why the last presentation chosen was not opened, until the bar is closed or a
-    /// presentation opens.
+    /// Why the last document chosen was not opened, until the bar is closed or a
+    /// document opens.
     #[must_use]
     pub fn open_refusal(&self) -> Option<&OpenRefusal> {
         self.refusal.as_ref()
@@ -216,7 +216,7 @@ impl App {
         self.refusal = None;
     }
 
-    /// Answers a choice with `refusal`, keeping the presentation shown. Any refusal but a
+    /// Answers a choice with `refusal`, keeping the document shown. Any refusal but a
     /// wrong password lets the package waiting for its password go.
     pub(crate) fn refuse(&mut self, refusal: OpenRefusal) {
         if !matches!(refusal, OpenRefusal::WrongPassword { .. }) {
@@ -226,8 +226,8 @@ impl App {
         self.refusal = Some(refusal);
     }
 
-    /// Says that the presentation `name` (a folder or a PPTX file, `kind`) was chosen and is
-    /// being read, `read` of its `total` bytes so far: the slide area says so while nothing is
+    /// Says that the document `name` (a folder or an imported file, `kind`) was chosen and is
+    /// being read, `read` of its `total` bytes so far: the page area says so while nothing is
     /// shown, and the status line says how far it has come. What was shown stays shown.
     pub fn read_progress(&mut self, name: &str, kind: RecentKind, read: u64, total: u64) {
         self.reading = Some(Reading {
@@ -240,9 +240,9 @@ impl App {
         });
     }
 
-    /// Says that every byte of the presentation being read was read and it is being made from
-    /// them: the status line says 「PPTX를 가져오는 중」 for a PPTX file and 「프레젠테이션을
-    /// 읽는 중」 for a folder, until it opens or is refused.
+    /// Says that every byte of the document being read was read and it is being made from
+    /// them: the status line says the import runs for an imported file and the reading runs
+    /// for a folder, until it opens or is refused.
     pub fn read_all(&mut self) {
         if let Some(reading) = &mut self.reading {
             reading.read = reading.total;
@@ -250,13 +250,13 @@ impl App {
         }
     }
 
-    /// The presentation being read, until it opens or is refused.
+    /// The document being read, until it opens or is refused.
     #[must_use]
     pub fn being_read(&self) -> Option<&Reading> {
         self.reading.as_ref()
     }
 
-    /// What the status line says of the presentation being read: the bytes read, then the
+    /// What the status line says of the document being read: the bytes read, then the
     /// step its first build is at (viewer.md 「빌드하는 중」).
     pub fn reading_status(&self) -> Option<Message> {
         let texts = self.texts;
@@ -291,11 +291,11 @@ impl App {
         })
     }
 
-    /// What the slide area says while the presentation being read has nothing to show: its
+    /// What the page area says while the document being read has nothing to show: its
     /// bytes being read (「여는 중」), then its first build's step (「빌드하는 중」), each with
     /// how far it has come when that is known.
-    /// How many slides the first build of the presentation being opened makes, once it knows:
-    /// the slide list holds that many hatched previews until they are drawn.
+    /// How many pages the first build of the document being opened makes, once it knows:
+    /// the page list holds that many hatched previews until they are drawn.
     pub fn pending_slides(&self) -> Option<usize> {
         match self.reading.as_ref()?.progress {
             Some(BuildState::Building { total, .. }) if total > 0 => Some(total),
@@ -359,7 +359,7 @@ impl App {
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait RefusalCore: AppHooks {
-    /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
+    /// Opens the imported package at `origin` read-only within `limits` in place of what was
     /// shown ([`Session::view_pptx`]), and says whether it opened; a package the import
     /// refuses keeps what was shown and is answered with the product's refusal of an unreadable package.
     /// The desktop passes the file ([`PackageOrigin::File`]), whose binary parts are read
@@ -406,8 +406,8 @@ pub trait RefusalCore: AppHooks {
             package: name.map(str::to_string),
             start,
         };
-        // The browser runs the first build between its frames, and a presentation opened with
-        // a slide first is built so anywhere.
+        // The browser runs the first build between its frames, and a document opened with
+        // a page first is built so anywhere.
         if cfg!(target_arch = "wasm32") || start.is_some() {
             let progress = Arc::new(BuildProgress::default());
             let first = Some(Arc::clone(&progress));
@@ -438,16 +438,16 @@ pub trait RefusalCore: AppHooks {
     }
 
     /// Opens the file named `name` whose `bytes` the app was given (picked or dropped in the
-    /// browser) in place of what was shown: a PPTX package as [`Viewer::open_pptx`] does
+    /// browser) in place of what was shown: an imported package as [`Viewer::open_pptx`] does
     /// within [`READ_LIMITS`]; any other file is answered with
     /// the product's refusal of a file that is not its document. Says whether it opened.
     fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
         self.open_bytes_from(name, bytes, fonts, None)
     }
 
-    /// [`Viewer::open_bytes`] that shows the slide at `start` as soon as it is built and builds
-    /// the rest of the presentation after, between the frames ([`App::is_building`]); a
-    /// `start` past the last slide shows the last. The presentation is the one a build at once
+    /// [`Viewer::open_bytes`] that shows the page at `start` as soon as it is built and builds
+    /// the rest of the document after, between the frames ([`App::is_building`]); a
+    /// `start` past the last shows the last. The document is the one a build at once
     /// makes once it is built.
     fn open_bytes_from(
         &mut self,
@@ -480,13 +480,13 @@ pub trait RefusalCore: AppHooks {
 
     /// Opens the files of the folder named `name`, read into memory by their paths below it,
     /// as a view session in place of what was shown ([`Session::view_files`]); a folder
-    /// without the deck module ([`ENTRY`]) is answered with
+    /// without the document module ([`ENTRY`]) is answered with
     /// the product's refusal of a folder that is not its document. Says whether it opened.
     fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
         self.open_files_from(name, files, fonts, None)
     }
 
-    /// [`Viewer::open_files`] that shows the slide at `start` first ([`Viewer::open_bytes_from`]).
+    /// [`Viewer::open_files`] that shows the page at `start` first ([`Viewer::open_bytes_from`]).
     fn open_files_from(
         &mut self,
         name: &str,
@@ -500,8 +500,8 @@ pub trait RefusalCore: AppHooks {
             self.app_mut().refuse(refusal);
             return false;
         }
-        // The browser runs the first build between its frames, and a presentation opened with
-        // a slide first is built so anywhere.
+        // The browser runs the first build between its frames, and a document opened with
+        // a page first is built so anywhere.
         if cfg!(target_arch = "wasm32") || start.is_some() {
             let progress = Arc::new(BuildProgress::default());
             let first = Some(Arc::clone(&progress));
