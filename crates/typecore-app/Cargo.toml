@@ -12,5 +12,13 @@ workspace = true
 
 [dependencies]
 egui.workspace = true
+log.workspace = true
+serde.workspace = true
+sha2.workspace = true
+slideglance-font.workspace = true
 typecore-apphost.workspace = true
+typecore-panels.workspace = true
 url.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq.workspace = true

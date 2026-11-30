@@ -32,7 +32,6 @@ use slideglance_font::AppFonts;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::keys::{
     VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
     VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD, VIEWER_FONTS_MISSING_TITLE,
@@ -40,6 +39,7 @@ use slideglance_viewer::keys::{
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{common, scratch, touch, viewer_in};
+use typecore_app::font_fetch::{FetchFailure, FontTransport};
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
@@ -675,7 +675,7 @@ fn the_mirror_the_app_data_names_is_the_place_every_text_names() {
 /// The page's own server is the place on the web, and a folder on another domain is that domain.
 #[test]
 fn the_web_page_names_its_own_server_or_the_domain_of_its_folder() {
-    use slideglance_viewer::font_fetch::FontPlace;
+    use typecore_app::font_fetch::FontPlace;
     for (name, place) in [
         (
             "own",

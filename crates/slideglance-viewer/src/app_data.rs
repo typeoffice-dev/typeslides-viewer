@@ -12,7 +12,7 @@ use typecore_apphost::identity::AppIdentity;
 
 use crate::Viewer;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::font_fetch::FontOrigin;
+use typecore_app::font_fetch::FontOrigin;
 
 /// The viewer's identity: the product's ([`SLIDEGLANCE`]) under the viewer's name and bundle
 /// identifier, as its bundle's `Info.plist` names it.

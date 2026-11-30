@@ -8,9 +8,12 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 
-use super::{FetchFailure, FontDownloads, FontOrigin, FontPlace, FontTransport, GroupState};
-use crate::app_data::Document;
+use super::{FetchFailure, FontOrigin, FontPlace, FontTransport, GroupState};
 use crate::font_store::FontStore;
+use typecore_apphost::app_data::Document;
+
+/// The fetching the tests drive: nothing follows a fetch.
+type FontDownloads = super::FontDownloads<()>;
 
 /// A transport over the app font set's folder that records every address asked for and
 /// answers a file it does not hold as missing; `gate` holds each part back until it is

@@ -181,9 +181,10 @@ mod desktop {
     use slideglance_viewer::about::APP_ICON_PNG;
     use slideglance_viewer::app_data::{AppData, VIEWER};
     use slideglance_viewer::app_log::AppLog;
-    use slideglance_viewer::font_fetch::HttpTransport;
-    use slideglance_viewer::font_store::FontStore;
+    use slideglance_viewer::font_fetch::FONT_USER_AGENT;
     use slideglance_viewer::window_place::{WindowPlaces, read_places};
+    use typecore_app::font_fetch::HttpTransport;
+    use typecore_app::font_store::FontStore;
 
     use crate::about::ABOUT;
     use crate::displays::Displays;
@@ -265,7 +266,7 @@ mod desktop {
         // The groups a presentation needs are fetched only on the user's confirmation.
         if let Some(store) = store {
             viewer.set_font_store(store);
-            viewer.set_font_transport(Arc::new(HttpTransport::default()));
+            viewer.set_font_transport(Arc::new(HttpTransport::new(FONT_USER_AGENT)));
         }
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
