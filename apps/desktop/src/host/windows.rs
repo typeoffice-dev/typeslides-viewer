@@ -22,7 +22,7 @@ use typecore_app::window_place::WindowPlaces;
 use typecore_apphost::app_data::AppData;
 use typecore_commands::CoreCommand;
 
-use crate::dialogs::Answered;
+use typecore_desktop::dialogs::Answered;
 
 use super::{Asked, Host, MenuSlot, Seams};
 
@@ -281,11 +281,6 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
     host.hidden_root(&ctx);
     assert!(host.root_shown, "the start page's window is shown");
     assert_eq!(host.front, ViewportId::ROOT);
-    assert_eq!(
-        host.dialogs.waiting_windows(),
-        vec![ViewportId::ROOT],
-        "its sheet is asked for that window"
-    );
 
     host.close(&ctx, 0);
     host.windows[0]

@@ -29,7 +29,11 @@ use std::path::PathBuf;
 use typecore_desktop::{click_counts, dialog_language, open_documents};
 
 #[cfg(not(target_arch = "wasm32"))]
+use slideglance_viewer::VIEWER;
+#[cfg(not(target_arch = "wasm32"))]
 use typecore_app::opening::OpeningCore;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_desktop::fonts::{app_font_dir, font_store};
 
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::egui::{Context, RawInput, Ui, ViewportId};
@@ -51,8 +55,8 @@ fn main() -> RunResult {
     let _log = desktop::app_log();
     let exe = std::env::current_exe().ok();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let font_dir = fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref());
-    let store = fonts::font_store(font_dir);
+    let font_dir = app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref());
+    let store = font_store(&VIEWER, font_dir);
     let (viewer, fonts) = desktop::viewer(paths.is_empty(), store.clone());
     let places = desktop::places(&viewer);
     // Before AppKit starts and reads the app's languages for its panels.
@@ -135,11 +139,7 @@ impl App for Windows {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-mod dialogs;
-#[cfg(not(target_arch = "wasm32"))]
 mod displays;
-#[cfg(not(target_arch = "wasm32"))]
-mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
@@ -169,6 +169,7 @@ mod desktop {
     use slideglance_viewer::LinkHost;
     use slideglance_viewer::VIEWER;
     use slideglance_viewer::font_fetch::FONT_USER_AGENT;
+    use slideglance_viewer::keys;
     use std::io;
     use std::path::Path;
     use typecore_app::app_log::AppLog;
@@ -183,9 +184,9 @@ mod desktop {
 
     use crate::about::ABOUT;
     use crate::displays::Displays;
-    use crate::fonts::desktop_fonts;
     use crate::media::Media;
     use typecore_desktop::export::Host;
+    use typecore_desktop::fonts::desktop_fonts;
 
     /// The window's inner size when no place is kept for it.
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
@@ -311,7 +312,7 @@ mod desktop {
             .settings()
             .installed_fonts
             .then(InstalledFonts::system);
-        let (fonts, message) = desktop_fonts(store, installed);
+        let (fonts, message) = desktop_fonts(store, installed, keys::VIEWER_FONTS_INSTALLED_ONLY);
         viewer.set_app_fonts(fonts.clone());
         if startup {
             viewer.open_startup();

@@ -34,9 +34,10 @@ use eframe::egui::{
     Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, ViewportInfo,
 };
 use slideglance_font::{AppFonts, InstalledFonts};
-use slideglance_viewer::commands::Command;
 #[cfg(target_os = "macos")]
-use slideglance_viewer::keys::VIEWER_MENU_FAILED;
+use slideglance_viewer::VIEWER;
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_ONLY, VIEWER_MENU_FAILED};
 use slideglance_viewer::settings::Settings;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
 use typecore_app::AppCore;
@@ -53,17 +54,21 @@ use typecore_l10n::Language;
 use typecore_l10n::Message;
 
 use crate::desktop;
-use crate::dialogs::{Answered, FileDialogs, Rfd, take_ask};
-use crate::fonts::{FontWatch, desktop_fonts};
 #[cfg(target_os = "macos")]
 use crate::menu::{ListedWindow, MenuBar, MenuChoice};
 use typecore_desktop::colour;
+use typecore_desktop::dialogs::{Answered, FileDialogs, Rfd, take_ask};
+use typecore_desktop::fonts::{FontWatch, desktop_fonts};
 use typecore_desktop::motion::SystemMotion;
 
 thread_local! {
     /// The app's windows, on the UI thread that runs every window's frame.
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
 }
+
+/// The extension of a presentation folder's deck module, which the open dialogs of the desktops
+/// that pick a file or a folder, not both, pick to open its folder.
+const ENTRY_EXTENSION: &str = "tsx";
 
 /// Makes `host` the app's.
 pub fn install(host: Host) {
@@ -320,7 +325,7 @@ impl Host {
             images,
             font_watch,
             motion: SystemMotion::new(),
-            dialogs: FileDialogs::new(Rfd),
+            dialogs: FileDialogs::new(Rfd::new(VIEWER.open_extensions, ENTRY_EXTENSION)),
             dialog_waits: 0,
             #[cfg(target_os = "macos")]
             menu,
@@ -815,7 +820,11 @@ impl Host {
             return;
         }
         let installed = wanted.then(InstalledFonts::system);
-        let (fonts, message) = desktop_fonts(self.font_store.clone(), installed);
+        let (fonts, message) = desktop_fonts(
+            self.font_store.clone(),
+            installed,
+            VIEWER_FONTS_INSTALLED_ONLY,
+        );
         self.font_watch = fonts
             .as_ref()
             .and_then(|set| set.installed())

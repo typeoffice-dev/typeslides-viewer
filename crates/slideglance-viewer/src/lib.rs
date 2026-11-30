@@ -365,6 +365,7 @@ pub const WEB_FONT_CACHE: &str = "slideglance-fonts";
 
 /// The presentation's keys of the app's sentences.
 pub static SLIDES_TEXTS: AppTexts = AppTexts {
+    open_dialog_filter: keys::VIEWER_OPEN_DIALOG_FILTER,
     fonts_installed_row: keys::VIEWER_FONTS_INSTALLED_ROW,
     fonts_confirm_hint: keys::VIEWER_FONTS_CONFIRM_HINT,
     fonts_downloading_title: keys::VIEWER_FONTS_DOWNLOADING_TITLE,
