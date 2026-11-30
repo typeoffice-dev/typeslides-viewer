@@ -155,7 +155,6 @@ pub enum Source {
     Restart,
     Unsaved,
     Fallen,
-    Locator,
     /// A bar of the product's own, by the number the product gives it.
     Product(u8),
     Opened,
@@ -384,9 +383,6 @@ pub trait HostsCore: AppHooks {
                 Bar::new(MessageKind::Info, message.clone()).closable(),
             ));
         }
-        if let Some((kind, message)) = &self.app().locator_bar {
-            bars.push((Source::Locator, Bar::new(*kind, message.clone()).closable()));
-        }
         if let Some((kind, message)) = &self.app().open_notice {
             bars.push((Source::Opened, Bar::new(*kind, message.clone()).closable()));
         }
@@ -455,7 +451,6 @@ pub trait HostsCore: AppHooks {
             (Source::Restart, BarOutcome::Closed) => self.app_mut().restart_notice = false,
             (Source::Unsaved, BarOutcome::Closed) => self.app_mut().data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.app_mut().data_notices.close_fallen(),
-            (Source::Locator, BarOutcome::Closed) => self.app_mut().locator_bar = None,
             (Source::Product(_), BarOutcome::Closed) => {
                 self.product_bar_closed(source);
             }

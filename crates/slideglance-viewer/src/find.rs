@@ -41,7 +41,7 @@ impl Viewer {
 
     /// Closes the find: the text, the hits and their marks go.
     pub fn close_find(&mut self) {
-        self.app.find_bar = false;
+        self.slides.find_bar = false;
         self.slides.deck_view.close_find();
         self.mark_hits();
     }
