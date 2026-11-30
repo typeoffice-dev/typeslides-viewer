@@ -52,14 +52,13 @@ use typecore_panels::unlocking::{
 use crate::App;
 use crate::hooks::AppHooks;
 use crate::hosts::ViewerDialog;
-use crate::reason;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::recent::presentation_name;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
+use crate::refusal::OpenRefusal;
 use crate::refusal::RefusalCore;
-use crate::refusal::{OpenRefusal, SlidesRefusal};
 
 /// Where a package waiting for its password is read from, so it can be opened again.
 #[derive(Clone, Debug)]
@@ -159,10 +158,8 @@ pub(crate) trait UnlockingCore: AppHooks {
             return;
         }
         let Some(question) = question else {
-            self.app_mut()
-                .refuse(OpenRefusal::from(SlidesRefusal::UnreadablePptx {
-                    reason: reason::doc_error(error),
-                }));
+            let refusal = self.unreadable_document(error);
+            self.app_mut().refuse(refusal);
             return;
         };
         self.ask_question(from, name, question, unlocking);

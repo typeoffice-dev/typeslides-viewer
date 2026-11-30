@@ -224,7 +224,13 @@ pub(crate) trait SteppedCore: AppHooks {
             return;
         };
         let jumped = session.jump(completing.completion, &wanted);
-        crate::take_shown(&mut app.shown, session, app.l10n.language(), app.new_shown);
+        crate::take_shown(
+            &mut app.shown,
+            session,
+            app.l10n.language(),
+            app.new_shown,
+            app.doc_error,
+        );
         app.completion_waiting_since = None;
         let completed = match jumped {
             Some(completion) => {
@@ -281,7 +287,13 @@ pub(crate) trait SteppedCore: AppHooks {
         app.completion_waiting_since = None;
         if let Some(session) = &mut app.session {
             session.finish(done);
-            crate::take_shown(&mut app.shown, session, app.l10n.language(), app.new_shown);
+            crate::take_shown(
+                &mut app.shown,
+                session,
+                app.l10n.language(),
+                app.new_shown,
+                app.doc_error,
+            );
         }
         self.build_completed();
         if std::mem::take(&mut self.app_mut().faces_late) {

@@ -38,8 +38,6 @@ use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 
-use crate::reason;
-
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
 
@@ -131,7 +129,7 @@ impl App {
         kind: RecentKind,
         unlocking: Unlocking,
     ) -> bool {
-        let Ok(thread) = SessionThread::spawn(opener, reason::doc_error) else {
+        let Ok(thread) = SessionThread::spawn(opener, self.doc_error) else {
             return false;
         };
         self.reading = Some(Reading {
@@ -232,7 +230,7 @@ pub trait FollowingCore: AppHooks {
                 Event::Failed(e) => {
                     self.app_mut().message = Some(Message::new(
                         texts.watch_failed,
-                        Args::new().message("reason", reason::session_error(&e)),
+                        Args::new().message("reason", (self.app().session_error)(&e)),
                     ));
                 }
                 // A thread reports its opening once, to the pending open.

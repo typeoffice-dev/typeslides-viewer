@@ -180,6 +180,8 @@ use typecore_render::UiLanguage;
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Holder;
 #[cfg(not(target_arch = "wasm32"))]
+use typecore_session::SessionError;
+#[cfg(not(target_arch = "wasm32"))]
 use typecore_session::SessionThread;
 use typecore_session::{Session, Snapshot};
 
@@ -347,6 +349,11 @@ pub struct Viewer {
 /// the build shown, the open flow and its questions, the hosts, the look, the language and the
 /// form, the app data, the fonts and the long jobs.
 pub struct App {
+    /// The product's sentence of why its document could not be built or opened.
+    doc_error: fn(&DocError) -> Message,
+    /// The product's sentence of why its document's session failed.
+    #[cfg(not(target_arch = "wasm32"))]
+    session_error: fn(&SessionError) -> Message,
     /// The keys of the app's sentences, in the product's words.
     texts: &'static AppTexts,
     /// What makes the shown state of a document's first build.
@@ -1132,6 +1139,9 @@ impl Default for Viewer {
     fn default() -> Self {
         Viewer {
             app: App {
+                doc_error: reason::doc_error,
+                #[cfg(not(target_arch = "wasm32"))]
+                session_error: reason::session_error,
                 faces_late: false,
                 texts: &SLIDES_TEXTS,
                 new_shown: <Shown as SlidesShownOf>::new,
@@ -1877,13 +1887,9 @@ pub(crate) fn take_shown(
     session: &mut Session,
     language: Language,
     make: NewShown,
+    describe: fn(&DocError) -> Message,
 ) {
-    adopt_snapshot(
-        shown,
-        Snapshot::take(session, reason::doc_error),
-        language,
-        make,
-    );
+    adopt_snapshot(shown, Snapshot::take(session, describe), language, make);
 }
 
 /// What makes the shown state of a document's first build, its renderer text drawn in a
@@ -2079,6 +2085,7 @@ impl App {
                 session,
                 self.l10n.language(),
                 self.new_shown,
+                self.doc_error,
             );
         }
     }
@@ -2099,7 +2106,7 @@ pub trait AppCore: AppHooks {
         self.app_mut().refusal = None;
         let make = self.app().new_shown;
         self.app_mut().shown = Some(make(
-            Snapshot::take(&mut session, reason::doc_error),
+            Snapshot::take(&mut session, self.app().doc_error),
             render_language(self.app_mut().l10n.language()),
         ));
         self.app_mut().session = Some(session);
@@ -2178,14 +2185,20 @@ pub trait AppCore: AppHooks {
         match session.poll() {
             Ok(true) => {
                 let language = app.l10n.language();
-                take_shown(&mut app.shown, session, language, app.new_shown);
+                take_shown(
+                    &mut app.shown,
+                    session,
+                    language,
+                    app.new_shown,
+                    app.doc_error,
+                );
                 self.document_rebuilt(false);
             }
             Ok(false) => {}
             Err(e) => {
                 app.message = Some(Message::new(
                     texts.watch_failed,
-                    Args::new().message("reason", reason::session_error(&e)),
+                    Args::new().message("reason", (app.session_error)(&e)),
                 ));
             }
         }
