@@ -52,13 +52,13 @@ use typecore_l10n::Language;
 #[cfg(target_os = "macos")]
 use typecore_l10n::Message;
 
-use crate::colour;
 use crate::desktop;
 use crate::dialogs::{Answered, FileDialogs, Rfd, take_ask};
 use crate::fonts::{FontWatch, desktop_fonts};
 #[cfg(target_os = "macos")]
 use crate::menu::{ListedWindow, MenuBar, MenuChoice};
-use crate::motion::SystemMotion;
+use typecore_desktop::colour;
+use typecore_desktop::motion::SystemMotion;
 
 thread_local! {
     /// The app's windows, on the UI thread that runs every window's frame.
@@ -364,12 +364,12 @@ impl Host {
         #[cfg(target_os = "macos")]
         self.take_menu_choices(ctx);
         #[cfg(target_os = "macos")]
-        for path in crate::open_documents::take() {
+        for path in typecore_desktop::open_documents::take() {
             let from = self.target();
             self.open(ctx, from, &path, false);
         }
         #[cfg(target_os = "macos")]
-        if crate::open_documents::take_reopen() {
+        if typecore_desktop::open_documents::take_reopen() {
             self.reopen(ctx);
         }
         // A window that does not come forward within a second (the app is not let in front)
@@ -397,7 +397,7 @@ impl Host {
             let language = self.windows[0].viewer.chosen_language();
             if language != self.dialog_language {
                 self.dialog_language = language;
-                crate::dialog_language::follow(language);
+                typecore_desktop::dialog_language::follow(language);
             }
         }
     }
@@ -450,9 +450,9 @@ impl Host {
             #[cfg(target_os = "macos")]
             self.windows[at]
                 .viewer
-                .press_counts(crate::click_counts::take());
+                .press_counts(typecore_desktop::click_counts::take());
             let exact = self.windows[at].viewer.follows_pointer_path();
-            crate::click_counts::follow_pointer_path(exact);
+            typecore_desktop::click_counts::follow_pointer_path(exact);
         }
         self.follow_font_setting(&ctx, at);
         self.follow_fonts(&ctx);

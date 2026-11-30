@@ -1,4 +1,4 @@
-//! Whether the system asks for reduced motion, which the viewer's 「애니메이션과 화면 전환」
+//! Whether the system asks for reduced motion, which the app's 「애니메이션과 화면 전환」
 //! follows while it is set to 「시스템 설정을 따름」. Each system keeps the answer elsewhere:
 //!
 //! - macOS: System Settings › Accessibility › Display › Reduce motion, read from AppKit
@@ -21,8 +21,15 @@ pub struct SystemMotion {
     settings: Option<UISettings>,
 }
 
+impl Default for SystemMotion {
+    fn default() -> Self {
+        SystemMotion::new()
+    }
+}
+
 impl SystemMotion {
     /// Reads what is read once.
+    #[must_use]
     pub fn new() -> Self {
         SystemMotion {
             #[cfg(target_os = "linux")]
