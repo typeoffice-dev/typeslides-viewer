@@ -268,7 +268,7 @@ impl Viewer {
     pub fn frame_state(&self) -> FrameState {
         let scale = match self.slides.deck_view.canvas.zoom {
             Zoom::Scale(scale) => Some(scale),
-            Zoom::Fit => self.app.fitted,
+            Zoom::Fit => self.slides.fitted,
         };
         let first = ZOOM_STEPS.first().copied().unwrap_or(0.1);
         let last = ZOOM_STEPS.last().copied().unwrap_or(4.0);

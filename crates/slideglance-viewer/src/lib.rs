@@ -371,9 +371,6 @@ pub struct App {
     typing: bool,
     /// The text the platform's paste brought, while 「붙여 넣은 위치로 이동」 runs with it.
     pasted: Option<String>,
-    /// What the last pasted locator found, on the message bar until it is closed or the next
-    /// one is pasted.
-    locator_bar: Option<(MessageKind, Message)>,
     /// What opening the presentation shown tells: that it was repaired as it opened.
     open_notice: Option<(MessageKind, Message)>,
     /// What came of the last PDF the web page handed to the browser's downloads, on the
@@ -442,8 +439,6 @@ pub struct App {
     fullscreen_seen: Option<bool>,
     /// The page drawn over the view.
     page: Option<Page>,
-    /// Whether the find field takes the keyboard when it is next drawn.
-    find_focus: bool,
     /// Where the last frame drew a field that takes text, in points.
     // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
     text_field: Option<Rect>,
@@ -453,9 +448,6 @@ pub struct App {
     open_answered: bool,
     /// Whether the app's way to choose a presentation takes folders ([`App::offer_folders`]).
     folders: bool,
-    /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
-    /// starts from.
-    fitted: Option<f32>,
     /// The look the widgets draw in: its style, UI fonts and icon textures.
     look: Look,
     /// The room the system's window buttons take at the left of the title bar, when the app
@@ -481,8 +473,6 @@ pub struct App {
     /// The window's form: the input kind, the sizes it is read from, and the form this frame
     /// ([`App::form`]).
     window_form: FormState,
-    /// Whether the phone's find bar stands in the toolbar's place.
-    find_bar: bool,
     /// Whether the narrow layout's settings show their menu page rather than a section's.
     settings_menu_page: bool,
     /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
@@ -533,6 +523,8 @@ impl DerefMut for Viewer {
 const HIDE_BAR: u8 = 0;
 const SKIPPED_BAR: u8 = 1;
 const INK_BAR: u8 = 2;
+/// The bar that says where a pasted location leads.
+const LOCATOR_BAR: u8 = 3;
 
 /// The presentation's keys of the app's sentences.
 pub(crate) static SLIDES_TEXTS: AppTexts = AppTexts {
@@ -833,6 +825,7 @@ impl AppHooks for Viewer {
 
     fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>) {
         for (source, bar) in [
+            (Source::Product(LOCATOR_BAR), &self.slides.locator_bar),
             (Source::Product(HIDE_BAR), &self.slides.hide_bar),
             (Source::Product(SKIPPED_BAR), &self.slides.skipped_bar),
             (Source::Product(INK_BAR), &self.slides.ink_bar),
@@ -845,6 +838,7 @@ impl AppHooks for Viewer {
 
     fn product_bar_closed(&mut self, source: Source) {
         match source {
+            Source::Product(LOCATOR_BAR) => self.slides.locator_bar = None,
             Source::Product(HIDE_BAR) => self.slides.hide_bar = None,
             Source::Product(SKIPPED_BAR) => self.slides.skipped_bar = None,
             Source::Product(INK_BAR) => self.slides.ink_bar = None,
@@ -936,6 +930,14 @@ impl AppHooks for Viewer {
         self.slides.frameless.completed = true;
     }
 
+    fn find_asked(&mut self) {
+        self.open_find();
+    }
+
+    fn fitted_scale(&self) -> Option<f32> {
+        self.slides.fitted
+    }
+
     fn step_document(&mut self, ctx: &Context) {
         self.step_completion(ctx);
         self.step_open(ctx);
@@ -972,6 +974,16 @@ impl AppHooks for Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    /// Whether the phone's find bar stands in the toolbar's place.
+    pub(crate) find_bar: bool,
+    /// Whether the find field takes the keyboard when it is next drawn.
+    pub(crate) find_focus: bool,
+    /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
+    /// starts from.
+    pub(crate) fitted: Option<f32>,
+    /// What the last pasted locator found, on the message bar until it is closed or the next
+    /// one is pasted.
+    pub(crate) locator_bar: Option<(MessageKind, Message)>,
     /// The double presses on the slide area (「창에 맞춤」).
     pub(crate) double_presses: DoublePressReader,
     /// The file name typed in the download dialog, which the app saves the PDF under.
@@ -1093,7 +1105,6 @@ impl Default for Viewer {
                 pending_waking: false,
                 typing: false,
                 pasted: None,
-                locator_bar: None,
                 open_notice: None,
                 download_bar: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1125,12 +1136,10 @@ impl Default for Viewer {
                 l10n: Localizer::new(FALLBACK, &resources()),
                 fullscreen_seen: None,
                 page: None,
-                find_focus: false,
                 text_field: None,
                 open_requested: None,
                 open_answered: false,
                 folders: true,
-                fitted: None,
                 look: Look::new(),
                 title_bar: None,
                 hosts: hosts::Hosts::default(),
@@ -1143,7 +1152,6 @@ impl Default for Viewer {
                 system_motion: None,
                 pointer_device: true,
                 window_form: FormState::default(),
-                find_bar: false,
                 settings_menu_page: false,
 
                 about: None,
@@ -1160,6 +1168,10 @@ impl Default for Viewer {
                 windows: windows::Windows::default(),
             },
             slides: SlidesPart {
+                find_bar: false,
+                find_focus: false,
+                fitted: None,
+                locator_bar: None,
                 double_presses: DoublePressReader::default(),
                 download_name: None,
                 folder_seen: Vec::new(),
@@ -1234,7 +1246,7 @@ impl Viewer {
     /// Shows the presentation just opened ([`Viewer::open`], or a session's thread that
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
-        self.app.locator_bar = None;
+        self.slides.locator_bar = None;
         self.app.open_notice = None;
         self.app.font_downloads.later = false;
         self.slides.deck_view.picked.clear();
@@ -1286,7 +1298,7 @@ impl Viewer {
         self.app.named = None;
         self.slides.slide_problem = None;
         self.app.notice = None;
-        self.app.fitted = None;
+        self.slides.fitted = None;
         self.slides.deck_view.canvas = CanvasState::default();
         if let (OpenZoom::Last, Some(scale)) = (
             self.slides.settings.open_zoom,
@@ -1588,7 +1600,7 @@ impl Viewer {
     /// percentage; `None` before a fitted slide was first drawn.
     fn zoom_scale(&self) -> Option<f32> {
         match self.slides.deck_view.canvas.zoom {
-            Zoom::Fit => self.app.fitted,
+            Zoom::Fit => self.slides.fitted,
             Zoom::Scale(s) => Some(s),
         }
     }

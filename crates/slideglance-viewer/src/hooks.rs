@@ -290,6 +290,13 @@ pub trait AppHooks {
     /// Follows the end of the rest of the document's build.
     fn build_completed(&mut self);
 
+    /// Opens the product's find bar with the keyboard in its field (「찾기」).
+    fn find_asked(&mut self);
+
+    /// The scale the page is drawn at fitted to its area in the last frame; `None` before it
+    /// was first drawn fitted.
+    fn fitted_scale(&self) -> Option<f32>;
+
     /// Takes the steps of an open that builds the document's pages one at a time.
     fn step_document(&mut self, ctx: &Context);
 

@@ -600,7 +600,7 @@ impl Viewer {
                 }
             }
             Command::Product(ViewerCommand::PasteLocation) => {
-                self.app.pasted = Some(args.text(id, "text")?.to_owned());
+                self.app.paste_text(args.text(id, "text")?.to_owned());
             }
             _ => {}
         }

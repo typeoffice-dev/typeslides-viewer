@@ -125,14 +125,14 @@ impl Viewer {
         let (resolved, slide_key) = match found {
             Ok((resolved, Some(key))) => (resolved, key),
             Ok((_, None)) | Err(LocatorError::NoSlide | LocatorError::NoElement { .. }) => {
-                self.app.locator_bar = Some((
+                self.slides.locator_bar = Some((
                     MessageKind::Warning,
                     Message::from(VIEWER_LOCATOR_NOT_FOUND),
                 ));
                 return false;
             }
             Err(LocatorError::Syntax(_)) => {
-                self.app.locator_bar =
+                self.slides.locator_bar =
                     Some((MessageKind::Warning, Message::from(VIEWER_LOCATOR_INVALID)));
                 return false;
             }
@@ -145,7 +145,7 @@ impl Viewer {
                 self.slides.deck_view.canvas.edit.selected = vec![key];
             }
         }
-        self.app.locator_bar = (resolved.same_content == Some(false)).then(|| {
+        self.slides.locator_bar = (resolved.same_content == Some(false)).then(|| {
             (
                 MessageKind::Info,
                 Message::new(

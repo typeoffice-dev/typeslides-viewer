@@ -6,7 +6,7 @@
 //! last search hit: values the viewer holds, read in constant time, so the bars and the menu
 //! bar can ask for every command each frame and a writer's edit adds nothing per slide.
 
-use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
+use egui::{Context, Event, Key, Modifiers, Popup, Rect, Ui, ViewportCommand};
 use typecore_canvas::{ZOOM_STEPS, Zoom};
 
 use crate::App;
@@ -151,9 +151,7 @@ pub trait DispatchCore: AppHooks {
         }
         match command {
             SharedCommand::Core(CoreCommand::Find) => {
-                self.app_mut().find_focus = true;
-                // The phone opens its find bar in the toolbar's place (read where the form is).
-                self.app_mut().find_bar = true;
+                self.find_asked();
             }
             SharedCommand::Core(CoreCommand::Options) => {
                 // Opened in the narrow layout, the settings show their menu first; a wider
@@ -289,7 +287,7 @@ pub trait DispatchCore: AppHooks {
     fn shown_scale(&self) -> f32 {
         match self.document_zoom() {
             Zoom::Scale(scale) => scale,
-            Zoom::Fit => self.app().fitted.unwrap_or(1.0),
+            Zoom::Fit => self.fitted_scale().unwrap_or(1.0),
         }
     }
 
@@ -319,6 +317,34 @@ pub trait DispatchCore: AppHooks {
 }
 
 impl<H: AppHooks + ?Sized> DispatchCore for H {}
+
+impl App {
+    /// Whether a text field had the keyboard when this frame's keys were read.
+    pub(crate) fn typing(&self) -> bool {
+        self.typing
+    }
+
+    /// The text of the paste being run, while it runs.
+    pub(crate) fn pasted(&self) -> Option<&str> {
+        self.pasted.as_deref()
+    }
+
+    /// Hands the paste about to run the text `text` (a page embedding the app pastes through
+    /// its call, not the platform's event).
+    pub(crate) fn paste_text(&mut self, text: String) {
+        self.pasted = Some(text);
+    }
+
+    /// Whether the app answers 「열기」 with a way to choose a document ([`App::answer_open`]).
+    pub(crate) fn open_answered(&self) -> bool {
+        self.open_answered
+    }
+
+    /// Notes where this frame drew a field that takes text ([`App::text_field`]).
+    pub(crate) fn note_text_field(&mut self, rect: Rect) {
+        self.text_field = Some(rect);
+    }
+}
 
 impl App {
     /// Whether a need of the window commands is met; the web viewer opens no windows.

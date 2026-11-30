@@ -221,7 +221,7 @@ impl Viewer {
         {
             self.close_find();
         }
-        let place = self.placement();
+        let place = self.app.placement(self.slides.find_bar);
         if place.list == ListPlace::Side {
             layout.pane(Edge::Left, SLIDE_LIST_WIDTH, Surface::Panel, |ui| {
                 self.slide_list(ui, false)
@@ -312,7 +312,7 @@ impl Viewer {
         self.variant_bar(ctx, layout);
         // A phone held landscape has no room for the status bar: its position and 「노트」
         // stand in the toolbar (viewer.md 「휴대폰 등급」).
-        if !self.placement().status {
+        if !self.app.placement(self.slides.find_bar).status {
             return;
         }
         let env = PanelEnv {
@@ -479,7 +479,7 @@ impl Viewer {
         }
         let mut query = self.slides.deck_view.find.query.clone();
         // 「슬라이드에서 찾기」 (Command::Core(CoreCommand::Find)) gives the field the keyboard.
-        let focus = std::mem::take(&mut self.app.find_focus);
+        let focus = std::mem::take(&mut self.slides.find_focus);
         // The field is named and hinted as its command, 「슬라이드에서 찾기」, with its key; a
         // touch screen shows no key, and keeps room for the count and the result buttons so
         // opening the find changes no step of the row (viewer.md 「너비 등급과 터치 배치」).
@@ -496,7 +496,7 @@ impl Viewer {
         {
             find = find.shortcut(keys);
         }
-        if form.touch() && !(form.phone && self.app.find_bar) {
+        if form.touch() && !(form.phone && self.slides.find_bar) {
             let count = l10n.text_with(VIEWER_FIND_COUNT, &Args::new().number("count", 99.0));
             find = find.reserve(Label::new(count).tone(Tone::Secondary));
         }
@@ -514,7 +514,7 @@ impl Viewer {
         }
         // The phone's find bar stands in the toolbar's place: the field across the row and
         // 「닫기」 (viewer.md 「휴대폰 등급」 찾기).
-        let items = match form.phone && self.app.find_bar {
+        let items = match form.phone && self.slides.find_bar {
             true => vec![
                 ToolbarItem::Find(find.stretch()),
                 ToolbarItem::Button(
@@ -543,7 +543,7 @@ impl Viewer {
                 self.run(ctx, command);
             }
             Some(Pressed::CloseFind) => {
-                self.app.find_bar = false;
+                self.slides.find_bar = false;
                 self.close_find();
             }
             None => {}
@@ -561,7 +561,7 @@ impl Viewer {
             None => {}
         }
         if let Some(field) = answer.find {
-            self.app.text_field = Some(field.rect);
+            self.app.note_text_field(field.rect);
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
                 match query == self.slides.deck_view.find.query
@@ -874,7 +874,7 @@ impl Viewer {
         .label(label.as_str())
         .reading(self.slides.settings.announce)
         .without_zoom_keys()
-        .fit_margin(self.placement().margin)
+        .fit_margin(self.app.placement(self.slides.find_bar).margin)
         .shadow(SLIDE_SHADOW)
         .touch_pan()
         .ahead();
@@ -944,7 +944,7 @@ impl Viewer {
         if self.slides.deck_view.canvas.zoom == Zoom::Fit
             && let Some(t) = out.transform
         {
-            self.app.fitted = Some(t.scale);
+            self.slides.fitted = Some(t.scale);
         }
         if !out.fits
             && let Some(t) = out.transform
@@ -1090,8 +1090,10 @@ impl Viewer {
 
 impl App {
     /// The normal view's layout in this window's form.
-    pub(crate) fn placement(&self) -> Placement {
-        let mut place = Placement::with_find(self.form(), self.find_bar);
+    /// `find_bar` says the product's find bar is open, which the phone shows in the toolbar's
+    /// place.
+    pub(crate) fn placement(&self, find_bar: bool) -> Placement {
+        let mut place = Placement::with_find(self.form(), find_bar);
         // The on-screen keyboard shortens the window below the layout viewport: the notes
         // fold until it goes down (viewer.md 「너비 등급과 터치 배치」 발표자 노트 창).
         if self.keyboard_up() && matches!(place.notes, NotesPlace::Pane | NotesPlace::Rest) {

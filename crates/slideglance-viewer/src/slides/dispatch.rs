@@ -43,7 +43,7 @@ impl Viewer {
             Need::Nothing => true,
             Need::Slides => self.slide_count() > 0,
             Need::Hits => !self.slides.deck_view.find.hits().is_empty(),
-            Need::Opener => self.app.open_answered,
+            Need::Opener => self.app.open_answered(),
             Need::Recent => self.has_recent(),
             Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {
                 self.window_need(when.needs)
@@ -56,7 +56,7 @@ impl Viewer {
                 (self.has_selection()
                     || (command == Command::Core(CoreCommand::Copy)
                         && !self.slides.ink.picks.picked.is_empty()))
-                    && !(command == Command::Core(CoreCommand::Copy) && self.app.typing)
+                    && !(command == Command::Core(CoreCommand::Copy) && self.app.typing())
             }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
@@ -241,7 +241,7 @@ impl Viewer {
                 return self.copy(ctx, command);
             }
             Command::Product(ViewerCommand::PasteLocation) => {
-                let Some(text) = self.app.pasted.clone() else {
+                let Some(text) = self.app.pasted().map(str::to_owned) else {
                     return false;
                 };
                 return self.paste_location(&text);
@@ -404,5 +404,14 @@ impl Viewer {
         if self.slides.settings.last_view != last {
             self.change_settings(|s| s.last_view = last);
         }
+    }
+}
+
+impl Viewer {
+    /// Opens the find bar with the keyboard in its field (「찾기」).
+    pub(crate) fn open_find(&mut self) {
+        self.slides.find_focus = true;
+        // The phone opens its find bar in the toolbar's place (read where the form is).
+        self.slides.find_bar = true;
     }
 }
