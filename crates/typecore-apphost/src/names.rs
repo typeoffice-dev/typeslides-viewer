@@ -7,6 +7,9 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::identity::AppIdentity;
 
+/// The extension a PDF file name ends in.
+pub const PDF_EXTENSION: &str = ".pdf";
+
 /// The most characters of a document's name a file name keeps.
 const FILE_STEM_LIMIT: usize = 120;
 

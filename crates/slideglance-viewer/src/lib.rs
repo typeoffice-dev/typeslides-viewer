@@ -280,10 +280,11 @@ pub use pdf::PdfExportError;
 pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::RecentRow;
-pub use refusal::{OpenAgain, OpenRefusal, Reading, SlidesRefusal, is_pptx_extension};
+pub use refusal::{OpenAgain, OpenRefusal, Reading, SlidesRefusal};
 pub use slideglance_canvas::ImageCache;
 pub use slideglance_panels::THUMBNAIL_WIDTH;
 pub use slideglance_panels::show::clock;
+pub use slides::refusal::is_pptx_extension;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use typecore_canvas::AheadLimits;
 pub use typecore_canvas::IMAGE_BUDGET;
@@ -674,7 +675,7 @@ impl AppHooks for Viewer {
     }
 
     fn opens_file(&self, name: &str) -> bool {
-        refusal::is_pptx(name)
+        slides::refusal::is_pptx(name)
     }
 
     fn is_document_files(&self, files: &Files) -> bool {

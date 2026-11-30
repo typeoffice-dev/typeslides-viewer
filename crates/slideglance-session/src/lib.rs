@@ -51,8 +51,7 @@ use std::fmt;
 
 pub use cache::{AppliedCache, NodePath};
 pub use identity::{
-    FOLDER, PDF_EXTENSION, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, pdf_file_name,
-    pptx_file_name,
+    FOLDER, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, pdf_file_name, pptx_file_name,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};

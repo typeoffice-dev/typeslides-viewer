@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui::Context;
-use slideglance_session::PDF_EXTENSION;
+use typecore_apphost::names::PDF_EXTENSION;
 use typecore_l10n::{Args, Localizer, Message, ScreenText};
 
 use crate::App;

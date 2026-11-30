@@ -5,7 +5,7 @@
 //! own identity from [`SLIDEGLANCE`] with its name and bundle identifier.
 
 use typecore_apphost::identity::AppIdentity;
-use typecore_apphost::names::file_stem;
+use typecore_apphost::names::{PDF_EXTENSION, file_stem};
 use typecore_apphost::recent::RecentKind;
 
 /// The folder inside a presentation folder that holds the write lock, the watch socket and the
@@ -36,9 +36,6 @@ pub const PPTX: RecentKind = RecentKind {
 pub const PPTX_EXTENSIONS: [&str; 9] = [
     "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot",
 ];
-
-/// The extension a PDF file name ends in.
-pub const PDF_EXTENSION: &str = ".pdf";
 
 /// The extension a PPTX file name ends in.
 pub const PPTX_EXTENSION: &str = ".pptx";
