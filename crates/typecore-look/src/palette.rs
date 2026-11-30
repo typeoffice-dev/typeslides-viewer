@@ -8,7 +8,7 @@
 //! UI mockup (`slideglance-editor` `docs/design/mockup`). Each field says which.
 //!
 //! The colours that do not follow the theme stay constants of [`tokens`](crate::tokens): the
-//! slide show, the presenter view and their dark menu are drawn dark in both themes, as
+//! show, a dark view and their dark menu are drawn dark in both themes, as
 //! PowerPoint draws them, and a dialog's backdrop and a popover's shadow are black at a share.
 
 use egui::{Color32, Context, Theme, Ui};
@@ -32,7 +32,7 @@ pub struct Palette {
     /// The title bar, the toolbar and every window background that is not an information page
     /// (viewer.md 「색」 크롬).
     pub chrome: Color32,
-    /// The slide area, the slide sorter and the window with no presentation open (viewer.md
+    /// The page area, the page sorter and the window with no document open (viewer.md
     /// 「색」 작업 영역).
     pub workspace: Color32,
     /// The status bar (viewer.md 「색」 상태 표시줄).
@@ -56,7 +56,7 @@ pub struct Palette {
     /// The words of the speaker notes pane, whatever colour the notes state (viewer.md 「색」
     /// 노트 글자).
     pub notes_ink: Color32,
-    /// The slide list and information pages (viewer.md 「색」 패널 · 창).
+    /// The page list and information pages (viewer.md 「색」 패널 · 창).
     pub panel: Color32,
     /// Panes and the variant bar (viewer.md 「색」 패널 · 창).
     pub pane: Color32,
@@ -120,14 +120,14 @@ pub struct Palette {
     pub reading_title_fill: Color32,
     pub reading_title_ink: Color32,
     /// A preview's border, the hatching of a preview being drawn (fill and stripe), and a
-    /// section header's and a slide number's text (viewer.md 「색」 미리 보기).
+    /// section header's and a page number's text (viewer.md 「색」 미리 보기).
     pub page_border: Color32,
     pub page_pending: Color32,
     pub page_pending_stripe: Color32,
     pub page_label: Color32,
-    /// The plate under a hidden slide's eye mark (viewer.md 「색」 숨긴 슬라이드 표시).
+    /// The plate under a hidden page's eye mark (viewer.md 「색」 숨긴 슬라이드 표시).
     pub hidden_plate: Color32,
-    /// A zoomed slide's scroll bars (viewer.md 「색」 스크롤 막대).
+    /// A zoomed page's scroll bars (viewer.md 「색」 스크롤 막대).
     pub scroll_thumb: Color32,
 }
 

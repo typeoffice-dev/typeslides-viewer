@@ -40,8 +40,8 @@ pub enum ZoomAnswer {
     Fit,
 }
 
-/// The zoom control over `steps` (ascending scales), showing `scale`, the scale the slide is
-/// drawn at now (a fitted one included), as `percent`; before a slide is drawn the scale is not
+/// The zoom control over `steps` (ascending scales), showing `scale`, the scale the page is
+/// drawn at now (a fitted one included), as `percent`; before a page is drawn the scale is not
 /// known and reads as a dash (mockup `statusbar` zoom 「—」).
 #[derive(Debug)]
 pub struct ZoomSlider<'a> {
@@ -55,7 +55,7 @@ pub struct ZoomSlider<'a> {
 }
 
 impl<'a> ZoomSlider<'a> {
-    /// The control over `steps` at `scale`, written `percent`, `None` while no slide is drawn.
+    /// The control over `steps` at `scale`, written `percent`, `None` while no page is drawn.
     #[must_use]
     pub fn new(
         look: &'a Look,
@@ -83,7 +83,7 @@ impl<'a> ZoomSlider<'a> {
         self
     }
 
-    /// Whether the slide is fitted to the window now, which 「창에 맞춤」 shows on.
+    /// Whether the page is fitted to the window now, which 「창에 맞춤」 shows on.
     #[must_use]
     pub fn fitted(mut self, fitted: bool) -> Self {
         self.fitted = fitted;

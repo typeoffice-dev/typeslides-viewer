@@ -1,5 +1,5 @@
-//! What stands in the place of what could not be made: the card of a slide that could not be
-//! drawn ([`FailedPage`]) and the page of a presentation that did not build ([`BuildFailure`]).
+//! What stands in the place of what could not be made: the card of a page that could not be
+//! drawn ([`FailedPage`]) and the page of a document that did not build ([`BuildFailure`]).
 
 use std::sync::Arc;
 
@@ -23,9 +23,9 @@ fn centred(ui: &Ui, galley: Arc<Galley>, color: Color32, x: f32, y: f32) -> f32 
     height
 }
 
-/// The card in the place of a slide that could not be drawn, over the slide's place: the
+/// The card in the place of a page that could not be drawn, over the page's place: the
 /// `image_off` icon, 「슬라이드 3을 그리지 못했습니다」 and why, centred on white (viewer.md
-/// 「상태와 문구」 그리지 못한 슬라이드). The card stands in for a slide, so it keeps a slide's white
+/// 「상태와 문구」 그리지 못한 슬라이드). The card stands in for a page, so it keeps a page's white
 /// and the light text in every theme, in the window and on a show's black alike.
 #[derive(Debug)]
 pub struct FailedPage<'a> {
@@ -51,7 +51,7 @@ impl<'a> FailedPage<'a> {
         }
     }
 
-    /// Draws `icon` in place of `image_off`, as a slide waiting for its fonts draws
+    /// Draws `icon` in place of `image_off`, as a page waiting for its fonts draws
     /// `text_font` (viewer.md 「글꼴」).
     #[must_use]
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -59,7 +59,7 @@ impl<'a> FailedPage<'a> {
         self
     }
 
-    /// Puts the primary button `text` under the reason, as 「받기」 is on a slide whose font
+    /// Puts the primary button `text` under the reason, as 「받기」 is on a page whose font
     /// group was not fetched.
     #[must_use]
     pub fn action(mut self, text: ScreenText) -> Self {
@@ -140,15 +140,15 @@ impl Widget for FailedPage<'_> {
     }
 }
 
-/// One error of a presentation that did not build: its sentence and where it stands
-/// (「슬라이드 3 · 분기 핵심 지표」), `None` for an error on no slide.
+/// One error of a document that did not build: its sentence and where it stands
+/// (「슬라이드 3 · 분기 핵심 지표」), `None` for an error on no page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ErrorRow {
     pub sentence: ScreenText,
     pub place: Option<ScreenText>,
 }
 
-/// The slide area of a presentation that did not build (viewer.md 「상태와 문구」 빌드하지 못함):
+/// The page area of a document that did not build (viewer.md 「상태와 문구」 빌드하지 못함):
 /// 「프레젠테이션을 만들지 못했습니다」 and its hint as a notice draws them, and under them the
 /// list of errors, each row the error icon, the sentence and its place, at most
 /// [`errors::WIDTH`] wide. Title, hint and list stand centred together in the area.

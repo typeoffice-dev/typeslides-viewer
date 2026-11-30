@@ -1,5 +1,5 @@
-//! The pace of what moves on a screen: a slide show's transitions and animations, the play of a
-//! slide's effects, a replay of ink, the drawing of pictures ahead. Each asks for its next frame
+//! The pace of what moves on a screen: a show's transitions and animations, the play of a
+//! page's effects, a replay of ink, the drawing of pictures ahead. Each asks for its next frame
 //! through [`ask_next_frame`], one refresh interval of the display after the frame it drew
 //! began, never at once.
 //!
@@ -18,7 +18,7 @@
 //! display's pace, so [`ask_next_frame`] asks for the next one at once there.
 //!
 //! **One frame.** Telling the rate and asking for a frame write one small value into the
-//! context's memory; nothing grows with the deck or with time.
+//! context's memory; nothing grows with the document or with time.
 
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]

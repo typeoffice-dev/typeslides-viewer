@@ -20,13 +20,13 @@ use crate::tokens::recent::*;
 use crate::tokens::{LINE_WIDTH, text};
 
 /// What a recent entry is, which its row's icon shows (mockup `recentList`: `slide_text` for a
-/// presentation folder, `document_text` for a PPTX file).
+/// document folder, `document_text` for a document file file).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RecentKind {
-    /// A presentation folder.
+    /// A document folder.
     #[default]
     Folder,
-    /// A PPTX file, opened read-only.
+    /// A document file file, opened read-only.
     Pptx,
 }
 
@@ -41,10 +41,10 @@ impl RecentKind {
     }
 }
 
-/// One presentation the user opened.
+/// One document the user opened.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecentEntry {
-    /// A presentation folder or a PPTX file.
+    /// A document folder or a document file file.
     pub kind: RecentKind,
     /// Its name, as its author wrote it.
     pub name: String,
@@ -58,14 +58,14 @@ pub struct RecentEntry {
 /// What the start page's user asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartAction {
-    /// 「찾아보기…」: choose a folder or a PPTX file.
+    /// 「찾아보기…」: choose a folder or a document file file.
     Browse,
     /// A row of the recent list: open the entry at this index.
     Open(usize),
     /// The one item of a row's shortcut menu ([`StartPage::row_menu`]) on the entry at this
     /// index.
     RowMenu(usize),
-    /// The new presentation row's button ([`StartPage::new_row`]).
+    /// The new document row's button ([`StartPage::new_row`]).
     New,
 }
 
@@ -159,7 +159,7 @@ impl<'a> RecentList<'a> {
             })
             .fold(MODIFIED_COLUMN, f32::max);
         // The date column keeps its width; the name and the location, which are the
-        // presentation's own words and end in an ellipsis, share what is left, the location
+        // document's own words and end in an ellipsis, share what is left, the location
         // at most LOCATION_COLUMN, neither narrower than its heading.
         let heading_width = |text: &ScreenText| {
             line(
@@ -339,10 +339,10 @@ fn bottom_line(ui: &Ui, rect: Rect) {
     );
 }
 
-/// The start page: the window body when no presentation is open (「뷰어 · 프레젠테이션 없음」).
+/// The start page: the window body when no document is open (「뷰어 · 프레젠테이션 없음」).
 /// A white information page with the title 「열기」, 「찾아보기…」 and the drop hint, and the
 /// recent list. A page of another app built on it gives its own title and, where that app makes
-/// presentations, a new presentation button before 「찾아보기…」.
+/// documents, a new document button before 「찾아보기…」.
 #[derive(Debug)]
 pub struct StartPage<'a> {
     look: &'a Look,

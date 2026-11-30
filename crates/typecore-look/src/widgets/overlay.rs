@@ -1,4 +1,4 @@
-//! The phone's drawer and sheet (viewer.md 「휴대폰 등급」): the slide list in a drawer from the
+//! The phone's drawer and sheet (viewer.md 「휴대폰 등급」): the page list in a drawer from the
 //! window's left and the notes in a sheet from its bottom, each over a backdrop. A press on the
 //! backdrop closes either; the drawer also closes when swiped left, the sheet when its handle
 //! is swiped down. Both paint to the screen's edges and keep their content out of the

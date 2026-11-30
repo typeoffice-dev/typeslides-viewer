@@ -1,6 +1,6 @@
 //! The title bar an app draws itself when its window lets the content run under the system's
 //! title bar (viewer.md 「창 구성」 제목 표시줄: macOS draws the window buttons, the app the rest):
-//! the room the window buttons take, the app's buttons after them, and the presentation's name
+//! the room the window buttons take, the app's buttons after them, and the document's name
 //! with its state centred on the window; the reading view's bar is white and shows its title
 //! from the window buttons' room on. Dragging the bar moves the window and a double click zooms
 //! it; the bar answers both and the app sends the window its commands.
@@ -61,7 +61,7 @@ pub struct TitleBar<'a, A> {
     window_buttons: f32,
     buttons: Vec<ToolbarCommand<A>>,
     icon: Icon,
-    /// The app's name, or the presentation's as its author wrote it.
+    /// The app's name, or the document's as its author wrote it.
     name: String,
     state: Option<ScreenText>,
     /// A slim bar: white, its title from the window buttons' room on (a window view's).
@@ -82,7 +82,7 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         TitleBar::written(look, window_buttons, name.as_str())
     }
 
-    /// The bar naming the presentation `name`, as its author wrote it.
+    /// The bar naming the document `name`, as its author wrote it.
     #[must_use]
     pub fn written(look: &'a Look, window_buttons: f32, name: impl Into<String>) -> Self {
         TitleBar {
@@ -119,7 +119,7 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     }
 
     /// A slim bar showing `title` on the dark panel's `#191919`, its title in `#A3A3A3` (the
-    /// presenter view's in a window, viewer.md 「치수」 발표자 보기 · 창의 제목 표시줄).
+    /// dark view's in a window, viewer.md 「치수」 발표자 보기 · 창의 제목 표시줄).
     #[must_use]
     pub fn slim_dark(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
         TitleBar {

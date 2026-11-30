@@ -29,7 +29,7 @@ pub enum Tone {
     Status,
     /// An error, as 「결과 없음」 (viewer.md 「색」 오류 빨강).
     Error,
-    /// Text on the dark surfaces of the presenter view and the show (viewer.md 「치수」 발표자
+    /// Text on the dark surfaces of a dark view and the show (viewer.md 「치수」 발표자
     /// 보기).
     Dark,
     /// Text in the show tools bar, as 「슬라이드 n/N」 (viewer.md 「치수」 쇼 도구 막대).
@@ -102,7 +102,7 @@ impl Label {
         }
     }
 
-    /// A label of what a user wrote, shown as written: a presentation's name, its notes, an
+    /// A label of what a user wrote, shown as written: a document's name, its notes, an
     /// excerpt of its text. Never the app's own words, which are [`ScreenText`].
     #[must_use]
     pub fn written(text: impl Into<String>) -> Self {

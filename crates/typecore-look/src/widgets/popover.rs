@@ -31,9 +31,9 @@ pub fn report_frame(p: &Palette) -> Frame {
 /// A row of a report: a name, the line under it and what stands in for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReportRow {
-    /// The name, as the presentation writes it.
+    /// The name, as the document writes it.
     pub name: String,
-    /// The faint line under the name: the slides it is used on, or why it was not read.
+    /// The faint line under the name: the pages it is used on, or why it was not read.
     pub detail: Option<ScreenText>,
     /// What was drawn in its place, after an arrow: a name as the font writes it.
     pub replacement: Option<String>,
@@ -243,7 +243,7 @@ fn report_row(ui: &mut Ui, look: &Look, row: &ReportRow) -> Response {
     response
 }
 
-/// A name the presentation or a font writes, wrapped at `width` in body text.
+/// A name the document or a font writes, wrapped at `width` in body text.
 fn written(ui: &Ui, words: &str, color: Color32, width: f32) -> Arc<Galley> {
     ui.painter().layout(
         words.to_owned(),

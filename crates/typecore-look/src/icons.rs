@@ -7,7 +7,7 @@
 //! the same path at 35 %.
 //!
 //! **Determinism.** The paths are filled by `vello_cpu` at its scalar level, single-threaded,
-//! as `slideglance-raster` draws slides, and the arcs of the path data become curves through
+//! as `slideglance-raster` draws pages, and the arcs of the path data become curves through
 //! the workspace's `kurbo`, which computes with `libm`: the same icon gives the same pixels on
 //! the desktop and in wasm32.
 //!
@@ -42,14 +42,14 @@ pub enum IconSize {
     S16,
     /// 18: the backstage menu's rows (mockup `.bs-menu svg`).
     S18,
-    /// 20: a toolbar button (viewer.md 「위젯」), the presenter view's top tools and the recent
+    /// 20: a toolbar button (viewer.md 「위젯」), a dark view's top tools and the recent
     /// list's rows (mockup `.bs-list .r`).
     S20,
-    /// 28: the presenter view's bottom tools and the show controls (viewer.md 「치수」).
+    /// 28: a dark view's bottom tools and the show controls (viewer.md 「치수」).
     S28,
     /// 32: a large button of the editor's ribbon (mockup `.big .bi svg`).
     S32,
-    /// 48: a slide that could not be drawn (viewer.md 「치수」 창 · 그리지 못한 슬라이드).
+    /// 48: a page that could not be drawn (viewer.md 「치수」 창 · 그리지 못한 슬라이드).
     S48,
 }
 

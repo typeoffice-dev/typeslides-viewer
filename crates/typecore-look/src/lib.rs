@@ -10,12 +10,12 @@
 //! [`ScreenText`](typecore_l10n::ScreenText), which only a localizer makes, never a `&str`.
 //! What the look shows of its own (the start page, the recent list's headings, a message
 //! bar's close button) is a key of its `strings/<language>/look.ftl` ([`RESOURCES`]), which an
-//! app adds to its localizer. Names a user wrote (a presentation's name, its folder) are shown
+//! app adds to its localizer. Names a user wrote (a document's name, its folder) are shown
 //! as written.
 //!
 //! **Themes.** The look has a light and a dark theme ([`palette`]). A widget draws in the
 //! palette of the theme its context draws in, so switching the theme repaints the next frame in
-//! the other palette and makes nothing; the slides, which the canvas draws, are drawn as
+//! the other palette and makes nothing; the pages, which the canvas draws, are drawn as
 //! authored in both.
 //!
 //! **Made once.** A [`Look`] makes the style of each theme once, when it is made, and an app
@@ -24,7 +24,7 @@
 //! The UI fonts are made when the app gives the look its font set and again only when the UI
 //! language changes ([`Look::set_fonts`]). An icon is drawn into a texture the first time a
 //! size of it is shown on a screen of one scale and kept ([`Look::icon`]). A writer's edit of
-//! the deck reaches none of this: the look reads no deck, so an edit redraws through the
+//! the document reaches none of this: the look reads no document, so an edit redraws through the
 //! canvas alone.
 //!
 //! **Memory.** The style and the font definitions are held once; the font bytes are the app
@@ -202,7 +202,7 @@ impl Look {
     }
 
     /// Whether `id` is one of the icon textures the look holds, as a test that counts the
-    /// slide pictures a frame uploads tells them apart.
+    /// page pictures a frame uploads tells them apart.
     #[must_use]
     pub fn holds_texture(&self, id: TextureId) -> bool {
         self.icons
