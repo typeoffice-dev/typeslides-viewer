@@ -70,7 +70,10 @@ impl Viewer {
     /// Follows `link`, pressed in a show, which the show leaves to the viewer: a link out of the
     /// presentation (a link to a slide the show follows itself).
     pub(crate) fn follow_link(&mut self, ctx: &Context, link: &Link) {
-        if !matches!(self.view, View::Show | View::Reading | View::Presenter) {
+        if !matches!(
+            self.slides.view,
+            View::Show | View::Reading | View::Presenter
+        ) {
             return;
         }
         if self.frame.on {
@@ -357,7 +360,7 @@ mod tests {
         let mut viewer = Viewer::default();
         viewer.set_frameless(true);
         viewer.set_links_open(open);
-        viewer.view = View::Show;
+        viewer.slides.view = View::Show;
         let ctx = Context::default();
         let mut out = ctx.run_ui(RawInput::default(), |ui| {
             viewer.follow_link(ui.ctx(), link);

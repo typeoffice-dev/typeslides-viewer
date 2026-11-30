@@ -16,7 +16,7 @@ use typecore_commands::CoreCommand;
 impl Viewer {
     /// Runs the command the table gives `gesture` in the view shown; whether one ran.
     pub(crate) fn gesture(&mut self, ctx: &Context, gesture: Gesture) -> bool {
-        match gesture_command(self.view, gesture) {
+        match gesture_command(self.slides.view, gesture) {
             Some(command) => self.run(ctx, command),
             None => false,
         }
@@ -66,7 +66,7 @@ impl Viewer {
             true => Gesture::Spread,
             false => Gesture::Pinch,
         };
-        let Some(command) = gesture_command(self.view, gesture) else {
+        let Some(command) = gesture_command(self.slides.view, gesture) else {
             return;
         };
         if !matches!(

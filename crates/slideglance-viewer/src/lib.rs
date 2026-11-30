@@ -331,7 +331,6 @@ pub struct Viewer {
     /// The font files under the deck folder's `fonts/` the build shown was measured with, which
     /// the next build's are compared with ([`Viewer::rebuilt`]).
     folder_seen: Vec<FolderFace>,
-    view: View,
     /// The double presses on the slide area (「창에 맞춤」).
     double_presses: DoublePressReader,
     /// The file name typed in the download dialog, which the app saves the PDF under.
@@ -467,6 +466,7 @@ pub struct Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    pub(crate) view: View,
     /// The finger a swipe on the normal view's slide is read from.
     pub(crate) slide_swipes: SwipeReader,
     /// The scrolling over the normal view's slide that turns it.
@@ -575,7 +575,6 @@ impl Default for Viewer {
             installed_seen: InstalledSeen::default(),
             installed_changed: None,
             folder_seen: Vec::new(),
-            view: View::Normal,
             double_presses: DoublePressReader::default(),
             download_name: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -638,6 +637,7 @@ impl Default for Viewer {
             frame: frameless::Frame::default(),
             theme: Theme::Light,
             slides: SlidesPart {
+                view: View::Normal,
                 slide_swipes: SwipeReader::default(),
                 slide_wheel: WheelPager::default(),
                 settings: settings::Settings::default(),
@@ -762,7 +762,7 @@ impl Viewer {
         self.slides.deck_view.folded.clear();
         self.slides.deck_view.list.motion.start_from_top();
         self.slides.deck_view.sorter.motion.start_from_top();
-        self.view = match (started, self.slides.settings.open_view) {
+        self.slides.view = match (started, self.slides.settings.open_view) {
             (Some(_), _) => View::Normal,
             (None, OpenView::Sorter) => View::Sorter,
             (None, OpenView::Last) if self.slides.settings.last_view == OpenView::Sorter => {
@@ -1001,7 +1001,7 @@ impl Viewer {
     /// The view.
     #[must_use]
     pub fn view(&self) -> View {
-        self.view
+        self.slides.view
     }
 
     /// The slide shown, from 0. In a show, the slide the show stands on, or the last one it
@@ -1349,7 +1349,7 @@ impl Viewer {
         if self.page != Some(Page::Licenses) && self.licenses.revision.is_some() {
             self.licenses = settings_ui::Licenses::default();
         }
-        match (self.page, self.view) {
+        match (self.page, self.slides.view) {
             (Some(Page::Shortcuts), _) => self.shortcuts_page(ui),
             (Some(Page::Settings(section)), _) => self.settings_page(ui, section),
             (Some(Page::Licenses), _) => self.licenses_page(ui),

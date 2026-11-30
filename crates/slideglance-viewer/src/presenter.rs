@@ -37,8 +37,9 @@ impl Viewer {
 
     /// Where the window stands for the view shown.
     pub(crate) fn window_screen(&self) -> WindowScreen {
-        self.show_on_screen()
-            .map_or(WindowScreen::Window, |show| show.window_screen(self.view))
+        self.show_on_screen().map_or(WindowScreen::Window, |show| {
+            show.window_screen(self.slides.view)
+        })
     }
 
     /// Whether one of the presenter view's commands runs now, beyond its view.
@@ -46,7 +47,7 @@ impl Viewer {
         let (Some(show), Some(slot)) = (self.show_on_screen(), slot_of(command)) else {
             return false;
         };
-        show.presenter_need(slot, self.view)
+        show.presenter_need(slot, self.slides.view)
     }
 
     /// Puts the window where [`Viewer::window_screen`] says, when that changed.

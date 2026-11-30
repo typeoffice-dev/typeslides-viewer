@@ -64,7 +64,7 @@ impl Viewer {
     /// The ink tools of the window: the show's while a show runs, the normal view's otherwise.
     /// `None` in the views that draw no ink.
     pub(crate) fn tools(&self) -> Option<&ShowInk> {
-        match (self.show_on_screen(), self.view) {
+        match (self.show_on_screen(), self.slides.view) {
             (Some(show), _) => Some(show.ink()),
             (None, View::Normal) => Some(&self.slides.drawing.ink.tools),
             (None, _) => None,
@@ -90,7 +90,7 @@ impl Viewer {
     }
 
     pub(crate) fn tools_mut(&mut self) -> Option<&mut ShowInk> {
-        let view = self.view;
+        let view = self.slides.view;
         if self.show_on_screen().is_some() {
             return self.show_on_screen_mut().map(ShowState::ink_mut);
         }
@@ -102,7 +102,7 @@ impl Viewer {
 
     /// The look of the menus over the slide: the show's are dark, the normal view's light.
     pub(crate) fn menu_kind(&self) -> MenuKind {
-        match self.view == View::Normal {
+        match self.slides.view == View::Normal {
             true => MenuKind::Light,
             false => MenuKind::Dark,
         }
@@ -111,7 +111,7 @@ impl Viewer {
     /// The deck index of the slide the ink is drawn on: the show's, or the normal view's.
     pub(crate) fn ink_slide(&self) -> Option<usize> {
         self.showing()
-            .or_else(|| (self.view == View::Normal).then_some(self.slides.deck_view.slide))
+            .or_else(|| (self.slides.view == View::Normal).then_some(self.slides.deck_view.slide))
     }
 
     /// The name the screen reader gives the slide: 「슬라이드 n」, with a drawing tool on 「슬라이드 n,
@@ -169,7 +169,7 @@ impl Viewer {
     /// Whether the normal view's drawing tool is on: the pen, the highlighter or the
     /// eraser, whose presses draw or erase, or 「잉크 선택」, whose drags pick.
     pub(crate) fn draws(&self) -> bool {
-        self.view == View::Normal
+        self.slides.view == View::Normal
             && self.slides.deck_view.show.is_none()
             && matches!(
                 self.slides.drawing.ink.tools.tool,
@@ -470,7 +470,7 @@ impl Viewer {
     /// key is taken; answers the indices of the events taken.
     pub(crate) fn draw_keys(&mut self, events: &[Event]) -> Vec<usize> {
         let mut taken = Vec::new();
-        if self.view != View::Normal || self.slides.drawing.ink.tools.tool == Tool::Arrow {
+        if self.slides.view != View::Normal || self.slides.drawing.ink.tools.tool == Tool::Arrow {
             return taken;
         }
         for (i, event) in events.iter().enumerate() {

@@ -275,7 +275,7 @@ impl Viewer {
             slides: self.slide_count(),
             hidden: self.frame.skipped.list(),
             slide: self.slides.deck_view.slide,
-            mode: match self.view {
+            mode: match self.slides.view {
                 View::Normal => FrameMode::Normal,
                 View::Sorter => FrameMode::Sorter,
                 View::Reading => FrameMode::Reading,

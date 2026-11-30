@@ -36,7 +36,7 @@ impl Viewer {
         let Some(window_buttons) = self.title_bar else {
             return;
         };
-        if self.view == View::Reading {
+        if self.slides.view == View::Reading {
             // A presentation read from files rather than a path has no name: the app's stands.
             let title = self
                 .reading_title()
@@ -45,7 +45,7 @@ impl Viewer {
             self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
             return;
         }
-        if self.view == View::Presenter {
+        if self.slides.view == View::Presenter {
             let title = self
                 .presenter_title()
                 .unwrap_or_else(|| self.l10n.text(VIEWER_WINDOW_TITLE));
@@ -92,7 +92,7 @@ impl Viewer {
     /// The presenter view's title in a window, 「발표자 보기 - [이름]」 with the presentation's
     /// name as its author wrote it, while it shows a presentation open from a path.
     pub(crate) fn presenter_title(&self) -> Option<ScreenText> {
-        if self.view != View::Presenter {
+        if self.slides.view != View::Presenter {
             return None;
         }
         let name = self.title_name()?;
@@ -105,7 +105,7 @@ impl Viewer {
     /// The reading view's title, 「슬라이드 쇼 - [이름]」 with the presentation's name as its
     /// author wrote it, while the reading view shows a presentation open from a path.
     pub(crate) fn reading_title(&self) -> Option<ScreenText> {
-        if self.view != View::Reading {
+        if self.slides.view != View::Reading {
             return None;
         }
         let name = self.title_name()?;

@@ -40,7 +40,7 @@ impl Viewer {
             .get(self.slides.deck_view.slide)
             .is_some_and(|s| changes.contains(SLIDE, &s.key));
         if self.slides.settings.follow_changes
-            && !self.view.is_show()
+            && !self.slides.view.is_show()
             && !shown_changed
             && let Some(i) = deck
                 .slides

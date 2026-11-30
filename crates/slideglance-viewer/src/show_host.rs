@@ -479,7 +479,7 @@ impl Viewer {
         rows.gestures = GESTURES
             .iter()
             .filter_map(|g| {
-                gesture_command(self.view, *g)
+                gesture_command(self.slides.view, *g)
                     .filter(|c| self.enabled(*c))
                     .map(|c| (*g, c))
             })
@@ -526,7 +526,7 @@ impl Viewer {
                 Some(top) => top.parts(),
                 None => ShowParts {
                     shown: self.shown.as_ref(),
-                    view: &mut self.view,
+                    view: &mut self.slides.view,
                     show,
                     canvas,
                     slide,
@@ -799,7 +799,7 @@ impl Viewer {
     /// Shows the deck in `view`. A show starts on the slide shown, or on the first slide after
     /// it the show plays, and goes back to the view it started from when it ends.
     pub fn set_view(&mut self, view: View) {
-        if view == self.view {
+        if view == self.slides.view {
             return;
         }
         let start = match view.is_show() {
@@ -821,7 +821,7 @@ impl Viewer {
         // The list is read once for the whole start: the view and the screens come from it.
         let start = self.show_start();
         self.with_show(None, |cx| cx.start_show(&start));
-        if self.view != View::Normal {
+        if self.slides.view != View::Normal {
             self.draw_off();
         }
         self.remember_view();
@@ -1124,7 +1124,7 @@ impl Viewer {
         bar.place(
             &self.slides.settings.show_bars,
             &self.slides.settings.draw_bars,
-            self.view == View::Normal,
+            self.slides.view == View::Normal,
         )
         .open
     }
@@ -1140,7 +1140,7 @@ impl Viewer {
         let (Some(tools), Some(key)) = (self.tools(), self.shown_key()) else {
             return false;
         };
-        tools.ink.has(&key) || (self.view == View::Normal && self.slides.ink.holds_ink())
+        tools.ink.has(&key) || (self.slides.view == View::Normal && self.slides.ink.holds_ink())
     }
 
     /// Whether the slide the window or the show stands on holds ink to replay, and a view that
@@ -1149,7 +1149,7 @@ impl Viewer {
         let Some(deck) = self.deck_on_screen() else {
             return false;
         };
-        let slide = match self.view {
+        let slide = match self.slides.view {
             View::Show => self.showing(),
             View::Normal => Some(self.slides.deck_view.slide),
             _ => None,
