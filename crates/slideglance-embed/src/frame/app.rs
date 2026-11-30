@@ -21,9 +21,9 @@ use wasm_bindgen::prelude::JsValue;
 
 use super::calls::{SlidesCall, SlidesShared};
 use super::convert;
-use crate::protocol::calls::{Package, Settle};
-use crate::protocol::convert::{error, set_property};
-use crate::protocol::frame::{Core, EmbedProduct};
+use typecore_embed::calls::{Package, Settle};
+use typecore_embed::convert::{error, set_property};
+use typecore_embed::frame::{Core, EmbedProduct};
 
 /// The most pixels a still frame of the show rasterises ahead on the page: the viewer web app's.
 const AHEAD_PIXELS: usize = 65_536;

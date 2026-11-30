@@ -26,9 +26,9 @@ use typecore_app::web_page::input::browser_languages;
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::future_to_promise;
 
-use crate::protocol::calls::{Call, Package};
-use crate::protocol::convert::{error, folder, hosted_faces, online_video};
-use crate::protocol::frame::{Handle, start};
+use typecore_embed::calls::{Call, Package};
+use typecore_embed::convert::{error, folder, hosted_faces, online_video};
+use typecore_embed::frame::{Handle, start};
 
 mod animations;
 mod app;

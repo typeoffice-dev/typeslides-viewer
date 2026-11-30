@@ -37,7 +37,7 @@ pub fn optional<T: Into<JsValue>>(value: Option<T>) -> JsValue {
     value.map_or(JsValue::NULL, Into::into)
 }
 
-/// The `queued` event: a call that needs the presentation built whole waits for it.
+/// The `queued` event: a call that needs the document built whole waits for it.
 pub fn queued(call: &str, command: Option<&str>) -> JsValue {
     let o = Object::new();
     set(&o, "type", "queued");

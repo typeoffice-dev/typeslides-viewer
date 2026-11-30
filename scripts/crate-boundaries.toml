@@ -23,6 +23,7 @@ neutral = [
     "typecore-commands",
     "typecore-compose",
     "typecore-doc",
+    "typecore-embed",
     "typecore-l10n",
     "typecore-l10n-build",
     "typecore-lang",
