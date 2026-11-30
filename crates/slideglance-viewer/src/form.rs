@@ -34,6 +34,6 @@ impl Viewer {
 
     /// Reads the form from `ctx`'s window and hands it to the look's widgets.
     pub(crate) fn read_form(&mut self, ctx: &Context) {
-        self.window_form.read(ctx, self.settings.status_bar);
+        self.window_form.read(ctx, self.slides.settings.status_bar);
     }
 }

@@ -184,7 +184,7 @@ impl Viewer {
     /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
     /// no presentation to open.
     pub fn open_startup(&mut self) {
-        if self.settings.startup == Startup::LastPresentation {
+        if self.slides.settings.startup == Startup::LastPresentation {
             self.open_recent(0);
         }
     }

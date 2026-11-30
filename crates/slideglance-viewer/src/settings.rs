@@ -356,7 +356,7 @@ impl Viewer {
     /// The settings in force.
     #[must_use]
     pub fn settings(&self) -> &Settings {
-        &self.settings
+        &self.slides.settings
     }
 
     /// The language the user chose, `None` for the system language.
@@ -381,7 +381,7 @@ impl Viewer {
 
     /// Reads the settings and the display language from the app data and applies them.
     pub(crate) fn settings_loaded(&mut self) {
-        self.settings = self.data_loaded::<Settings>();
+        self.slides.settings = self.data_loaded::<Settings>();
         self.language_choice = self.data_loaded::<DisplayLanguage>();
         // An app that gave no system languages and has no language chosen keeps the language
         // it set ([`Viewer::set_language`]).
@@ -422,15 +422,15 @@ impl Viewer {
     /// Changes the settings with `change`, applies them at once and keeps them in the app
     /// data.
     pub fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) {
-        let mut settings = self.settings.clone();
+        let mut settings = self.slides.settings.clone();
         change(&mut settings);
         settings.bound();
-        if settings == self.settings {
+        if settings == self.slides.settings {
             return;
         }
-        let motion = settings.motion != self.settings.motion;
-        let hidden = settings.show_hidden != self.settings.show_hidden;
-        self.settings = settings;
+        let motion = settings.motion != self.slides.settings.motion;
+        let hidden = settings.show_hidden != self.slides.settings.show_hidden;
+        self.slides.settings = settings;
         self.apply_recent_count();
         if motion {
             self.show_motion();
@@ -438,7 +438,7 @@ impl Viewer {
         if hidden {
             self.show_hidden_slides();
         }
-        let saved = self.settings.clone();
+        let saved = self.slides.settings.clone();
         self.data_saved(&saved);
     }
 
@@ -450,7 +450,7 @@ impl Viewer {
             return;
         }
         self.system_motion = Some(reduce);
-        if self.settings.motion == Motion::System {
+        if self.slides.settings.motion == Motion::System {
             self.show_motion();
         }
     }
@@ -485,7 +485,7 @@ impl Viewer {
     /// plays them.
     #[must_use]
     pub fn reduced_motion(&self) -> bool {
-        match self.settings.motion {
+        match self.slides.settings.motion {
             Motion::Play => false,
             Motion::Reduce => true,
             Motion::System => self.system_motion.unwrap_or(false),
@@ -495,7 +495,7 @@ impl Viewer {
     /// Shows as many recent presentations on the start page as the settings say.
     fn apply_recent_count(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        self.set_recent_shown(self.settings.recent_count);
+        self.set_recent_shown(self.slides.settings.recent_count);
     }
 }
 

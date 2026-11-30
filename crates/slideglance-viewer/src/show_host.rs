@@ -372,7 +372,7 @@ impl Viewer {
 
     /// The show's settings as the viewer's settings hold them.
     pub(crate) fn show_prefs(&self) -> ShowPrefs {
-        let s = &self.settings;
+        let s = &self.slides.settings;
         ShowPrefs {
             show_hidden: s.show_hidden,
             show_display: s.show_display.clone(),
@@ -1122,8 +1122,8 @@ impl Viewer {
     /// Whether the bar `bar` is open in the settings of the view it stands in.
     pub(crate) fn bar_open(&self, bar: Bar) -> bool {
         bar.place(
-            &self.settings.show_bars,
-            &self.settings.draw_bars,
+            &self.slides.settings.show_bars,
+            &self.slides.settings.draw_bars,
             self.view == View::Normal,
         )
         .open
@@ -1159,7 +1159,7 @@ impl Viewer {
 
     /// How far the part eraser reaches at the size the settings keep, in screen points.
     pub(crate) fn part_eraser_reach(&self) -> f32 {
-        eraser_reach(self.settings.eraser_size)
+        eraser_reach(self.slides.settings.eraser_size)
     }
 
     /// Whether the command a shape press gives runs in the view shown, the press under way

@@ -261,7 +261,7 @@ impl Viewer {
     /// 「일반 › 개인 설정」: 「어둡게 모드 끄기」, the group both apps draw.
     fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         if let Some(appearance) =
-            AppearanceGroup::new(&self.look, &self.l10n, self.settings.appearance).show(ui)
+            AppearanceGroup::new(&self.look, &self.l10n, self.slides.settings.appearance).show(ui)
         {
             intents.push(Intent::Appearance(appearance));
         }
@@ -274,11 +274,11 @@ impl Viewer {
         SettingGroup::untitled().show(ui, |ui| {
             #[cfg(not(target_arch = "wasm32"))]
             self.pdf_folder_row(ui, intents);
-            let mut hidden = self.settings.pdf_hidden;
+            let mut hidden = self.slides.settings.pdf_hidden;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN))
                 .description(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION))
                 .checkbox(ui, look, &mut hidden);
-            if hidden != self.settings.pdf_hidden {
+            if hidden != self.slides.settings.pdf_hidden {
                 intents.push(Intent::PdfHidden(hidden));
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -299,11 +299,11 @@ impl Viewer {
                     VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
                 };
 
-                let mut on = self.settings.installed_fonts;
+                let mut on = self.slides.settings.installed_fonts;
                 SettingRow::new(self.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
                     .description(self.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION))
                     .checkbox(ui, &self.look, &mut on);
-                if on != self.settings.installed_fonts {
+                if on != self.slides.settings.installed_fonts {
                     installed = Some(on);
                 }
             }
@@ -324,11 +324,11 @@ impl Viewer {
         let (look, l10n) = (&self.look, &self.l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
-            let mut announce = self.settings.announce;
+            let mut announce = self.slides.settings.announce;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE))
                 .description(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION))
                 .checkbox(ui, look, &mut announce);
-            if announce != self.settings.announce {
+            if announce != self.slides.settings.announce {
                 intents.push(Intent::Announce(announce));
             }
             let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
@@ -345,7 +345,7 @@ impl Viewer {
             ];
             let chosen = options
                 .iter()
-                .position(|(motion, _)| *motion == self.settings.motion)
+                .position(|(motion, _)| *motion == self.slides.settings.motion)
                 .unwrap_or(0);
             let (_, picked) = SettingRow::new(name.clone())
                 .description(l10n.text(VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION))
@@ -355,11 +355,11 @@ impl Viewer {
             if let Some(motion) = picked {
                 intents.push(Intent::Motion(motion));
             }
-            let mut focus = self.settings.focus_always;
+            let mut focus = self.slides.settings.focus_always;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS))
                 .description(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION))
                 .checkbox(ui, look, &mut focus);
-            if focus != self.settings.focus_always {
+            if focus != self.slides.settings.focus_always {
                 intents.push(Intent::FocusAlways(focus));
             }
         });
@@ -641,7 +641,7 @@ impl Viewer {
         ];
         let chosen = options
             .iter()
-            .position(|(folder, _)| *folder == self.settings.pdf_folder)
+            .position(|(folder, _)| *folder == self.slides.settings.pdf_folder)
             .unwrap_or(0);
         let (_, picked) = SettingRow::new(name.clone())
             .description(l10n.text(VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION))
@@ -657,10 +657,10 @@ impl Viewer {
     fn pdf_open_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         use crate::keys::VIEWER_SETTINGS_PDF_OPEN;
 
-        let mut open = self.settings.pdf_open;
+        let mut open = self.slides.settings.pdf_open;
         SettingRow::new(self.l10n.text(VIEWER_SETTINGS_PDF_OPEN))
             .checkbox(ui, &self.look, &mut open);
-        if open != self.settings.pdf_open {
+        if open != self.slides.settings.pdf_open {
             intents.push(Intent::PdfOpen(open));
         }
     }
@@ -690,7 +690,7 @@ impl Viewer {
                     l10n.text(VIEWER_SETTINGS_STARTUP_LAST),
                 ),
             ];
-            let chosen = usize::from(self.settings.startup == Startup::LastPresentation);
+            let chosen = usize::from(self.slides.settings.startup == Startup::LastPresentation);
             let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
                 Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
             });
@@ -704,7 +704,7 @@ impl Viewer {
                 .collect();
             let chosen = RECENT_COUNTS
                 .iter()
-                .position(|count| *count == self.settings.recent_count)
+                .position(|count| *count == self.slides.settings.recent_count)
                 .unwrap_or(0);
             let (_, (picked, clear)) = SettingRow::new(name.clone())
                 .description(l10n.text(VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION))
@@ -725,11 +725,11 @@ impl Viewer {
             if clear {
                 intents.push(Intent::ClearRecent);
             }
-            let mut on = self.settings.auto_apply;
+            let mut on = self.slides.settings.auto_apply;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_AUTO_APPLY))
                 .description(l10n.text(VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
                 .checkbox(ui, look, &mut on);
-            if on != self.settings.auto_apply {
+            if on != self.slides.settings.auto_apply {
                 intents.push(Intent::AutoApply(on));
             }
         });

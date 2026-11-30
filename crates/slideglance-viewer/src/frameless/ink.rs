@@ -164,7 +164,7 @@ impl Viewer {
             shapes: tools.ink.recognise,
             hold_to_straighten: !tools.ink.hold_not_straightened,
             snap_to_text: !tools.not_laid_on_words,
-            touch: self.settings.touch_draw,
+            touch: self.slides.settings.touch_draw,
             target: self.slides.ink_target,
             selection: self.slides.ink.picks.picked.len(),
         })
@@ -352,10 +352,10 @@ impl Viewer {
             self.slides.ink_target = target;
         }
         if let Some(size) = options.eraser_size {
-            self.settings.eraser_size = size;
+            self.slides.settings.eraser_size = size;
         }
         if let Some(touch) = options.touch {
-            self.settings.touch_draw = touch;
+            self.slides.settings.touch_draw = touch;
         }
         let Some(tools) = self.tools_mut() else {
             return;

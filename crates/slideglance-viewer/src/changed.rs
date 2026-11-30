@@ -28,7 +28,7 @@ impl Viewer {
         let Some(deck) = self.deck_arc() else {
             return;
         };
-        if self.settings.mark_changed {
+        if self.slides.settings.mark_changed {
             self.slides.deck_view.changed.mark(
                 SLIDE,
                 deck.slides.iter().map(|s| s.key.as_str()),
@@ -39,7 +39,7 @@ impl Viewer {
             .slides
             .get(self.slides.deck_view.slide)
             .is_some_and(|s| changes.contains(SLIDE, &s.key));
-        if self.settings.follow_changes
+        if self.slides.settings.follow_changes
             && !self.view.is_show()
             && !shown_changed
             && let Some(i) = deck

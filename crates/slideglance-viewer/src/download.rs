@@ -65,7 +65,7 @@ impl Viewer {
             .dialogs
             .open(ViewerDialog::Download(DownloadForm {
                 name,
-                hidden: self.settings.pdf_hidden,
+                hidden: self.slides.settings.pdf_hidden,
             }));
     }
 

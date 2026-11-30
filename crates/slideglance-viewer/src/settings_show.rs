@@ -76,7 +76,7 @@ impl ShowIntent {
 impl Viewer {
     /// 「슬라이드 쇼」: the rows of its groups; what the user changed.
     pub(crate) fn show_rows(&self, ui: &mut Ui) -> Vec<ShowIntent> {
-        let (look, l10n, s) = (&self.look, &self.l10n, &self.settings);
+        let (look, l10n, s) = (&self.look, &self.l10n, &self.slides.settings);
         let mut intents = Vec::new();
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_SHOW_SCREENS)).show(ui, |ui| {
@@ -190,7 +190,7 @@ impl Viewer {
     /// 「쇼를 띄울 디스플레이」 with every display connected by name, and 「발표자 보기 사용」.
     #[cfg(not(target_arch = "wasm32"))]
     fn screen_rows(&self, ui: &mut Ui, intents: &mut Vec<ShowIntent>) {
-        let (look, l10n, s) = (&self.look, &self.l10n, &self.settings);
+        let (look, l10n, s) = (&self.look, &self.l10n, &self.slides.settings);
         let name = l10n.text(VIEWER_SETTINGS_SHOW_DISPLAY);
         let mut options = vec![(
             ShowDisplay::Auto,
