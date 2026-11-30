@@ -16,7 +16,7 @@ use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentList};
 use slideglance_viewer::{
-    BarCommand, OpenAgain, OpenRefusal, View, Viewer, keys, reason, resources,
+    BarCommand, OpenAgain, OpenRefusal, SlidesRefusal, View, Viewer, keys, reason, resources,
 };
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 use typecore_commands::CoreCommand;
@@ -94,9 +94,9 @@ fn a_folder_without_the_deck_module_is_refused_and_the_shown_one_stays() {
     let refusal = v.open_refusal().expect("the folder is refused");
     assert_eq!(
         refusal,
-        &OpenRefusal::NotAPresentationFolder {
+        &OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder {
             name: "자료".into()
-        }
+        })
     );
     assert_eq!(refusal.again(), OpenAgain::Folder);
     assert_eq!(
@@ -171,9 +171,9 @@ fn a_pptx_that_does_not_import_is_refused_with_its_reason() {
     let refusal = v.open_refusal().expect("the file is refused");
     assert_eq!(
         refusal,
-        &OpenRefusal::UnreadablePptx {
+        &OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
             reason: reason::pptx_error(&PptxError::Zip("x".into()))
-        }
+        })
     );
     assert_eq!(refusal.again(), OpenAgain::File);
     assert_eq!(
@@ -205,9 +205,9 @@ fn each_import_failure_names_its_kind() {
             "The file is not a PPTX file or it is damaged.",
         ),
     ] {
-        let refusal = OpenRefusal::UnreadablePptx {
+        let refusal = OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
             reason: reason::doc_error(&error),
-        };
+        });
         let text = l10n.message(&refusal.message());
         assert!(
             text.as_str()
@@ -230,9 +230,9 @@ fn a_file_that_is_no_presentation_is_refused() {
     let refusal = v.open_refusal().unwrap();
     assert_eq!(
         refusal,
-        &OpenRefusal::NotAPresentation {
+        &OpenRefusal::Product(SlidesRefusal::NotAPresentation {
             name: "매출.xlsx".into()
-        }
+        })
     );
     assert_eq!(refusal.again(), OpenAgain::File);
     assert!(v.presentation().is_none());
@@ -378,7 +378,7 @@ fn a_folder_or_file_dropped_on_the_window_opens() {
     drop_frame(&ctx, &mut v, vec![sheet]);
     assert!(matches!(
         v.open_refusal(),
-        Some(OpenRefusal::NotAPresentation { .. })
+        Some(OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. }))
     ));
     assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
 }
@@ -818,9 +818,9 @@ fn a_decomposed_file_name_is_shown_composed() {
     assert!(!web.open_bytes(&decomposed("가나 보고서.txt"), b"text".to_vec(), None));
     assert_eq!(
         web.open_refusal(),
-        Some(&OpenRefusal::NotAPresentation {
+        Some(&OpenRefusal::Product(SlidesRefusal::NotAPresentation {
             name: "가나 보고서.txt".into()
-        })
+        }))
     );
 }
 

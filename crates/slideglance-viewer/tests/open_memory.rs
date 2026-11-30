@@ -21,7 +21,8 @@ use slideglance_session::{FOLDER, PPTX};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{
-    BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
+    BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, SlidesRefusal, Viewer, keys,
+    resources,
 };
 use typecore_commands::CoreCommand;
 use typecore_doc::Files;
@@ -86,7 +87,10 @@ fn a_pptx_the_import_refuses_gets_the_desktops_bar_and_its_button_asks_for_the_f
     assert_eq!(slides(&v), Some(3), "the presentation shown stays");
     let refusal = v.open_refusal().expect("the package is refused").clone();
     assert!(
-        matches!(refusal, OpenRefusal::UnreadablePptx { .. }),
+        matches!(
+            refusal,
+            OpenRefusal::Product(SlidesRefusal::UnreadablePptx { .. })
+        ),
         "{refusal:?}"
     );
     let bar = v.bar().expect("the error bar");
@@ -110,9 +114,9 @@ fn a_file_that_is_no_pptx_is_refused_by_its_name() {
     assert!(v.session().is_none());
     assert_eq!(
         v.open_refusal(),
-        Some(&OpenRefusal::NotAPresentation {
+        Some(&OpenRefusal::Product(SlidesRefusal::NotAPresentation {
             name: "notes.txt".into()
-        })
+        }))
     );
     assert_eq!(bar_button(&v), Some(keys::VIEWER_OPEN_OTHER_FILE));
 }
@@ -129,9 +133,11 @@ fn a_folder_opens_only_with_its_deck_module() {
     assert!(!v.open_files("사진", without, Some(app())));
     assert_eq!(
         v.open_refusal(),
-        Some(&OpenRefusal::NotAPresentationFolder {
-            name: "사진".into()
-        })
+        Some(&OpenRefusal::Product(
+            SlidesRefusal::NotAPresentationFolder {
+                name: "사진".into()
+            }
+        ))
     );
     assert_eq!(bar_button(&v), Some(keys::VIEWER_OPEN_OTHER_FOLDER));
     v.bar_pressed(&ctx, BarOutcome::Action(BarCommand::OpenAgain));

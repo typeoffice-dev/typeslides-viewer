@@ -65,7 +65,7 @@ use crate::recent::RecentKind;
 use crate::recent::presentation_name;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
-use crate::refusal::OpenRefusal;
+use crate::refusal::{OpenRefusal, SlidesRefusal};
 use crate::{Viewer, reason};
 
 /// Where a package waiting for its password is read from, so it can be opened again.
@@ -124,9 +124,9 @@ impl Viewer {
             return;
         }
         let Some(question) = question else {
-            self.refuse(OpenRefusal::UnreadablePptx {
+            self.refuse(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
                 reason: reason::doc_error(error),
-            });
+            }));
             return;
         };
         self.locked = Some(Locked::new(from, name.clone(), question, unlocking));

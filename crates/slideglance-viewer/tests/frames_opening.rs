@@ -30,7 +30,7 @@ use std::path::Path;
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::{OpenRefusal, Viewer};
+use slideglance_viewer::{OpenRefusal, SlidesRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
 use typecore_l10n::Language;
 use typecore_look::form::Metrics;
@@ -289,7 +289,7 @@ fn not_a_presentation() {
     assert!(h.state().viewer.presentation().is_some());
     assert!(matches!(
         h.state().viewer.open_refusal(),
-        Some(OpenRefusal::NotAPresentation { .. })
+        Some(OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. }))
     ));
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_not_a_presentation");
@@ -322,7 +322,9 @@ fn not_a_presentation_folder() {
     )));
     assert!(matches!(
         h.state().viewer.open_refusal(),
-        Some(OpenRefusal::NotAPresentationFolder { .. })
+        Some(OpenRefusal::Product(
+            SlidesRefusal::NotAPresentationFolder { .. }
+        ))
     ));
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_not_a_presentation_folder");
@@ -333,7 +335,7 @@ fn pptx_unreadable() {
     let mut h = harness(pptx_unreadable_state(&scratch("frame-pptx-unreadable")));
     assert!(matches!(
         h.state().viewer.open_refusal(),
-        Some(OpenRefusal::UnreadablePptx { .. })
+        Some(OpenRefusal::Product(SlidesRefusal::UnreadablePptx { .. }))
     ));
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_pptx_unreadable");

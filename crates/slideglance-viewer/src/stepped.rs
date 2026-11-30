@@ -40,7 +40,7 @@ use typecore_session::{Completion, Session};
 use web_time::Instant;
 
 use crate::recent::{RecentKind, presentation_name};
-use crate::refusal::OpenRefusal;
+use crate::refusal::{OpenRefusal, SlidesRefusal};
 use crate::unlocking::LockedFrom;
 use crate::{Viewer, reason};
 
@@ -158,9 +158,9 @@ impl Viewer {
             }
             Err(e) => match open.locked {
                 Some((from, unlocking)) => self.refuse_package(&e, from, unlocking),
-                None => self.refuse(OpenRefusal::UnreadablePptx {
+                None => self.refuse(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
                     reason: reason::doc_error(&e),
-                }),
+                })),
             },
         }
         ctx.request_repaint();
