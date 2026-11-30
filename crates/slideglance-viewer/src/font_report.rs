@@ -56,26 +56,6 @@ pub struct FontReport {
 }
 
 impl FontReport {
-    /// Folds the report again from `shown` and `cache` when either moved since it was last
-    /// folded; with nothing shown it is empty.
-    pub(crate) fn refresh(&mut self, shown: Option<&Shown>, cache: &SlideCache) {
-        let Some((shown, built)) = shown.and_then(|s| s.built().map(|b| (s, b))) else {
-            if self.seen.is_some() {
-                *self = FontReport::default();
-            }
-            return;
-        };
-        let seen = (deck_address(&built.deck), cache.fonts_changes());
-        if self.seen == Some(seen) {
-            return;
-        }
-        self.seen = Some(seen);
-        let used = DocumentFontUse::of(cache.fonts(&built.deck), &[]);
-        self.substituted = used.substituted;
-        self.installed = used.installed;
-        self.unread = unread_fonts(shown.unread_faces());
-    }
-
     /// The number 「글꼴 대체 n」 shows: each family drawn in another face, and each font not
     /// read whose name is not among those families, once.
     #[must_use]
@@ -238,6 +218,30 @@ impl FontReport {
             hint: Some(l10n.text(VIEWER_FONTS_INSTALLED_HINT)),
         }]
     }
+}
+
+/// Folds `report` again from `shown` and `cache` when either moved since it was last folded;
+/// with nothing shown it is empty.
+pub(crate) fn refresh_font_report(
+    report: &mut FontReport,
+    shown: Option<&Shown>,
+    cache: &SlideCache,
+) {
+    let Some((shown, built)) = shown.and_then(|s| s.built().map(|b| (s, b))) else {
+        if report.seen.is_some() {
+            *report = FontReport::default();
+        }
+        return;
+    };
+    let seen = (deck_address(&built.deck), cache.fonts_changes());
+    if report.seen == Some(seen) {
+        return;
+    }
+    report.seen = Some(seen);
+    let used = DocumentFontUse::of(cache.fonts(&built.deck), &[]);
+    report.substituted = used.substituted;
+    report.installed = used.installed;
+    report.unread = unread_fonts(shown.unread_faces());
 }
 
 /// The address of `deck`: a build's deck is shared, never copied, so a new build is a new
