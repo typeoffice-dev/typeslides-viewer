@@ -5775,6 +5775,7 @@ dependencies = [
  "typecore-app",
  "typecore-apphost",
  "typecore-commands",
+ "typecore-desktop",
  "typecore-l10n",
  "typecore-look",
  "windows",
@@ -6439,6 +6440,25 @@ version = "0.1.0-preview.23"
 dependencies = [
  "egui",
  "slideglance-font",
+]
+
+[[package]]
+name = "typecore-desktop"
+version = "0.1.0-preview.23"
+dependencies = [
+ "block2 0.6.2",
+ "eframe",
+ "log",
+ "notify",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rfd",
+ "slideglance-font",
+ "typecore-app",
+ "typecore-apphost",
+ "typecore-l10n",
+ "windows",
 ]
 
 [[package]]
