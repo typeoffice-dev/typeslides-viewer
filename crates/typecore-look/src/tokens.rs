@@ -92,8 +92,6 @@ pub mod text {
     pub const BODY: f32 = 12.5;
     /// The status bar (viewer.md 「치수」 창).
     pub const STATUS: f32 = 12.0;
-    /// The speaker notes pane (viewer.md 「치수」 창: 노트 13).
-    pub const NOTES: f32 = 13.0;
     /// A secondary button's and a checkbox's text (mockup `.pbtn`, `.check`).
     pub const SMALL: f32 = 12.0;
     /// A large button's text and the recent list's rows (mockup `.vw-openrow .pbtn`,
@@ -712,11 +710,7 @@ pub mod form {
 pub mod touch {
     use egui::Vec2;
 
-    /// In the show, two fingers drawn together to 70 % of their distance open the all-slides
-    /// grid, spread to 140 % zoom the slide, and one finger held 0.5 s within 10 points is the
-    /// laser pointer while it stays down (viewer.md 「터치 제스처」).
-    pub const PINCH_GRID: f32 = 0.7;
-    pub const SPREAD_ZOOM: f32 = 1.4;
+    /// One finger held 0.5 s within 10 points is a long press (viewer.md 「터치 제스처」).
     pub const LONG_PRESS: f64 = 0.5;
     pub const LONG_PRESS_REACH: f32 = 10.0;
     /// The least width and height of anything pressed, and the space between two of them.
@@ -745,18 +739,12 @@ pub mod touch {
     /// The text of toolbar buttons, menu rows, message bars and dialogs at the touch sizes
     /// (mockup `.vk-win .vtool .sm`, `.vk-win .msgbar`: 13px).
     pub const TEXT: f32 = 13.0;
-    /// The slide strip under the slide in portrait and the narrow class: its height, its
-    /// previews' size, the space between them and its insets (viewer.md 「터치 치수」).
-    pub const STRIP: f32 = 132.0;
-    pub const STRIP_PREVIEW: Vec2 = Vec2::new(160.0, 90.0);
-    pub const STRIP_GAP: f32 = 12.0;
-    pub const STRIP_INSET: Vec2 = Vec2::new(12.0, 10.0);
-    /// A section's header in the strip: a box 8 round (mockup `.vk-strip .sect`).
+    /// A section's header in a strip of previews: a box 8 round (mockup `.vk-strip .sect`).
     pub const SECTION_RADIUS: u8 = 8;
     /// The space a narrow window keeps at the information pages' sides and around a dialog.
     pub const MARGIN: f32 = 16.0;
-    /// The space 「창에 맞춤」 keeps on every side of the slide in the phone class.
-    pub const PHONE_SLIDE_MARGIN: f32 = 12.0;
+    /// The space 「창에 맞춤」 keeps on every side of the page in the phone class.
+    pub const PHONE_PAGE_MARGIN: f32 = 12.0;
     /// The notes pane's handle: its bar and the target around it (mockup `.vk-win .notes::before`).
     pub const HANDLE: Vec2 = Vec2::new(36.0, 4.0);
     /// The handle bar's middle stands this far inside the pane's edge (mockup: top 6, 4 high).

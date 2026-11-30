@@ -8,6 +8,7 @@
 //! drawn again over the new picture, its cost the strokes of the slide shown; the grid asks the
 //! canvas cache for the pictures it keeps, so an edit redraws only the changed slides' tiles.
 
+use crate::tokens::touch as slides_touch;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
@@ -1497,10 +1498,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Some(m) => {
                 let pinch = tools.pinch.unwrap_or(1.0) * m.zoom_delta;
                 tools.pinch = Some(pinch);
-                if pinch <= touch::PINCH_GRID && !tools.grid {
+                if pinch <= slides_touch::PINCH_GRID && !tools.grid {
                     tools.pinch = Some(1.0);
                     command = Some(Gesture::Pinch);
-                } else if pinch >= touch::SPREAD_ZOOM && tools.zoom.is_none() && zooms {
+                } else if pinch >= slides_touch::SPREAD_ZOOM && tools.zoom.is_none() && zooms {
                     tools.pinch = Some(1.0);
                     if let Some(fitted) = fitted {
                         tools.zoom = Some(SlideZoom::at(fitted, m.center_pos));

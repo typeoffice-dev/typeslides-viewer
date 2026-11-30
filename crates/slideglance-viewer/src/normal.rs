@@ -38,6 +38,7 @@ use slideglance_panels::keys::VIEWER_SLIDES_FAILED_TITLE;
 use slideglance_panels::show::replayed_deck;
 use slideglance_panels::tokens::slides::FIT_MARGIN;
 use slideglance_panels::tokens::slides::SLIDE_SHADOW;
+use slideglance_panels::tokens::touch;
 use slideglance_panels::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use slideglance_panels::{
     LIST_GAP, Panel, SlideListAnswer, SlideListOptions, list_leading, slide_list, status_bar,
@@ -62,7 +63,6 @@ use typecore_l10n::Args;
 use typecore_l10n::ScreenText;
 use typecore_look::Icon;
 use typecore_look::form::WidthClass;
-use typecore_look::tokens::touch;
 use typecore_look::wheel::{Pages, Turn};
 use typecore_look::widgets::{
     ContextRow, Edge, FindField, FindStep, FindSteps, Label, ListSection, Notice, SectionedList,
