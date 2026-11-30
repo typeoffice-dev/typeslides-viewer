@@ -273,7 +273,7 @@ impl Viewer {
         if self.font_downloads.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        match polled.after {
+        match polled.after.and_then(After::from_id) {
             Some(After::Show(command)) => {
                 self.fonts_asked = true;
                 self.run(ctx, command);
@@ -472,7 +472,7 @@ impl Viewer {
                     .map(|w| w.group.clone())
                     .collect();
                 self.font_downloads
-                    .fetch_then(groups.iter().map(String::as_str), after);
+                    .fetch_then(groups.iter().map(String::as_str), after.id());
             }
         }
     }
