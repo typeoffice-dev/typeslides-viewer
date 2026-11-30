@@ -4,23 +4,11 @@
 
 use typecore_l10n::Message;
 
-use slideglance_session::SLIDEGLANCE;
 pub use typecore_apphost::app_data::{
     AppData, AppDataError, DataNotices, Document, Fallback, Loaded,
 };
-use typecore_apphost::identity::AppIdentity;
 
 use crate::App;
-
-/// The viewer's identity: the product's ([`SLIDEGLANCE`]) under the viewer's name and bundle
-/// identifier, as its bundle's `Info.plist` names it.
-pub const VIEWER: AppIdentity = AppIdentity {
-    name: "SlideGlance Viewer",
-    bundle_id: "dev.slideglance.viewer",
-    log_stem: "viewer",
-    window_document: "viewer-window.json",
-    ..SLIDEGLANCE
-};
 
 /// A document whose fallbacks and failed saves the window tells on a bar
 /// ([`App::data_loaded`], [`App::data_saved`]). A document that implements
@@ -78,29 +66,5 @@ impl App {
     pub(crate) fn data_fell_back<D: Notified>(&mut self, fallback: &Fallback) {
         self.data_notices
             .loaded::<D>(Some(fallback), D::fallback_message);
-    }
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests {
-    use super::*;
-
-    /// The name and bundle identifier the viewer's bundle is written with are its identity's.
-    #[test]
-    fn the_bundle_names_the_viewer_as_its_identity_does() {
-        let plist = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../apps/desktop/packaging/Info.plist.in"),
-        )
-        .unwrap();
-        for (key, value) in [
-            ("CFBundleIdentifier", VIEWER.bundle_id),
-            ("CFBundleName", VIEWER.name),
-        ] {
-            assert!(
-                plist.contains(&format!("<key>{key}</key><string>{value}</string>")),
-                "{key}"
-            );
-        }
     }
 }

@@ -20,7 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use slideglance_font::{AppFonts, InstalledFonts};
-use slideglance_viewer::app_data::{AppData, VIEWER};
+use slideglance_viewer::VIEWER;
+use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::keys;
 use typecore_app::font_store::{FETCHED_FOLDER, FontStore};
 use typecore_l10n::Message;

@@ -183,8 +183,9 @@ mod desktop {
 
     #[cfg(target_os = "macos")]
     use crate::dialog_language;
+    use slideglance_viewer::VIEWER;
     use slideglance_viewer::about::APP_ICON_PNG;
-    use slideglance_viewer::app_data::{AppData, VIEWER};
+    use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::font_fetch::FONT_USER_AGENT;
     use typecore_app::app_log::AppLog;
     use typecore_app::font_fetch::HttpTransport;
