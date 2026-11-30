@@ -10,6 +10,7 @@
 //! product's documents is a key of the product's strings, handed in by the product.
 
 pub mod build_errors;
+pub mod changed;
 mod env;
 pub mod link_target;
 mod platform;

@@ -4,13 +4,11 @@
 //! Bound: one entry for each slide the last builds changed, each released when its time
 //! passes or when another presentation opens.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use egui::Context;
-use slideglance_model::deck::Deck;
-use slideglance_registry::kinds::SLIDE;
-use typecore_registry::part::PartChanges;
+use typecore_registry::part::{PartChanges, PartKind};
 
 /// How long a slide carries 「방금 바뀜」, in seconds of egui's input time: as long as the bar
 /// that says the presentation was shown again stays.
@@ -40,16 +38,21 @@ impl ChangedMarks {
         self.slides.clear();
     }
 
-    /// Marks the slides of `deck` that `changes` names, and lets go of the marks of slides the
-    /// deck no longer holds.
-    pub fn mark(&mut self, deck: &Deck, changes: &PartChanges) {
-        for slide in &deck.slides {
-            if changes.contains(SLIDE, &slide.key) {
-                self.slides.insert(slide.key.clone(), None);
+    /// Marks the slides of `kind` keyed `keys` that `changes` names, and lets go of the marks of
+    /// slides the deck no longer holds.
+    pub fn mark<'k>(
+        &mut self,
+        kind: PartKind,
+        keys: impl IntoIterator<Item = &'k str>,
+        changes: &PartChanges,
+    ) {
+        let held: BTreeSet<&str> = keys.into_iter().collect();
+        for &key in &held {
+            if changes.contains(kind, key) {
+                self.slides.insert(key.to_owned(), None);
             }
         }
-        self.slides
-            .retain(|key, _| deck.slides.iter().any(|s| &s.key == key));
+        self.slides.retain(|key, _| held.contains(key.as_str()));
     }
 
     /// Starts the badges' time on their first frame at `now` and lets go of the ones whose time

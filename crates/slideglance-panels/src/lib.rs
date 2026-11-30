@@ -26,7 +26,6 @@
 mod ahead;
 mod animations;
 mod build_errors;
-mod changed;
 mod comments;
 mod find;
 mod list;
@@ -52,7 +51,6 @@ pub use animations::{
     effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,
 };
 pub use build_errors::{SlidePlaces, build_errors};
-pub use changed::{CHANGED_SECONDS, ChangedMarks};
 pub use comments::{
     CommentDraft, CommentWriter, CommentsPane, FLASH_SECONDS, Note, Thread, comments_body,
     comments_pane, element_found, element_key, has_comments, threads,
