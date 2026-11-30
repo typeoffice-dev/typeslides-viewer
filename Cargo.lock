@@ -6343,7 +6343,13 @@ name = "typecore-app"
 version = "0.1.0-preview.23"
 dependencies = [
  "egui",
+ "log",
+ "serde",
+ "sha2",
+ "slideglance-font",
  "typecore-apphost",
+ "typecore-panels",
+ "ureq",
  "url",
 ]
 
