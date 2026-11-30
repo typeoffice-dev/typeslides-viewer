@@ -1,19 +1,19 @@
-//! The web's first build of a presentation run between frames (viewer.md 「웹」 읽는 중): the
+//! The web's first build of a document run between frames (viewer.md 「웹」 읽는 중): the
 //! browser has no thread to spare, so the session's first build runs in steps
 //! ([`Session::view_files_stepping`], [`Session::view_pptx_stepping`]),
 //! [`typecore_panels::stepping::STEP_BUDGET`] of them a frame
 //! ([`typecore_panels::stepping::IDLE_STEP_BUDGET`] while the window gets no input), and the
-//! status line and the slide area show its step and its slide count meanwhile, as the desktop's
+//! status line and the page area show its step and its page count meanwhile, as the desktop's
 //! 「빌드하는 중」 does. The steps are the build run at once, so what it makes is the same; an
 //! edit's build is not stepped.
 //!
-//! A presentation opened with a slide first ([`Viewer::open_bytes_from`]) is shown once that
-//! slide is built, from a preview of the deck ([`Session::view_pptx_preview_unlocked`]); the
-//! rest of the deck is built after it ([`Completing`]), a step at a time between the frames
-//! as the first build is, and replaces the preview as an incremental build does: the slides
-//! that differ are drawn again and the slide shown, which the preview had built, is not.
+//! A document opened with a page first ([`Viewer::open_bytes_from`]) is shown once that
+//! page is built, from a preview of the document ([`Session::view_pptx_preview_unlocked`]); the
+//! rest of the document is built after it ([`Completing`]), a step at a time between the frames
+//! as the first build is, and replaces the preview as an incremental build does: the pages
+//! that differ are drawn again and the page shown, which the preview had built, is not.
 //!
-//! Bound: one build in steps, holding the session it makes until it ends; a presentation
+//! Bound: one build in steps, holding the session it makes until it ends; a document
 //! chosen meanwhile drops it.
 
 use std::future::Future;
@@ -43,11 +43,11 @@ use crate::unlocking::UnlockingCore;
 use typecore_apphost::recent::RecentKind;
 use typecore_apphost::recent::presentation_name;
 
-/// The seconds the rest of a build waits for the slide shown first to be drawn.
+/// The seconds the rest of a build waits for the page shown first to be drawn.
 const COMPLETION_WAIT_SECONDS: f64 = 1.5;
 
 /// Whether the first step of the rest waits another frame: `stood_in` says it is the step that
-/// evaluates the modules a preview stood in for, `drawing` that the slide shown is not drawn yet,
+/// evaluates the modules a preview stood in for, `drawing` that the page shown is not drawn yet,
 /// `since` when the waiting began (set by the first frame that waits, cleared when the wait ends)
 /// and `now` the time. It waits at most [`COMPLETION_WAIT_SECONDS`].
 pub(crate) fn defers(stood_in: bool, drawing: bool, since: &mut Option<f64>, now: f64) -> bool {
@@ -62,18 +62,18 @@ pub(crate) fn defers(stood_in: bool, drawing: bool, since: &mut Option<f64>, now
 /// the build.
 pub(crate) type Opened = (Session, Option<Completion>);
 
-/// The rest of the build of a presentation whose preview is shown.
+/// The rest of the build of a document whose preview is shown.
 pub struct Completing {
     pub(crate) completion: Completion,
-    /// The slides built whole while the rest is built: the one shown first and those asked for
+    /// The pages built whole while the rest is built: the one shown first and those asked for
     /// since ([`Viewer::want_slide`]).
     pub(crate) wanted: Vec<usize>,
 }
 
-/// A first build running in steps, and what the presentation it makes is named.
+/// A first build running in steps, and what the document it makes is named.
 pub(crate) struct SteppedOpen {
     pub(crate) build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>>,
-    /// The slide shown first.
+    /// The page shown first.
     pub(crate) start: usize,
     pub(crate) progress: Arc<BuildProgress>,
     /// The name it was chosen by and whether it is a folder.
@@ -86,7 +86,7 @@ pub(crate) struct SteppedOpen {
 }
 
 impl App {
-    /// Starts the first build of a presentation chosen as `chosen` in steps; `build` makes its
+    /// Starts the first build of a document chosen as `chosen` in steps; `build` makes its
     /// session reporting into `progress`. A build in steps running already is dropped.
     pub(crate) fn start_stepped(
         &mut self,
@@ -113,7 +113,7 @@ impl App {
 
 impl App {
     /// Notes that faces arrived while the rest of the document is still being built, which
-    /// lays them out once the slides wanted are built again; answers whether it did.
+    /// lays them out once the pages wanted are built again; answers whether it did.
     pub fn defer_faces(&mut self) -> bool {
         if self.completing.is_some() {
             self.faces_late = true;
@@ -329,14 +329,14 @@ mod tests {
         completion_budget(&ctx)
     }
 
-    /// The first step of the rest after a preview with stand-ins waits for the slide shown first
-    /// to be drawn, for at most [`COMPLETION_WAIT_SECONDS`]; a drawn slide, a preview with no
-    /// stand-in, a step that ran already, or a slide asked for (which ends the wait for the one
+    /// The first step of the rest after a preview with stand-ins waits for the page shown first
+    /// to be drawn, for at most [`COMPLETION_WAIT_SECONDS`]; a drawn page, a preview with no
+    /// stand-in, a step that ran already, or a page asked for (which ends the wait for the one
     /// shown before: the jump clears it) do not wait.
     #[test]
     fn the_first_step_waits_for_the_slide_shown_first_to_be_drawn_for_a_while() {
         let mut since = None;
-        // Waits while the slide is drawn, from the first frame that waits.
+        // Waits while the page is drawn, from the first frame that waits.
         assert!(defers(true, true, &mut since, 10.0));
         assert!(defers(
             true,
@@ -351,7 +351,7 @@ mod tests {
             &mut since,
             10.0 + COMPLETION_WAIT_SECONDS
         ));
-        // A slide that is drawn, or no stand-in, does not wait.
+        // A page that is drawn, or no stand-in, does not wait.
         let mut fresh = None;
         assert!(!defers(true, false, &mut fresh, 20.0));
         assert!(!defers(false, true, &mut fresh, 20.0));
@@ -359,7 +359,7 @@ mod tests {
             fresh, None,
             "a step that does not wait does not start a wait"
         );
-        // A jump clears `since`: the wait begins again for the slide asked for.
+        // A jump clears `since`: the wait begins again for the page asked for.
         let mut since = Some(10.0);
         since = since.filter(|_| false);
         assert!(defers(true, true, &mut since, 30.0));

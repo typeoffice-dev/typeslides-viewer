@@ -1,11 +1,11 @@
-//! The scroll bars over a zoomed slide in the normal view (mockup 「뷰어 · 확대」 `.vw-sb`).
+//! The scroll bars over a zoomed page in the normal view (mockup 「뷰어 · 확대」 `.vw-sb`).
 
 use egui::{CornerRadius, Id, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 use typecore_look::palette::colors;
 
-/// The scroll bars over a zoomed slide larger than its area (mockup 「뷰어 · 확대」 `.vw-sb`): a
-/// thumb along the bottom and one along the right for each direction the slide overhangs, as
-/// long as the share of the slide the area shows; dragging a thumb scrolls the slide.
+/// The scroll bars over a zoomed page larger than its area (mockup 「뷰어 · 확대」 `.vw-sb`): a
+/// thumb along the bottom and one along the right for each direction the page overhangs, as
+/// long as the share of the page the area shows; dragging a thumb scrolls the page.
 #[derive(Debug)]
 pub struct SlideScrollBars {
     area: Rect,
@@ -26,7 +26,7 @@ impl SlideScrollBars {
         SlideScrollBars { area, slide }
     }
 
-    /// Draws the bars; how far their drag scrolls the slide, in screen points of the slide.
+    /// Draws the bars; how far their drag scrolls the page, in screen points of the page.
     pub fn show(self, ui: &mut Ui) -> Vec2 {
         let (area, slide) = (self.area, self.slide);
         let mut scrolled = Vec2::ZERO;

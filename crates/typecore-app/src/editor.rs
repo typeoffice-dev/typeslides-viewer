@@ -1,5 +1,5 @@
-//! The hand-off of the presentation shown to the editor app (viewer.md 「상태와 문구」 빌드하지
-//! 못함): the page of a presentation that did not build offers 「편집기에서 열기」 when the app
+//! The hand-off of the document shown to the editor app (viewer.md 「상태와 문구」 빌드하지
+//! 못함): the page of a document that did not build offers 「편집기에서 열기」 when the app
 //! gave the viewer a host that finds the editor installed. The editor is a separate app, so the
 //! viewer only asks: an app without a host (the web page, a build for another system) or one whose
 //! host finds no editor draws no button, and the viewer carries no other trace of the editor.
@@ -13,14 +13,14 @@ use typecore_look::widgets::MessageKind;
 
 use crate::App;
 
-/// What the system does to hand a presentation folder to the editor app. The app implements it;
+/// What the system does to hand a document folder to the editor app. The app implements it;
 /// every method may be called from the UI thread.
 pub trait EditorHost: Send + Sync {
     /// Whether the editor app is installed. Asked each frame the page that offers the hand-off
     /// is drawn, so it only looks the app up.
     fn installed(&self) -> bool;
 
-    /// Opens the presentation folder `deck` in the editor.
+    /// Opens the document folder `deck` in the editor.
     ///
     /// # Errors
     ///
@@ -34,9 +34,9 @@ impl App {
         self.editor = Some(host);
     }
 
-    /// The presentation folder 「편집기에서 열기」 hands over: the folder shown, when the app has
-    /// an editor host that finds the editor installed. A PPTX file is not handed over, since the
-    /// editor works on presentation folders.
+    /// The document folder 「편집기에서 열기」 hands over: the folder shown, when the app has
+    /// an editor host that finds the editor installed. An imported file is not handed over, since the
+    /// editor works on document folders.
     pub fn editor_target(&self) -> Option<PathBuf> {
         let host = self.editor.as_ref()?;
         let (path, kind) = self.opened()?;

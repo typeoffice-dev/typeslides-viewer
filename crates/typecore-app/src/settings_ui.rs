@@ -171,7 +171,7 @@ pub trait SettingsUiCore: AppHooks {
         intents.extend(fonts.into_iter().map(Intent::Fonts));
     }
 
-    /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
+    /// 「접근성」: what a screen reader is told of the pages, how a show plays animations and
     /// transitions, and when the focus ring is drawn.
     fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         let texts = self.app().texts;

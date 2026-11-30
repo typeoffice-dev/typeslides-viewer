@@ -135,15 +135,15 @@ pub struct App {
     #[cfg(not(target_arch = "wasm32"))]
     document_entry: &'static str,
     session: Option<Session>,
-    /// What the screens draw of the presentation's last build, from `session` or `thread`.
+    /// What the screens draw of the document's last build, from `session` or `thread`.
     shown: Option<Shown>,
-    /// The session of a presentation opened from a path, on a thread of its own.
+    /// The session of a document opened from a path, on a thread of its own.
     #[cfg(not(target_arch = "wasm32"))]
     thread: Option<SessionThread<Message>>,
     /// Changes from outside wait to be applied ([`Refresh`]).
     #[cfg(not(target_arch = "wasm32"))]
     refresh: Refresh,
-    /// A presentation chosen and being opened on its thread.
+    /// A document chosen and being opened on its thread.
     #[cfg(not(target_arch = "wasm32"))]
     pending: Option<PendingOpen>,
     /// Whether the pending open's thread asks for frames.
@@ -154,59 +154,59 @@ pub struct App {
     typing: bool,
     /// The text the platform's paste brought, while 「붙여 넣은 위치로 이동」 runs with it.
     pasted: Option<String>,
-    /// What opening the presentation shown tells: that it was repaired as it opened.
+    /// What opening the document shown tells: that it was repaired as it opened.
     open_notice: Option<(MessageKind, Message)>,
     /// What came of the last PDF the web page handed to the browser's downloads, on the
     /// message bar until it is closed or the next export answers ([`App::tell_download`]).
     download_bar: Option<(MessageKind, Message)>,
-    /// Whether the next build from the session's thread is its answer to slides hidden or
+    /// Whether the next build from the session's thread is its answer to pages hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
     own_build: bool,
-    /// Whether the bar saying the presentation's folder or file is gone was closed, until it
+    /// Whether the bar saying the document's folder or file is gone was closed, until it
     /// is back.
     #[cfg(not(target_arch = "wasm32"))]
     gone_closed: bool,
-    /// The installed faces the shown slides were drawn with, which an installed font change
+    /// The installed faces the shown pages were drawn with, which an installed font change
     /// is compared with ([`Viewer::installed_fonts_changed`]).
     #[cfg(not(target_arch = "wasm32"))]
     installed_seen: InstalledSeen,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
     export: export::Export,
-    /// What hands the presentation shown to the editor app ([`App::set_editor_host`]).
+    /// What hands the document shown to the editor app ([`App::set_editor_host`]).
     #[cfg(not(target_arch = "wasm32"))]
     editor: Option<Arc<dyn editor::EditorHost>>,
-    /// Why the deck could not be opened, watched or drawn.
+    /// Why the document could not be opened, watched or drawn.
     message: Option<Message>,
-    /// Why the last presentation chosen was not opened.
+    /// Why the last document chosen was not opened.
     refusal: Option<refusal::OpenRefusal>,
-    /// The presentation chosen and being read, until it opens or is refused.
+    /// The document chosen and being read, until it opens or is refused.
     reading: Option<refusal::Reading>,
-    /// A PPTX package that waits for its password or for the answer to its integrity question
+    /// An imported package that waits for its password or for the answer to its integrity question
     /// ([`unlocking`]).
     locked: Option<unlocking::Locked>,
-    /// The PPTX file that changed on disk and failed its integrity check again after the
+    /// The imported file that changed on disk and failed its integrity check again after the
     /// person let its earlier bytes open, with how it is unlocked, until the question is asked
     /// again ([`unlocking`]).
     #[cfg(not(target_arch = "wasm32"))]
     integrity_again: Option<(PathBuf, Unlocking)>,
-    /// The name of the presentation shown when it was opened from memory, by the name of the
+    /// The name of the document shown when it was opened from memory, by the name of the
     /// file or folder it was read from.
     named: Option<String>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// Why app fonts could not be fetched, until the bar that says so is closed or its
-    /// 「다시 시도」 pressed: it outlives an opening, since every presentation opened meanwhile
+    /// 「다시 시도」 pressed: it outlives an opening, since every document opened meanwhile
     /// lacks those faces.
     fonts_problem: Option<Message>,
     /// The font groups fetched on the user's confirmation ([`font_fetch`]).
     font_downloads: FontDownloads<&'static str>,
-    /// The web's first build of the presentation chosen, running between frames.
+    /// The web's first build of the document chosen, running between frames.
     stepped: Option<stepped::SteppedOpen>,
-    /// The rest of a presentation whose chosen slide was shown first, built between frames.
+    /// The rest of a document whose chosen page was shown first, built between frames.
     completing: Option<stepped::Completing>,
-    /// When the rest of the presentation began to wait for the slide shown first to be drawn.
+    /// When the rest of the document began to wait for the page shown first to be drawn.
     completion_waiting_since: Option<f64>,
     /// Whether the question about fonts not fetched was answered for the show or export run
     /// next, which then starts without asking again.
@@ -223,13 +223,13 @@ pub struct App {
     /// The page drawn over the view.
     page: Option<Page>,
     /// Where the last frame drew a field that takes text, in points.
-    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    // The page boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
     text_field: Option<Rect>,
     /// What 「열기」 asked the app's open dialog for since the app last looked.
     open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`App::answer_open`]).
     open_answered: bool,
-    /// Whether the app's way to choose a presentation takes folders ([`App::offer_folders`]).
+    /// Whether the app's way to choose a document takes folders ([`App::offer_folders`]).
     folders: bool,
     /// The look the widgets draw in: its style, UI fonts and icon textures.
     look: Look,
@@ -280,13 +280,13 @@ pub struct App {
     /// What the viewer knows of its app's windows and asked of them.
     #[cfg(not(target_arch = "wasm32"))]
     windows: windows::Windows,
-    /// Whether faces arrived while the rest of the presentation was being built: the deck is
+    /// Whether faces arrived while the rest of the document was being built: the document is
     /// built again once it is.
     faces_late: bool,
 }
 
 impl App {
-    /// Whether the window shows a presentation or is opening one, as opposed to the start
+    /// Whether the window shows a document or is opening one, as opposed to the start
     /// page.
     #[must_use]
     pub fn shows_presentation(&self) -> bool {
@@ -302,7 +302,7 @@ impl App {
         self.open_page(Page::Settings(Section::Fonts));
     }
 
-    /// Shows why a deck could not be opened.
+    /// Shows why a document could not be opened.
     pub fn fail(&mut self, message: impl Into<Message>) {
         self.reading = None;
         self.message = Some(message.into());
@@ -316,7 +316,7 @@ impl App {
     }
 
     /// Says in a warning bar that the browser runs the viewer without its compiler at this
-    /// address, so opening and drawing a presentation takes many times longer: Safari and other
+    /// address, so opening and drawing a document takes many times longer: Safari and other
     /// WebKit browsers do so for a page served over plain HTTP from anywhere but this computer
     /// (viewer.md 「웹」 느리게 실행하는 주소).
     pub fn slow_origin(&mut self) {
@@ -379,13 +379,13 @@ impl App {
     }
 
     /// The session shown when the viewer owns it: one handed over ([`Viewer::open`]), not the
-    /// session of a presentation opened from a path, which lives on a thread of its own.
+    /// session of a document opened from a path, which lives on a thread of its own.
     #[must_use]
     pub fn session(&self) -> Option<&Session> {
         self.session.as_ref()
     }
 
-    /// Whether a presentation chosen is being read, before it shows.
+    /// Whether a document chosen is being read, before it shows.
     #[must_use]
     pub fn is_reading(&self) -> bool {
         self.reading.is_some()
@@ -395,7 +395,7 @@ impl App {
     /// touch screen's app reads to give its text input the keyboard within the tap that lands
     /// on it, which its system requires before it shows the on-screen keyboard.
     #[must_use]
-    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    // The page boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
     pub fn text_field(&self) -> Option<Rect> {
         self.text_field
     }
@@ -412,14 +412,14 @@ impl App {
         self.hosts.popovers.current().copied()
     }
 
-    /// The program holding the write lock of the presentation folder shown, which the status
+    /// The program holding the write lock of the document folder shown, which the status
     /// bar names (「편집기에서 고치는 중」).
     #[must_use]
     pub fn writer(&self) -> Option<&Holder> {
         self.shown.as_ref()?.writer()
     }
 
-    /// Why the deck could not be opened, watched or drawn.
+    /// Why the document could not be opened, watched or drawn.
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
         self.message.as_ref()
@@ -436,7 +436,7 @@ pub fn render_language(language: Language) -> UiLanguage {
 }
 
 /// Takes into `shown` what `session` holds now, its changes taken: the next build of the
-/// presentation shown, or the first when none is shown.
+/// document shown, or the first when none is shown.
 pub(crate) fn take_shown(
     shown: &mut Option<Shown>,
     session: &mut Session,
@@ -451,7 +451,7 @@ pub(crate) fn take_shown(
 /// language: the product's, which holds its own part of it.
 pub type NewShown = fn(Snapshot<Message>, UiLanguage) -> Shown;
 
-/// Takes `snapshot` into `shown`: the next build of the presentation shown, or the first when
+/// Takes `snapshot` into `shown`: the next build of the document shown, or the first when
 /// none is shown.
 pub(crate) fn adopt_snapshot(
     shown: &mut Option<Shown>,
@@ -479,7 +479,7 @@ impl App {
         &self.hosts
     }
 
-    /// The installed faces the shown slides were drawn with, which an installed font change
+    /// The installed faces the shown pages were drawn with, which an installed font change
     /// is compared with ([`Viewer::installed_fonts_changed`]).
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
@@ -487,7 +487,7 @@ impl App {
         &self.installed_seen
     }
 
-    /// The name of the presentation shown when it was opened from memory, by the name of the
+    /// The name of the document shown when it was opened from memory, by the name of the
     /// file or folder it was read from.
     #[must_use]
     pub fn named(&self) -> &Option<String> {
@@ -501,19 +501,19 @@ impl App {
         &self.opening
     }
 
-    /// The presentation chosen and being read, until it opens or is refused.
+    /// The document chosen and being read, until it opens or is refused.
     #[must_use]
     pub fn reading(&self) -> &Option<refusal::Reading> {
         &self.reading
     }
 
-    /// Why the last presentation chosen was not opened.
+    /// Why the last document chosen was not opened.
     #[must_use]
     pub fn refusal(&self) -> &Option<refusal::OpenRefusal> {
         &self.refusal
     }
 
-    /// The session of a presentation opened from a path, on a thread of its own.
+    /// The session of a document opened from a path, on a thread of its own.
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub fn thread(&self) -> &Option<SessionThread<Message>> {
@@ -582,7 +582,7 @@ impl App {
         &mut self.notice
     }
 
-    /// What opening the presentation shown tells: that it was repaired as it opened.
+    /// What opening the document shown tells: that it was repaired as it opened.
     pub fn open_notice_mut(&mut self) -> &mut Option<(MessageKind, Message)> {
         &mut self.open_notice
     }
@@ -632,7 +632,7 @@ impl App {
     }
 
     /// Takes the state shown again from the session the app owns, after the product changed
-    /// it (slides hidden, ink, a variant, faces arrived).
+    /// it (pages hidden, ink, a variant, faces arrived).
     pub fn retake_shown(&mut self) {
         if let Some(session) = &mut self.session {
             take_shown(
@@ -775,7 +775,7 @@ impl App {
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait AppCore: AppHooks {
-    /// Shows `session` from its first slide in the normal view, in place of what was shown.
+    /// Shows `session` from its first page in the normal view, in place of what was shown.
     fn open(&mut self, mut session: Session) {
         self.app_mut().completing = None;
         self.app_mut().completion_waiting_since = None;
@@ -796,8 +796,8 @@ pub trait AppCore: AppHooks {
     /// Shows every text in `language` from the next frame: the text the next frame lays out
     /// is read from the other language's bundle (parsed the first time it is used). The
     /// session is not called and nothing is built. When the language the renderer draws its
-    /// own text in changes (a chart's display-unit name), the canvas drops the slides it
-    /// keeps, since it keys them by deck and slide, and draws the ones shown again.
+    /// own text in changes (a chart's display-unit name), the canvas drops the pages it
+    /// keeps, since it keys them by document and page, and draws the ones shown again.
     fn set_language(&mut self, language: Language) {
         self.app_mut().l10n.set_language(language);
         self.set_drawn_language(render_language(language));
@@ -806,7 +806,7 @@ pub trait AppCore: AppHooks {
     /// Opens what was dropped on the window ([`App::open_path`]) and takes what the writer
     /// changed: drains the watch when it holds a change and [`DRAIN_INTERVAL`] has passed since
     /// the last drain, and asks `ctx` for a frame when the next drain is due. The watch asks
-    /// `ctx` for a frame itself when it takes a change, so a viewer whose deck nothing changes
+    /// `ctx` for a frame itself when it takes a change, so a viewer whose document nothing changes
     /// asks for none.
     #[cfg(not(target_arch = "wasm32"))]
     fn logic(&mut self, ctx: &Context) {
@@ -870,7 +870,7 @@ pub trait AppCore: AppHooks {
                 ));
             }
         }
-        // What came in during the drain, or a deck gone and looked for again, is drained next.
+        // What came in during the drain, or a document gone and looked for again, is drained next.
         if self
             .app_mut()
             .session
@@ -881,7 +881,7 @@ pub trait AppCore: AppHooks {
         }
     }
 
-    /// A deck in memory changes only when another is opened; the font groups the page
+    /// A document in memory changes only when another is opened; the font groups the page
     /// fetched are taken.
     #[cfg(target_arch = "wasm32")]
     fn logic(&mut self, ctx: &Context) {
@@ -914,7 +914,7 @@ pub trait AppCore: AppHooks {
     /// the first frame applies to the context unless the app did ([`Look::apply_once`]) and in the
     /// theme the settings choose, after
     /// running the commands this frame's keys give. The window takes the whole screen while a
-    /// slide show runs and gives it back when the show ends, however it ended. The window's
+    /// show runs and gives it back when the show ends, however it ended. The window's
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     fn show(&mut self, ui: &mut Ui) {
         if self.shows_without_frame() {

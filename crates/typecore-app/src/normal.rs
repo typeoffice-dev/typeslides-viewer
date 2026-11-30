@@ -1,5 +1,5 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
-//! slide list and the slide, and the find across the slides.
+//! page list and the page, and the find across the pages.
 
 use crate::App;
 
@@ -14,36 +14,36 @@ use typecore_look::widgets::{Notice, Report, StatusSegment, StatusState, report_
 use crate::hosts::StatusPopover;
 use crate::keys;
 
-/// Where the slide list stands (viewer.md 「너비 등급과 터치 배치」 슬라이드 목록).
+/// Where the page list stands (viewer.md 「너비 등급과 터치 배치」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListPlace {
-    /// Left of the slide: landscape and not narrow.
+    /// Left of the page: landscape and not narrow.
     Side,
-    /// A strip under the slide: portrait or narrow.
+    /// A strip under the page: portrait or narrow.
     Strip,
-    /// A drawer from the left, opened from 「슬라이드 n/N」: a phone held landscape.
+    /// A drawer from the left, opened from the page count: a phone held landscape.
     Drawer,
     /// Folded away while the phone's find bar is open.
     Folded,
 }
 
-/// Where the speaker notes stand.
+/// Where the notes pane stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotesPlace {
-    /// The pane under the slide, as high as its handle leaves it.
+    /// The pane under the page, as high as its handle leaves it.
     Pane,
-    /// Under the strip, the height the slide fitted to the width leaves (portrait).
+    /// Under the strip, the height the page fitted to the width leaves (portrait).
     Rest,
     /// A sheet from the bottom, opened from 「노트」: a phone held landscape.
     Sheet,
     /// Folded away while the phone's find bar is open, the results list in its place.
     Results,
-    /// Folded away while the on-screen keyboard leaves the slide area too little height.
+    /// Folded away while the on-screen keyboard leaves the page area too little height.
     Folded,
 }
 
 /// The normal view's layout in a form: the list's and the notes' places, whether the status
-/// bar stands, and the space 「창에 맞춤」 keeps around the slide.
+/// bar stands, and the space 「창에 맞춤」 keeps around the page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
     pub list: ListPlace,
@@ -54,7 +54,7 @@ pub struct Placement {
 
 impl Placement {
     /// The layout of the form `form`, with the phone's find bar open when `finding`: the strip,
-    /// the notes and the status bar fold away and the results stand under the slide
+    /// the notes and the status bar fold away and the results stand under the page
     /// (viewer.md 「휴대폰 등급」 찾기).
     pub(crate) fn with_find(form: Form, finding: bool, fit_margin: f32) -> Placement {
         let place = Placement::of(form, fit_margin);
@@ -70,7 +70,7 @@ impl Placement {
     }
 
     pub fn of(form: Form, fit_margin: f32) -> Placement {
-        // A pointer window keeps the list at its left and the notes pane under the slide.
+        // A pointer window keeps the list at its left and the notes pane under the page.
         if !form.touch() {
             return Placement {
                 list: ListPlace::Side,
@@ -116,7 +116,7 @@ impl App {
     pub fn placement(&self, find_bar: bool, fit_margin: f32) -> Placement {
         let mut place = Placement::with_find(self.form(), find_bar, fit_margin);
         // The on-screen keyboard shortens the window below the layout viewport: the notes
-        // fold until it goes down (viewer.md 「너비 등급과 터치 배치」 발표자 노트 창).
+        // fold until it goes down (viewer.md 「너비 등급과 터치 배치」).
         if self.keyboard_up() && matches!(place.notes, NotesPlace::Pane | NotesPlace::Rest) {
             place.notes = NotesPlace::Folded;
         }
@@ -133,7 +133,7 @@ impl App {
         }
     }
 
-    /// 「이 컴퓨터의 글꼴 n」 while a slide drawn so far was drawn in a font installed on the
+    /// 「이 컴퓨터의 글꼴 n」 while a page drawn so far was drawn in a font installed on the
     /// machine, on while its popover is open; its response, which the popover opens from.
     pub fn installed_indicator(&self, ui: &mut Ui) -> Option<Response> {
         self.shown.as_ref()?;
@@ -159,7 +159,7 @@ impl App {
     }
 
     /// The popover of 「이 컴퓨터의 글꼴 n」 above `anchor`: the families drawn in fonts
-    /// installed on the machine with their slides, the hint and 「설정에서 끄기」, which opens
+    /// installed on the machine with their pages, the hint and 「설정에서 끄기」, which opens
     /// 설정 › 글꼴.
     pub fn installed_popover(&mut self, anchor: &Response) {
         if anchor.clicked() {
@@ -223,8 +223,8 @@ impl App {
             });
     }
 
-    /// What the slide area says with nothing open. The desktop shows the start page instead;
-    /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
+    /// What the page area says with nothing open. The desktop shows the start page instead;
+    /// the web page, which has none, says where a document chosen is read (「뷰어 웹 · 글꼴
     /// 받는 중」).
     pub fn no_presentation(&self) -> Notice<'_> {
         let texts = self.texts;

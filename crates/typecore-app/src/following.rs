@@ -1,10 +1,10 @@
-//! A presentation opened from a path on the desktop, followed on a thread of its own
+//! A document opened from a path on the desktop, followed on a thread of its own
 //! ([`SessionThread`]): the window never waits for it to open or to build again.
 //!
-//! **Opening.** [`App::open_path`] starts the thread and the window draws at once: the slide
-//! area says the presentation is being opened (viewer.md 「여는 중」) and the status line how far
+//! **Opening.** [`App::open_path`] starts the thread and the window draws at once: the page
+//! area says the document is being opened (viewer.md 「여는 중」) and the status line how far
 //! its first build has come. What was shown stays shown and every command it allows keeps
-//! working; the presentation replaces it when the thread has built it, or a refusal answers.
+//! working; the document replaces it when the thread has built it, or a refusal answers.
 //!
 //! **Changes made from outside.** The thread builds what changed once the folder has been quiet
 //! for [`typecore_session::QUIET`], one build at a time, the latest state winning, through the
@@ -12,12 +12,12 @@
 //! then shows it and says so in the header (「변경 내용을 반영했습니다」) for
 //! [`UPDATED_FOR`]. A build that fails keeps the one shown and says why in the status line.
 //!
-//! **Changes that wait** ([`Refresh`]): during a slide show or the presenter view, for a PPTX
-//! file, and with 「변경 내용 자동 반영」 off, the thread holds the changes and the header offers
-//! 「반영」, which takes them; a show that ends takes them too, unless the setting is off or the
-//! presentation is a PPTX file.
+//! **Changes that wait** ([`Refresh`]): while the product shows the document in a view of its
+//! own, for an imported file, and with automatic refresh off, the thread holds the changes and
+//! the header offers to take them; a view of the product's own that ends takes them too, unless
+//! the setting is off or the document is an imported file.
 //!
-//! Bound: one thread for the presentation shown and one for a presentation being opened, which
+//! Bound: one thread for the document shown and one for a document being opened, which
 //! a later open replaces; one snapshot shown.
 
 use std::path::PathBuf;
@@ -42,24 +42,24 @@ use typecore_apphost::recent::presentation_name;
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
 
-/// How often the window reads the first build's progress while a presentation is opened.
+/// How often the window reads the first build's progress while a document is opened.
 const OPENING_POLL: Duration = Duration::from_millis(100);
 
-/// A presentation being opened on its thread.
+/// A document being opened on its thread.
 pub struct PendingOpen {
     pub thread: SessionThread<Message>,
     pub path: PathBuf,
     pub kind: RecentKind,
-    /// What a PPTX file was opened with, so one that asks for its password waits for it.
+    /// What an imported file was opened with, so one that asks for its password waits for it.
     pub unlocking: Unlocking,
 }
 
 /// Why changes made from outside wait to be applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RefreshReason {
-    /// A slide show or the presenter view runs.
+    /// The product shows the document in a view of its own.
     Show,
-    /// The presentation is a PPTX file: it is imported again only when asked.
+    /// The document is an imported file: it is imported again only when asked.
     Pptx,
     /// 「변경 내용 자동 반영」 is off.
     Manual,
@@ -90,7 +90,7 @@ impl App {
         self.integrity_again = Some((file, unlocking));
     }
 
-    /// Whether a presentation chosen is being opened on its thread.
+    /// Whether a document chosen is being opened on its thread.
     #[must_use]
     pub fn opening_pending(&self) -> bool {
         self.pending.is_some()
@@ -171,7 +171,7 @@ pub trait FollowingCore: AppHooks {
         }
     }
 
-    /// Takes what the threads reported since the last frame: a presentation opened or
+    /// Takes what the threads reported since the last frame: a document opened or
     /// refused, a change built, a change that waits. Asks `ctx` for a frame while the header
     /// says a change was taken, and tells the thread whether to hold changes.
     fn follow_threads(&mut self, ctx: &Context, now: Instant) {
@@ -200,7 +200,7 @@ pub trait FollowingCore: AppHooks {
                     // A folder or file back where it was gone from is followed again: the next
                     // time it goes, the bar says so again.
                     let gone = snapshot.source == SourceState::Gone;
-                    // A PPTX file that could not be imported again keeps the slides imported
+                    // An imported file that could not be imported again keeps the pages imported
                     // last and says nothing on a bar: the app's log tells why.
                     let unreadable = snapshot.reimport.is_some();
                     if !gone {
@@ -213,7 +213,7 @@ pub trait FollowingCore: AppHooks {
                     app.message = None;
                     let own = app.own_build;
                     self.document_rebuilt(own);
-                    // Slides this window hid or showed and a variant it picked are no change
+                    // Pages this window hid or showed and a variant it picked are no change
                     // from outside, and a folder or file gone is told by its own bar.
                     if !std::mem::take(&mut self.app_mut().own_build) && !gone {
                         self.app_mut().refresh.waiting = false;
@@ -249,7 +249,7 @@ pub trait FollowingCore: AppHooks {
         }
     }
 
-    /// Takes the answer of the presentation being opened, if it came: shows it, or refuses it
+    /// Takes the answer of the document being opened, if it came: shows it, or refuses it
     /// keeping what was shown.
     fn take_opened(&mut self, ctx: &Context) {
         let app = self.app_mut();
@@ -264,7 +264,7 @@ pub trait FollowingCore: AppHooks {
             reading.progress = pending.thread.opening_state();
         }
         // The build's step and count are read from its progress, which wakes nobody: the
-        // window looks again at this interval while the presentation is being opened.
+        // window looks again at this interval while the document is being opened.
         ctx.request_repaint_after(OPENING_POLL);
         let mut answer = None;
         for event in pending.thread.events() {

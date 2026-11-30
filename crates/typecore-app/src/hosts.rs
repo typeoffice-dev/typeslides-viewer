@@ -47,7 +47,7 @@ use typecore_panels::keys::VIEWER_PASSWORD_RETRY;
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExportDialog {
-    /// The file name, the location and the hidden slides.
+    /// The file name, the location and the hidden pages.
     Form(Form),
     /// The question about replacing the file the form names.
     Overwrite(Form),
@@ -63,10 +63,10 @@ pub enum ViewerDialog {
     /// Why the changed files did not build (「자세히」 on the bar that says so).
     #[cfg(not(target_arch = "wasm32"))]
     Failure(Message),
-    /// The question before a show or a PDF export while font groups the presentation needs
+    /// The question before a show or a PDF export while font groups the document needs
     /// were not fetched, and what waits for its answer ([`crate::fonts_ui`]).
     Fonts(&'static str),
-    /// 「열기 암호」: the password of a PPTX package encrypted with one ([`crate::unlocking`]).
+    /// 「열기 암호」: the password of an imported package encrypted with one ([`crate::unlocking`]).
     Password(PasswordForm),
     /// Whether to open the package named so although its integrity check fails.
     Unverified(String),
@@ -85,7 +85,7 @@ pub enum BarCommand {
     RetryPassword,
     /// The app fonts that could not be fetched, fetched again: 「다시 시도」.
     RetryFonts,
-    /// The font groups the presentation needs, fetched: 「받기」.
+    /// The font groups the document needs, fetched: 「받기」.
     FetchGroups,
     /// The confirmation put off: 「나중에」.
     LaterGroups,
@@ -118,7 +118,7 @@ pub struct Hosts {
 pub enum StatusPopover {
     /// 「글꼴 대체 n」's list of the fonts drawn in another face and the fonts not read.
     Fonts,
-    /// 「이 컴퓨터의 글꼴 n」's list of the fonts installed on the machine that drew slides.
+    /// 「이 컴퓨터의 글꼴 n」's list of the fonts installed on the machine that drew pages.
     Installed,
 }
 
@@ -174,7 +174,7 @@ impl App {
         let texts = self.texts;
 
         if self.rebuild_problem().is_some() {
-            // The slide being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
+            // The page being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
             // that the changed files do not build.
             let fixing = self
                 .shown
@@ -191,8 +191,8 @@ impl App {
                 .action(keys::VIEWER_REFRESH_DETAILS, BarCommand::Details);
             return Some((Source::Failed, bar));
         }
-        // A slide show, a PPTX file and 「파일이 수정되면 자동으로 새로 고침」 off all wait for
-        // the same button.
+        // A view of the product's own, an imported file and automatic refresh off all wait
+        // for the same button.
         if self.refresh_waiting() {
             let bar = Bar::new(
                 MessageKind::Info,
@@ -213,8 +213,8 @@ impl App {
         })
     }
 
-    /// What the bar says while the presentation's folder or PPTX file is gone from where it was
-    /// opened (「폴더가 없어짐」 · 「PPTX 파일이 없어짐」), unless its bar was closed since it went.
+    /// What the bar says while the document's folder or imported file is gone from where it was
+    /// opened, unless its bar was closed since it went.
     #[cfg(not(target_arch = "wasm32"))]
     fn gone_message(&self) -> Option<Message> {
         let texts = self.texts;
@@ -475,7 +475,7 @@ pub trait HostsCore: AppHooks {
 
     /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its
     /// height, so the page below stands under it (the start page's frames), and does what was
-    /// pressed on it; the narrow touch layout's bar above the slide area too.
+    /// pressed on it; the narrow touch layout's bar above the page area too.
     fn show_bar_in_flow(&mut self, ui: &mut Ui) {
         self.post_bar();
         let app = self.app_mut();

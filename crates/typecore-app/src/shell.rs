@@ -32,7 +32,7 @@ impl App {
     /// Draws the title bar in the window from the next frame, leaving `window_buttons` points at
     /// its left end to the system's window buttons. The desktop app on macOS asks for it, whose
     /// window runs its content under the system's title bar (a full-size content view); elsewhere
-    /// the system draws the title bar and the window title names the presentation.
+    /// the system draws the title bar and the window title names the document.
     pub fn draw_title_bar(&mut self, window_buttons: f32) {
         self.title_bar = Some(window_buttons);
     }
@@ -47,7 +47,7 @@ impl App {
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait ShellCore: AppHooks {
     /// The title bar in `layout` when the viewer draws it: 「열기」, which runs through the
-    /// command table in `ctx`, and the presentation's name with 「· 읽기 전용」, or the app's name
+    /// command table in `ctx`, and the document's name with 「· 읽기 전용」, or the app's name
     /// with nothing open. Dragging it moves the window and a double click zooms it.
     fn title_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         let texts = self.app().texts;
@@ -65,7 +65,7 @@ pub trait ShellCore: AppHooks {
             self.title_bar_answer(ctx, answer);
             return;
         }
-        // The presentation being opened names the title bar from the moment it was chosen.
+        // The document being opened names the title bar from the moment it was chosen.
         let name = self.title_name().or_else(|| {
             self.app()
                 .reading
@@ -105,7 +105,7 @@ pub trait ShellCore: AppHooks {
         }
     }
 
-    /// The presentation's name the title bar shows, when one is open from a path.
+    /// The document's name the title bar shows, when one is open from a path.
     fn title_name(&self) -> Option<String> {
         // A linked document on top is titled with its own name.
         if let Some(name) = self.name_on_top() {

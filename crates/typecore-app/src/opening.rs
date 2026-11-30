@@ -1,18 +1,18 @@
-//! Opening a presentation on the desktop: a presentation folder or a PPTX file chosen in the
+//! Opening a document on the desktop: a document folder or an imported file chosen in the
 //! open dialog, dropped on the window, picked from the recent list or named on the command
 //! line ([`App::open_path`]).
 //!
-//! A folder is a presentation when it holds the deck module ([`ENTRY`]); it is opened as a
-//! view session ([`Session::view`]), which takes no write lock. A PPTX file is imported in
+//! A folder is a document when it holds the document module ([`ENTRY`]); it is opened as a
+//! view session ([`Session::view`]), which takes no write lock. An imported file is imported in
 //! memory into a view session over the imported files ([`Session::view_pptx`]), read-only:
 //! nothing is written, its binary parts stay in the file until they are loaded. Either session
 //! lives on a thread of its own ([`crate::following`]), so the window draws while it opens. What
-//! cannot be opened leaves the presentation shown as it was and is answered with an
+//! cannot be opened leaves the document shown as it was and is answered with an
 //! [`OpenRefusal`], which the window shows as an error bar with the button that opens another
 //! one.
 //!
-//! Opening is not an edit: it builds the presentation once, in full, before it is shown, and
-//! resets the canvas. An edit made afterwards by the presentation's writer goes through the
+//! Opening is not an edit: it builds the document once, in full, before it is shown, and
+//! resets the canvas. An edit made afterwards by the document's writer goes through the
 //! session's incremental path as before.
 //!
 //! Bound: the recent list ([`RECENT_MAX`] entries)
@@ -57,7 +57,7 @@ struct Written {
     pub(crate) entries: Vec<StartEntry>,
 }
 
-/// The desktop viewer's opening state: the app font set every presentation is opened with,
+/// The desktop viewer's opening state: the app font set every document is opened with,
 /// what is open and the recent list.
 #[derive(Default)]
 pub struct Opening {
@@ -104,18 +104,17 @@ pub trait OpeningCore: AppHooks {
         }
     }
 
-    /// Opens the presentation the settings ask for at start-up: the one opened last when
+    /// Opens the document the settings ask for at start-up: the one opened last when
     /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
-    /// no presentation to open.
+    /// no document to open.
     fn open_startup(&mut self) {
         if self.app_settings().startup() == Startup::LastPresentation {
             self.open_recent(0);
         }
     }
 
-    /// The window's title: the app's name with nothing open, the reading view's title in the
-    /// reading view, the presenter view's in the presenter view, else the presentation's name
-    /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
+    /// The window's title: the app's name with nothing open, the title of the product's own
+    /// view while it shows one, else the document's name and that it is read-only.
     #[must_use]
     fn window_title(&self) -> ScreenText {
         let texts = self.app().texts;
@@ -125,7 +124,7 @@ pub trait OpeningCore: AppHooks {
         {
             return title;
         }
-        // The presentation being opened names the window from the moment it was chosen.
+        // The document being opened names the window from the moment it was chosen.
         let opening = || self.app().being_read().map(|reading| reading.name.clone());
         match self.app().presentation_name().or_else(opening) {
             Some(name) => self.app().l10n.text_with(
@@ -136,8 +135,8 @@ pub trait OpeningCore: AppHooks {
         }
     }
 
-    /// Opens the presentation folder or PPTX file at `path` in place of the one shown and
-    /// lists it first among the recent presentations; or, when it is neither or cannot be
+    /// Opens the document folder or imported file at `path` in place of the one shown and
+    /// lists it first among the recent documents; or, when it is neither or cannot be
     /// read, keeps the one shown and answers with an [`OpenRefusal`].
     fn open_path(&mut self, path: &Path) {
         self.app_mut().forget_locked();
@@ -160,9 +159,9 @@ pub trait OpeningCore: AppHooks {
         }
     }
 
-    /// Opens the presentation shown again from where it was opened, measured in the app font
+    /// Opens the document shown again from where it was opened, measured in the app font
     /// set given since ([`App::set_app_fonts`]): the app does so when 「컴퓨터에 설치된 글꼴
-    /// 사용」 changes, which changes the fonts every slide may be measured in.
+    /// 사용」 changes, which changes the fonts every page may be measured in.
     fn reopen(&mut self) {
         if let Some((path, _)) = self.app_mut().opened().map(|(p, k)| (p.to_path_buf(), k)) {
             self.open_path(&path);
@@ -202,7 +201,7 @@ impl App {
 }
 
 impl App {
-    /// Opens every presentation from now on with the app font set `fonts`.
+    /// Opens every document from now on with the app font set `fonts`.
     pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
         self.installed_seen = fonts
             .as_ref()
@@ -291,12 +290,12 @@ impl App {
             .map(|(path, kind)| (path.as_path(), *kind))
     }
 
-    /// Forgets the path of the presentation shown, for one handed over from no path.
+    /// Forgets the path of the document shown, for one handed over from no path.
     pub fn forget_opened(&mut self) {
         self.opening.opened = None;
     }
 
-    /// The name of the presentation shown: its folder's name, or its file's name without the
+    /// The name of the document shown: its folder's name, or its file's name without the
     /// extension.
     #[must_use]
     pub fn presentation_name(&self) -> Option<String> {
@@ -304,8 +303,8 @@ impl App {
             .map(|(path, kind)| presentation_name(path, kind))
     }
 
-    /// Lists the presentation just opened from `opened` (`kind`) first among the recent
-    /// presentations and names it as the one shown.
+    /// Lists the document just opened from `opened` (`kind`) first among the recent
+    /// documents and names it as the one shown.
     pub(crate) fn opened_from(&mut self, opened: PathBuf, kind: RecentKind) {
         let opened = std::fs::canonicalize(&opened).unwrap_or(opened);
         self.remember(RecentEntry {
