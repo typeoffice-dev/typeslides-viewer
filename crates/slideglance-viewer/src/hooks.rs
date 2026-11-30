@@ -7,6 +7,9 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::any::Any;
+
 use egui::{Context, Event};
 use typecore_commands::{Command, CommandSpec};
 #[cfg(not(target_arch = "wasm32"))]
@@ -75,6 +78,23 @@ pub trait AppHooks {
     /// Shows the document just opened in place of what was shown.
     fn document_opened(&mut self);
 
+    /// Keeps what the product needs of the build shown before a new one replaces it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn before_rebuild(&mut self);
+
+    /// Follows a new build of the document; `own` says this window's own change made it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn document_rebuilt(&mut self, own: bool);
+
+    /// Takes an event of the product's own jobs.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn product_event(&mut self, event: Box<dyn Any + Send>);
+
+    /// Whether changes made to the document from outside wait while the product shows it as
+    /// it is now (a show).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn holds_outside_changes(&self) -> bool;
+
     /// Tells that a document the product opened from its own (a linked document) cannot be
     /// read, over what is shown, which stays.
     #[cfg(not(target_arch = "wasm32"))]
@@ -87,7 +107,8 @@ pub trait AppHooks {
     /// Runs `command`, which the app does not run itself, and says whether it ran.
     fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
 
-    /// Whether the product shows the document over the whole screen (a slide show).
+    /// Whether the product shows the document in place of the window's bars and panes (a show,
+    /// the presenter view, the reading view).
     fn full_screen(&self) -> bool;
 
     /// Whether Escape closes an open menu before it gives a command.
