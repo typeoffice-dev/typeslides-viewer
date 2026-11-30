@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use typecore_l10n::Language;
 
 use crate::app_data::Document;
+use crate::identity::AppIdentity;
 
 /// The name of the language document's file and its schema version.
 pub const LANGUAGE_FILE: &str = "language.json";
@@ -37,7 +38,9 @@ impl DisplayLanguage {
 }
 
 impl Document for DisplayLanguage {
-    const NAME: &'static str = LANGUAGE_FILE;
+    fn name(_identity: &AppIdentity) -> &'static str {
+        LANGUAGE_FILE
+    }
     const SCHEMA: u32 = LANGUAGE_SCHEMA;
 
     /// A tag that names no language the user can choose is the system language.
@@ -77,7 +80,7 @@ mod tests {
         let system = serde_json::to_value(DisplayLanguage::of(None)).unwrap();
         assert_eq!(system, serde_json::json!({"language": null}));
         assert_eq!(
-            (DisplayLanguage::NAME, DisplayLanguage::SCHEMA),
+            (LANGUAGE_FILE, DisplayLanguage::SCHEMA),
             ("language.json", 1)
         );
     }

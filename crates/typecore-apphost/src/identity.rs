@@ -26,6 +26,11 @@ pub struct AppIdentity {
     pub recent_kinds: &'static [RecentKind],
     /// Earlier identities whose data a first start reads once.
     pub earlier: &'static [EarlierIdentity],
+    /// The stem of the app's log files in its app data folder.
+    pub log_stem: &'static str,
+    /// The document the app keeps its windows' places in, in the app data folder that apps of
+    /// one product share.
+    pub window_document: &'static str,
 }
 
 /// An identity an app had before: where its data was kept, read once on a first start under

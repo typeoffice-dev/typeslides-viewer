@@ -181,7 +181,9 @@ impl RecentList {
 }
 
 impl Document for RecentList {
-    const NAME: &'static str = RECENT_FILE;
+    fn name(_identity: &AppIdentity) -> &'static str {
+        RECENT_FILE
+    }
     const SCHEMA: u32 = RECENT_SCHEMA;
 
     /// Keeps the most recent entry of each path, then the newest [`RECENT_MAX`].

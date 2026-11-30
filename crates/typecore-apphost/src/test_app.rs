@@ -25,4 +25,6 @@ pub(crate) const TEST_APP: AppIdentity = AppIdentity {
     open_extensions: &["doc"],
     recent_kinds: &[FOLDER, FILE],
     earlier: &[],
+    log_stem: "test-app",
+    window_document: "test-app-window.json",
 };

@@ -38,6 +38,7 @@ use crate::font_store::FontStore;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 use typecore_apphost::app_data::Document;
+use typecore_apphost::identity::AppIdentity;
 
 /// Why a group could not be fetched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +67,9 @@ pub struct FontOrigin {
 const MIRROR_MAX: usize = 2048;
 
 impl Document for FontOrigin {
-    const NAME: &'static str = "font-origin.json";
+    fn name(_identity: &AppIdentity) -> &'static str {
+        "font-origin.json"
+    }
     const SCHEMA: u32 = 1;
 
     /// An address that is not HTTP(S), or longer than [`MIRROR_MAX`], is no mirror.

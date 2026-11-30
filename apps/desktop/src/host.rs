@@ -39,10 +39,10 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_MENU_FAILED;
 use slideglance_viewer::recent::RecentEntry;
 use slideglance_viewer::settings::Settings;
-use slideglance_viewer::window_place::{Display, WindowPlaces, WindowTracker, read_places};
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
 use typecore_app::font_store::FontStore;
+use typecore_app::window_place::{Display, WindowPlaces, WindowTracker, read_places};
 use typecore_app::windows::{OpenIn, OpenWindow, next_window, open_in};
 use typecore_l10n::Language;
 #[cfg(target_os = "macos")]
@@ -874,7 +874,7 @@ mod windows;
 #[cfg(test)]
 mod tests {
     use eframe::egui::{Rect, ViewportInfo, pos2, vec2};
-    use slideglance_viewer::window_place::{Display, Place, WindowPlaces};
+    use typecore_app::window_place::{Display, Place, WindowPlaces};
 
     use super::Placement;
 

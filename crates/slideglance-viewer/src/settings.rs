@@ -25,6 +25,7 @@ use typecore_look::form::StatusBarSize;
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
 use crate::keys;
+use typecore_apphost::identity::AppIdentity;
 
 /// The name of the viewer's settings file and its schema version.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -254,7 +255,9 @@ impl Default for Settings {
 }
 
 impl Document for Settings {
-    const NAME: &'static str = SETTINGS_FILE;
+    fn name(_identity: &AppIdentity) -> &'static str {
+        SETTINGS_FILE
+    }
     const SCHEMA: u32 = SETTINGS_SCHEMA;
 
     /// A recent count the settings do not offer becomes the next larger one they do.

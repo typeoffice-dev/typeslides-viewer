@@ -3,7 +3,7 @@
 //! app data folder so a reason left there is found after the app closed (viewer.md 「저장하는
 //! 값」).
 //!
-//! Bound: the file being written, [`LOG_FILE`] in [`LOG_FOLDER`], is closed and kept once it
+//! Bound: the file being written, [`log_file`] in [`LOG_FOLDER`], is closed and kept once it
 //! passes [`LOG_FILE_BOUND`] bytes, and the [`LOG_FILES_KEPT`] closed files written last are
 //! kept beside it; an older one is deleted when a newer one is closed. The log holds at most
 //! `(LOG_FILES_KEPT + 1) * LOG_FILE_BOUND` bytes and a line. Lines below the warning level are
@@ -16,17 +16,20 @@ use flexi_logger::{
     Cleanup, Criterion, FileSpec, FlexiLoggerError, Logger, LoggerHandle, Naming, WriteMode,
     detailed_format,
 };
+use typecore_apphost::identity::AppIdentity;
 
 /// The folder of the log in the app data folder.
 pub const LOG_FOLDER: &str = "logs";
 
-/// The stem and suffix of the log files.
-const LOG_STEM: &str = "viewer";
+/// The suffix of the log files.
 const LOG_SUFFIX: &str = "log";
 
-/// The name of the file being written; a closed one takes a number in place of `CURRENT`
-/// (`viewer_r00000.log`).
-pub const LOG_FILE: &str = "viewer_rCURRENT.log";
+/// The name of the file being written by the app of `identity`, named by its log stem; a closed
+/// one takes a number in place of `CURRENT` (`viewer_r00000.log`).
+#[must_use]
+pub fn log_file(identity: &AppIdentity) -> String {
+    format!("{}_rCURRENT.{LOG_SUFFIX}", identity.log_stem)
+}
 
 /// The size in bytes past which the file being written is closed and a new one started.
 pub const LOG_FILE_BOUND: u64 = 1 << 20;
@@ -44,14 +47,14 @@ pub struct AppLog {
 }
 
 impl AppLog {
-    /// Installs the process's logger, writing into [`LOG_FOLDER`] under the app data folder
-    /// `app_data`, with the file bound [`LOG_FILE_BOUND`].
+    /// Installs the process's logger for the app of `identity`, writing into [`LOG_FOLDER`]
+    /// under the app data folder `app_data`, with the file bound [`LOG_FILE_BOUND`].
     ///
     /// # Errors
     ///
     /// When a logger is installed already or the folder cannot be made.
-    pub fn install(app_data: &Path) -> Result<AppLog, FlexiLoggerError> {
-        AppLog::install_bounded(app_data, LOG_FILE_BOUND)
+    pub fn install(identity: &AppIdentity, app_data: &Path) -> Result<AppLog, FlexiLoggerError> {
+        AppLog::install_bounded(identity, app_data, LOG_FILE_BOUND)
     }
 
     /// [`AppLog::install`] with the file bound `bound` bytes.
@@ -59,13 +62,17 @@ impl AppLog {
     /// # Errors
     ///
     /// When a logger is installed already or the folder cannot be made.
-    pub fn install_bounded(app_data: &Path, bound: u64) -> Result<AppLog, FlexiLoggerError> {
+    pub fn install_bounded(
+        identity: &AppIdentity,
+        app_data: &Path,
+        bound: u64,
+    ) -> Result<AppLog, FlexiLoggerError> {
         let dir = app_data.join(LOG_FOLDER);
         let handle = Logger::try_with_str(LEVEL)?
             .log_to_file(
                 FileSpec::default()
                     .directory(&dir)
-                    .basename(LOG_STEM)
+                    .basename(identity.log_stem)
                     .suffix(LOG_SUFFIX)
                     .suppress_timestamp(),
             )
