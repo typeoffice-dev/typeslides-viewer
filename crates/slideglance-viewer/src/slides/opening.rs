@@ -18,7 +18,7 @@ use crate::recent::local_date_time;
 use crate::recent::presentation_name;
 use crate::recent::shown;
 use crate::refusal::OpenRefusal;
-use crate::refusal::SlidesRefusal;
+use crate::slides::refusal::SlidesRefusal;
 use crate::slides::refusal::is_pptx_extension;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
@@ -164,7 +164,7 @@ mod tests {
     use crate::recent::RecentEntry;
     use crate::recent::local_date_time;
     use crate::refusal::OpenRefusal;
-    use crate::refusal::SlidesRefusal;
+    use crate::slides::refusal::SlidesRefusal;
     use slideglance_session::FOLDER;
     use std::path::Path;
     use std::path::PathBuf;

@@ -1,17 +1,22 @@
 //! The presentation's part of `refusal`.
 
 use crate::Viewer;
+use crate::keys;
 use crate::refusal::DocumentBuild;
+use crate::refusal::OpenAgain;
 use crate::refusal::OpenRefusal;
-use crate::refusal::SlidesRefusal;
+use crate::refusal::ProductRefusal;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_session::PPTX_EXTENSIONS;
 use slideglance_session::SlidesSession;
 use slideglance_session::pdf_file_name;
+use std::any::Any;
 use std::sync::Arc;
 use typecore_doc::DocError;
 use typecore_doc::Files;
+use typecore_l10n::Args;
+use typecore_l10n::Message;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
@@ -206,5 +211,73 @@ mod tests {
         );
         v.read_all();
         assert_eq!(v.reading_notice().map(|n| n.bar), Some(ReadingBar::Busy));
+    }
+}
+
+/// Why a chosen presentation was not opened, for what makes a presentation.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SlidesRefusal {
+    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
+    NotAPresentationFolder { name: String },
+    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
+    /// failure ([`reason::doc_error`]).
+    UnreadablePptx { reason: Message },
+    /// A file that is neither a presentation folder nor a PPTX file.
+    NotAPresentation { name: String },
+}
+
+impl ProductRefusal for SlidesRefusal {
+    fn message(&self) -> Message {
+        match self {
+            SlidesRefusal::NotAPresentationFolder { name } => Message::new(
+                keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
+                Args::new().text("name", name),
+            ),
+            SlidesRefusal::UnreadablePptx { reason } => Message::new(
+                keys::VIEWER_OPEN_PPTX,
+                Args::new().message("reason", reason.clone()),
+            ),
+            SlidesRefusal::NotAPresentation { name } => Message::new(
+                keys::VIEWER_OPEN_NOT_A_PRESENTATION,
+                Args::new().text("name", name),
+            ),
+        }
+    }
+
+    fn again(&self) -> OpenAgain {
+        match self {
+            SlidesRefusal::NotAPresentationFolder { .. } => OpenAgain::Folder,
+            SlidesRefusal::UnreadablePptx { .. } | SlidesRefusal::NotAPresentation { .. } => {
+                OpenAgain::File
+            }
+        }
+    }
+
+    fn code(&self) -> (&'static str, Option<String>) {
+        match self {
+            SlidesRefusal::NotAPresentationFolder { name } => {
+                ("not-a-presentation-folder", Some(name.clone()))
+            }
+            SlidesRefusal::UnreadablePptx { .. } => ("unreadable-pptx", None),
+            SlidesRefusal::NotAPresentation { name } => ("not-a-presentation", Some(name.clone())),
+        }
+    }
+
+    fn boxed(&self) -> Box<dyn ProductRefusal> {
+        Box::new(self.clone())
+    }
+
+    fn same(&self, other: &dyn ProductRefusal) -> bool {
+        other.as_any().downcast_ref::<SlidesRefusal>() == Some(self)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl From<SlidesRefusal> for OpenRefusal {
+    fn from(refusal: SlidesRefusal) -> Self {
+        OpenRefusal::Product(Box::new(refusal))
     }
 }
