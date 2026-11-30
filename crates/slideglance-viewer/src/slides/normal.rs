@@ -15,6 +15,7 @@ use crate::fonts_ui::FontsUiCore;
 use crate::frameless::DrawnAt;
 use crate::hiding::slide_menu_rows;
 use crate::hosts::HostsCore;
+use crate::keys;
 #[cfg(target_arch = "wasm32")]
 use crate::keys::VIEWER_STATUS_SNAPSHOT;
 use crate::keys::{
@@ -53,6 +54,7 @@ use typecore_canvas::Mode;
 use typecore_canvas::Zoom;
 use typecore_commands::CoreCommand;
 use typecore_l10n::Args;
+use typecore_l10n::ScreenText;
 use typecore_look::Icon;
 use typecore_look::form::WidthClass;
 use typecore_look::tokens::touch;
@@ -514,7 +516,7 @@ impl Viewer {
                     snapshot,
                 )));
             }
-            if let Some(text) = self.status() {
+            if let Some(text) = self.status_text() {
                 ui.add(StatusSegment::new(self.app.look(), text));
             }
             None
@@ -1026,4 +1028,31 @@ fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
 pub(crate) enum Pressed {
     Command(Command),
     CloseFind,
+}
+
+impl Viewer {
+    /// What the status line says: why the deck is not shown or not drawn, else what was
+    /// done last.
+    pub(crate) fn status_text(&self) -> Option<ScreenText> {
+        if let Some(m) = self.app.reading_status() {
+            return Some(self.app.l10n().message(&m));
+        }
+        if let Some(m) = self.app.message() {
+            return Some(self.app.l10n().message(m));
+        }
+        // A slide that could not be drawn says why on its card and marks its preview.
+        if let Some(session) = self.app.shown() {
+            // Files that never built have the slide area's list of errors and 「오류 n」.
+            if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
+                return Some(self.app.l10n().text_with(
+                    keys::VIEWER_DECK_PROBLEM,
+                    &Args::new().message("reason", problem.clone()),
+                ));
+            }
+            if let Some(Err(_)) = self.app.shown().and_then(Shown::deck_fonts) {
+                return Some(self.app.l10n().text(keys::VIEWER_DECK_FACES));
+            }
+        }
+        self.app.notice().map(|n| self.app.l10n().message(n))
+    }
 }
