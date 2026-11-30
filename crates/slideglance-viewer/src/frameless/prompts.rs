@@ -9,7 +9,7 @@ use super::CallError;
 use super::args::CallArgs;
 use crate::Viewer;
 use crate::fonts_ui::FontChoice;
-use crate::hosts::ViewerDialog;
+use crate::hosts::{SlidesDialog, ViewerDialog};
 
 /// Which question the viewer asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,7 +132,10 @@ impl Viewer {
             ViewerDialog::Password(form) => (PromptKind::Password, Some(form.name.clone())),
             ViewerDialog::Unverified(name) => (PromptKind::Integrity, Some(name.clone())),
             ViewerDialog::Repair(name) => (PromptKind::Repair, Some(name.clone())),
-            ViewerDialog::KeepInk => (PromptKind::KeepInk, None),
+            ViewerDialog::Product => match self.slides_dialog() {
+                Some(SlidesDialog::KeepInk) => (PromptKind::KeepInk, None),
+                _ => return None,
+            },
             ViewerDialog::Fonts(_) => (PromptKind::Fonts, None),
             _ => return None,
         };

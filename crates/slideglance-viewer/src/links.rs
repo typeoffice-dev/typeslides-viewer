@@ -42,7 +42,7 @@ use typecore_panels::link_target::file_name;
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::hosts::ViewerDialog;
+use crate::hosts::{SlidesDialog, ViewerDialog};
 #[cfg(target_arch = "wasm32")]
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
@@ -169,7 +169,7 @@ impl Viewer {
                 {
                     self.open_linked(&dialog);
                 }
-                _ => self.hosts.dialogs.open(ViewerDialog::Link(dialog)),
+                _ => self.open_slides_dialog(SlidesDialog::Link(dialog)),
             }
         }
         // A browser plays a presentation of the folder it was given, and says why it opens
@@ -184,7 +184,7 @@ impl Viewer {
     /// opens the file or presentation, every other button and Esc close the dialog.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn show_link_dialogs(&mut self, ctx: &Context) {
-        let Some(ViewerDialog::Link(open)) = self.hosts.dialogs.current().cloned() else {
+        let Some(SlidesDialog::Link(open)) = self.slides_dialog().cloned() else {
             return;
         };
         let (look, l10n) = (&self.look, &self.l10n);
@@ -194,8 +194,8 @@ impl Viewer {
             |_| link_spec(l10n, &open),
             |_, ui| link_body_ui(ui, l10n, &open),
         );
-        if let Some(DialogOutcome::Pressed(ViewerDialog::Link(dialog), 1)) = outcome {
-            self.open_linked(&dialog);
+        if let Some(DialogOutcome::Pressed(ViewerDialog::Product, 1)) = outcome {
+            self.open_linked(&open);
         }
     }
 
@@ -218,9 +218,7 @@ impl Viewer {
         let target = match confirmed(path) {
             Ok(target) => target,
             Err(refusal) => {
-                self.hosts
-                    .dialogs
-                    .open(ViewerDialog::Link(refused(refusal, link)));
+                self.open_slides_dialog(SlidesDialog::Link(refused(refusal, link)));
                 return;
             }
         };
@@ -231,14 +229,12 @@ impl Viewer {
             || (unasked(path) && !unasked(&target))
             || (plays(path) && !plays(&target))
         {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Link(LinkDialog::Open {
-                    link: link.clone(),
-                    path: target,
-                    presentation: *presentation,
-                    slide: *slide,
-                }));
+            self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Open {
+                link: link.clone(),
+                path: target,
+                presentation: *presentation,
+                slide: *slide,
+            }));
             return;
         }
         // A presentation the show plays is read and played by the viewer itself.
@@ -252,12 +248,10 @@ impl Viewer {
             .as_ref()
             .is_some_and(|host| host.open(&target).is_ok());
         if !opened {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Link(LinkDialog::Missing {
-                    file: file_name(link),
-                    looked: target,
-                }));
+            self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Missing {
+                file: file_name(link),
+                looked: target,
+            }));
         }
     }
 }

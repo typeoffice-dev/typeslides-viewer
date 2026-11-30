@@ -480,6 +480,8 @@ pub struct Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    /// The presentation's dialog while the dialog host shows [`hosts::ViewerDialog::Product`].
+    pub(crate) dialog: Option<hosts::SlidesDialog>,
     /// The view state the panels share: the slide shown and the window's canvas.
     pub(crate) deck_view: DeckView,
     /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
@@ -645,6 +647,7 @@ impl Default for Viewer {
             frame: frameless::Frame::default(),
             theme: Theme::Light,
             slides: SlidesPart {
+                dialog: None,
                 deck_view: DeckView::default(),
                 hide_bar: None,
                 skipped_bar: None,
