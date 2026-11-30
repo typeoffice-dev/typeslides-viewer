@@ -1202,6 +1202,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("export.rs", include_str!("../src/export.rs")),
     ("slides/export.rs", include_str!("../src/slides/export.rs")),
     ("normal.rs", include_str!("../src/normal.rs")),
+    ("slides/normal.rs", include_str!("../src/slides/normal.rs")),
     ("hiding.rs", include_str!("../src/hiding.rs")),
     ("pdf.rs", include_str!("../src/pdf.rs")),
     ("shortcuts.rs", include_str!("../src/shortcuts.rs")),
@@ -1382,10 +1383,10 @@ fn every_entry_point_runs_a_command_through_dispatch() {
     for (file, entry) in [
         ("dispatch.rs", "self.run(&ctx, command)"),
         ("show_host.rs", "self.run(ctx, command)"),
-        ("normal.rs", "Some(Pressed::Command(command)) => {"),
-        ("normal.rs", "StatusPress::Command(command) => {"),
-        ("normal.rs", "self.run(ctx, command)"),
-        ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
+        ("slides/normal.rs", "Some(Pressed::Command(command)) => {"),
+        ("slides/normal.rs", "StatusPress::Command(command) => {"),
+        ("slides/normal.rs", "self.run(ctx, command)"),
+        ("slides/normal.rs", "self.swiped(ui.ctx(), swipe)"),
         (
             "slides/gestures.rs",
             "Some(command) => self.run(ctx, command)",

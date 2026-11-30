@@ -12,6 +12,7 @@ pub(crate) mod export_ui;
 pub(crate) mod following;
 pub(crate) mod gestures;
 pub(crate) mod hosts;
+pub(crate) mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod opening;
 pub(crate) mod phone;
