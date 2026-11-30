@@ -32,6 +32,60 @@ pub struct MenuTable<C: 'static> {
     pub system_label: fn(SystemRow) -> Key,
 }
 
+/// Why a menu bar could not be built.
+#[derive(Debug)]
+pub enum MenuError {
+    /// The system refused a row or its key equivalent.
+    System(muda::Error),
+    /// The command `id`'s row shows a shortcut no menu can carry as a key equivalent.
+    NotKeyEquivalent(&'static str),
+}
+
+impl From<muda::Error> for MenuError {
+    fn from(error: muda::Error) -> Self {
+        MenuError::System(error)
+    }
+}
+
+impl<C: Copy + Eq + 'static> MenuTable<C> {
+    /// Checks that every row of the bar that shows a shortcut can carry it as the menu's key
+    /// equivalent, as `app` names the rows' commands: what building the bar asks first.
+    ///
+    /// # Errors
+    ///
+    /// The first command whose shortcut no menu can carry.
+    pub fn check<H: AppHooks<Command = C>>(&self, app: &H) -> Result<(), MenuError> {
+        fn check_rows<H: AppHooks>(
+            app: &H,
+            rows: &'static [MenuRow<Command<H::Command>>],
+        ) -> Result<(), MenuError> {
+            for row in rows {
+                match *row {
+                    MenuRow::Command {
+                        command,
+                        shortcut: true,
+                        ..
+                    } => {
+                        let spec = app.command_spec(command);
+                        if let Some(chord) = spec.menu_chord()
+                            && accelerator(chord).is_none()
+                        {
+                            return Err(MenuError::NotKeyEquivalent(spec.id));
+                        }
+                    }
+                    MenuRow::Sub { rows: sub, .. } => check_rows(app, sub)?,
+                    _ => {}
+                }
+            }
+            Ok(())
+        }
+        for spec in self.bar {
+            check_rows(app, spec.rows)?;
+        }
+        Ok(())
+    }
+}
+
 /// One command row of the bar and what it was last set to.
 struct Row<C> {
     command: Command<C>,
@@ -119,12 +173,13 @@ impl<C: Copy + Eq + 'static> MenuBar<C> {
     ///
     /// # Errors
     ///
-    /// What `muda` reports when a row cannot be added or its chord cannot be written.
+    /// A row whose shortcut no menu can carry, or what `muda` reports when a row cannot be
+    /// added or its chord cannot be written.
     pub fn new<H: AppHooks<Command = C>>(
         ctx: &Context,
         app: &H,
         table: MenuTable<C>,
-    ) -> muda::Result<MenuBar<C>> {
+    ) -> Result<MenuBar<C>, MenuError> {
         let (sender, events) = channel();
         let ctx = ctx.clone();
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
@@ -159,12 +214,13 @@ impl<C: Copy + Eq + 'static> MenuBar<C> {
     ///
     /// # Errors
     ///
-    /// What `muda` reports when the bar is built again or a row cannot be added.
+    /// A row whose shortcut no menu can carry, or what `muda` reports when the bar is built
+    /// again or a row cannot be added.
     pub fn update<H: AppHooks<Command = C>>(
         &mut self,
         app: &mut H,
         windows: &[ListedWindow],
-    ) -> muda::Result<()> {
+    ) -> Result<(), MenuError> {
         let revision = app.app().localizer().revision();
         if needs_building_again(self.revision, revision) {
             let (menu, rows, windows_menu) = build(app, &self.table)?;
@@ -242,7 +298,11 @@ fn needs_building_again(built: u64, now: u64) -> bool {
 /// starts in it.
 type Built<C> = (Menu, Vec<Row<C>>, Option<(Submenu, usize)>);
 
-fn build<H: AppHooks>(app: &H, table: &MenuTable<H::Command>) -> muda::Result<Built<H::Command>> {
+fn build<H: AppHooks>(
+    app: &H,
+    table: &MenuTable<H::Command>,
+) -> Result<Built<H::Command>, MenuError> {
+    table.check(app)?;
     let l10n = app.app().localizer();
     let menu = Menu::new();
     let mut rows = Vec::new();
@@ -368,8 +428,7 @@ fn system_row(l10n: &Localizer, label: Key, row: SystemRow) -> PredefinedMenuIte
 }
 
 /// `chord` as the menu's key equivalent; `None` for a key a menu cannot carry.
-#[must_use]
-pub fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
+fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
     let key = match chord.key {
         egui::Key::Enter => MenuKey::Named(NamedKey::Enter),
         egui::Key::Escape => MenuKey::Named(NamedKey::Escape),
