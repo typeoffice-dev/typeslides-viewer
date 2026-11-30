@@ -9,6 +9,7 @@ use drawn::texts;
 use egui::{Context, Key, Rect, pos2, vec2};
 use slideglance_pptx::Written;
 use slideglance_session::SlidesError;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::refusal::RefusalCore;

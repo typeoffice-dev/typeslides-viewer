@@ -5,6 +5,7 @@ use egui::{
     Context, Event, Modifiers, PointerButton, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase,
     pos2, vec2,
 };
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 
 fn frame(ctx: &Context, viewer: &mut Viewer, events: Vec<Event>) {

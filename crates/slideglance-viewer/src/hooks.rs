@@ -150,6 +150,21 @@ pub trait AppHooks {
     /// Draws the product's dialog open over the window, and acts on what the user did with it.
     fn show_product_dialogs(&mut self, ctx: &Context);
 
+    /// Draws the document in the product's view shown.
+    fn show_document(&mut self, ui: &mut Ui);
+
+    /// Draws the document without the window's frame, as a page embedding the app asks.
+    fn show_without_frame(&mut self, ui: &mut Ui);
+
+    /// Ends the document's frame: the pictures drawn ahead and those a host asked for.
+    fn end_document_frame(&mut self, ctx: &Context);
+
+    /// Draws the product's download dialog while it is open.
+    fn show_product_download(&mut self, ctx: &Context);
+
+    /// Places the product's other windows (the presenter view's).
+    fn place_product_windows(&mut self, ui: &Ui);
+
     /// Reads which fonts the document shown asked for and which answered it.
     fn refresh_font_report(&mut self);
 
