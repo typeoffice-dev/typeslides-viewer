@@ -43,6 +43,7 @@ use crate::keys::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::settings::SettingsCore;
+use crate::shell::ShellCore;
 use crate::{Viewer, reason};
 use slideglance_panels::SlidesShownOf;
 use typecore_commands::CoreCommand;

@@ -35,6 +35,9 @@ mod click_counts;
 use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
+use slideglance_viewer::opening::OpeningCore;
+
+#[cfg(not(target_arch = "wasm32"))]
 use eframe::egui::{Context, RawInput, Ui, ViewportId};
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::{App, Frame, NativeOptions, Result as RunResult};

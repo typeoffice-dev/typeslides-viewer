@@ -38,6 +38,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
 #[cfg(target_os = "macos")]
 use slideglance_viewer::keys::VIEWER_MENU_FAILED;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::recent::RecentEntry;
 use slideglance_viewer::settings::Settings;
 use slideglance_viewer::windows::WindowRequest;

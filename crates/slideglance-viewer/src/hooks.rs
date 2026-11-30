@@ -19,6 +19,7 @@ use typecore_package::Unlocking;
 
 use crate::App;
 use crate::settings::AppSettings;
+use crate::shell::TitleView;
 
 /// The product's side of the app.
 pub trait AppHooks {
@@ -117,6 +118,12 @@ pub trait AppHooks {
     /// The keys of `events` the product reads before the command table, by index; `typing`
     /// says a text field has the keyboard.
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize>;
+
+    /// How the window's title bar stands for the view shown.
+    fn title_view(&self) -> TitleView;
+
+    /// The name of a document the product shows over the one opened (a linked document).
+    fn name_on_top(&self) -> Option<String>;
 
     /// Whether a key gives `command` in the view shown.
     fn key_gives(&self, command: Command<Self::Command>) -> bool;

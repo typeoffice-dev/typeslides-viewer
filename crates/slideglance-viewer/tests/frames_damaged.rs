@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Key, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{Viewer, keys, resources};
 use support::{Framed, damaged_pptx_in, deck_in, framed, ppt_in, pptx_in, scratch, viewer_in};

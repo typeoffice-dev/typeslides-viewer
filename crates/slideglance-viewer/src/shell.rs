@@ -6,77 +6,45 @@ use egui::Context;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 
+use typecore_commands::Command as SharedCommand;
+use typecore_look::icons::Icon;
+
 use crate::App;
-use crate::commands::Command;
-use crate::commands::ViewerCommands;
 use crate::dispatch::DispatchCore;
+use crate::hooks::AppHooks;
 use crate::keys::{
     VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use crate::{View, Viewer};
 use typecore_commands::CoreCommand;
 
-impl Viewer {
-    /// The title bar in `layout` when the viewer draws it: 「열기」, which runs through the
-    /// command table in `ctx`, and the presentation's name with 「· 읽기 전용」, or the app's name
-    /// with nothing open. Dragging it moves the window and a double click zooms it.
-    pub(crate) fn title_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
-        let Some(window_buttons) = self.app.title_bar else {
-            return;
-        };
-        if self.slides.view == View::Reading {
-            // A presentation read from files rather than a path has no name: the app's stands.
-            let title = self
-                .reading_title()
-                .unwrap_or_else(|| self.app.l10n.text(VIEWER_WINDOW_TITLE));
-            let bar = TitleBar::slim(&self.app.look, window_buttons, title);
-            self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
-            return;
-        }
-        if self.slides.view == View::Presenter {
-            let title = self
-                .presenter_title()
-                .unwrap_or_else(|| self.app.l10n.text(VIEWER_WINDOW_TITLE));
-            let bar = TitleBar::slim_dark(&self.app.look, window_buttons, title);
-            self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
-            return;
-        }
-        // The presentation being opened names the title bar from the moment it was chosen.
-        let name = self.title_name().or_else(|| {
-            self.app
-                .reading
-                .as_ref()
-                .map(|reading| reading.name.clone())
-        });
-        let mut bar = match name {
-            Some(name) => TitleBar::written(&self.app.look, window_buttons, name)
-                .state(self.app.l10n.text(VIEWER_TITLE_READ_ONLY)),
-            None => TitleBar::new(
-                &self.app.look,
-                window_buttons,
-                self.app.l10n.text(VIEWER_WINDOW_TITLE),
-            ),
-        };
-        let open = Command::Core(CoreCommand::Open).spec();
-        if let Some(icon) = Command::Core(CoreCommand::Open).icon() {
-            bar = bar.button(
-                ToolbarCommand::new(
-                    icon,
-                    self.app.l10n.text(open.label),
-                    Command::Core(CoreCommand::Open),
-                )
-                .enabled(self.enabled(Command::Core(CoreCommand::Open))),
-            );
-        }
-        let answer = layout.title_bar(bar);
-        self.title_bar_answer(ctx, answer);
-    }
+/// How the window's title bar stands for the view shown.
+pub enum TitleView {
+    /// The document's bar: its name and 「열기」.
+    Document,
+    /// A slim bar with `title`, dark when `dark`, over a view that shows the document alone.
+    Slim {
+        /// The view's title; `None` keeps the app's name.
+        title: Option<ScreenText>,
+        /// Whether the bar is dark.
+        dark: bool,
+    },
+}
 
-    /// Runs what the title bar's user did: a button's command, a drag that moves the window, a
-    /// double click that zooms it.
-    fn title_bar_answer(&mut self, ctx: &Context, answer: TitleBarResponse<Command>) {
-        if let Some(command) = answer.move_window(ctx) {
-            self.run(ctx, command);
+impl Viewer {
+    /// The title bar the presentation's view asks for: slim over the reading view, slim and
+    /// dark over the presenter view.
+    pub(crate) fn presentation_title_view(&self) -> TitleView {
+        match self.slides.view {
+            View::Reading => TitleView::Slim {
+                title: self.reading_title(),
+                dark: false,
+            },
+            View::Presenter => TitleView::Slim {
+                title: self.presenter_title(),
+                dark: true,
+            },
+            _ => TitleView::Document,
         }
     }
 
@@ -107,18 +75,6 @@ impl Viewer {
                 .text_with(VIEWER_READING_TITLE, &Args::new().text("name", name)),
         )
     }
-
-    /// The presentation's name the title bar shows, when one is open from a path.
-    pub(crate) fn title_name(&self) -> Option<String> {
-        // A linked show on top is titled with its own presentation.
-        if let Some(name) = self.linked_name() {
-            return Some(name);
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        return self.presentation_name();
-        #[cfg(target_arch = "wasm32")]
-        None
-    }
 }
 
 impl App {
@@ -136,3 +92,78 @@ impl App {
         self.title_bar.is_some()
     }
 }
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait ShellCore: AppHooks {
+    /// The title bar in `layout` when the viewer draws it: 「열기」, which runs through the
+    /// command table in `ctx`, and the presentation's name with 「· 읽기 전용」, or the app's name
+    /// with nothing open. Dragging it moves the window and a double click zooms it.
+    fn title_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
+        let Some(window_buttons) = self.app().title_bar else {
+            return;
+        };
+        if let TitleView::Slim { title, dark } = self.title_view() {
+            // A document read from files rather than a path has no name: the app's stands.
+            let title = title.unwrap_or_else(|| self.app().l10n.text(VIEWER_WINDOW_TITLE));
+            let bar = match dark {
+                false => TitleBar::slim(&self.app().look, window_buttons, title),
+                true => TitleBar::slim_dark(&self.app().look, window_buttons, title),
+            };
+            let answer = layout.title_bar(bar);
+            self.title_bar_answer(ctx, answer);
+            return;
+        }
+        // The presentation being opened names the title bar from the moment it was chosen.
+        let name = self.title_name().or_else(|| {
+            self.app()
+                .reading
+                .as_ref()
+                .map(|reading| reading.name.clone())
+        });
+        let mut bar = match name {
+            Some(name) => TitleBar::written(&self.app().look, window_buttons, name)
+                .state(self.app().l10n.text(VIEWER_TITLE_READ_ONLY)),
+            None => TitleBar::new(
+                &self.app().look,
+                window_buttons,
+                self.app().l10n.text(VIEWER_WINDOW_TITLE),
+            ),
+        };
+        let open = SharedCommand::Core(CoreCommand::Open);
+        let spec = self.command_spec(open);
+        if let Some(icon) = spec.icon.and_then(|name| Icon::named(name.0)) {
+            bar = bar.button(
+                ToolbarCommand::new(icon, self.app().l10n.text(spec.label), open)
+                    .enabled(self.enabled(open)),
+            );
+        }
+        let answer = layout.title_bar(bar);
+        self.title_bar_answer(ctx, answer);
+    }
+
+    /// Runs what the title bar's user did: a button's command, a drag that moves the window, a
+    /// double click that zooms it.
+    fn title_bar_answer(
+        &mut self,
+        ctx: &Context,
+        answer: TitleBarResponse<SharedCommand<Self::Command>>,
+    ) {
+        if let Some(command) = answer.move_window(ctx) {
+            self.run(ctx, command);
+        }
+    }
+
+    /// The presentation's name the title bar shows, when one is open from a path.
+    fn title_name(&self) -> Option<String> {
+        // A linked document on top is titled with its own name.
+        if let Some(name) = self.name_on_top() {
+            return Some(name);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.app().presentation_name();
+        #[cfg(target_arch = "wasm32")]
+        None
+    }
+}
+
+impl<H: AppHooks + ?Sized> ShellCore for H {}

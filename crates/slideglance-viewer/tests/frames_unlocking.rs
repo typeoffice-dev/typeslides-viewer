@@ -29,6 +29,7 @@ use egui::accesskit::Role;
 use egui::{Key, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{OpenRefusal, READ_LIMITS, Viewer};
 use support::{
