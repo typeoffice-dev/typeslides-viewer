@@ -126,6 +126,8 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, DerefMut};
 #[cfg(not(target_arch = "wasm32"))]
@@ -149,6 +151,8 @@ use slideglance_panels::{DeckView, Panel, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_session::SlidesEvent;
 use typecore_app::form::FormState;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::jobs::wake_window;
@@ -179,6 +183,8 @@ use crate::commands::{
     COMMANDS, Command, ViewerCommand, ViewerCommandSpec, ViewerCommands, ViewerRow,
 };
 use crate::dispatch::{DispatchCore, SHOW_ONLY_KEYS};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::following::FollowingCore;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
@@ -572,6 +578,29 @@ impl AppHooks for Viewer {
 
     fn document_opened(&mut self) {
         self.show_opened();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn before_rebuild(&mut self) {
+        self.remember_slide();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn document_rebuilt(&mut self, own: bool) {
+        self.rebuilt(own);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn product_event(&mut self, event: Box<dyn Any + Send>) {
+        match SlidesEvent::of(event) {
+            Ok(event) => self.slides_answered(event),
+            Err(e) => log::error!("a session event was not read: {e}"),
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn holds_outside_changes(&self) -> bool {
+        matches!(self.slides.view, View::Show | View::Presenter)
     }
 
     #[cfg(not(target_arch = "wasm32"))]

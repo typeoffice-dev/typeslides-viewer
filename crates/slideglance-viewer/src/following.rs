@@ -25,7 +25,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use slideglance_session::PPTX;
 use slideglance_session::SlidesThread;
 use slideglance_session::{Opening, SlidesEvent};
 use typecore_l10n::{Args, Message};
@@ -34,13 +33,14 @@ use typecore_session::SourceState;
 use typecore_session::{Event, OpenError, SessionThread};
 
 use crate::App;
+use crate::hooks::AppHooks;
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
 use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 
-use crate::{View, Viewer, keys, reason};
+use crate::{Viewer, keys, reason};
 use slideglance_panels::SlidesShownOf;
 use typecore_panels::shown::Shown;
 
@@ -82,99 +82,9 @@ pub struct Refresh {
 }
 
 impl Viewer {
-    /// Why changes made from outside would wait now, `None` when they are taken as they come.
-    #[must_use]
-    pub fn refresh_reason(&self) -> Option<RefreshReason> {
-        let kind = self.opened().map(|(_, kind)| kind);
-        if kind == Some(PPTX) {
-            Some(RefreshReason::Pptx)
-        } else if matches!(self.slides.view, View::Show | View::Presenter) {
-            Some(RefreshReason::Show)
-        } else if !self.slides.settings.auto_apply {
-            Some(RefreshReason::Manual)
-        } else {
-            None
-        }
-    }
-
-    /// Takes what the threads reported since the last frame: a presentation opened or
-    /// refused, a change built, a change that waits. Asks `ctx` for a frame while the header
-    /// says a change was taken, and tells the thread whether to hold changes.
-    pub(crate) fn follow_threads(&mut self, ctx: &Context, now: Instant) {
-        self.take_opened(ctx);
-        let Some(thread) = &self.app.thread else {
-            return;
-        };
-        if !self.app.waking {
-            thread.set_waker(Arc::new(wake_window(ctx)));
-            self.app.waking = true;
-        }
-        let hold = self.refresh_reason().is_some();
-        if hold != self.app.refresh.held {
-            thread.hold(hold);
-            self.app.refresh.held = hold;
-            if !hold {
-                self.app.refresh.waiting = false;
-            }
-        }
-        for event in thread.events() {
-            match event {
-                Event::Built(snapshot) => {
-                    // A folder or file back where it was gone from is followed again: the next
-                    // time it goes, the bar says so again.
-                    let gone = snapshot.source == SourceState::Gone;
-                    // A PPTX file that could not be imported again keeps the slides imported
-                    // last and says nothing on a bar: the app's log tells why.
-                    let unreadable = snapshot.reimport.is_some();
-                    if !gone {
-                        self.app.gone_closed = false;
-                    }
-                    self.remember_slide();
-                    crate::adopt_snapshot(&mut self.app.shown, snapshot, self.app.l10n.language());
-                    self.app.message = None;
-                    self.rebuilt(self.app.own_build);
-                    // Slides this window hid or showed and a variant it picked are no change
-                    // from outside, and a folder or file gone is told by its own bar.
-                    if !std::mem::take(&mut self.app.own_build) && !gone {
-                        self.app.refresh.waiting = false;
-                        if !unreadable {
-                            self.app.refresh.updated = Some(now);
-                        }
-                    }
-                }
-                Event::Product(product) => match SlidesEvent::of(product) {
-                    Ok(event) => self.slides_answered(event),
-                    Err(e) => log::error!("a session event was not read: {e}"),
-                },
-                // A job this window asked: the build that follows is its own.
-                Event::Done { result, .. } => self.app.own_build = result.is_ok(),
-                // A variant this window picked is no change from outside either.
-                Event::Variant(_) => self.app.own_build = true,
-                Event::Waiting => self.app.refresh.waiting = true,
-                Event::Failed(e) => {
-                    self.app.message = Some(Message::new(
-                        keys::VIEWER_WATCH_FAILED,
-                        Args::new().message("reason", reason::session_error(&e)),
-                    ));
-                }
-                // A thread reports its opening once, to the pending open.
-                Event::Opened(_) => {}
-            }
-        }
-        self.ask_integrity_again();
-        if let Some(at) = self.app.refresh.updated {
-            let shown = now.duration_since(at);
-            if shown >= UPDATED_FOR {
-                self.app.refresh.updated = None;
-            } else {
-                ctx.request_repaint_after(UPDATED_FOR - shown);
-            }
-        }
-    }
-
     /// Takes what the presentation's own jobs reported: hidden slides and ink this window asked
     /// for, whose builds are its own, and a file to ask the integrity question of again.
-    fn slides_answered(&mut self, event: SlidesEvent) {
+    pub(crate) fn slides_answered(&mut self, event: SlidesEvent) {
         match event {
             SlidesEvent::Hidden { result, .. } => {
                 self.app.own_build = result.is_ok();
@@ -194,67 +104,6 @@ impl Viewer {
             // The answer to the integrity question was for other bytes: asked again.
             SlidesEvent::Unverified { file, unlocking } => {
                 self.app.integrity_again = Some((file, unlocking));
-            }
-        }
-    }
-
-    /// Takes the answer of the presentation being opened, if it came: shows it, or refuses it
-    /// keeping what was shown.
-    fn take_opened(&mut self, ctx: &Context) {
-        let Some(pending) = &self.app.pending else {
-            return;
-        };
-        if !self.app.pending_waking {
-            pending.thread.set_waker(Arc::new(wake_window(ctx)));
-            self.app.pending_waking = true;
-        }
-        if let Some(reading) = &mut self.app.reading {
-            reading.progress = pending.thread.opening_state();
-        }
-        // The build's step and count are read from its progress, which wakes nobody: the
-        // window looks again at this interval while the presentation is being opened.
-        ctx.request_repaint_after(OPENING_POLL);
-        let mut answer = None;
-        for event in pending.thread.events() {
-            if let Event::Opened(opened) = event {
-                answer = Some(opened);
-            }
-        }
-        let Some(opened) = answer else {
-            return;
-        };
-        let Some(PendingOpen {
-            thread,
-            path,
-            kind,
-            unlocking,
-        }) = self.app.pending.take()
-        else {
-            return;
-        };
-        match opened {
-            Ok(snapshot) => {
-                self.app.gone_closed = false;
-                self.app.session = None;
-                self.app.shown = Some(Shown::new(
-                    snapshot,
-                    crate::render_language(self.app.l10n.language()),
-                ));
-                self.app.thread = Some(thread);
-                self.show_opened();
-                self.tell_if_repaired(&unlocking, path_name(&path));
-                self.opened_from(path, kind);
-            }
-            Err(error) => {
-                let name = presentation_name(&path, kind);
-                match error {
-                    OpenError::Doc(e) => {
-                        self.refuse_package(&e, LockedFrom::Path { path, kind }, unlocking);
-                    }
-                    OpenError::Session(_) => {
-                        self.refuse(OpenRefusal::UnreadableFolder { name });
-                    }
-                }
             }
         }
     }
@@ -322,3 +171,164 @@ impl App {
         true
     }
 }
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub trait FollowingCore: AppHooks {
+    /// Why changes made from outside would wait now, `None` when they are taken as they come.
+    #[must_use]
+    fn refresh_reason(&self) -> Option<RefreshReason> {
+        // A document opened from a file, not a folder, is imported again only when asked.
+        let file = self.app().opened().is_some_and(|(_, kind)| !kind.folder);
+        if file {
+            Some(RefreshReason::Pptx)
+        } else if self.holds_outside_changes() {
+            Some(RefreshReason::Show)
+        } else if !self.app_settings().auto_apply() {
+            Some(RefreshReason::Manual)
+        } else {
+            None
+        }
+    }
+
+    /// Takes what the threads reported since the last frame: a presentation opened or
+    /// refused, a change built, a change that waits. Asks `ctx` for a frame while the header
+    /// says a change was taken, and tells the thread whether to hold changes.
+    fn follow_threads(&mut self, ctx: &Context, now: Instant) {
+        self.take_opened(ctx);
+        let hold = self.refresh_reason().is_some();
+        let app = self.app_mut();
+        let Some(thread) = &app.thread else {
+            return;
+        };
+        if !app.waking {
+            thread.set_waker(Arc::new(wake_window(ctx)));
+            app.waking = true;
+        }
+        if hold != app.refresh.held {
+            thread.hold(hold);
+            app.refresh.held = hold;
+            if !hold {
+                app.refresh.waiting = false;
+            }
+        }
+        let events = thread.events();
+        for event in events {
+            match event {
+                Event::Built(snapshot) => {
+                    // A folder or file back where it was gone from is followed again: the next
+                    // time it goes, the bar says so again.
+                    let gone = snapshot.source == SourceState::Gone;
+                    // A PPTX file that could not be imported again keeps the slides imported
+                    // last and says nothing on a bar: the app's log tells why.
+                    let unreadable = snapshot.reimport.is_some();
+                    if !gone {
+                        self.app_mut().gone_closed = false;
+                    }
+                    self.before_rebuild();
+                    let app = self.app_mut();
+                    let language = app.l10n.language();
+                    crate::adopt_snapshot(&mut app.shown, snapshot, language);
+                    app.message = None;
+                    let own = app.own_build;
+                    self.document_rebuilt(own);
+                    // Slides this window hid or showed and a variant it picked are no change
+                    // from outside, and a folder or file gone is told by its own bar.
+                    if !std::mem::take(&mut self.app_mut().own_build) && !gone {
+                        self.app_mut().refresh.waiting = false;
+                        if !unreadable {
+                            self.app_mut().refresh.updated = Some(now);
+                        }
+                    }
+                }
+                Event::Product(product) => self.product_event(product),
+                // A job this window asked: the build that follows is its own.
+                Event::Done { result, .. } => self.app_mut().own_build = result.is_ok(),
+                // A variant this window picked is no change from outside either.
+                Event::Variant(_) => self.app_mut().own_build = true,
+                Event::Waiting => self.app_mut().refresh.waiting = true,
+                Event::Failed(e) => {
+                    self.app_mut().message = Some(Message::new(
+                        keys::VIEWER_WATCH_FAILED,
+                        Args::new().message("reason", reason::session_error(&e)),
+                    ));
+                }
+                // A thread reports its opening once, to the pending open.
+                Event::Opened(_) => {}
+            }
+        }
+        self.ask_integrity_again();
+        if let Some(at) = self.app_mut().refresh.updated {
+            let shown = now.duration_since(at);
+            if shown >= UPDATED_FOR {
+                self.app_mut().refresh.updated = None;
+            } else {
+                ctx.request_repaint_after(UPDATED_FOR - shown);
+            }
+        }
+    }
+
+    /// Takes the answer of the presentation being opened, if it came: shows it, or refuses it
+    /// keeping what was shown.
+    fn take_opened(&mut self, ctx: &Context) {
+        let app = self.app_mut();
+        let Some(pending) = &app.pending else {
+            return;
+        };
+        if !app.pending_waking {
+            pending.thread.set_waker(Arc::new(wake_window(ctx)));
+            app.pending_waking = true;
+        }
+        if let Some(reading) = &mut app.reading {
+            reading.progress = pending.thread.opening_state();
+        }
+        // The build's step and count are read from its progress, which wakes nobody: the
+        // window looks again at this interval while the presentation is being opened.
+        ctx.request_repaint_after(OPENING_POLL);
+        let mut answer = None;
+        for event in pending.thread.events() {
+            if let Event::Opened(opened) = event {
+                answer = Some(opened);
+            }
+        }
+        let Some(opened) = answer else {
+            return;
+        };
+        let Some(PendingOpen {
+            thread,
+            path,
+            kind,
+            unlocking,
+        }) = self.app_mut().pending.take()
+        else {
+            return;
+        };
+        match opened {
+            Ok(snapshot) => {
+                let app = self.app_mut();
+                app.gone_closed = false;
+                app.session = None;
+                let language = crate::render_language(app.l10n.language());
+                app.shown = Some(Shown::new(snapshot, language));
+                app.thread = Some(thread);
+                self.document_opened();
+                self.app_mut()
+                    .tell_if_repaired(&unlocking, path_name(&path));
+                self.app_mut().opened_from(path, kind);
+            }
+            Err(error) => {
+                let name = presentation_name(&path, kind);
+                match error {
+                    OpenError::Doc(e) => {
+                        self.refuse_package(&e, LockedFrom::Path { path, kind }, unlocking);
+                    }
+                    OpenError::Session(_) => {
+                        self.app_mut()
+                            .refuse(OpenRefusal::UnreadableFolder { name });
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl<H: AppHooks + ?Sized> FollowingCore for H {}
