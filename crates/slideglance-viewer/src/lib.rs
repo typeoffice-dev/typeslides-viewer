@@ -698,6 +698,30 @@ impl AppHooks for Viewer {
         self.show_keep_ink_dialog(ctx);
     }
 
+    fn show_document(&mut self, ui: &mut Ui) {
+        match self.slides.view {
+            View::Normal => self.normal(ui),
+            View::Sorter => self.sorter(ui),
+            View::Reading | View::Show | View::Presenter => self.show_view(ui),
+        }
+    }
+
+    fn show_without_frame(&mut self, ui: &mut Ui) {
+        self.show_frameless(ui);
+    }
+
+    fn end_document_frame(&mut self, ctx: &Context) {
+        self.draw_ahead(ctx);
+    }
+
+    fn show_product_download(&mut self, ctx: &Context) {
+        self.show_download_dialog(ctx);
+    }
+
+    fn place_product_windows(&mut self, ui: &Ui) {
+        self.place_window(ui);
+    }
+
     fn refresh_font_report(&mut self) {
         self.app.font_report.refresh(
             self.app.shown.as_ref(),
@@ -1319,45 +1343,6 @@ impl Viewer {
         self.slides.deck_view.share_build(self.app.shown.as_ref());
     }
 
-    /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
-    /// the first frame applies to the context unless the app did ([`Look::apply_once`]) and in the
-    /// theme the settings choose, after
-    /// running the commands this frame's keys give. The window takes the whole screen while a
-    /// slide show runs and gives it back when the show ends, however it ended. The window's
-    /// keys are the command table's alone: egui's own zoom keys are turned off.
-    pub fn show(&mut self, ui: &mut Ui) {
-        if self.app.frame.on {
-            self.show_frameless(ui);
-            return;
-        }
-        self.begin_frame(ui);
-        // The license list's rows are kept only while its page is open, however it was closed.
-        if self.app.page != Some(Page::Licenses) && self.app.licenses.revision.is_some() {
-            self.app.licenses = settings_ui::Licenses::default();
-        }
-        match (self.app.page, self.slides.view) {
-            (Some(Page::Shortcuts), _) => self.shortcuts_page(ui),
-            (Some(Page::Settings(section)), _) => self.settings_page(ui, section),
-            (Some(Page::Licenses), _) => self.licenses_page(ui),
-            (None, View::Normal) => self.normal(ui),
-            (None, View::Sorter) => self.sorter(ui),
-            (None, View::Reading | View::Show | View::Presenter) => self.show_view(ui),
-        }
-        self.draw_ahead(ui.ctx());
-        self.show_dialogs(ui.ctx());
-        self.show_download_dialog(ui.ctx());
-        focus_ring(ui.ctx(), self.slides.settings.focus_always);
-        self.place_window(ui);
-        // The system shows the window's frames composed into its move to or from the whole
-        // screen, and may show a frame drawn during it unfinished; once the window reports
-        // the move done, it is drawn again so the screen holds a whole frame.
-        let seen = ui.input(|i| i.viewport().fullscreen);
-        if seen != self.app.fullscreen_seen {
-            self.app.fullscreen_seen = seen;
-            ui.ctx().request_repaint();
-        }
-    }
-
     /// The frame's step of the pictures drawn ahead ([`DeckView::end_frame`]), urgent while
     /// a host waits for a slide's picture, and the pictures a host asked for collected.
     fn draw_ahead(&mut self, ctx: &Context) {
@@ -1761,6 +1746,44 @@ pub trait AppCore: AppHooks {
         self.keyboard(ui);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());
+    }
+
+    /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
+    /// the first frame applies to the context unless the app did ([`Look::apply_once`]) and in the
+    /// theme the settings choose, after
+    /// running the commands this frame's keys give. The window takes the whole screen while a
+    /// slide show runs and gives it back when the show ends, however it ended. The window's
+    /// keys are the command table's alone: egui's own zoom keys are turned off.
+    fn show(&mut self, ui: &mut Ui) {
+        if self.app_mut().frame.on {
+            self.show_without_frame(ui);
+            return;
+        }
+        self.begin_frame(ui);
+        // The license list's rows are kept only while its page is open, however it was closed.
+        if self.app_mut().page != Some(Page::Licenses) && self.app_mut().licenses.revision.is_some()
+        {
+            self.app_mut().licenses = settings_ui::Licenses::default();
+        }
+        match self.app_mut().page {
+            Some(Page::Shortcuts) => self.shortcuts_page(ui),
+            Some(Page::Settings(section)) => self.settings_page(ui, section),
+            Some(Page::Licenses) => self.licenses_page(ui),
+            None => self.show_document(ui),
+        }
+        self.end_document_frame(ui.ctx());
+        self.show_dialogs(ui.ctx());
+        self.show_product_download(ui.ctx());
+        focus_ring(ui.ctx(), self.app_settings().focus_always());
+        self.place_product_windows(ui);
+        // The system shows the window's frames composed into its move to or from the whole
+        // screen, and may show a frame drawn during it unfinished; once the window reports
+        // the move done, it is drawn again so the screen holds a whole frame.
+        let seen = ui.input(|i| i.viewport().fullscreen);
+        if seen != self.app_mut().fullscreen_seen {
+            self.app_mut().fullscreen_seen = seen;
+            ui.ctx().request_repaint();
+        }
     }
 }
 

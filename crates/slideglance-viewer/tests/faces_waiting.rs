@@ -12,6 +12,7 @@ use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
 use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::{Viewer, keys};
 use typecore_doc::Files;
 use typecore_l10n::Key;

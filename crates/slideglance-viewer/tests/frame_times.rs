@@ -26,6 +26,7 @@ use egui::{
 use serde_json::Value;
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use typecore_session::Session;
 
