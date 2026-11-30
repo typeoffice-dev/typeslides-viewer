@@ -424,7 +424,7 @@ impl Viewer {
         if std::mem::take(&mut self.fonts_asked) || self.missing_fonts().is_empty() {
             return false;
         }
-        self.hosts.dialogs.open(ViewerDialog::Fonts(after));
+        self.hosts.dialogs.open(ViewerDialog::Fonts(after.id()));
         true
     }
 
@@ -432,7 +432,10 @@ impl Viewer {
     /// answer: 「취소」 closes it, 「그대로 시작」 runs what waited, 「받고 시작」 fetches the
     /// groups and runs it once they arrived.
     pub(crate) fn show_fonts_dialog(&mut self, ctx: &Context) {
-        let Some(ViewerDialog::Fonts(after)) = self.hosts.dialogs.current().cloned() else {
+        let Some(after) = (match self.hosts.dialogs.current() {
+            Some(ViewerDialog::Fonts(id)) => After::from_id(id),
+            _ => None,
+        }) else {
             return;
         };
         let missing: Vec<(WaitingGroup, FontPlace)> = self

@@ -33,7 +33,6 @@ use crate::download::DownloadForm;
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
-use crate::font_fetch::After;
 use crate::fonts_ui::FontBar;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
@@ -65,7 +64,7 @@ pub(crate) enum ViewerDialog {
     Failure(Message),
     /// The question before a show or a PDF export while font groups the presentation needs
     /// were not fetched, and what waits for its answer ([`crate::fonts_ui`]).
-    Fonts(After),
+    Fonts(&'static str),
     /// 「열기 암호」: the password of a PPTX package encrypted with one ([`crate::unlocking`]).
     Password(PasswordForm),
     /// Whether to open the package named so although its integrity check fails.
