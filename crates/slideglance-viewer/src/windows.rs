@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 use crate::App;
 use crate::Viewer;
+use crate::hooks::AppHooks;
+use crate::opening::OpeningCore;
 use crate::refusal::OpenRefusal;
 
 /// What a window asks its app's window host to do.
@@ -110,18 +112,6 @@ impl App {
         self.windows.start_slide = Some(slide);
     }
 
-    /// Opens the presentation its user chose at `path`: through the window host when the app
-    /// answers windows, else in place ([`App::open_path`]).
-    pub(crate) fn open_chosen(&mut self, path: &Path) {
-        if self.windows.answered {
-            self.windows
-                .requests
-                .push(WindowRequest::Open(path.to_path_buf()));
-        } else {
-            self.open_path(path);
-        }
-    }
-
     /// 「새 창에서 열기」 on the recent entry `index` of the start page's rows: asks the window
     /// host to open it in a new window, the start page staying in this one; an entry no longer
     /// where it was is dropped from the list and answered here as 「열기」 answers it.
@@ -200,3 +190,21 @@ impl App {
         Some(entry.path)
     }
 }
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait WindowsCore: AppHooks {
+    /// Opens the presentation its user chose at `path`: through the window host when the app
+    /// answers windows, else in place ([`App::open_path`]).
+    fn open_chosen(&mut self, path: &Path) {
+        if self.app_mut().windows.answered {
+            self.app_mut()
+                .windows
+                .requests
+                .push(WindowRequest::Open(path.to_path_buf()));
+        } else {
+            self.open_path(path);
+        }
+    }
+}
+
+impl<H: AppHooks + ?Sized> WindowsCore for H {}

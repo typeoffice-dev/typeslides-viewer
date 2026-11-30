@@ -10,6 +10,7 @@ use std::sync::Arc;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_viewer::media::HostCommand;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, rewrite};
 use support::media::Recorder;

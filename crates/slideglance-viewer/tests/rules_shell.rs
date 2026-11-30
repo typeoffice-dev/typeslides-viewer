@@ -9,6 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::resources;
 use support::{Framed, KITTEST_MARGIN, deck_in, framed, scratch, settle, status_right, viewer_in};
 use typecore_commands::CoreCommand;

@@ -25,12 +25,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use slideglance_session::SlidesThread;
-use slideglance_session::{Opening, SlidesEvent};
+use slideglance_session::SlidesEvent;
 use typecore_l10n::{Args, Message};
 use typecore_package::Unlocking;
 use typecore_session::SourceState;
-use typecore_session::{Event, OpenError, SessionThread};
+use typecore_session::{Event, OpenError, Opener, SessionThread};
 
 use crate::App;
 use crate::hooks::AppHooks;
@@ -143,13 +142,14 @@ impl App {
 
     /// Starts opening `path` (`kind`) on a thread of its own; the window shows that it is
     /// being opened until the thread answers. Says whether the thread started.
-    pub(crate) fn start_open(&mut self, opening: Opening, path: PathBuf, kind: RecentKind) -> bool {
-        let fonts = self.opening.fonts.clone();
-        let unlocking = match &opening {
-            Opening::PptxUnlocked(_, _, unlocking) => unlocking.clone(),
-            Opening::Folder(_) | Opening::Write(_) | Opening::Pptx(..) => Unlocking::default(),
-        };
-        let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
+    pub(crate) fn start_open(
+        &mut self,
+        opener: Opener,
+        path: PathBuf,
+        kind: RecentKind,
+        unlocking: Unlocking,
+    ) -> bool {
+        let Ok(thread) = SessionThread::spawn(opener, reason::doc_error) else {
             return false;
         };
         self.reading = Some(Reading {

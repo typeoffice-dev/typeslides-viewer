@@ -3,6 +3,7 @@
 //! is drawn and read at the moment it is meant for. The flows through a real thread and real
 //! files are in `tests/export.rs`.
 
+use crate::opening::OpeningCore;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

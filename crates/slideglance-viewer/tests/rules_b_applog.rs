@@ -13,6 +13,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::app_data::VIEWER;
 use slideglance_viewer::hosts::HostsCore;
+use slideglance_viewer::opening::OpeningCore;
 use support::{pptx_in, scratch, viewer_in};
 use typecore_app::app_log::{AppLog, log_file};
 

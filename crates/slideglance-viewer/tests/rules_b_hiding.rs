@@ -14,6 +14,7 @@ use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_SIGNATURE_DROPPED};
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, resources};
 use support::show::{key, run, show_in, viewer};
 use support::{deck_in, scratch, signed_pptx_in, viewer_in};

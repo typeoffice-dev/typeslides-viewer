@@ -29,6 +29,7 @@ use slideglance_viewer::keys::{
     VIEWER_FONTS_UNREAD_NOT_ENABLED, VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE,
     VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{StatusPopover, UnreadFont, Viewer, resources};
 use support::{common, pptx_with_unused_face, scratch, viewer_in};
 use typecore_doc::UnreadReason;

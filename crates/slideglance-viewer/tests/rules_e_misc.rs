@@ -15,6 +15,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{VIEWER_INK_FAILED, VIEWER_INK_MEMORY};
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::resources;
 use slideglance_viewer::{View, Viewer};

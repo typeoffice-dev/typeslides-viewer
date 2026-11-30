@@ -31,6 +31,7 @@ use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, signed_pptx_in, viewer_in};
 use typecore_l10n::Language;

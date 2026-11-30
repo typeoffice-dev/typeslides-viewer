@@ -36,6 +36,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::editor::EditorHost;
 use slideglance_viewer::hosts::HostsCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{PdfExportError, Viewer, resources};
 use support::{common, deck_in, hold_lock, pptx_in, scratch, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};

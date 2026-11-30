@@ -25,6 +25,7 @@ use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::VIEWER_REFRESH_UPDATED;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, resources};
 use support::export::RecordingHost;
 use support::{Framed, deck_in, framed, scratch, viewer_in};

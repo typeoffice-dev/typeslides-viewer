@@ -19,6 +19,7 @@ use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{
     CallArgs, CallError, EffectInfo, EffectsEnd, EffectsError, FrameEvent,
 };
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, settle, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};

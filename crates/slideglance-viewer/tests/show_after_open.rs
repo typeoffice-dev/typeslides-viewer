@@ -25,6 +25,7 @@ use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_playback::Position;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::AppCore;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::{deck_in, scratch, viewer_in};
 use typecore_doc::Files;

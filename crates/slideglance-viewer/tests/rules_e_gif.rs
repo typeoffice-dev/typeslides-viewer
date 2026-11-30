@@ -4,6 +4,7 @@
 mod support;
 
 use egui::{Pos2, Rect, pos2, vec2};
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::{KITTEST_MARGIN, framed_stepping, scratch, viewer_in};
 use typecore_l10n::Language;
