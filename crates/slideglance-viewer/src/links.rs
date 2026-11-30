@@ -42,11 +42,13 @@ use typecore_panels::link_target::file_name;
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::hosts::{SlidesDialog, ViewerDialog};
+use crate::hosts::ViewerDialog;
 #[cfg(target_arch = "wasm32")]
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::slides::hosts::SlidesDialog;
 use crate::{View, Viewer};
 
 /// What the system does for a link the person confirmed. The desktop app implements it.

@@ -37,9 +37,9 @@ use typecore_package::Unlocking;
 use typecore_panels::shown::Shown;
 use typecore_session::OpenError;
 
-use crate::hosts::SlidesDialog;
 use crate::links::{LinkDialog, link_folder};
 use crate::recent::RecentKind;
+use crate::slides::hosts::SlidesDialog;
 use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;

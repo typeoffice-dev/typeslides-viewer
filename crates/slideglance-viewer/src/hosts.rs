@@ -37,12 +37,8 @@ use crate::fonts_ui::FontBar;
 use crate::fonts_ui::FontsUiCore;
 use crate::hooks::AppHooks;
 use crate::keys;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::links::LinkDialog;
 use crate::refusal::OpenRefusal;
 use crate::unlocking::UnlockingCore;
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_panels::SlidesShownOf;
 use typecore_commands::Command as SharedCommand;
 use typecore_commands::CoreCommand;
 
@@ -73,22 +69,10 @@ pub(crate) enum ViewerDialog {
     Password(PasswordForm),
     /// Whether to open the package named so although its integrity check fails.
     Unverified(String),
-    /// A dialog of the presentation's own, which its part holds ([`SlidesDialog`]).
+    /// A dialog of the product's own, which its part holds.
     Product,
     /// Whether to repair the damaged package named so as PowerPoint repairs it.
     Repair(String),
-}
-
-/// The dialogs of the presentation's own: what the core dialog host shows while
-/// [`ViewerDialog::Product`] is open.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum SlidesDialog {
-    /// A link pressed in a show ([`crate::links`]).
-    #[cfg(not(target_arch = "wasm32"))]
-    Link(LinkDialog),
-    /// The question when a show that drew ink ends: keep it in the presentation
-    /// ([`crate::inking`]).
-    KeepInk,
 }
 
 /// What a bar's button asks for.
@@ -250,7 +234,8 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn rebuild_problem(&self) -> Option<&Message> {
         let shown = self.shown.as_ref()?;
-        shown.built()?;
+        // A build stands while the snapshot holds the sites its elements were written at.
+        shown.sites()?;
         shown.problem()
     }
 
