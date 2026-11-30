@@ -455,7 +455,7 @@ impl Viewer {
         if self.app.language_choice.chosen().is_some() || !self.app.system_languages.is_empty() {
             self.apply_language();
         }
-        self.core().apply_recent_count();
+        self.apply_recent_count();
     }
 
     /// Shows the UI in the language chosen, else the system's.
@@ -499,7 +499,7 @@ impl Viewer {
         let motion = settings.motion != self.slides.settings.motion;
         let hidden = settings.show_hidden != self.slides.settings.show_hidden;
         self.slides.settings = settings;
-        self.core().apply_recent_count();
+        self.apply_recent_count();
         if motion {
             self.show_motion();
         }
@@ -524,12 +524,13 @@ impl Viewer {
     }
 }
 
-impl dyn AppHooks + '_ {
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub trait SettingsCore: AppHooks {
     /// Whether a show draws each step at its end and no transition: the settings say so, or
     /// they follow the system and the system asks for it. A system the app could not read
     /// plays them.
     #[must_use]
-    pub fn reduced_motion(&self) -> bool {
+    fn reduced_motion(&self) -> bool {
         match self.app_settings().motion() {
             Motion::Play => false,
             Motion::Reduce => true,
@@ -546,6 +547,8 @@ impl dyn AppHooks + '_ {
         }
     }
 }
+
+impl<H: AppHooks + ?Sized> SettingsCore for H {}
 
 impl App {
     /// The language the user chose, `None` for the system language.

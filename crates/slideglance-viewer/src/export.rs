@@ -395,7 +395,7 @@ impl Viewer {
             _ => host.defaults(),
         };
         self.app.export.stage = Stage::Idle;
-        let folder = self.core().export_start_folder(defaults.folder);
+        let folder = self.export_start_folder(defaults.folder);
         self.app
             .hosts
             .dialogs
@@ -420,7 +420,7 @@ impl Viewer {
             return;
         };
         self.app.export.stage = match end {
-            JobEnd::Done(left_out) => self.core().finished(run.form, left_out),
+            JobEnd::Done(left_out) => self.finished(run.form, left_out),
             JobEnd::Failed(cause) => Stage::Failed(Failed {
                 form: run.form,
                 cause,
@@ -433,7 +433,8 @@ impl Viewer {
     }
 }
 
-impl dyn AppHooks + '_ {
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait ExportCore: AppHooks {
     /// The folder the export dialog's location starts as: what the settings ask for (the
     /// last folder a PDF was saved in, the documents folder, or the folder the presentation's
     /// own folder is in), the folder `beside` names when the setting's folder is not known.
@@ -474,6 +475,8 @@ impl dyn AppHooks + '_ {
         })
     }
 }
+
+impl<H: AppHooks + ?Sized> ExportCore for H {}
 
 impl App {
     /// A copy of the presentation as it stands to export from another thread: the slides it

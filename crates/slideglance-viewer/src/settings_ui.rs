@@ -59,7 +59,7 @@ use typecore_commands::CoreCommand;
 
 /// What the user did on a page of the settings.
 #[derive(Clone, Debug, PartialEq)]
-enum Intent {
+pub(crate) enum Intent {
     /// Pressed 「설정」 in the narrow page's breadcrumb: the menu page again.
     Menu,
     /// Chose the display language, `None` for the system language.
@@ -184,11 +184,9 @@ impl Viewer {
                             Section::Show => {
                                 intents.extend(self.show_rows(ui).into_iter().map(Intent::Show));
                             }
-                            Section::Fonts => self.core_ref().font_rows(ui, &mut intents),
+                            Section::Fonts => self.font_rows(ui, &mut intents),
                             Section::PdfExport => self.pdf_rows(ui, &mut intents),
-                            Section::Accessibility => {
-                                self.core_ref().accessibility_rows(ui, &mut intents)
-                            }
+                            Section::Accessibility => self.accessibility_rows(ui, &mut intents),
                             Section::About => self.about_card(ui, look, &mut intents),
                         });
                     });
@@ -236,9 +234,9 @@ impl Viewer {
                 intents.push(Intent::Language(language));
             }
         });
-        self.core_ref().appearance_rows(ui, intents);
+        self.appearance_rows(ui, intents);
         #[cfg(not(target_arch = "wasm32"))]
-        self.core_ref().start_rows(ui, intents);
+        self.start_rows(ui, intents);
     }
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.
@@ -247,7 +245,7 @@ impl Viewer {
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
             #[cfg(not(target_arch = "wasm32"))]
-            self.core_ref().pdf_folder_row(ui, intents);
+            self.pdf_folder_row(ui, intents);
             let mut hidden = self.slides.settings.pdf_hidden;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN))
                 .description(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION))
@@ -256,7 +254,7 @@ impl Viewer {
                 intents.push(Intent::PdfHidden(hidden));
             }
             #[cfg(not(target_arch = "wasm32"))]
-            self.core_ref().pdf_open_row(ui, intents);
+            self.pdf_open_row(ui, intents);
         });
     }
 
@@ -369,7 +367,8 @@ impl Viewer {
     }
 }
 
-impl dyn AppHooks + '_ {
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait SettingsUiCore: AppHooks {
     /// 「일반 › 개인 설정」: 「어둡게 모드 끄기」, the group both apps draw.
     fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         if let Some(appearance) = AppearanceGroup::new(
@@ -465,7 +464,132 @@ impl dyn AppHooks + '_ {
             }
         });
     }
+
+    /// 「저장 위치」 (desktop): where the export dialog starts its location.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pdf_folder_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        use crate::keys::{
+            VIEWER_SETTINGS_PDF_FOLDER, VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION,
+            VIEWER_SETTINGS_PDF_FOLDER_BESIDE, VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS,
+            VIEWER_SETTINGS_PDF_FOLDER_LAST,
+        };
+
+        let (look, l10n) = (&self.app().look, &self.app().l10n);
+        let name = l10n.text(VIEWER_SETTINGS_PDF_FOLDER);
+        let options = vec![
+            (PdfFolder::Last, l10n.text(VIEWER_SETTINGS_PDF_FOLDER_LAST)),
+            (
+                PdfFolder::Documents,
+                l10n.text(VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS),
+            ),
+            (
+                PdfFolder::Beside,
+                l10n.text(VIEWER_SETTINGS_PDF_FOLDER_BESIDE),
+            ),
+        ];
+        let chosen = options
+            .iter()
+            .position(|(folder, _)| *folder == self.app_settings().pdf_folder())
+            .unwrap_or(0);
+        let (_, picked) = SettingRow::new(name.clone())
+            .description(l10n.text(VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION))
+            .show(ui, |ui| {
+                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+            });
+        if let Some(folder) = picked {
+            intents.push(Intent::PdfFolder(folder));
+        }
+    }
+
+    /// 「내보낸 뒤 파일 열기」 (desktop).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pdf_open_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        use crate::keys::VIEWER_SETTINGS_PDF_OPEN;
+
+        let mut open = self.app_settings().pdf_open();
+        SettingRow::new(self.app().l10n.text(VIEWER_SETTINGS_PDF_OPEN)).checkbox(
+            ui,
+            &self.app().look,
+            &mut open,
+        );
+        if open != self.app_settings().pdf_open() {
+            intents.push(Intent::PdfOpen(open));
+        }
+    }
+
+    /// 「시작」: what the viewer shows when it starts and the recent list (desktop).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        use crate::keys::{
+            VIEWER_SETTINGS_AUTO_APPLY, VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION,
+            VIEWER_SETTINGS_GROUP_START, VIEWER_SETTINGS_RECENT_CLEAR,
+            VIEWER_SETTINGS_RECENT_COUNT, VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION,
+            VIEWER_SETTINGS_STARTUP, VIEWER_SETTINGS_STARTUP_LAST,
+            VIEWER_SETTINGS_STARTUP_START_PAGE,
+        };
+        use crate::settings::RECENT_COUNTS;
+        use typecore_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
+
+        let (look, l10n) = (&self.app().look, &self.app().l10n);
+        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
+            let name = l10n.text(VIEWER_SETTINGS_STARTUP);
+            let options = vec![
+                (
+                    Startup::StartPage,
+                    l10n.text(VIEWER_SETTINGS_STARTUP_START_PAGE),
+                ),
+                (
+                    Startup::LastPresentation,
+                    l10n.text(VIEWER_SETTINGS_STARTUP_LAST),
+                ),
+            ];
+            let chosen = usize::from(self.app_settings().startup() == Startup::LastPresentation);
+            let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
+                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+            });
+            if let Some(startup) = picked {
+                intents.push(Intent::Startup(startup));
+            }
+            let name = l10n.text(VIEWER_SETTINGS_RECENT_COUNT);
+            let options: Vec<(usize, _)> = RECENT_COUNTS
+                .iter()
+                .map(|count| (*count, l10n.number(*count as f64, Some(0))))
+                .collect();
+            let chosen = RECENT_COUNTS
+                .iter()
+                .position(|count| *count == self.app_settings().recent_count())
+                .unwrap_or(0);
+            let (_, (picked, clear)) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION))
+                .show(ui, |ui| {
+                    let picked =
+                        Dropdown::new(look, name, options, chosen, NUMBER_DROPDOWN_WIDTH).show(ui);
+                    let clear = ui
+                        .add(Button::secondary(
+                            look,
+                            l10n.text(VIEWER_SETTINGS_RECENT_CLEAR),
+                        ))
+                        .clicked();
+                    (picked, clear)
+                });
+            if let Some(count) = picked {
+                intents.push(Intent::RecentCount(count));
+            }
+            if clear {
+                intents.push(Intent::ClearRecent);
+            }
+            let mut on = self.app_settings().auto_apply();
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_AUTO_APPLY))
+                .description(l10n.text(VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
+                .checkbox(ui, look, &mut on);
+            if on != self.app_settings().auto_apply() {
+                intents.push(Intent::AutoApply(on));
+            }
+        });
+    }
 }
+
+impl<H: AppHooks + ?Sized> SettingsUiCore for H {}
 
 impl App {
     /// The menu of the settings page with `chosen` chosen: the settings of this build, then,
@@ -629,129 +753,6 @@ pub(crate) struct Licenses {
 impl Licenses {
     fn release(&mut self) {
         *self = Licenses::default();
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl dyn AppHooks + '_ {
-    /// 「저장 위치」 (desktop): where the export dialog starts its location.
-    fn pdf_folder_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        use crate::keys::{
-            VIEWER_SETTINGS_PDF_FOLDER, VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION,
-            VIEWER_SETTINGS_PDF_FOLDER_BESIDE, VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS,
-            VIEWER_SETTINGS_PDF_FOLDER_LAST,
-        };
-
-        let (look, l10n) = (&self.app().look, &self.app().l10n);
-        let name = l10n.text(VIEWER_SETTINGS_PDF_FOLDER);
-        let options = vec![
-            (PdfFolder::Last, l10n.text(VIEWER_SETTINGS_PDF_FOLDER_LAST)),
-            (
-                PdfFolder::Documents,
-                l10n.text(VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS),
-            ),
-            (
-                PdfFolder::Beside,
-                l10n.text(VIEWER_SETTINGS_PDF_FOLDER_BESIDE),
-            ),
-        ];
-        let chosen = options
-            .iter()
-            .position(|(folder, _)| *folder == self.app_settings().pdf_folder())
-            .unwrap_or(0);
-        let (_, picked) = SettingRow::new(name.clone())
-            .description(l10n.text(VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION))
-            .show(ui, |ui| {
-                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
-            });
-        if let Some(folder) = picked {
-            intents.push(Intent::PdfFolder(folder));
-        }
-    }
-
-    /// 「내보낸 뒤 파일 열기」 (desktop).
-    fn pdf_open_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        use crate::keys::VIEWER_SETTINGS_PDF_OPEN;
-
-        let mut open = self.app_settings().pdf_open();
-        SettingRow::new(self.app().l10n.text(VIEWER_SETTINGS_PDF_OPEN)).checkbox(
-            ui,
-            &self.app().look,
-            &mut open,
-        );
-        if open != self.app_settings().pdf_open() {
-            intents.push(Intent::PdfOpen(open));
-        }
-    }
-
-    /// 「시작」: what the viewer shows when it starts and the recent list (desktop).
-    fn start_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        use crate::keys::{
-            VIEWER_SETTINGS_AUTO_APPLY, VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION,
-            VIEWER_SETTINGS_GROUP_START, VIEWER_SETTINGS_RECENT_CLEAR,
-            VIEWER_SETTINGS_RECENT_COUNT, VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION,
-            VIEWER_SETTINGS_STARTUP, VIEWER_SETTINGS_STARTUP_LAST,
-            VIEWER_SETTINGS_STARTUP_START_PAGE,
-        };
-        use crate::settings::RECENT_COUNTS;
-        use typecore_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
-
-        let (look, l10n) = (&self.app().look, &self.app().l10n);
-        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
-            let name = l10n.text(VIEWER_SETTINGS_STARTUP);
-            let options = vec![
-                (
-                    Startup::StartPage,
-                    l10n.text(VIEWER_SETTINGS_STARTUP_START_PAGE),
-                ),
-                (
-                    Startup::LastPresentation,
-                    l10n.text(VIEWER_SETTINGS_STARTUP_LAST),
-                ),
-            ];
-            let chosen = usize::from(self.app_settings().startup() == Startup::LastPresentation);
-            let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
-                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
-            });
-            if let Some(startup) = picked {
-                intents.push(Intent::Startup(startup));
-            }
-            let name = l10n.text(VIEWER_SETTINGS_RECENT_COUNT);
-            let options: Vec<(usize, _)> = RECENT_COUNTS
-                .iter()
-                .map(|count| (*count, l10n.number(*count as f64, Some(0))))
-                .collect();
-            let chosen = RECENT_COUNTS
-                .iter()
-                .position(|count| *count == self.app_settings().recent_count())
-                .unwrap_or(0);
-            let (_, (picked, clear)) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION))
-                .show(ui, |ui| {
-                    let picked =
-                        Dropdown::new(look, name, options, chosen, NUMBER_DROPDOWN_WIDTH).show(ui);
-                    let clear = ui
-                        .add(Button::secondary(
-                            look,
-                            l10n.text(VIEWER_SETTINGS_RECENT_CLEAR),
-                        ))
-                        .clicked();
-                    (picked, clear)
-                });
-            if let Some(count) = picked {
-                intents.push(Intent::RecentCount(count));
-            }
-            if clear {
-                intents.push(Intent::ClearRecent);
-            }
-            let mut on = self.app_settings().auto_apply();
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_AUTO_APPLY))
-                .description(l10n.text(VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
-                .checkbox(ui, look, &mut on);
-            if on != self.app_settings().auto_apply() {
-                intents.push(Intent::AutoApply(on));
-            }
-        });
     }
 }
 

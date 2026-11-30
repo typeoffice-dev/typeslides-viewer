@@ -95,7 +95,7 @@ pub mod media;
 mod normal;
 mod notes_pane;
 #[cfg(not(target_arch = "wasm32"))]
-mod opening;
+pub mod opening;
 mod pdf;
 mod phone;
 mod pptx_export;
@@ -176,6 +176,7 @@ use typecore_session::{Session, Snapshot};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
+use crate::form::FormCore;
 use crate::hooks::AppHooks;
 
 use crate::settings::{AppSettings, OpenView, OpenZoom, Section};
@@ -1234,7 +1235,7 @@ impl Viewer {
     /// moves a show to this frame's time, and runs the frame's keys.
     pub(crate) fn begin_frame(&mut self, ui: &mut Ui) {
         self.app.look.apply_once(ui.ctx());
-        self.core().read_form(ui.ctx());
+        self.read_form(ui.ctx());
         // The theme the settings choose; the system's is followed by egui frame by frame. A
         // switch repaints the chrome in the other palette and rebuilds nothing.
         apply_theme(ui.ctx(), self.slides.settings.appearance.dark());

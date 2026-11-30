@@ -8,13 +8,16 @@ use typecore_look::form::Form;
 use crate::App;
 use crate::hooks::AppHooks;
 
-impl dyn AppHooks + '_ {
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait FormCore: AppHooks {
     /// Reads the form from `ctx`'s window and hands it to the look's widgets.
-    pub(crate) fn read_form(&mut self, ctx: &Context) {
+    fn read_form(&mut self, ctx: &Context) {
         let status_bar = self.app_settings().status_bar();
         self.app_mut().window_form.read(ctx, status_bar);
     }
 }
+
+impl<H: AppHooks + ?Sized> FormCore for H {}
 
 impl App {
     /// Sets the size the orientation and the phone class are read from where it differs from

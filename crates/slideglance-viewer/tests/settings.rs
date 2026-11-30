@@ -11,7 +11,7 @@ use std::path::Path;
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, Theme, pos2, vec2};
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::hooks::AppHooks;
+use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};
 use slideglance_viewer::{Page, Viewer};
 use support::{deck_in, scratch, viewer_in};
@@ -413,7 +413,7 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     assert!(first.presentation().is_some());
 
     let mut start = viewer_with_about(&dir, &[]);
-    start.core().open_startup();
+    start.open_startup();
     assert!(
         start.presentation().is_none(),
         "the start page is the first value"
@@ -422,7 +422,7 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     let mut last = viewer_with_about(&dir, &[]);
     last.change_settings(|s| s.startup = Startup::LastPresentation);
     let mut next = viewer_with_about(&dir, &[]);
-    next.core().open_startup();
+    next.open_startup();
     support::opened(&mut next);
     assert!(
         next.presentation().is_some(),
@@ -434,7 +434,7 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     let empty = scratch("settings-startup-empty");
     let mut v = viewer_with_about(&empty, &[]);
     v.change_settings(|s| s.startup = Startup::LastPresentation);
-    v.core().open_startup();
+    v.open_startup();
     assert!(v.presentation().is_none());
     std::fs::remove_dir_all(&dir).unwrap();
     std::fs::remove_dir_all(&empty).unwrap();
