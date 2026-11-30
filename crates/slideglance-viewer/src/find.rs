@@ -51,14 +51,14 @@ impl Viewer {
     pub(crate) fn mark_hits(&mut self) {
         self.slides
             .deck_view
-            .mark(self.app.theme, self.slides.view.is_show());
+            .mark(self.slides.theme, self.slides.view.is_show());
     }
 
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.
     pub(crate) fn follow_theme(&mut self, ui: &Ui) {
         let theme: Theme = ui.ctx().theme();
-        if theme != self.app.theme {
-            self.app.theme = theme;
+        if theme != self.slides.theme {
+            self.slides.theme = theme;
             self.mark_hits();
         }
     }

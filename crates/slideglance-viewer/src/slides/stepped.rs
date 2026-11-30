@@ -129,8 +129,8 @@ impl Viewer {
         }
         // Faces that arrived while the slide shown waits for them are laid out in a build of the
         // slides wanted, which the rest does not wait for.
-        if self.app.faces_late && self.slides.frameless.drawing {
-            self.app.faces_late = false;
+        if self.slides.faces_late && self.slides.frameless.drawing {
+            self.slides.faces_late = false;
             self.rejump();
             ctx.request_repaint();
             return;
@@ -177,7 +177,7 @@ impl Viewer {
         }
         self.rebuilt(true);
         self.slides.frameless.completed = true;
-        if std::mem::take(&mut self.app.faces_late) {
+        if std::mem::take(&mut self.slides.faces_late) {
             self.faces_arrived();
         }
         ctx.request_repaint();
