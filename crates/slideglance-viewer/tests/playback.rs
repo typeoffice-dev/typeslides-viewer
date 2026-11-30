@@ -22,7 +22,6 @@ use egui::{
 use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_draw::Item;
 use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
@@ -39,6 +38,7 @@ use typecore_app::AppCore;
 use typecore_app::hosts::HostsCore;
 use typecore_app::settings::Motion;
 use typecore_app::settings::SettingsCore;
+use typecore_draw::Item;
 use typecore_l10n::Language;
 use typecore_look::pace::FALLBACK_INTERVAL;
 use typecore_package::deferred::PackageOrigin;

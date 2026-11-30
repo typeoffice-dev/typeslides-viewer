@@ -59,7 +59,7 @@ use egui::{
     Color32, ColorImage, Context, Pos2, Rect, Style, TextureHandle, TextureId, TextureOptions,
     Theme, Ui, pos2, vec2,
 };
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::Language;
 
 pub use fonts::{UiFonts, ui_fonts};

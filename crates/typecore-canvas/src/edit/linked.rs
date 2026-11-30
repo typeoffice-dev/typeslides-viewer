@@ -5,7 +5,7 @@
 //! deletion that reaches into one takes the whole run, which the owner then refuses with its
 //! reason. The overlay marks each run ([`crate::Overlay::linked`]).
 
-use slideglance_draw::NodeKey;
+use typecore_draw::NodeKey;
 use typecore_text::editing::{TextPos, TextSpan};
 
 /// What linked text is linked to, which picks its colour.

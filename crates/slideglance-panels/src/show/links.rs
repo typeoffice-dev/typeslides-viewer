@@ -12,8 +12,8 @@ use egui::Context;
 use egui::OpenUrl;
 
 use slideglance_canvas::DrawnSlide;
-use slideglance_draw::{Jump, Link, Run};
 use slideglance_render::boxes::links::{LinkArea, link_areas};
+use typecore_draw::{Jump, Link, Run};
 
 use typecore_panels::web_address::WebAddress;
 

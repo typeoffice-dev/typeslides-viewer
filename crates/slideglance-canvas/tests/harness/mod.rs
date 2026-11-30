@@ -12,11 +12,11 @@ use egui::{Area, Event, Id, Modifiers, Order, PointerButton, Pos2, Sense, Shape,
 use egui_kittest::Harness;
 use slideglance_canvas::{Canvas, CanvasState, DeckFonts, DrawnSlide, SlideCache, SlideDrawer};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_draw::{NodeKey, Rect};
 use slideglance_render::RenderOptions;
 use typecore_canvas::Answers;
 use typecore_canvas::SlideTransform;
 use typecore_canvas::{Intent, Mode, Overlay};
+use typecore_draw::{NodeKey, Rect};
 use typecore_session::Session;
 
 use crate::common::app_fonts;

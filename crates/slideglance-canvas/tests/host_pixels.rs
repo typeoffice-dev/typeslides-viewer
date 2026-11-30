@@ -74,7 +74,7 @@ fn pixels_are_what_the_screen_would_show_of_the_slide_at_that_width() {
     let mut other = SlideCache::default();
     let drawn = other.drawn(deck, 0, &fonts.options()).unwrap();
     let (w, _) = drawn.size();
-    let raster = slideglance_raster::render_cached(
+    let raster = typecore_raster::render_cached(
         &drawn.rendered.list,
         drawn.rendered.faces.as_slice(),
         320.0 / w,

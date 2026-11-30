@@ -18,8 +18,8 @@ typecore-lang.workspace = true
 typecore-package.workspace = true
 typecore-registry.workspace = true
 typecore-script.workspace = true
-slideglance-font.workspace = true
-slideglance-image.workspace = true
+typecore-font.workspace = true
+typecore-image.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 notify.workspace = true

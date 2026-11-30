@@ -5,11 +5,6 @@
 use std::sync::Arc;
 
 // The display list's picture item is renamed apart from the cache's slide picture.
-use slideglance_draw::Picture as ListPicture;
-use slideglance_draw::{
-    Affine, DisplayList, DrawError, ImageData, ImageId, Item, NodeKey, Point, Rect,
-};
-use slideglance_font::{DrawingFonts, FontFace};
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::{RenderOptions, Rendered, render_composing, render_slide};
@@ -19,6 +14,11 @@ use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing, PageSource};
 use typecore_canvas::reading::Reading;
 use typecore_canvas::surface::Surface;
 use typecore_canvas::transform::{Arrangement, PageBox};
+use typecore_draw::Picture as ListPicture;
+use typecore_draw::{
+    Affine, DisplayList, DrawError, ImageData, ImageId, Item, NodeKey, Point, Rect,
+};
+use typecore_font::{DrawingFonts, FontFace};
 use typecore_registry::part::PartKind;
 use typecore_render::boxes::edit::ElementGeometry;
 use typecore_render::boxes::text::SlideText;

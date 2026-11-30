@@ -14,12 +14,12 @@ use egui::{
     vec2,
 };
 use slideglance_doc::{ENTRY, read_folder};
-use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::frameless::FrameEvent;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use typecore_app::AppCore;
 use typecore_app::refusal::RefusalCore;
+use typecore_font::AppFonts;
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::Session;
 

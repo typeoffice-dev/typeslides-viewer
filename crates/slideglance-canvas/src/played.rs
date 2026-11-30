@@ -6,7 +6,7 @@
 //! provenance, and the groups the playback wraps around a moved one) are cut into runs. An
 //! element an effect of the slide targets is a layer of its own; the elements between two of
 //! them are one layer. Each layer is rasterised alone through the same backend
-//! (`slideglance_raster::render_items` over the whole list's face and image tables), cut to
+//! (`typecore_raster::render_items` over the whole list's face and image tables), cut to
 //! the pixels it covers and uploaded; the layers are drawn bottom first. A frame rasterises a
 //! layer only when its items differ from the ones its picture was drawn from, so on a step
 //! the still elements are drawn once and the moved ones once a frame in which they moved.
@@ -47,11 +47,6 @@ use egui::{
     Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Ui,
     Vec2, pos2,
 };
-use slideglance_color::{ResolvedColor, Rgb};
-use slideglance_draw::{
-    Affine, DisplayList, Fill, FillRule, GradientStop, ImageFormat, Item, Mask, MaskKind, Opacity,
-    Paint, Path, PathEl, PathItem, Point, Rect as SlideRect, Spread,
-};
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
     Animated, At, Frame, PlaybackError, Skipped, SlidePicture, SlideRedraw, SlideTimeline,
@@ -60,6 +55,11 @@ use slideglance_playback::{
 use slideglance_render::RenderOptions;
 #[cfg(not(target_arch = "wasm32"))]
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
+use typecore_color::{ResolvedColor, Rgb};
+use typecore_draw::{
+    Affine, DisplayList, Fill, FillRule, GradientStop, ImageFormat, Item, Mask, MaskKind, Opacity,
+    Paint, Path, PathEl, PathItem, Point, Rect as SlideRect, Spread,
+};
 
 use crate::layer_pixels::{Pixels, draw, image_of, over, upload, upload_image};
 use crate::slide_cache::SlideCache;
@@ -2318,7 +2318,7 @@ mod tests {
                 let (wrap, inner) = unwrap(incoming).expect("the incoming slide under its ramp");
                 assert!(wrap.ramp.is_some(), "the split's mask is a ramp");
                 // What the backend draws of the masked slide, and of its picture alone.
-                let masked = slideglance_raster::render_items(
+                let masked = typecore_raster::render_items(
                     list,
                     &[],
                     std::slice::from_ref(incoming),
@@ -2327,7 +2327,7 @@ mod tests {
                     54,
                 )
                 .unwrap();
-                let picture = slideglance_raster::render_items(
+                let picture = typecore_raster::render_items(
                     list,
                     &[],
                     std::slice::from_ref(&inner),

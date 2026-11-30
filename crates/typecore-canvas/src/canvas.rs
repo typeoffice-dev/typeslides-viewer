@@ -15,8 +15,8 @@ use egui::{
     PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId,
     Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
-use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
-use slideglance_raster::ImageCache;
+use typecore_draw::{Affine, NodeKey, Point, Rect as SlideRect};
+use typecore_raster::ImageCache;
 
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
 use crate::drag_tip::{self, TipLabels};

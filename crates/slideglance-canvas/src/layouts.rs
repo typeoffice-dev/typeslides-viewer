@@ -14,11 +14,11 @@ use std::sync::{Arc, Weak};
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_model::deck::{Deck, Layout, Master};
 use slideglance_model::schema::p;
-use slideglance_raster::ImageCache;
 use slideglance_render::{RenderOptions, render_layout, slide_size};
 use typecore_model::assets::AssetId;
 use typecore_model::relationship::{RelTarget, Relationship};
 use typecore_model::schema::a;
+use typecore_raster::ImageCache;
 
 use crate::slide_error::SlideError;
 use typecore_canvas::drawn::{picture_scale, pixels};
@@ -154,7 +154,7 @@ impl LayoutPictures {
         let key = (m.key.clone(), l.key.clone());
         let rendered = render_layout(deck, master, layout, options).map_err(CanvasError::Render)?;
         self.work.drawn += 1;
-        let raster = slideglance_raster::render_cached(
+        let raster = typecore_raster::render_cached(
             &rendered.list,
             rendered.faces.as_slice(),
             scale,

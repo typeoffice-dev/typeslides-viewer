@@ -7,7 +7,7 @@
 //! keeps words from being selected: reading is not editing.
 
 use egui::{Event, Key, Modifiers};
-use slideglance_draw::NodeKey;
+use typecore_draw::NodeKey;
 
 use super::{Drag, EditState, Intent, Trigger, Words, inside_element, linked, point};
 use crate::hit::{Answers, Target};

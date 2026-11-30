@@ -7,11 +7,11 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use egui::{Context, TextureId};
-use slideglance_font::DrawingFonts;
 use slideglance_model::deck::Deck;
 use slideglance_render::{RenderOptions, slide_size};
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::{Need, PageSource};
+use typecore_font::DrawingFonts;
 
 use crate::layouts::LayoutPictures;
 use crate::slide_drawn::{DrawSource, DrawnSlide, SlideDrawer, drawn_for};
@@ -62,7 +62,7 @@ impl SlideCache {
     }
 
     /// The picture of the slide at `index` drawn at `scale` device pixels a slide px
-    /// (`slideglance_raster::render`), or at the largest scale whose picture fits the
+    /// (`typecore_raster::render`), or at the largest scale whose picture fits the
     /// screen's largest texture, uploaded to `ctx`, and its size in pixels.
     ///
     /// # Errors

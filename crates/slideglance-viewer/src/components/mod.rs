@@ -42,7 +42,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 #[cfg(test)]
-use slideglance_font::{AppFonts, DirectorySource};
+use typecore_font::{AppFonts, DirectorySource};
 
 /// The app font set the crate's own kittests measure with, from `$SLIDEGLANCE_FONTS`.
 #[cfg(test)]

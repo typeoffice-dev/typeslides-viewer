@@ -6,13 +6,13 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use slideglance_color::{ResolvedColor, Rgb};
-use slideglance_draw::{
+use typecore_color::{ResolvedColor, Rgb};
+use typecore_draw::{
     Alpha, DisplayList, Fill, FillRule, Group, ImageData, Item, NodeKey, Paint, Path, PathItem,
     Rect as SlideRect,
 };
-use slideglance_font::{DrawingFonts, FontFace};
-use slideglance_raster::{ImageCache, render_cached};
+use typecore_font::{DrawingFonts, FontFace};
+use typecore_raster::{ImageCache, render_cached};
 use typecore_registry::part::PartKind;
 use typecore_render::boxes::ElementBox;
 use typecore_render::boxes::edit::ElementGeometry;

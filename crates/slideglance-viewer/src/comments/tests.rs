@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_session::Session;
 
 use std::sync::Arc;

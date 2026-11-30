@@ -14,11 +14,11 @@ use egui::{
     vec2,
 };
 use slideglance_doc::ENTRY;
-use slideglance_font::AppFonts;
 use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use typecore_app::AppCore;
 use typecore_app::refusal::RefusalCore;
+use typecore_font::AppFonts;
 use typecore_package::deferred::PackageOrigin;
 
 fn app() -> Arc<AppFonts> {

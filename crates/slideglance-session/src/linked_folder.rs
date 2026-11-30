@@ -22,8 +22,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use slideglance_font::AppFonts;
 use typecore_doc::DocError;
+use typecore_font::AppFonts;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 

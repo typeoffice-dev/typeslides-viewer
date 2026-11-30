@@ -10,8 +10,8 @@ mod harness;
 use egui::{Event, ImeEvent, Modifiers};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, off_words, state_of};
-use slideglance_draw::NodeKey;
 use typecore_canvas::{Intent, Mode};
+use typecore_draw::NodeKey;
 use typecore_text::editing::{TextPos, TextSpan};
 
 /// The shape stating no words.

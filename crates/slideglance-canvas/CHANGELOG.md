@@ -8,7 +8,7 @@ breaking change to it. Versions follow the workspace's.
 ### Added
 
 - `SlideCache::images`: the decoded pictures the canvas draws with, for an editor to seed a
-  picture whose pixels it made (`slideglance_raster::ImageCache::seed`).
+  picture whose pixels it made (`typecore_raster::ImageCache::seed`).
 - `CanvasError::Retouch` and `CanvasError::ImageTable`: a picture could not be drawn from the pixels
   edit mode was given for it. A match over `CanvasError` takes them.
 - `CanvasOutput::standing`: the picture shown stands in for the one being drawn (a picture of the slide

@@ -10,7 +10,7 @@
 //! items that can draw in the changed rows, and lays those rows over the box's texture; the
 //! rows above them are drawn by few items and thrown away.
 
-use slideglance_draw::{Affine, DisplayList, Group, Item, Rect as SlideRect};
+use typecore_draw::{Affine, DisplayList, Group, Item, Rect as SlideRect};
 
 use crate::reach::item_reach;
 

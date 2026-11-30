@@ -3,7 +3,7 @@
 
 use egui::layers::ShapeIdx;
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
-use slideglance_draw::{Point, Rect as SlideRect};
+use typecore_draw::{Point, Rect as SlideRect};
 
 /// The rounding of a mark whose radius is not given, in screen points.
 const DEFAULT_ROUNDING: f32 = 2.0;

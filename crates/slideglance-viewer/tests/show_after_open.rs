@@ -21,7 +21,6 @@ use egui::epaint::Shape;
 use egui::{Context, RawInput, Rect, TextureId, ViewportId, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
-use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_playback::Position;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::{View, Viewer};
@@ -29,6 +28,7 @@ use support::{deck_in, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::opening::OpeningCore;
 use typecore_doc::Files;
+use typecore_font::{AppFonts, ArrivingSource};
 use typecore_session::Session;
 
 /// How long a frame nobody asked for is waited for before the window counts as stalled: past

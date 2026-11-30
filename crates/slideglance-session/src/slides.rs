@@ -24,9 +24,9 @@ use typecore_session::Session;
 use typecore_session::Use;
 
 use slideglance_doc::{ChangeWork, ImportForm, ImportOptions, SlideKeys, import_pptx_deferred};
-use slideglance_font::AppFonts;
 use typecore_doc::DocError;
 use typecore_doc::{Files, Sources};
+use typecore_font::AppFonts;
 use typecore_model::assets::ASSET_BUDGET;
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;

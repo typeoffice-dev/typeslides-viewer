@@ -7,7 +7,7 @@
 //! the same path at 35 %.
 //!
 //! **Determinism.** The paths are filled by `vello_cpu` at its scalar level, single-threaded,
-//! as `slideglance-raster` draws pages, and the arcs of the path data become curves through
+//! as `typecore-raster` draws pages, and the arcs of the path data become curves through
 //! the workspace's `kurbo`, which computes with `libm`: the same icon gives the same pixels on
 //! the desktop and in wasm32.
 //!
@@ -178,7 +178,7 @@ pub fn rasterize(icon: Icon, size: IconSize, scale: Scale) -> Result<IconMask, I
     let grid = f64::from(tree.size().width());
     let fit = Affine::scale(f64::from(side) / grid);
     let settings = RenderSettings {
-        // The scalar level on every target, as slideglance-raster draws: the SIMD level a
+        // The scalar level on every target, as typecore-raster draws: the SIMD level a
         // machine detects may round differently.
         level: Level::fallback(),
         num_threads: 0,

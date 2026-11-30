@@ -4,11 +4,11 @@
 use std::sync::Arc;
 
 use slideglance_doc::{DeckEmbedded, DeckFiles, LayoutFailure};
-use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use typecore_canvas::fonts::FontChain;
 use typecore_doc::DeckFaces;
+use typecore_font::AppFonts;
 use typecore_model::linked::LinkedSource;
 use typecore_render::UiLanguage;
 use typecore_text::LayoutMemo;

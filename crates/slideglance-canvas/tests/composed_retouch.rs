@@ -12,12 +12,12 @@ use egui::vec2;
 use screen::{SCREEN_LEVELS, app, deck_files, differing, screen};
 use slideglance_canvas::{DeckFonts, DrawnSlide, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_draw::{Alpha, ImageData, Item, NodeKey, Rect as SlideRect};
-use slideglance_image::corrections::{Corrections, correct_file, encode_png};
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::{PageDrawing, Retouched, Zoom};
 use typecore_doc::Files;
+use typecore_draw::{Alpha, ImageData, Item, NodeKey, Rect as SlideRect};
+use typecore_image::corrections::{Corrections, correct_file, encode_png};
 use typecore_session::Session;
 
 const FILE: &str = "slides/bodies.tsx";

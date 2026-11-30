@@ -38,7 +38,6 @@ use std::fmt::Debug;
 #[cfg(not(target_os = "macos"))]
 use std::marker::PhantomData;
 
-use slideglance_font::{AppFonts, InstalledFonts};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::font_store::FontStore;
@@ -50,6 +49,7 @@ use typecore_app::windows::WindowRequest;
 use typecore_app::windows::{OpenIn, OpenWindow, next_window, open_in};
 use typecore_apphost::recent::RecentEntry;
 use typecore_commands::Command;
+use typecore_font::{AppFonts, InstalledFonts};
 use typecore_l10n::Key;
 use typecore_l10n::Language;
 #[cfg(target_os = "macos")]

@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_font::{AppFonts, app_font_files, app_font_groups};
 use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::resources;
@@ -28,6 +27,7 @@ use typecore_app::opening::OpeningCore;
 use typecore_app::settings::Section;
 use typecore_commands::CoreCommand;
 use typecore_doc::UnreadReason;
+use typecore_font::{AppFonts, app_font_files, app_font_groups};
 use typecore_l10n::{Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);

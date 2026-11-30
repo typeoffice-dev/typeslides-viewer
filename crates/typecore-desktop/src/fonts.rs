@@ -19,11 +19,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use slideglance_font::{AppFonts, InstalledFonts};
 use typecore_app::font_store::{FETCHED_FOLDER, FontStore};
 use typecore_app::keys::{VIEWER_FONTS_NO_FACE, VIEWER_FONTS_UNREAD};
 use typecore_apphost::app_data::AppData;
 use typecore_apphost::identity::AppIdentity;
+use typecore_font::{AppFonts, InstalledFonts};
 use typecore_l10n::{Key, Message};
 
 /// The folder of the app font set: the one `env` names (the product's environment variable),

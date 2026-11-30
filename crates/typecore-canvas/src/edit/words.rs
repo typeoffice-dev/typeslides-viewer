@@ -14,7 +14,7 @@
 //! history for each.
 
 use egui::{Event, ImeEvent, Key, Modifiers};
-use slideglance_draw::NodeKey;
+use typecore_draw::NodeKey;
 use typecore_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };

@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::ENTRY;
 use slideglance_doc::read_folder;
-use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::{Viewer, keys};
 use typecore_app::AppCore;
 use typecore_doc::Files;
+use typecore_font::{AppFonts, ArrivingSource};
 use typecore_l10n::Key;
 use typecore_session::Session;
 

@@ -7,8 +7,8 @@ use egui::{
     Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, TextFormat, Theme, Ui, Vec2,
     WidgetInfo, pos2, vec2,
 };
-use slideglance_draw::Rect as SlideRect;
 use typecore_canvas::Highlight;
+use typecore_draw::Rect as SlideRect;
 use typecore_l10n::ScreenText;
 use typecore_look::Look;
 use typecore_look::fonts::bold;

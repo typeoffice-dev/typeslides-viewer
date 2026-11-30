@@ -18,9 +18,9 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use slideglance_font::AppFonts;
 use typecore_doc::DocError;
 use typecore_doc::Files;
+use typecore_font::AppFonts;
 use typecore_l10n::{Args, Key, Message};
 use typecore_package::ReadLimits;
 use typecore_package::Unlocking;

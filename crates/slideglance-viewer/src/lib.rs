@@ -5,7 +5,7 @@
 //! slide sorter (every slide as a picture in a grid), reading view (the slides one by one in
 //! the window), slide show (the slides one by one on the whole screen) and presenter view
 //! (the slide shown, the next one, the notes and the time the show has run). A show skips
-//! the slides the deck hides. The whole deck exports to PDF through `slideglance-pdf`
+//! the slides the deck hides. The whole deck exports to PDF through `typecore-pdf`
 //! ([`Viewer::export_pdf`]).
 //!
 //! Every view draws its slides through the one canvas state, so they share one bound
@@ -127,13 +127,11 @@ use typecore_session::Opener;
 use egui::{Context, Event, Theme, Ui};
 use slideglance_canvas::{CanvasState, Skipped};
 use slideglance_doc::folder_faces_changed;
-use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_panels::SlidesShownOf;
 use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{LinkedShows, Replay};
 use slideglance_panels::{DeckView, Panel, shown_in_show};
-use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
 #[cfg(not(target_arch = "wasm32"))]
@@ -142,6 +140,7 @@ use typecore_canvas::CanvasError;
 use typecore_canvas::Zoom;
 use typecore_doc::DocError;
 use typecore_doc::FolderFace;
+use typecore_font::AppFonts;
 use typecore_l10n::{FALLBACK, Localizer, Message, Resources};
 use typecore_look::gesture::{DoublePressReader, SwipeReader};
 use typecore_look::wheel::WheelPager;
@@ -150,6 +149,7 @@ use typecore_package::Unlocking;
 use typecore_panels::comments::CommentsPane;
 use typecore_panels::shown::Shown;
 use typecore_panels::web_address;
+use typecore_pdf::PdfOutput;
 use typecore_render::UiLanguage;
 use typecore_session::Session;
 

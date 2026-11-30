@@ -12,10 +12,10 @@ use egui_kittest::Harness;
 use image::RgbaImage;
 use slideglance_canvas::{Canvas, CanvasState, DeckFonts, SlideDrawer, slide_layout};
 use slideglance_doc::{DeckModel, ENTRY, read_folder};
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
 use typecore_canvas::{EditState, Mode, SlideLayout, Words, Zoom};
 use typecore_doc::Files;
+use typecore_font::{AppFonts, DirectorySource};
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;
 

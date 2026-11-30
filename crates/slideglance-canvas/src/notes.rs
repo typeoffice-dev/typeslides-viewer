@@ -165,7 +165,7 @@ impl NotesCache {
             return Ok((p.texture.id(), p.size));
         }
         let drawn = self.drawn(deck, index, pane, options)?;
-        let raster = slideglance_raster::render_cached(
+        let raster = typecore_raster::render_cached(
             &drawn.rendered.list,
             drawn.rendered.faces.as_slice(),
             scale,

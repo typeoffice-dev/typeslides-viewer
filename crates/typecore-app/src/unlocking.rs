@@ -37,8 +37,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::Context;
-use slideglance_font::AppFonts;
 use typecore_doc::DocError;
+use typecore_font::AppFonts;
 use typecore_look::widgets::{DialogOutcome, MessageKind};
 use typecore_package::Question;
 use typecore_package::ReadLimits;

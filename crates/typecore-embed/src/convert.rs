@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use js_sys::{Array, Error, Object, Reflect};
-use slideglance_font::HostedFace;
 use typecore_app::online_video::OnlineVideo;
+use typecore_font::HostedFace;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 

@@ -58,7 +58,7 @@ use crate::font_fetch::FontDownloads;
 use crate::font_report::FontReport;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_font::InstalledSeen;
+use typecore_font::InstalledSeen;
 
 pub mod about;
 pub mod app_data;
@@ -225,7 +225,7 @@ pub struct App {
     /// The page drawn over the view.
     page: Option<Page>,
     /// Where the last frame drew a field that takes text, in points.
-    // The page boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    // The page boxes take `Rect` (typecore-draw) in this file; the screen's is egui's.
     text_field: Option<Rect>,
     /// What 「열기」 asked the app's open dialog for since the app last looked.
     open_requested: Option<dispatch::OpenRequest>,
@@ -403,7 +403,7 @@ impl App {
     /// touch screen's app reads to give its text input the keyboard within the tap that lands
     /// on it, which its system requires before it shows the on-screen keyboard.
     #[must_use]
-    // The page boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    // The page boxes take `Rect` (typecore-draw) in this file; the screen's is egui's.
     pub fn text_field(&self) -> Option<Rect> {
         self.text_field
     }

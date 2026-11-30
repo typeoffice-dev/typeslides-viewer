@@ -16,10 +16,10 @@ use harness::{
     click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
 };
 use slideglance_canvas::SlideCache;
-use slideglance_draw::Rect;
 use typecore_canvas::Answers;
 use typecore_canvas::{Editing, Intent, Mode, Overlay};
 use typecore_canvas::{SlideTransform, Zoom};
+use typecore_draw::Rect;
 
 fn centre(t: &SlideTransform, r: Rect) -> Pos2 {
     t.to_screen(r.x + r.width / 2.0, r.y + r.height / 2.0)

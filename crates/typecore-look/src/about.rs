@@ -154,7 +154,7 @@ mod tests {
             version: "0.9.1",
             license: "MIT",
             used_by: UsedBy::Crates {
-                names: &["slideglance-layout"],
+                names: &["typecore-layout"],
                 more: 0,
             },
             text: Some(0),

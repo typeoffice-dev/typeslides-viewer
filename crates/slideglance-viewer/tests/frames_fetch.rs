@@ -28,7 +28,6 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Role, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_font::AppFonts;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::View;
 use slideglance_viewer::Viewer;
@@ -50,6 +49,7 @@ use typecore_app::keys::{
 use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::RefusalCore;
 use typecore_app::settings::Section;
+use typecore_font::AppFonts;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

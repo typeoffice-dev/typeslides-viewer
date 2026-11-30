@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use slideglance_font::{AppFonts, DirectorySource};
+use typecore_font::{AppFonts, DirectorySource};
 
 /// The app font set under `$SLIDEGLANCE_FONTS` (`scripts/fetch-fonts.py` in
 /// `slideglance-builder` fetches it). A layout refuses a set that reads no face, so a missing

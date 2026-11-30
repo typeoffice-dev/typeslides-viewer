@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use egui::{Rect, Theme, vec2};
 use egui_kittest::Harness;
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Look;
 use typecore_look::icons::Icon;

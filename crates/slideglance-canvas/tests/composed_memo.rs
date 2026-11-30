@@ -16,14 +16,14 @@ use slideglance_canvas::{
     CanvasState, DeckFonts, DrawnSlide, SlideCache, SlideDrawer, slide_layout,
 };
 use slideglance_doc::{DeckModel, ENTRY};
-use slideglance_draw::NodeKey;
-use slideglance_font::{AppFonts, ArrivingSource};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::{
     Answers, Composition, DrawnFor, EditState, PageDrawer, PageDrawing, SlideLayout, Words, Zoom,
 };
+use typecore_draw::NodeKey;
+use typecore_font::{AppFonts, ArrivingSource};
 use typecore_render::element_style::Composing;
 use typecore_render::text::Composed;
 use typecore_session::Session;

@@ -52,6 +52,6 @@ disallowed-methods = [
     { path = "f32::powf", reason = "transcendental results differ by target: call libm" },
     { path = "f32::cbrt", reason = "transcendental results differ by target: call libm" },
     { path = "f32::hypot", reason = "transcendental results differ by target: call libm" },
-    { path = "f64::powi", reason = "folded with one rounding in an optimised build only: call slideglance_units::float::det_powi" },
+    { path = "f64::powi", reason = "folded with one rounding in an optimised build only: call typecore_units::float::det_powi" },
     { path = "f32::powi", reason = "folded with one rounding in an optimised build only: multiply in a fixed order" },
 ]

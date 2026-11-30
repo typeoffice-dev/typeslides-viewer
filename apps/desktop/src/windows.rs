@@ -16,7 +16,6 @@ use eframe::egui::{
     Context, FullOutput, RawInput, Rect, ViewportBuilder, ViewportEvent, ViewportId, ViewportInfo,
     pos2, vec2,
 };
-use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_viewer::VIEWER;
 use slideglance_viewer::Viewer;
 use typecore_app::font_store::FontStore;
@@ -26,6 +25,7 @@ use typecore_app::window_place::{Display, Place, WindowPlaces};
 use typecore_apphost::app_data::AppData;
 use typecore_apphost::recent::RecentList;
 use typecore_desktop::host::{Host, MenuSlot, Placement, Seams};
+use typecore_font::{AppFonts, DirectorySource};
 
 use crate::desktop;
 use crate::seams::{self, ViewerDesktop};

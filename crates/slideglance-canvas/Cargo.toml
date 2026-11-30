@@ -18,18 +18,18 @@ typecore-model.workspace = true
 slideglance-model.workspace = true
 slideglance-doc.workspace = true
 typecore-doc.workspace = true
-slideglance-font.workspace = true
-slideglance-draw.workspace = true
-slideglance-color.workspace = true
+typecore-font.workspace = true
+typecore-draw.workspace = true
+typecore-color.workspace = true
 slideglance-render.workspace = true
-slideglance-raster.workspace = true
+typecore-raster.workspace = true
 slideglance-playback.workspace = true
 typecore-text.workspace = true
 slideglance-text.workspace = true
-slideglance-layout.workspace = true
+typecore-layout.workspace = true
 slideglance-registry.workspace = true
 typecore-registry.workspace = true
-slideglance-units.workspace = true
+typecore-units.workspace = true
 egui.workspace = true
 libm.workspace = true
 
@@ -39,6 +39,6 @@ sysinfo.workspace = true
 [dev-dependencies]
 slideglance-session.workspace = true
 typecore-session.workspace = true
-slideglance-image.workspace = true
+typecore-image.workspace = true
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 image.workspace = true

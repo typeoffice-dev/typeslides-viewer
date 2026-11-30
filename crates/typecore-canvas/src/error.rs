@@ -4,8 +4,8 @@ use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 
-use slideglance_draw::DrawError;
-use slideglance_raster::RasterError;
+use typecore_draw::DrawError;
+use typecore_raster::RasterError;
 use typecore_render::RenderError;
 use typecore_render::merge::MergeError;
 

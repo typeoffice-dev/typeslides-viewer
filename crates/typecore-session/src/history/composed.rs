@@ -19,7 +19,7 @@
 use std::ops::Range;
 use std::time::Duration;
 
-use slideglance_font::is_hangul_codepoint;
+use typecore_font::is_hangul_codepoint;
 
 use super::{Change, Entry, History, Origin, Run, TYPING_PAUSE};
 use crate::patch::SourcePatch;

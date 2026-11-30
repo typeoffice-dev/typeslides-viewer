@@ -18,7 +18,7 @@
 
 use std::collections::BTreeMap;
 
-use slideglance_draw::{Affine, Point, Rect};
+use typecore_draw::{Affine, Point, Rect};
 use typecore_model::element::ElementKind;
 use typecore_render::boxes::edit::{ElementFrame, ElementGeometry};
 

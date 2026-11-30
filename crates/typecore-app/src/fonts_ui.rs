@@ -12,8 +12,8 @@
 use std::sync::Arc;
 
 use egui::{Context, Rect, Response, Ui};
-use slideglance_font::WaitingGroup;
 use typecore_canvas::CanvasError;
+use typecore_font::WaitingGroup;
 use typecore_l10n::{Args, Key, Localizer, Message};
 use typecore_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, StatusSegment, StatusState, Tone,
@@ -200,7 +200,7 @@ fn page_numbers(pages: &[usize]) -> String {
 impl App {
     /// Reads the app font set through `store`, which holds the essential groups and keeps
     /// the groups fetched on confirmation ([`crate::font_store`]); the app makes its
-    /// [`slideglance_font::AppFonts`] over the same store ([`App::set_app_fonts`]).
+    /// [`typecore_font::AppFonts`] over the same store ([`App::set_app_fonts`]).
     pub fn set_font_store(&mut self, store: FontStore) {
         self.font_downloads.set_store(store);
     }

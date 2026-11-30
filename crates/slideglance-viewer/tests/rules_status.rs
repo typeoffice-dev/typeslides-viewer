@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use egui::{Pos2, Rect, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_font::InstalledFonts;
 use slideglance_viewer::EDITOR_PROGRAM;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, fonts_with, framed, hold_lock, installed_in, scratch, settle, viewer_in};
@@ -22,6 +21,7 @@ use typecore_app::keys::{
 };
 use typecore_app::normal::writer_message;
 use typecore_app::opening::OpeningCore;
+use typecore_font::InstalledFonts;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

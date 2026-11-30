@@ -15,11 +15,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Event, Ui};
-use slideglance_font::AppFonts;
 use typecore_apphost::recent::RecentKind;
 use typecore_commands::{Command, CommandSpec};
 use typecore_doc::DocError;
 use typecore_doc::Files;
+use typecore_font::AppFonts;
 use typecore_package::deferred::PackageOrigin;
 use typecore_package::{ReadLimits, Unlocking};
 use typecore_registry::BuildProgress;

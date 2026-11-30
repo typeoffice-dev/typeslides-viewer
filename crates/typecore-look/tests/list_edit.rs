@@ -11,7 +11,7 @@ use std::sync::Arc;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Language, ScreenText};
 use typecore_look::Look;
 use typecore_look::widgets::{

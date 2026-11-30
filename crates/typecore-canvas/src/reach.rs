@@ -4,7 +4,7 @@
 //! Bound: a raster target is the reach of its items, never past the target it is cut from: a
 //! filter's reach is its region, past which it draws nothing.
 
-use slideglance_draw::{Affine, Item, Rect as SlideRect};
+use typecore_draw::{Affine, Item, Rect as SlideRect};
 
 /// A box of a target's device pixels: left, top, right and bottom, the last two past it.
 pub type PixelBox = [usize; 4];
@@ -161,8 +161,8 @@ fn intersect(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_color::{ResolvedColor, Rgb};
-    use slideglance_draw::{
+    use typecore_color::{ResolvedColor, Rgb};
+    use typecore_draw::{
         Fill, FillRule, Filter, Group, Input as FilterInput, Paint, Path, PathItem, Primitive,
     };
 

@@ -40,8 +40,8 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use egui::{Event, ImeEvent, Key, Modifiers};
-use slideglance_draw::{ImageData, NodeKey, Point, Rect};
-use slideglance_layout::Axis;
+use typecore_draw::{ImageData, NodeKey, Point, Rect};
+use typecore_layout::Axis;
 use typecore_model::element::{ElementKind, Locks};
 use typecore_render::boxes::ElementBox;
 use typecore_render::boxes::edit::ElementFrame;

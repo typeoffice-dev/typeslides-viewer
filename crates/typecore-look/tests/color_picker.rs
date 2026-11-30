@@ -18,7 +18,7 @@ use egui::{
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, TestRenderer};
 use image::RgbaImage;
-use slideglance_font::AppFonts;
+use typecore_font::AppFonts;
 use typecore_l10n::{Key as MessageKey, Language, Localizer};
 use typecore_look::widgets::{ColorPicker, PickerAnswer, PickerState};
 use typecore_look::{Look, keys};

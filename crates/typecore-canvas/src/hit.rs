@@ -18,7 +18,7 @@
 //! (`typecore_render::boxes::edit::hits`), the topmost first; which of a group's members
 //! or the group itself is selected is edit mode's choice (`EditState::press`).
 
-use slideglance_draw::{NodeKey, Point};
+use typecore_draw::{NodeKey, Point};
 use typecore_render::boxes::edit::{ElementGeometry, HitRule, PlacedSite, hits};
 use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_at};

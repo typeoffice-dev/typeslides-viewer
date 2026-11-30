@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::Context;
-use slideglance_draw::{Jump, Link};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use slideglance_panels::show::link_dialog::{LinkDialog, link_body_ui, link_spec};
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,6 +25,7 @@ use slideglance_panels::show::link_dialog::{dialog_for, refused};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_panels::show::link_target::{plays, unasked};
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
+use typecore_draw::{Jump, Link};
 #[cfg(target_arch = "wasm32")]
 use typecore_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
@@ -299,7 +299,7 @@ mod tests {
     use egui::{OutputCommand, RawInput};
 
     use super::*;
-    use slideglance_draw::Run;
+    use typecore_draw::Run;
 
     use crate::web_address::WebAddress;
 

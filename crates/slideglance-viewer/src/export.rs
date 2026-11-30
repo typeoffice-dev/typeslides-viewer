@@ -6,7 +6,6 @@ use egui::Context;
 use slideglance_canvas::DeckFonts;
 use slideglance_model::deck::Deck;
 use slideglance_panels::SlidesShownOf;
-use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 use slideglance_session::pdf_file_name;
 use std::path::Path;
 use std::sync::Arc;
@@ -25,6 +24,7 @@ use typecore_app::hosts::ExportDialog;
 use typecore_app::hosts::ViewerDialog;
 use typecore_app::jobs::{self, JobControl};
 use typecore_panels::shown::Shown;
+use typecore_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 
 impl Viewer {
     /// Opens the export dialog; the one-step export without a host

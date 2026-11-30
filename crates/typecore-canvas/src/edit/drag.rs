@@ -6,7 +6,7 @@
 use std::slice;
 
 use egui::Modifiers;
-use slideglance_draw::{Affine, NodeKey, Point, Rect};
+use typecore_draw::{Affine, NodeKey, Point, Rect};
 use typecore_render::boxes::edit::{ElementFrame, ElementGeometry, OutlinePart};
 
 use super::grid::{bounds_of, snaps_frame};

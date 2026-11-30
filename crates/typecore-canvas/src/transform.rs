@@ -2,7 +2,7 @@
 //! drawing, hit tests and the caret all go through.
 
 use egui::{Pos2, Rect, Vec2, vec2};
-use slideglance_draw::Rect as SlideRect;
+use typecore_draw::Rect as SlideRect;
 
 /// How large the canvas shows its page.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

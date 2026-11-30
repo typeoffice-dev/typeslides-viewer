@@ -18,7 +18,7 @@ use slideglance_session::SlidesSession;
 use egui_kittest::kittest::{NodeT, Queryable};
 use typecore_l10n::Language;
 
-use slideglance_pdf::{PdfError, Undrawn, UndrawnKind};
+use typecore_pdf::{PdfError, Undrawn, UndrawnKind};
 
 use super::left_out;
 use crate::commands::Command;

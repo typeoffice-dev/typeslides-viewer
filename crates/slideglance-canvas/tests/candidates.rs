@@ -14,10 +14,10 @@ mod harness;
 use egui::{Event, ImeEvent, Modifiers, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use harness::{State, click, edit_drawing, elements, harness_dense, state_of};
-use slideglance_draw::{NodeKey, Rect as SlideRect};
 use typecore_canvas::Answers;
 use typecore_canvas::Zoom;
 use typecore_canvas::{Intent, Mode};
+use typecore_draw::{NodeKey, Rect as SlideRect};
 
 /// A slide px is 1/96 in; a centimetre is 96 / 2.54 px.
 const PX_PER_CM: f64 = 96.0 / 2.54;

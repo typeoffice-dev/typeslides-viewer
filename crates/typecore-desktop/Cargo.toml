@@ -25,7 +25,7 @@ eframe.workspace = true
 log.workspace = true
 rfd.workspace = true
 notify.workspace = true
-slideglance-font.workspace = true
+typecore-font.workspace = true
 typecore-apphost.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

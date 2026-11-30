@@ -1,5 +1,5 @@
 //! Where a dragged element would go in the page's layout, read off the tree the build laid
-//! out (`slideglance_layout::Laid`): the container under the pointer, the place among its
+//! out (`typecore_layout::Laid`): the container under the pointer, the place among its
 //! children or the grid cell an element would take there, and the sibling an arrow key swaps
 //! a layout item with.
 //!
@@ -11,10 +11,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_draw::{NodeKey, Point, Rect};
-use slideglance_layout::{Arrangement, Axis, Frame, Laid};
-use slideglance_units::{DEFAULT_DPI, EMU_PER_INCH};
+use typecore_draw::{NodeKey, Point, Rect};
+use typecore_layout::{Arrangement, Axis, Frame, Laid};
 use typecore_registry::layout::PlanKey;
+use typecore_units::{DEFAULT_DPI, EMU_PER_INCH};
 
 /// EMU in a page px.
 const EMU_PER_PX: f64 = EMU_PER_INCH as f64 / DEFAULT_DPI as f64;
