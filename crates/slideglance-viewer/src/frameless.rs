@@ -10,7 +10,7 @@
 //! the grid of all slides) are never enabled in a frameless viewer ([`is_frame_command`]).
 //! What a command cannot carry (a number, a text) is an argument of the call ([`CallArgs`]).
 //!
-//! A frame ends with [`Viewer::take_events`]: the changes of the values a host reads
+//! A frame ends with [`App::take_events`]: the changes of the values a host reads
 //! ([`FrameState`], as one `state` event naming the fields that changed), the questions the
 //! viewer's dialogs would ask ([`Prompt`], answered through the same call), the refusal of an
 //! open, and a request to open ([`FrameEvent`]). One edit adds the comparison of a fixed number
@@ -53,6 +53,7 @@ use typecore_render::RenderError;
 
 pub(crate) use state::Skipped;
 
+use crate::App;
 use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::font_fetch::After;
@@ -552,19 +553,6 @@ impl Viewer {
         }
     }
 
-    /// Lets a frameless viewer open the web addresses links name, as the framed viewer does
-    /// (`links: "open"`), or leaves them to the host, which is told by a `link` event either way
-    /// (`links: "host"`, the default).
-    pub fn set_links_open(&mut self, open: bool) {
-        self.app.frame.links_open = open;
-    }
-
-    /// Whether the viewer is frameless.
-    #[must_use]
-    pub fn is_frameless(&self) -> bool {
-        self.app.frame.on
-    }
-
     /// Runs the command whose identifier in the command table is `id`, or answers the question
     /// a prompt asks (`answer-password`, `answer-integrity`, `answer-repair`, `answer-keep-ink`,
     /// `answer-fonts`, `cancel`).
@@ -626,29 +614,10 @@ impl Viewer {
         Ok(())
     }
 
-    /// Whether the pointer stays visible over a show while it rests (it hides after the time
-    /// the viewer's show hides its bars in, by default).
-    pub fn set_pointer_kept(&mut self, kept: bool) {
-        self.app.frame.keep_pointer = kept;
-    }
-
     /// Ends the show because the browser left full screen.
     pub fn end_show_for_fullscreen(&mut self) {
         self.app.frame.end_reason = Some(ShowEnd::Fullscreen);
         self.end_show();
-    }
-
-    /// Tells the host that the browser went into or left full screen, or refused to.
-    pub fn report_fullscreen(&mut self, on: bool, refused: bool) {
-        self.app.frame.push(FrameEvent::Fullscreen { on, refused });
-    }
-
-    /// Tells the host something happened to the media player `id` (`media/<slide>/<shape id>`,
-    /// as in the state's media): `phase` is `"blocked"`, `"unplayable"` or `"error"`.
-    pub fn report_media(&mut self, phase: &'static str, id: String) {
-        self.app
-            .frame
-            .push(FrameEvent::Media(MediaEvent { phase, id }));
     }
 
     /// What a presenter's pane reads of the show now: where it stands, what the next press
@@ -701,15 +670,9 @@ impl Viewer {
 
     /// Whether the PDF of the presentation can be made now. When the presentation needs font
     /// groups that were not fetched, the viewer asks first (a `fonts` prompt) and this answers
-    /// `false`; once the question is answered [`Viewer::take_pdf_ready`] says the host may go on.
+    /// `false`; once the question is answered [`App::take_pdf_ready`] says the host may go on.
     pub fn begin_pdf(&mut self) -> bool {
         !self.ask_fonts_before(After::Pdf)
-    }
-
-    /// Whether the question before a PDF export was answered since the last call: the host that
-    /// waited for it makes the PDF ([`Viewer::export_pdf`]) now.
-    pub fn take_pdf_ready(&mut self) -> bool {
-        std::mem::take(&mut self.app.frame.pdf_ready)
     }
 
     /// How many steps the slide the show stands on has; 0 with no show or on its end screen.
@@ -721,11 +684,6 @@ impl Viewer {
             return 0;
         };
         show.steps(&built.deck).unwrap_or(0)
-    }
-
-    /// Takes the events of the frames since the last call, oldest first.
-    pub fn take_events(&mut self) -> Vec<FrameEvent> {
-        self.app.frame.events.drain(..).collect()
     }
 
     /// Draws the slide area alone, in the view the viewer is in, and collects the frame's
@@ -804,6 +762,49 @@ impl Viewer {
                 state: Box::new(state),
             });
         }
+    }
+}
+
+impl App {
+    /// Lets a frameless viewer open the web addresses links name, as the framed viewer does
+    /// (`links: "open"`), or leaves them to the host, which is told by a `link` event either way
+    /// (`links: "host"`, the default).
+    pub fn set_links_open(&mut self, open: bool) {
+        self.frame.links_open = open;
+    }
+
+    /// Whether the viewer is frameless.
+    #[must_use]
+    pub fn is_frameless(&self) -> bool {
+        self.frame.on
+    }
+
+    /// Whether the pointer stays visible over a show while it rests (it hides after the time
+    /// the viewer's show hides its bars in, by default).
+    pub fn set_pointer_kept(&mut self, kept: bool) {
+        self.frame.keep_pointer = kept;
+    }
+
+    /// Tells the host that the browser went into or left full screen, or refused to.
+    pub fn report_fullscreen(&mut self, on: bool, refused: bool) {
+        self.frame.push(FrameEvent::Fullscreen { on, refused });
+    }
+
+    /// Tells the host something happened to the media player `id` (`media/<slide>/<shape id>`,
+    /// as in the state's media): `phase` is `"blocked"`, `"unplayable"` or `"error"`.
+    pub fn report_media(&mut self, phase: &'static str, id: String) {
+        self.frame.push(FrameEvent::Media(MediaEvent { phase, id }));
+    }
+
+    /// Whether the question before a PDF export was answered since the last call: the host that
+    /// waited for it makes the PDF ([`Viewer::export_pdf`]) now.
+    pub fn take_pdf_ready(&mut self) -> bool {
+        std::mem::take(&mut self.frame.pdf_ready)
+    }
+
+    /// Takes the events of the frames since the last call, oldest first.
+    pub fn take_events(&mut self) -> Vec<FrameEvent> {
+        self.frame.events.drain(..).collect()
     }
 }
 
@@ -894,19 +895,6 @@ impl PrepareError {
 }
 
 impl Viewer {
-    /// What the canvas drew whole last: the slide, or the slide and step of a show, until it
-    /// draws again.
-    #[must_use]
-    pub fn drawn_at(&self) -> Option<DrawnAt> {
-        self.app.frame.drawn
-    }
-
-    /// Whether the slide shown waits for fonts that are not here.
-    #[must_use]
-    pub fn fonts_waiting(&self) -> bool {
-        self.app.frame.fonts_waiting
-    }
-
     /// Draws the slide `index` ahead, at the size the canvas shows the slide now, so showing it
     /// takes its picture from the cache: asked while the rest of the presentation is built, it
     /// builds that slide first ([`Viewer::want_slide`]). Answers whether it is drawn; when it is
@@ -951,5 +939,20 @@ impl Viewer {
                 Err(PrepareError::Failed(e.to_string()))
             }
         }
+    }
+}
+
+impl App {
+    /// What the canvas drew whole last: the slide, or the slide and step of a show, until it
+    /// draws again.
+    #[must_use]
+    pub fn drawn_at(&self) -> Option<DrawnAt> {
+        self.frame.drawn
+    }
+
+    /// Whether the slide shown waits for fonts that are not here.
+    #[must_use]
+    pub fn fonts_waiting(&self) -> bool {
+        self.frame.fonts_waiting
     }
 }

@@ -4,7 +4,7 @@
 
 use slideglance_model::deck::DocumentFile;
 
-use crate::Viewer;
+use crate::App;
 
 /// A diagnostic of the build, where the files do not build.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,12 +31,12 @@ pub struct Properties {
     pub modified: Option<String>,
 }
 
-impl Viewer {
+impl App {
     /// The diagnostics of the last build, in the order the viewer lists them; empty while the
     /// deck builds clean.
     #[must_use]
     pub fn problems(&self) -> Vec<Problem> {
-        let Some(shown) = &self.app.shown else {
+        let Some(shown) = &self.shown else {
             return Vec::new();
         };
         shown
@@ -45,7 +45,7 @@ impl Viewer {
             .map(|error| Problem {
                 slide: error.slide.map(|number| number.saturating_sub(1)),
                 code: error.sentence.key.id(),
-                text: self.app.l10n.message(&error.sentence).as_str().to_owned(),
+                text: self.l10n.message(&error.sentence).as_str().to_owned(),
             })
             .collect()
     }

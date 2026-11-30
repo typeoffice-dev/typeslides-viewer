@@ -6,6 +6,7 @@ use egui::Context;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 
+use crate::App;
 use crate::commands::Command;
 use crate::commands::ViewerCommands;
 use crate::keys::{
@@ -15,20 +16,6 @@ use crate::{View, Viewer};
 use typecore_commands::CoreCommand;
 
 impl Viewer {
-    /// Draws the title bar in the window from the next frame, leaving `window_buttons` points at
-    /// its left end to the system's window buttons. The desktop app on macOS asks for it, whose
-    /// window runs its content under the system's title bar (a full-size content view); elsewhere
-    /// the system draws the title bar and the window title names the presentation.
-    pub fn draw_title_bar(&mut self, window_buttons: f32) {
-        self.app.title_bar = Some(window_buttons);
-    }
-
-    /// Whether the viewer draws the title bar.
-    #[must_use]
-    pub fn draws_title_bar(&self) -> bool {
-        self.app.title_bar.is_some()
-    }
-
     /// The title bar in `layout` when the viewer draws it: 「열기」, which runs through the
     /// command table in `ctx`, and the presentation's name with 「· 읽기 전용」, or the app's name
     /// with nothing open. Dragging it moves the window and a double click zooms it.
@@ -130,5 +117,21 @@ impl Viewer {
         return self.presentation_name();
         #[cfg(target_arch = "wasm32")]
         None
+    }
+}
+
+impl App {
+    /// Draws the title bar in the window from the next frame, leaving `window_buttons` points at
+    /// its left end to the system's window buttons. The desktop app on macOS asks for it, whose
+    /// window runs its content under the system's title bar (a full-size content view); elsewhere
+    /// the system draws the title bar and the window title names the presentation.
+    pub fn draw_title_bar(&mut self, window_buttons: f32) {
+        self.title_bar = Some(window_buttons);
+    }
+
+    /// Whether the viewer draws the title bar.
+    #[must_use]
+    pub fn draws_title_bar(&self) -> bool {
+        self.title_bar.is_some()
     }
 }

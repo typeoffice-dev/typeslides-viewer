@@ -1,7 +1,7 @@
 //! A presentation opened from a path on the desktop, followed on a thread of its own
 //! ([`SessionThread`]): the window never waits for it to open or to build again.
 //!
-//! **Opening.** [`Viewer::open_path`] starts the thread and the window draws at once: the slide
+//! **Opening.** [`App::open_path`] starts the thread and the window draws at once: the slide
 //! area says the presentation is being opened (viewer.md 「여는 중」) and the status line how far
 //! its first build has come. What was shown stays shown and every command it allows keeps
 //! working; the presentation replaces it when the thread has built it, or a refusal answers.
@@ -33,6 +33,7 @@ use typecore_package::Unlocking;
 use typecore_session::SourceState;
 use typecore_session::{Event, OpenError, SessionThread};
 
+use crate::App;
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
 use crate::unlocking::{LockedFrom, path_name};
@@ -80,12 +81,6 @@ pub struct Refresh {
 }
 
 impl Viewer {
-    /// Whether a presentation chosen is being opened on its thread.
-    #[must_use]
-    pub fn opening_pending(&self) -> bool {
-        self.app.pending.is_some()
-    }
-
     /// Why changes made from outside would wait now, `None` when they are taken as they come.
     #[must_use]
     pub fn refresh_reason(&self) -> Option<RefreshReason> {
@@ -99,61 +94,6 @@ impl Viewer {
         } else {
             None
         }
-    }
-
-    /// Whether a change made from outside waits to be applied.
-    #[must_use]
-    pub fn refresh_waiting(&self) -> bool {
-        self.app.refresh.waiting
-    }
-
-    /// Whether the header says a change from outside was just taken.
-    #[must_use]
-    pub fn refresh_updated(&self) -> bool {
-        self.app.refresh.updated.is_some()
-    }
-
-    /// Closes the header's notice that the last change was taken.
-    pub fn close_refresh_updated(&mut self) {
-        self.app.refresh.updated = None;
-    }
-
-    /// Takes the changes that wait: 「반영」 in the header.
-    pub fn apply_refresh(&mut self) {
-        if let Some(thread) = &self.app.thread {
-            thread.apply();
-        }
-        self.app.refresh.waiting = false;
-    }
-
-    /// Starts opening `path` (`kind`) on a thread of its own; the window shows that it is
-    /// being opened until the thread answers. Says whether the thread started.
-    pub(crate) fn start_open(&mut self, opening: Opening, path: PathBuf, kind: RecentKind) -> bool {
-        let fonts = self.app.opening.fonts.clone();
-        let unlocking = match &opening {
-            Opening::PptxUnlocked(_, _, unlocking) => unlocking.clone(),
-            Opening::Folder(_) | Opening::Write(_) | Opening::Pptx(..) => Unlocking::default(),
-        };
-        let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
-            return false;
-        };
-        self.app.reading = Some(Reading {
-            name: presentation_name(&path, kind),
-            kind,
-            read: 0,
-            total: 0,
-            making: true,
-            progress: None,
-        });
-        self.app.refusal = None;
-        self.app.pending = Some(PendingOpen {
-            thread,
-            path,
-            kind,
-            unlocking,
-        });
-        self.app.pending_waking = false;
-        true
     }
 
     /// Takes what the threads reported since the last frame: a presentation opened or
@@ -316,5 +256,68 @@ impl Viewer {
                 }
             }
         }
+    }
+}
+
+impl App {
+    /// Whether a presentation chosen is being opened on its thread.
+    #[must_use]
+    pub fn opening_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Whether a change made from outside waits to be applied.
+    #[must_use]
+    pub fn refresh_waiting(&self) -> bool {
+        self.refresh.waiting
+    }
+
+    /// Whether the header says a change from outside was just taken.
+    #[must_use]
+    pub fn refresh_updated(&self) -> bool {
+        self.refresh.updated.is_some()
+    }
+
+    /// Closes the header's notice that the last change was taken.
+    pub fn close_refresh_updated(&mut self) {
+        self.refresh.updated = None;
+    }
+
+    /// Takes the changes that wait: 「반영」 in the header.
+    pub fn apply_refresh(&mut self) {
+        if let Some(thread) = &self.thread {
+            thread.apply();
+        }
+        self.refresh.waiting = false;
+    }
+
+    /// Starts opening `path` (`kind`) on a thread of its own; the window shows that it is
+    /// being opened until the thread answers. Says whether the thread started.
+    pub(crate) fn start_open(&mut self, opening: Opening, path: PathBuf, kind: RecentKind) -> bool {
+        let fonts = self.opening.fonts.clone();
+        let unlocking = match &opening {
+            Opening::PptxUnlocked(_, _, unlocking) => unlocking.clone(),
+            Opening::Folder(_) | Opening::Write(_) | Opening::Pptx(..) => Unlocking::default(),
+        };
+        let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
+            return false;
+        };
+        self.reading = Some(Reading {
+            name: presentation_name(&path, kind),
+            kind,
+            read: 0,
+            total: 0,
+            making: true,
+            progress: None,
+        });
+        self.refusal = None;
+        self.pending = Some(PendingOpen {
+            thread,
+            path,
+            kind,
+            unlocking,
+        });
+        self.pending_waking = false;
+        true
     }
 }

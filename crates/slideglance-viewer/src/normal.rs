@@ -1,6 +1,7 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
+use crate::App;
 use crate::show_host::command_of;
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use slideglance_panels::show::replayed_deck;
@@ -281,17 +282,6 @@ impl Viewer {
             self.notes_sheet(&ctx);
         }
         self.animations_sheet(&ctx);
-    }
-
-    /// The normal view's layout in this window's form.
-    pub(crate) fn placement(&self) -> Placement {
-        let mut place = Placement::with_find(self.form(), self.app.find_bar);
-        // The on-screen keyboard shortens the window below the layout viewport: the notes
-        // fold until it goes down (viewer.md 「너비 등급과 터치 배치」 발표자 노트 창).
-        if self.keyboard_up() && matches!(place.notes, NotesPlace::Pane | NotesPlace::Rest) {
-            place.notes = NotesPlace::Folded;
-        }
-        place
     }
 
     /// The height left under the slide strip for the notes pane in portrait: the body's height
@@ -656,116 +646,6 @@ impl Viewer {
         cells
     }
 
-    /// An indicator as this form shows it: its icon alone in the narrow class, whole elsewhere
-    /// (the phone writes its sentence too).
-    pub(crate) fn indicator<'a>(&self, segment: StatusSegment<'a>) -> StatusSegment<'a> {
-        let form = self.form();
-        match form.narrow() && !form.phone {
-            true => segment.icon_only(),
-            false => segment,
-        }
-    }
-
-    /// 「이 컴퓨터의 글꼴 n」 while a slide drawn so far was drawn in a font installed on the
-    /// machine, on while its popover is open; its response, which the popover opens from.
-    fn installed_indicator(&self, ui: &mut Ui) -> Option<Response> {
-        self.app.shown.as_ref()?;
-        let count = self.app.font_report.installed.len();
-        if count == 0 {
-            return None;
-        }
-        let text = self.app.l10n.text_with(
-            VIEWER_STATUS_FONTS_INSTALLED,
-            &Args::new().number("count", count as f64),
-        );
-        let state = match self.app.hosts.popovers.is_open(&StatusPopover::Installed) {
-            true => StatusState::On,
-            false => StatusState::Plain,
-        };
-        Some(
-            ui.add(
-                self.indicator(StatusSegment::indicator(
-                    &self.app.look,
-                    Icon::Desktop,
-                    text,
-                ))
-                .clickable(true)
-                .state(state),
-            ),
-        )
-    }
-
-    /// The popover of 「이 컴퓨터의 글꼴 n」 above `anchor`: the families drawn in fonts
-    /// installed on the machine with their slides, the hint and 「설정에서 끄기」, which opens
-    /// 설정 › 글꼴.
-    fn installed_popover(&mut self, anchor: &Response) {
-        if anchor.clicked() {
-            self.app.hosts.popovers.toggle(StatusPopover::Installed);
-        }
-        let sections = self.app.font_report.installed_sections(&self.app.l10n);
-        let link = self.app.l10n.text(VIEWER_FONTS_INSTALLED_TURN_OFF);
-        let look = &self.app.look;
-        let frame = report_frame(colors_of(&anchor.ctx));
-        let mut turn_off = false;
-        self.app
-            .hosts
-            .popovers
-            .show(&StatusPopover::Installed, anchor, frame, |ui| {
-                let answer = Report::new(look, &sections).link(link).show(ui);
-                turn_off = answer.link.is_some_and(|l| l.clicked());
-            });
-        if turn_off {
-            self.app.hosts.popovers.close();
-            self.open_font_settings();
-        }
-    }
-
-    /// 「글꼴 대체 n」 while the report has a row, on while its popover is open; its response,
-    /// which the popover opens from.
-    fn font_indicator(&self, ui: &mut Ui) -> Option<Response> {
-        self.app.shown.as_ref()?;
-        let count = self.app.font_report.count();
-        if count == 0 {
-            return None;
-        }
-        let text = self.app.l10n.text_with(
-            VIEWER_STATUS_FONTS_SUBSTITUTED,
-            &Args::new().number("count", count as f64),
-        );
-        let state = match self.app.hosts.popovers.is_open(&StatusPopover::Fonts) {
-            true => StatusState::On,
-            false => StatusState::Plain,
-        };
-        Some(
-            ui.add(
-                self.indicator(StatusSegment::indicator(
-                    &self.app.look,
-                    Icon::TextFont,
-                    text,
-                ))
-                .clickable(true)
-                .state(state),
-            ),
-        )
-    }
-
-    /// The fonts report's popover above `anchor`, 「글꼴 대체 n」: a press on the indicator opens
-    /// or closes it through the popover host.
-    fn font_popover(&mut self, anchor: &Response) {
-        if anchor.clicked() {
-            self.app.hosts.popovers.toggle(StatusPopover::Fonts);
-        }
-        let sections = self.app.font_report.sections(&self.app.l10n);
-        let look = &self.app.look;
-        let frame = report_frame(colors_of(&anchor.ctx));
-        self.app
-            .hosts
-            .popovers
-            .show(&StatusPopover::Fonts, anchor, frame, |ui| {
-                ui.add(Report::new(look, &sections));
-            });
-    }
-
     /// The status bar's right group, the table's status slots: 「노트」 · 「메모」, the view
     /// buttons and, in the normal view, the zoom control; what was pressed.
     fn status_right(&self) -> Vec<StatusCell<'_, StatusPress>> {
@@ -877,67 +757,6 @@ impl Viewer {
                 | SlideListAnswer::RenameSection { .. } => {}
             }
         }
-    }
-
-    /// The slide list while a presentation's first build runs: once it knows how many slides
-    /// it makes, that many hatched previews of a 16:9 slide (viewer.md 「상태와 문구」 빌드하는 중).
-    fn pending_list(&mut self, ui: &mut Ui, across: bool) {
-        let Some(count) = self.pending_slides() else {
-            return;
-        };
-        let preview = match across {
-            true => touch::STRIP_PREVIEW.x,
-            false => THUMBNAIL_WIDTH,
-        };
-        let size = vec2(preview, preview * 9.0 / 16.0);
-        let sections = [ListSection::rows(count)];
-        let l10n = &self.app.l10n;
-        let (extent, place) = match across {
-            true => (preview + touch::STRIP_GAP, NumberPlace::BelowCentred),
-            false => (size.y + LIST_GAP, NumberPlace::Beside),
-        };
-        let mut list = SectionedList::new(&self.app.look, "pending list", &sections, extent);
-        match across {
-            true => list = list.across().inset(touch::STRIP_INSET),
-            false => {
-                let (top, gap) = list_leading(false);
-                list = list.top(top).header_gap(gap);
-            }
-        }
-        list.show(ui, |ui, row| {
-            let number = l10n.number(row.index as f64 + 1.0, Some(0));
-            ui.add(
-                SlideTile::new(None, size, number)
-                    .pending(true)
-                    .number_place(place),
-            );
-        });
-    }
-
-    /// What the slide area says with nothing open. The desktop shows the start page instead;
-    /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
-    /// 받는 중」).
-    fn no_presentation(&self) -> Notice<'_> {
-        #[cfg(target_arch = "wasm32")]
-        if self.fonts_problem().is_some() {
-            return Notice::new(self.app.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE))
-                .icon(&self.app.look, Icon::TextFont)
-                .hint(self.app.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE__HINT));
-        }
-        #[cfg(target_arch = "wasm32")]
-        return Notice::new(self.app.l10n.text(VIEWER_WEB_NO_DECK_TITLE))
-            .icon(&self.app.look, Icon::FolderOpen)
-            .hint(self.app.l10n.text(
-                // A phone takes no drop from another app (viewer.md 「휴대폰 등급」 시작 쪽).
-                match (self.offers_folders(), self.form().phone) {
-                    (_, true) => VIEWER_WEB_PHONE_HINT,
-                    (true, false) => VIEWER_WEB_NO_DECK_TITLE__HINT,
-                    (false, false) => VIEWER_WEB_FILE_ONLY_HINT,
-                },
-            ));
-        #[cfg(not(target_arch = "wasm32"))]
-        Notice::new(self.app.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE))
-            .icon(&self.app.look, Icon::FolderOpen)
     }
 
     /// The normal view's slide area alone, in a frameless viewer: the slide on the workspace
@@ -1268,5 +1087,178 @@ impl Viewer {
         if let Some(i) = context_menu(&self.app.look, response, &rows) {
             self.run(ctx, commands[i]);
         }
+    }
+}
+
+impl App {
+    /// The normal view's layout in this window's form.
+    pub(crate) fn placement(&self) -> Placement {
+        let mut place = Placement::with_find(self.form(), self.find_bar);
+        // The on-screen keyboard shortens the window below the layout viewport: the notes
+        // fold until it goes down (viewer.md 「너비 등급과 터치 배치」 발표자 노트 창).
+        if self.keyboard_up() && matches!(place.notes, NotesPlace::Pane | NotesPlace::Rest) {
+            place.notes = NotesPlace::Folded;
+        }
+        place
+    }
+
+    /// An indicator as this form shows it: its icon alone in the narrow class, whole elsewhere
+    /// (the phone writes its sentence too).
+    pub(crate) fn indicator<'a>(&self, segment: StatusSegment<'a>) -> StatusSegment<'a> {
+        let form = self.form();
+        match form.narrow() && !form.phone {
+            true => segment.icon_only(),
+            false => segment,
+        }
+    }
+
+    /// 「이 컴퓨터의 글꼴 n」 while a slide drawn so far was drawn in a font installed on the
+    /// machine, on while its popover is open; its response, which the popover opens from.
+    fn installed_indicator(&self, ui: &mut Ui) -> Option<Response> {
+        self.shown.as_ref()?;
+        let count = self.font_report.installed.len();
+        if count == 0 {
+            return None;
+        }
+        let text = self.l10n.text_with(
+            VIEWER_STATUS_FONTS_INSTALLED,
+            &Args::new().number("count", count as f64),
+        );
+        let state = match self.hosts.popovers.is_open(&StatusPopover::Installed) {
+            true => StatusState::On,
+            false => StatusState::Plain,
+        };
+        Some(
+            ui.add(
+                self.indicator(StatusSegment::indicator(&self.look, Icon::Desktop, text))
+                    .clickable(true)
+                    .state(state),
+            ),
+        )
+    }
+
+    /// The popover of 「이 컴퓨터의 글꼴 n」 above `anchor`: the families drawn in fonts
+    /// installed on the machine with their slides, the hint and 「설정에서 끄기」, which opens
+    /// 설정 › 글꼴.
+    fn installed_popover(&mut self, anchor: &Response) {
+        if anchor.clicked() {
+            self.hosts.popovers.toggle(StatusPopover::Installed);
+        }
+        let sections = self.font_report.installed_sections(&self.l10n);
+        let link = self.l10n.text(VIEWER_FONTS_INSTALLED_TURN_OFF);
+        let look = &self.look;
+        let frame = report_frame(colors_of(&anchor.ctx));
+        let mut turn_off = false;
+        self.hosts
+            .popovers
+            .show(&StatusPopover::Installed, anchor, frame, |ui| {
+                let answer = Report::new(look, &sections).link(link).show(ui);
+                turn_off = answer.link.is_some_and(|l| l.clicked());
+            });
+        if turn_off {
+            self.hosts.popovers.close();
+            self.open_font_settings();
+        }
+    }
+
+    /// 「글꼴 대체 n」 while the report has a row, on while its popover is open; its response,
+    /// which the popover opens from.
+    fn font_indicator(&self, ui: &mut Ui) -> Option<Response> {
+        self.shown.as_ref()?;
+        let count = self.font_report.count();
+        if count == 0 {
+            return None;
+        }
+        let text = self.l10n.text_with(
+            VIEWER_STATUS_FONTS_SUBSTITUTED,
+            &Args::new().number("count", count as f64),
+        );
+        let state = match self.hosts.popovers.is_open(&StatusPopover::Fonts) {
+            true => StatusState::On,
+            false => StatusState::Plain,
+        };
+        Some(
+            ui.add(
+                self.indicator(StatusSegment::indicator(&self.look, Icon::TextFont, text))
+                    .clickable(true)
+                    .state(state),
+            ),
+        )
+    }
+
+    /// The fonts report's popover above `anchor`, 「글꼴 대체 n」: a press on the indicator opens
+    /// or closes it through the popover host.
+    fn font_popover(&mut self, anchor: &Response) {
+        if anchor.clicked() {
+            self.hosts.popovers.toggle(StatusPopover::Fonts);
+        }
+        let sections = self.font_report.sections(&self.l10n);
+        let look = &self.look;
+        let frame = report_frame(colors_of(&anchor.ctx));
+        self.hosts
+            .popovers
+            .show(&StatusPopover::Fonts, anchor, frame, |ui| {
+                ui.add(Report::new(look, &sections));
+            });
+    }
+
+    /// The slide list while a presentation's first build runs: once it knows how many slides
+    /// it makes, that many hatched previews of a 16:9 slide (viewer.md 「상태와 문구」 빌드하는 중).
+    fn pending_list(&mut self, ui: &mut Ui, across: bool) {
+        let Some(count) = self.pending_slides() else {
+            return;
+        };
+        let preview = match across {
+            true => touch::STRIP_PREVIEW.x,
+            false => THUMBNAIL_WIDTH,
+        };
+        let size = vec2(preview, preview * 9.0 / 16.0);
+        let sections = [ListSection::rows(count)];
+        let l10n = &self.l10n;
+        let (extent, place) = match across {
+            true => (preview + touch::STRIP_GAP, NumberPlace::BelowCentred),
+            false => (size.y + LIST_GAP, NumberPlace::Beside),
+        };
+        let mut list = SectionedList::new(&self.look, "pending list", &sections, extent);
+        match across {
+            true => list = list.across().inset(touch::STRIP_INSET),
+            false => {
+                let (top, gap) = list_leading(false);
+                list = list.top(top).header_gap(gap);
+            }
+        }
+        list.show(ui, |ui, row| {
+            let number = l10n.number(row.index as f64 + 1.0, Some(0));
+            ui.add(
+                SlideTile::new(None, size, number)
+                    .pending(true)
+                    .number_place(place),
+            );
+        });
+    }
+
+    /// What the slide area says with nothing open. The desktop shows the start page instead;
+    /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
+    /// 받는 중」).
+    fn no_presentation(&self) -> Notice<'_> {
+        #[cfg(target_arch = "wasm32")]
+        if self.fonts_problem().is_some() {
+            return Notice::new(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE))
+                .icon(&self.look, Icon::TextFont)
+                .hint(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE__HINT));
+        }
+        #[cfg(target_arch = "wasm32")]
+        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE))
+            .icon(&self.look, Icon::FolderOpen)
+            .hint(self.l10n.text(
+                // A phone takes no drop from another app (viewer.md 「휴대폰 등급」 시작 쪽).
+                match (self.offers_folders(), self.form().phone) {
+                    (_, true) => VIEWER_WEB_PHONE_HINT,
+                    (true, false) => VIEWER_WEB_NO_DECK_TITLE__HINT,
+                    (false, false) => VIEWER_WEB_FILE_ONLY_HINT,
+                },
+            ));
+        #[cfg(not(target_arch = "wasm32"))]
+        Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE)).icon(&self.look, Icon::FolderOpen)
     }
 }

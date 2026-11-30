@@ -14,6 +14,7 @@ use typecore_look::widgets::{
     TextField, Tone, WarningLine,
 };
 
+use crate::App;
 use crate::Viewer;
 use crate::download::download_spec;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
@@ -182,7 +183,9 @@ impl Viewer {
             (None, ExportDialog::Overwrite(_)) | (Some(_), _) => {}
         }
     }
+}
 
+impl App {
     /// Whether the form names a file, a folder and at least one slide.
     fn export_form_ready(&self, form: &Form) -> bool {
         let (hidden, shown) = self.export_counts();
@@ -195,7 +198,6 @@ impl Viewer {
             (ExportDialog::Form(_), CANCEL) => {}
             (ExportDialog::Form(form), PRIMARY) => self.submit_export(form, ctx),
             (ExportDialog::Overwrite(form), CANCEL) => self
-                .app
                 .hosts
                 .dialogs
                 .open(ViewerDialog::Export(ExportDialog::Form(form))),
@@ -209,7 +211,7 @@ impl Viewer {
 
     /// The bar the export shows once it ended, if it did.
     pub(crate) fn export_bar(&self) -> Option<ExportBar> {
-        match &self.app.export.stage {
+        match &self.export.stage {
             Stage::Saved(done) => {
                 let args = Args::new()
                     .text("file", &done.file)
@@ -238,7 +240,7 @@ impl Viewer {
                 kind: MessageKind::Error,
                 message: Message::new(
                     VIEWER_PDF_FAILURE,
-                    Args::new().text("reason", cause_text(&self.app.l10n, &failed.cause)),
+                    Args::new().text("reason", cause_text(&self.l10n, &failed.cause)),
                 ),
                 actions: vec![(VIEWER_PDF_RETRY, ExportBarAction::Retry)],
             }),
@@ -254,8 +256,7 @@ impl Viewer {
                 l.pages
                     .iter()
                     .map(|number| {
-                        self.app
-                            .l10n
+                        self.l10n
                             .text_with(
                                 VIEWER_PDF_PAGE,
                                 &Args::new().number("number", *number as f64),
@@ -283,8 +284,8 @@ impl Viewer {
 
     /// Closes the bar the export showed once it ended.
     pub(crate) fn close_export_bar(&mut self) {
-        if matches!(self.app.export.stage, Stage::Saved(_) | Stage::Failed(_)) {
-            self.app.export.stage = Stage::Idle;
+        if matches!(self.export.stage, Stage::Saved(_) | Stage::Failed(_)) {
+            self.export.stage = Stage::Idle;
         }
     }
 
@@ -292,7 +293,7 @@ impl Viewer {
     pub(crate) fn export_bar_pressed(&mut self, action: ExportBarAction, ctx: &Context) {
         match action {
             ExportBarAction::Reveal | ExportBarAction::Open => {
-                let Stage::Saved(done) = &self.app.export.stage else {
+                let Stage::Saved(done) = &self.export.stage else {
                     return;
                 };
                 let (path, file) = (done.path.clone(), done.file.clone());
@@ -302,7 +303,7 @@ impl Viewer {
                 }
             }
             ExportBarAction::Retry => {
-                if let Stage::Failed(failed) = std::mem::take(&mut self.app.export.stage) {
+                if let Stage::Failed(failed) = std::mem::take(&mut self.export.stage) {
                     self.submit_export(failed.form, ctx);
                 }
             }

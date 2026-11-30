@@ -22,6 +22,7 @@ use typecore_look::{Icon, Look};
 use typecore_panels::keys::VIEWER_REASON_SLIDE_WAITING;
 use typecore_render::RenderError;
 
+use crate::App;
 use crate::Viewer;
 use crate::commands::Command;
 use crate::components::FailedPage;
@@ -194,30 +195,6 @@ fn slide_numbers(slides: &[usize]) -> String {
 }
 
 impl Viewer {
-    /// Reads the app font set through `store`, which holds the essential groups and keeps
-    /// the groups fetched on confirmation ([`crate::font_store`]); the app makes its
-    /// [`slideglance_font::AppFonts`] over the same store ([`Viewer::set_app_fonts`]).
-    pub fn set_font_store(&mut self, store: FontStore) {
-        self.app.font_downloads.set_store(store);
-    }
-
-    /// Fetches the groups the user confirms through `transport` (desktop).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn set_font_transport(&mut self, transport: Arc<dyn FontTransport>) {
-        self.app.font_downloads.set_transport(transport);
-    }
-
-    /// The font fetching: what 설정 › 글꼴 lists and what the web page fetches.
-    #[must_use]
-    pub fn font_downloads(&self) -> &FontDownloads {
-        &self.app.font_downloads
-    }
-
-    /// The font fetching, for the web page to report what it fetched.
-    pub fn font_downloads_mut(&mut self) -> &mut FontDownloads {
-        &mut self.app.font_downloads
-    }
-
     /// The groups the slides asked for so far wait for that the app fetches on confirmation and
     /// has not fetched, each with its slides (ascending) and its size, in the order the lock
     /// lists the groups.
@@ -346,16 +323,6 @@ impl Viewer {
         )))
     }
 
-    /// Where the group `id` is downloaded from: what the lock, the mirror or the page names.
-    fn group_place(&self, id: &str) -> FontPlace {
-        group_place(&self.app.font_downloads, id)
-    }
-
-    /// The size of the group `id`, from the lock.
-    fn group_bytes(&self, id: &str) -> u64 {
-        group_bytes(&self.app.font_downloads, id)
-    }
-
     /// 「글꼴 받는 중 n%」 while a group is fetched, else 「받지 않은 글꼴 n」 while the
     /// presentation needs groups not fetched; answers the latter's response, whose press brings
     /// the confirmation bar back.
@@ -395,12 +362,6 @@ impl Viewer {
                 .state(StatusState::Accent),
             ),
         )
-    }
-
-    /// Whether `error` is a slide waiting for groups the user is asked to fetch: one of them
-    /// is missing and none is being fetched.
-    pub(crate) fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
-        asks_for_fonts(&self.app.font_downloads, error)
     }
 
     /// The card in the place of slide `index`, over `rect`, which failed waiting for
@@ -500,7 +461,7 @@ impl Viewer {
     }
 
     /// Goes on with the PDF export that waited for the font groups: the command runs, or in a
-    /// frameless viewer the host is told it may export ([`Viewer::take_pdf_ready`]).
+    /// frameless viewer the host is told it may export ([`App::take_pdf_ready`]).
     fn after_pdf(&mut self, ctx: &Context) {
         match self.app.frame.on {
             true => self.app.frame.pdf_ready = true,
@@ -508,6 +469,48 @@ impl Viewer {
                 self.run(ctx, Command::Core(CoreCommand::ExportPdf));
             }
         }
+    }
+}
+
+impl App {
+    /// Reads the app font set through `store`, which holds the essential groups and keeps
+    /// the groups fetched on confirmation ([`crate::font_store`]); the app makes its
+    /// [`slideglance_font::AppFonts`] over the same store ([`App::set_app_fonts`]).
+    pub fn set_font_store(&mut self, store: FontStore) {
+        self.font_downloads.set_store(store);
+    }
+
+    /// Fetches the groups the user confirms through `transport` (desktop).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_font_transport(&mut self, transport: Arc<dyn FontTransport>) {
+        self.font_downloads.set_transport(transport);
+    }
+
+    /// The font fetching: what 설정 › 글꼴 lists and what the web page fetches.
+    #[must_use]
+    pub fn font_downloads(&self) -> &FontDownloads {
+        &self.font_downloads
+    }
+
+    /// The font fetching, for the web page to report what it fetched.
+    pub fn font_downloads_mut(&mut self) -> &mut FontDownloads {
+        &mut self.font_downloads
+    }
+
+    /// Where the group `id` is downloaded from: what the lock, the mirror or the page names.
+    fn group_place(&self, id: &str) -> FontPlace {
+        group_place(&self.font_downloads, id)
+    }
+
+    /// The size of the group `id`, from the lock.
+    fn group_bytes(&self, id: &str) -> u64 {
+        group_bytes(&self.font_downloads, id)
+    }
+
+    /// Whether `error` is a slide waiting for groups the user is asked to fetch: one of them
+    /// is missing and none is being fetched.
+    pub(crate) fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
+        asks_for_fonts(&self.font_downloads, error)
     }
 }
 

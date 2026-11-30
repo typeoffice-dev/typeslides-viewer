@@ -133,27 +133,6 @@ impl Section {
 }
 
 impl Viewer {
-    /// The menu of the settings page with `chosen` chosen: the settings of this build, then,
-    /// below a separator, the about section when the app gave one.
-    fn settings_menu<'a>(
-        look: &'a Look,
-        l10n: &Localizer,
-        about: bool,
-        chosen: Section,
-    ) -> SideMenu<'a, Section> {
-        let row = |section: Section| {
-            SideMenuEntry::Row(section, section.icon(), l10n.text(section.label()))
-        };
-        let mut entries: Vec<_> = Section::SETTINGS.into_iter().map(row).collect();
-        if about {
-            entries.push(SideMenuEntry::Separator);
-            entries.push(row(Section::About));
-        }
-        SideMenu::new(look, l10n.text(VIEWER_SETTINGS_BACK), entries)
-            .name(l10n.text(VIEWER_SETTINGS_SECTIONS))
-            .chosen(chosen)
-    }
-
     /// The settings page at `section`, over the whole window.
     pub(crate) fn settings_page(&mut self, ui: &mut Ui, section: Section) {
         let mut intents = Vec::new();
@@ -165,7 +144,7 @@ impl Viewer {
         self.title_bar(&ctx, &mut layout);
         {
             let (look, l10n) = (&self.app.look, &self.app.l10n);
-            let menu = Viewer::settings_menu(look, l10n, self.app.about.is_some(), section);
+            let menu = App::settings_menu(look, l10n, self.app.about.is_some(), section);
             // The narrow layout has no room for the menu beside the page: the menu is a page of
             // its own across the window, and a section's page names its way back in a
             // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
@@ -374,64 +353,6 @@ impl Viewer {
         });
     }
 
-    /// 「정보」: the logo, the app's name and version, and the buttons.
-    fn about_card(&self, ui: &mut Ui, look: &Look, intents: &mut Vec<Intent>) {
-        let l10n = &self.app.l10n;
-        let Some(about) = &self.app.about else {
-            return;
-        };
-        let version = match about.commit {
-            Some(commit) => l10n.text_with(
-                ABOUT_VERSION,
-                &Args::new()
-                    .text("version", about.version)
-                    .text("commit", commit),
-            ),
-            None => l10n.text_with(
-                ABOUT_VERSION_ONLY,
-                &Args::new().text("version", about.version),
-            ),
-        };
-        let facts = vec![
-            (l10n.text(ABOUT_LABEL_MADE_BY), l10n.text(ABOUT_MADE_BY)),
-            (l10n.text(ABOUT_LABEL_COPYRIGHT), l10n.text(ABOUT_COPYRIGHT)),
-            (
-                l10n.text(VIEWER_ABOUT_LABEL_LICENSE),
-                l10n.text(VIEWER_ABOUT_LICENSE),
-            ),
-        ];
-        let logo = Logo::new(
-            crate::about::LOGO_SVG,
-            l10n.text(ABOUT_LOGO_NAME),
-            typecore_look::tokens::about::LOGO,
-        );
-        AboutCard::new(logo, APP_NAME, version, facts).show(ui, |ui| {
-            button_row(ui, |ui| {
-                if ui
-                    .add(Button::secondary(look, l10n.text(ABOUT_OPEN_SOURCE)))
-                    .clicked()
-                {
-                    intents.push(Intent::ShowLicenses);
-                }
-                if ui
-                    .add(Button::secondary(look, l10n.text(VIEWER_ABOUT_REPOSITORY)))
-                    .clicked()
-                {
-                    intents.push(Intent::OpenRepository);
-                }
-                if ui
-                    .add(Button::secondary(look, l10n.text(ABOUT_COPY_INFO)))
-                    .clicked()
-                {
-                    intents.push(Intent::CopyVersion);
-                }
-                if self.app.version_copied {
-                    ui.add(Label::new(l10n.text(ABOUT_COPIED_MESSAGE)).tone(Tone::Secondary));
-                }
-            });
-        });
-    }
-
     /// The open-source license list under 「정보」, over the whole window.
     pub(crate) fn licenses_page(&mut self, ui: &mut Ui) {
         let mut intents = Vec::new();
@@ -452,7 +373,7 @@ impl Viewer {
                 licenses,
                 ..
             } = &mut self.app;
-            let menu = Viewer::settings_menu(look, l10n, true, Section::About);
+            let menu = App::settings_menu(look, l10n, true, Section::About);
             if let Some(answer) =
                 layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
             {
@@ -491,64 +412,6 @@ impl Viewer {
             self.bar_pressed(ui.ctx(), outcome);
         }
         self.apply_intents(ui.ctx(), intents);
-    }
-
-    /// Writes the license list's rows in the UI language unless they were written in it.
-    fn write_license_rows(&mut self) {
-        let revision = self.app.l10n.revision();
-        if self.app.licenses.revision == Some(revision) {
-            return;
-        }
-        let Some(about) = self.app.about else {
-            return;
-        };
-        let l10n = &self.app.l10n;
-        let no_text = l10n.text(ABOUT_LICENSES_NO_TEXT);
-        let mut rows = Vec::new();
-        let mut bodies = Vec::new();
-        for group in about.groups {
-            // The uses' names in the window's language, one list.
-            let names: Vec<String> = group
-                .uses
-                .iter()
-                .map(|id| l10n.text(Key::message(id)).as_str().to_owned())
-                .collect();
-            let used_by = (!names.is_empty()).then(|| {
-                l10n.text_with(
-                    ABOUT_LICENSES_USES,
-                    &Args::new().text("names", names.join(", ")),
-                )
-            });
-            rows.push(LicenseRow {
-                name: group.name.to_owned(),
-                license: group.license.to_owned(),
-                used_by,
-            });
-            let members: Vec<&License> = group
-                .members
-                .iter()
-                .filter_map(|i| about.licenses.get(*i as usize))
-                .collect();
-            bodies.push(about.texts_of(&members, no_text.as_str()));
-        }
-        let others = about.others();
-        if !others.is_empty() {
-            rows.push(LicenseRow {
-                name: l10n
-                    .text_with(
-                        ABOUT_LICENSES_OTHERS,
-                        &Args::new().number("count", others.len() as f64),
-                    )
-                    .as_str()
-                    .to_owned(),
-                license: String::new(),
-                used_by: None,
-            });
-            bodies.push(about.texts_of(&others, no_text.as_str()));
-        }
-        self.app.licenses.rows = rows;
-        self.app.licenses.bodies = bodies;
-        self.app.licenses.revision = Some(revision);
     }
 
     /// Does what the user did on the page, after the page was drawn.
@@ -597,12 +460,151 @@ impl Viewer {
             }
         }
     }
+}
+
+impl App {
+    /// The menu of the settings page with `chosen` chosen: the settings of this build, then,
+    /// below a separator, the about section when the app gave one.
+    fn settings_menu<'a>(
+        look: &'a Look,
+        l10n: &Localizer,
+        about: bool,
+        chosen: Section,
+    ) -> SideMenu<'a, Section> {
+        let row = |section: Section| {
+            SideMenuEntry::Row(section, section.icon(), l10n.text(section.label()))
+        };
+        let mut entries: Vec<_> = Section::SETTINGS.into_iter().map(row).collect();
+        if about {
+            entries.push(SideMenuEntry::Separator);
+            entries.push(row(Section::About));
+        }
+        SideMenu::new(look, l10n.text(VIEWER_SETTINGS_BACK), entries)
+            .name(l10n.text(VIEWER_SETTINGS_SECTIONS))
+            .chosen(chosen)
+    }
+
+    /// 「정보」: the logo, the app's name and version, and the buttons.
+    fn about_card(&self, ui: &mut Ui, look: &Look, intents: &mut Vec<Intent>) {
+        let l10n = &self.l10n;
+        let Some(about) = &self.about else {
+            return;
+        };
+        let version = match about.commit {
+            Some(commit) => l10n.text_with(
+                ABOUT_VERSION,
+                &Args::new()
+                    .text("version", about.version)
+                    .text("commit", commit),
+            ),
+            None => l10n.text_with(
+                ABOUT_VERSION_ONLY,
+                &Args::new().text("version", about.version),
+            ),
+        };
+        let facts = vec![
+            (l10n.text(ABOUT_LABEL_MADE_BY), l10n.text(ABOUT_MADE_BY)),
+            (l10n.text(ABOUT_LABEL_COPYRIGHT), l10n.text(ABOUT_COPYRIGHT)),
+            (
+                l10n.text(VIEWER_ABOUT_LABEL_LICENSE),
+                l10n.text(VIEWER_ABOUT_LICENSE),
+            ),
+        ];
+        let logo = Logo::new(
+            crate::about::LOGO_SVG,
+            l10n.text(ABOUT_LOGO_NAME),
+            typecore_look::tokens::about::LOGO,
+        );
+        AboutCard::new(logo, APP_NAME, version, facts).show(ui, |ui| {
+            button_row(ui, |ui| {
+                if ui
+                    .add(Button::secondary(look, l10n.text(ABOUT_OPEN_SOURCE)))
+                    .clicked()
+                {
+                    intents.push(Intent::ShowLicenses);
+                }
+                if ui
+                    .add(Button::secondary(look, l10n.text(VIEWER_ABOUT_REPOSITORY)))
+                    .clicked()
+                {
+                    intents.push(Intent::OpenRepository);
+                }
+                if ui
+                    .add(Button::secondary(look, l10n.text(ABOUT_COPY_INFO)))
+                    .clicked()
+                {
+                    intents.push(Intent::CopyVersion);
+                }
+                if self.version_copied {
+                    ui.add(Label::new(l10n.text(ABOUT_COPIED_MESSAGE)).tone(Tone::Secondary));
+                }
+            });
+        });
+    }
+
+    /// Writes the license list's rows in the UI language unless they were written in it.
+    fn write_license_rows(&mut self) {
+        let revision = self.l10n.revision();
+        if self.licenses.revision == Some(revision) {
+            return;
+        }
+        let Some(about) = self.about else {
+            return;
+        };
+        let l10n = &self.l10n;
+        let no_text = l10n.text(ABOUT_LICENSES_NO_TEXT);
+        let mut rows = Vec::new();
+        let mut bodies = Vec::new();
+        for group in about.groups {
+            // The uses' names in the window's language, one list.
+            let names: Vec<String> = group
+                .uses
+                .iter()
+                .map(|id| l10n.text(Key::message(id)).as_str().to_owned())
+                .collect();
+            let used_by = (!names.is_empty()).then(|| {
+                l10n.text_with(
+                    ABOUT_LICENSES_USES,
+                    &Args::new().text("names", names.join(", ")),
+                )
+            });
+            rows.push(LicenseRow {
+                name: group.name.to_owned(),
+                license: group.license.to_owned(),
+                used_by,
+            });
+            let members: Vec<&License> = group
+                .members
+                .iter()
+                .filter_map(|i| about.licenses.get(*i as usize))
+                .collect();
+            bodies.push(about.texts_of(&members, no_text.as_str()));
+        }
+        let others = about.others();
+        if !others.is_empty() {
+            rows.push(LicenseRow {
+                name: l10n
+                    .text_with(
+                        ABOUT_LICENSES_OTHERS,
+                        &Args::new().number("count", others.len() as f64),
+                    )
+                    .as_str()
+                    .to_owned(),
+                license: String::new(),
+                used_by: None,
+            });
+            bodies.push(about.texts_of(&others, no_text.as_str()));
+        }
+        self.licenses.rows = rows;
+        self.licenses.bodies = bodies;
+        self.licenses.revision = Some(revision);
+    }
 
     /// Closes the page over the view and lets go of what it kept.
     pub(crate) fn close_page(&mut self) {
-        self.app.page = None;
-        self.app.version_copied = false;
-        self.app.licenses.release();
+        self.page = None;
+        self.version_copied = false;
+        self.licenses.release();
     }
 }
 

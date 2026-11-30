@@ -3,7 +3,7 @@
 //! another one.
 //!
 //! A PPTX package is imported into a view session within the platform's read limits
-//! ([`Viewer::open_pptx`]): the desktop passes the file ([`Viewer::open_path`] on the desktop),
+//! ([`Viewer::open_pptx`]): the desktop passes the file ([`App::open_path`] on the desktop),
 //! the browser the bytes it was given ([`Viewer::open_bytes`]). The files of a presentation
 //! folder read into memory open as a view session over them ([`Viewer::open_files`]) when they
 //! hold the deck module. Neither watches anything: what is shown is the presentation as it was
@@ -31,6 +31,7 @@ use typecore_registry::BuildPhase;
 use typecore_session::BuildState;
 use typecore_session::Session;
 
+use crate::App;
 use crate::recent::{RecentKind, presentation_name, shown_name};
 use crate::stepped::Opened;
 use crate::unlocking::LockedFrom;
@@ -150,7 +151,7 @@ pub struct Reading {
     pub progress: Option<BuildState>,
 }
 
-/// What the slide area says of a presentation being read ([`Viewer::reading_notice`]).
+/// What the slide area says of a presentation being read ([`App::reading_notice`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ReadingNotice {
     pub title: Message,
@@ -187,162 +188,6 @@ fn is_pptx(name: &str) -> bool {
 }
 
 impl Viewer {
-    /// Why the last presentation chosen was not opened, until the bar is closed or a
-    /// presentation opens.
-    #[must_use]
-    pub fn open_refusal(&self) -> Option<&OpenRefusal> {
-        self.app.refusal.as_ref()
-    }
-
-    /// Closes the error bar of a refusal; a wrong password's bar lets its package go.
-    pub fn dismiss_open_refusal(&mut self) {
-        if matches!(self.app.refusal, Some(OpenRefusal::WrongPassword { .. })) {
-            self.app.locked = None;
-        }
-        self.app.refusal = None;
-    }
-
-    /// Answers a choice with `refusal`, keeping the presentation shown. Any refusal but a
-    /// wrong password lets the package waiting for its password go.
-    pub(crate) fn refuse(&mut self, refusal: OpenRefusal) {
-        if !matches!(refusal, OpenRefusal::WrongPassword { .. }) {
-            self.forget_locked();
-        }
-        self.app.reading = None;
-        self.app.refusal = Some(refusal);
-    }
-
-    /// Says that the presentation `name` (a folder or a PPTX file, `kind`) was chosen and is
-    /// being read, `read` of its `total` bytes so far: the slide area says so while nothing is
-    /// shown, and the status line says how far it has come. What was shown stays shown.
-    pub fn read_progress(&mut self, name: &str, kind: RecentKind, read: u64, total: u64) {
-        self.app.reading = Some(Reading {
-            name: shown_name(name),
-            kind,
-            read,
-            total,
-            making: false,
-            progress: None,
-        });
-    }
-
-    /// Says that every byte of the presentation being read was read and it is being made from
-    /// them: the status line says 「PPTX를 가져오는 중」 for a PPTX file and 「프레젠테이션을
-    /// 읽는 중」 for a folder, until it opens or is refused.
-    pub fn read_all(&mut self) {
-        if let Some(reading) = &mut self.app.reading {
-            reading.read = reading.total;
-            reading.making = true;
-        }
-    }
-
-    /// The presentation being read, until it opens or is refused.
-    #[must_use]
-    pub fn being_read(&self) -> Option<&Reading> {
-        self.app.reading.as_ref()
-    }
-
-    /// What the status line says of the presentation being read: the bytes read, then the
-    /// step its first build is at (viewer.md 「빌드하는 중」).
-    pub(crate) fn reading_status(&self) -> Option<Message> {
-        let reading = self.app.reading.as_ref()?;
-        if !reading.making {
-            return Some(Message::new(
-                keys::VIEWER_STATUS_READING,
-                Args::new()
-                    .number("received", megabytes(reading.read))
-                    .number("total", megabytes(reading.total)),
-            ));
-        }
-        Some(match reading.progress {
-            Some(BuildState::Building {
-                phase: BuildPhase::BuildingParts,
-                done,
-                total,
-            }) if total > 0 => Message::new(
-                keys::VIEWER_STATUS_BUILDING,
-                Args::new()
-                    .number("number", done as f64)
-                    .number("count", total as f64),
-            ),
-            Some(BuildState::Building {
-                phase: BuildPhase::LayingOut,
-                ..
-            }) => Message::from(keys::VIEWER_STATUS_LAYING_OUT),
-            _ => match reading.kind.folder {
-                false => Message::from(keys::VIEWER_STATUS_IMPORTING),
-                true => Message::from(keys::VIEWER_STATUS_RUNNING),
-            },
-        })
-    }
-
-    /// What the slide area says while the presentation being read has nothing to show: its
-    /// bytes being read (「여는 중」), then its first build's step (「빌드하는 중」), each with
-    /// how far it has come when that is known.
-    /// How many slides the first build of the presentation being opened makes, once it knows:
-    /// the slide list holds that many hatched previews until they are drawn.
-    pub(crate) fn pending_slides(&self) -> Option<usize> {
-        match self.app.reading.as_ref()?.progress {
-            Some(BuildState::Building { total, .. }) if total > 0 => Some(total),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
-        let reading = self.app.reading.as_ref()?;
-        let opening = |bar| {
-            let sentence = match reading.kind.folder {
-                false => keys::VIEWER_OPENING_FILE,
-                true => keys::VIEWER_OPENING_FOLDER,
-            };
-            ReadingNotice {
-                title: Message::from(keys::VIEWER_OPENING_TITLE),
-                hint: Message::new(sentence, Args::new().text("name", &reading.name)),
-                bar,
-            }
-        };
-        let making = |hint, bar| ReadingNotice {
-            title: Message::from(keys::VIEWER_MAKING_TITLE),
-            hint,
-            bar,
-        };
-        Some(match (reading.making, reading.progress) {
-            // The bytes are counted only where they are read into memory (the browser); the
-            // desktop reads the files on the session's thread, which counts no bytes.
-            (false, _) if reading.total > 0 => {
-                opening(ReadingBar::Done(reading.read as f32 / reading.total as f32))
-            }
-            (false, _) | (true, None) => opening(ReadingBar::Busy),
-            (
-                true,
-                Some(BuildState::Building {
-                    phase: BuildPhase::BuildingParts,
-                    done,
-                    total,
-                }),
-            ) if total > 0 => making(
-                Message::new(
-                    keys::VIEWER_MAKING_SLIDES,
-                    Args::new()
-                        .number("number", done as f64)
-                        .number("count", total as f64),
-                ),
-                ReadingBar::Done(done as f32 / total as f32),
-            ),
-            (
-                true,
-                Some(BuildState::Building {
-                    phase: BuildPhase::LayingOut,
-                    ..
-                }),
-            ) => making(
-                Message::from(keys::VIEWER_MAKING_LAYING_OUT),
-                ReadingBar::Busy,
-            ),
-            (true, Some(_)) => making(Message::from(keys::VIEWER_MAKING_RUNNING), ReadingBar::Busy),
-        })
-    }
-
     /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
     /// shown ([`Session::view_pptx`]), and says whether it opened; a package the import
     /// refuses keeps what was shown and is answered with [`OpenRefusal::Product(SlidesRefusal::UnreadablePptx)`].
@@ -451,7 +296,7 @@ impl Viewer {
     }
 
     /// [`Viewer::open_bytes`] that shows the slide at `start` as soon as it is built and builds
-    /// the rest of the presentation after, between the frames ([`Viewer::is_building`]); a
+    /// the rest of the presentation after, between the frames ([`App::is_building`]); a
     /// `start` past the last slide shows the last. The presentation is the one a build at once
     /// makes once it is built.
     pub fn open_bytes_from(
@@ -530,20 +375,178 @@ impl Viewer {
         self.app.named = Some(presentation_name(Path::new(name), FOLDER));
         true
     }
+}
+
+impl App {
+    /// Why the last presentation chosen was not opened, until the bar is closed or a
+    /// presentation opens.
+    #[must_use]
+    pub fn open_refusal(&self) -> Option<&OpenRefusal> {
+        self.refusal.as_ref()
+    }
+
+    /// Closes the error bar of a refusal; a wrong password's bar lets its package go.
+    pub fn dismiss_open_refusal(&mut self) {
+        if matches!(self.refusal, Some(OpenRefusal::WrongPassword { .. })) {
+            self.locked = None;
+        }
+        self.refusal = None;
+    }
+
+    /// Answers a choice with `refusal`, keeping the presentation shown. Any refusal but a
+    /// wrong password lets the package waiting for its password go.
+    pub(crate) fn refuse(&mut self, refusal: OpenRefusal) {
+        if !matches!(refusal, OpenRefusal::WrongPassword { .. }) {
+            self.forget_locked();
+        }
+        self.reading = None;
+        self.refusal = Some(refusal);
+    }
+
+    /// Says that the presentation `name` (a folder or a PPTX file, `kind`) was chosen and is
+    /// being read, `read` of its `total` bytes so far: the slide area says so while nothing is
+    /// shown, and the status line says how far it has come. What was shown stays shown.
+    pub fn read_progress(&mut self, name: &str, kind: RecentKind, read: u64, total: u64) {
+        self.reading = Some(Reading {
+            name: shown_name(name),
+            kind,
+            read,
+            total,
+            making: false,
+            progress: None,
+        });
+    }
+
+    /// Says that every byte of the presentation being read was read and it is being made from
+    /// them: the status line says 「PPTX를 가져오는 중」 for a PPTX file and 「프레젠테이션을
+    /// 읽는 중」 for a folder, until it opens or is refused.
+    pub fn read_all(&mut self) {
+        if let Some(reading) = &mut self.reading {
+            reading.read = reading.total;
+            reading.making = true;
+        }
+    }
+
+    /// The presentation being read, until it opens or is refused.
+    #[must_use]
+    pub fn being_read(&self) -> Option<&Reading> {
+        self.reading.as_ref()
+    }
+
+    /// What the status line says of the presentation being read: the bytes read, then the
+    /// step its first build is at (viewer.md 「빌드하는 중」).
+    pub(crate) fn reading_status(&self) -> Option<Message> {
+        let reading = self.reading.as_ref()?;
+        if !reading.making {
+            return Some(Message::new(
+                keys::VIEWER_STATUS_READING,
+                Args::new()
+                    .number("received", megabytes(reading.read))
+                    .number("total", megabytes(reading.total)),
+            ));
+        }
+        Some(match reading.progress {
+            Some(BuildState::Building {
+                phase: BuildPhase::BuildingParts,
+                done,
+                total,
+            }) if total > 0 => Message::new(
+                keys::VIEWER_STATUS_BUILDING,
+                Args::new()
+                    .number("number", done as f64)
+                    .number("count", total as f64),
+            ),
+            Some(BuildState::Building {
+                phase: BuildPhase::LayingOut,
+                ..
+            }) => Message::from(keys::VIEWER_STATUS_LAYING_OUT),
+            _ => match reading.kind.folder {
+                false => Message::from(keys::VIEWER_STATUS_IMPORTING),
+                true => Message::from(keys::VIEWER_STATUS_RUNNING),
+            },
+        })
+    }
+
+    /// What the slide area says while the presentation being read has nothing to show: its
+    /// bytes being read (「여는 중」), then its first build's step (「빌드하는 중」), each with
+    /// how far it has come when that is known.
+    /// How many slides the first build of the presentation being opened makes, once it knows:
+    /// the slide list holds that many hatched previews until they are drawn.
+    pub(crate) fn pending_slides(&self) -> Option<usize> {
+        match self.reading.as_ref()?.progress {
+            Some(BuildState::Building { total, .. }) if total > 0 => Some(total),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
+        let reading = self.reading.as_ref()?;
+        let opening = |bar| {
+            let sentence = match reading.kind.folder {
+                false => keys::VIEWER_OPENING_FILE,
+                true => keys::VIEWER_OPENING_FOLDER,
+            };
+            ReadingNotice {
+                title: Message::from(keys::VIEWER_OPENING_TITLE),
+                hint: Message::new(sentence, Args::new().text("name", &reading.name)),
+                bar,
+            }
+        };
+        let making = |hint, bar| ReadingNotice {
+            title: Message::from(keys::VIEWER_MAKING_TITLE),
+            hint,
+            bar,
+        };
+        Some(match (reading.making, reading.progress) {
+            // The bytes are counted only where they are read into memory (the browser); the
+            // desktop reads the files on the session's thread, which counts no bytes.
+            (false, _) if reading.total > 0 => {
+                opening(ReadingBar::Done(reading.read as f32 / reading.total as f32))
+            }
+            (false, _) | (true, None) => opening(ReadingBar::Busy),
+            (
+                true,
+                Some(BuildState::Building {
+                    phase: BuildPhase::BuildingParts,
+                    done,
+                    total,
+                }),
+            ) if total > 0 => making(
+                Message::new(
+                    keys::VIEWER_MAKING_SLIDES,
+                    Args::new()
+                        .number("number", done as f64)
+                        .number("count", total as f64),
+                ),
+                ReadingBar::Done(done as f32 / total as f32),
+            ),
+            (
+                true,
+                Some(BuildState::Building {
+                    phase: BuildPhase::LayingOut,
+                    ..
+                }),
+            ) => making(
+                Message::from(keys::VIEWER_MAKING_LAYING_OUT),
+                ReadingBar::Busy,
+            ),
+            (true, Some(_)) => making(Message::from(keys::VIEWER_MAKING_RUNNING), ReadingBar::Busy),
+        })
+    }
 
     /// The name a PDF exported from the presentation shown takes, as the desktop names it:
     /// the name of the folder or PPTX file it was opened from ([`presentation_name`]) and
     /// `.pdf`; `None` for a presentation handed over from no file or folder.
     #[must_use]
     pub fn pdf_name(&self) -> Option<String> {
-        if let Some(name) = &self.app.download_name {
+        if let Some(name) = &self.download_name {
             return Some(name.clone());
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(name) = self.presentation_name() {
             return Some(pdf_file_name(&name));
         }
-        self.app.named.as_deref().map(pdf_file_name)
+        self.named.as_deref().map(pdf_file_name)
     }
 }
 

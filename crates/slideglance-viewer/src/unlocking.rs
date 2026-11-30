@@ -20,7 +20,7 @@
 //! The questions, the state of the package that waits for an answer and what each answer opens
 //! it with are the shared panels' ([`typecore_panels::unlocking`]), which the editor asks as
 //! well; this module reads the package again the viewer's ways. The same flow serves each way a package is opened: a file on the desktop, opened on a session
-//! thread ([`Viewer::open_path`]), and a package read from memory, opened in place on the desktop
+//! thread ([`App::open_path`]), and a package read from memory, opened in place on the desktop
 //! and in steps between frames in the browser ([`Viewer::open_bytes`]). The password reaches the
 //! session only through the import; the session keeps it with the watched file, so the import
 //! that follows a change on disk opens the file the same way. An edit never reads it.
@@ -53,6 +53,7 @@ use typecore_panels::unlocking::{
     repair_spec, repaired, unverified_body, unverified_spec,
 };
 
+use crate::App;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;
 #[cfg(not(target_arch = "wasm32"))]
@@ -165,28 +166,6 @@ impl Viewer {
         )));
         let from = LockedFrom::Path { path, kind: PPTX };
         self.refuse_package(&error, from, unlocking);
-    }
-
-    /// Forgets the package waiting for its password and closes its dialog: another presentation
-    /// was chosen.
-    pub(crate) fn forget_locked(&mut self) {
-        self.app.locked = None;
-        if matches!(
-            self.app.hosts.dialogs.current(),
-            Some(ViewerDialog::Password(_) | ViewerDialog::Unverified(_) | ViewerDialog::Repair(_))
-        ) {
-            self.app.hosts.dialogs.close();
-        }
-    }
-
-    /// Asks for the password of the package whose password was wrong again: 「암호 다시
-    /// 입력…」 on its bar.
-    pub(crate) fn ask_password_again(&mut self) {
-        self.app.refusal = None;
-        if let Some(locked) = &self.app.locked {
-            let form = PasswordForm::new(locked.name().to_owned());
-            self.app.hosts.dialogs.open(ViewerDialog::Password(form));
-        }
     }
 
     /// Opens the package waiting for its password again with what `answer` gives it, and the
@@ -335,12 +314,36 @@ impl Viewer {
             false => self.app.locked = None,
         }
     }
+}
+
+impl App {
+    /// Forgets the package waiting for its password and closes its dialog: another presentation
+    /// was chosen.
+    pub(crate) fn forget_locked(&mut self) {
+        self.locked = None;
+        if matches!(
+            self.hosts.dialogs.current(),
+            Some(ViewerDialog::Password(_) | ViewerDialog::Unverified(_) | ViewerDialog::Repair(_))
+        ) {
+            self.hosts.dialogs.close();
+        }
+    }
+
+    /// Asks for the password of the package whose password was wrong again: 「암호 다시
+    /// 입력…」 on its bar.
+    pub(crate) fn ask_password_again(&mut self) {
+        self.refusal = None;
+        if let Some(locked) = &self.locked {
+            let form = PasswordForm::new(locked.name().to_owned());
+            self.hosts.dialogs.open(ViewerDialog::Password(form));
+        }
+    }
 
     /// Says on a bar that the package named `name` was repaired as it opened, when the open
     /// `unlocking` answered the repair question.
     pub(crate) fn tell_if_repaired(&mut self, unlocking: &Unlocking, name: String) {
         if unlocking.repair {
-            self.app.open_notice = Some((MessageKind::Info, repaired(&name)));
+            self.open_notice = Some((MessageKind::Info, repaired(&name)));
         }
     }
 }

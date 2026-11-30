@@ -12,7 +12,7 @@
 //! chose, else the first of the system's languages the viewer supports. The window draws in the look the viewer and the editor share
 //! (`typecore-look`), its UI fonts from the same app font set the slides use. 「열기」 runs
 //! through the viewer's command table, which the window answers with the open dialog
-//! ([`Viewer::answer_open`]); it and the export's save dialog are the system's, shown after the
+//! (`App::answer_open`); it and the export's save dialog are the system's, shown after the
 //! frame through one host ([`dialogs`]). On macOS the menu bar is built from the viewer's menu table
 //! ([`menu`]), its 「최근 사용한 파일 열기」 submenu from the recent list. Each presentation opens
 //! in a window of its own, the windows sharing the fonts, pictures, settings and menu bar

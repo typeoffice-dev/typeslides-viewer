@@ -24,6 +24,7 @@ use slideglance_draw::NodeKey;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::MessageKind;
 
+use crate::App;
 use crate::Viewer;
 use crate::commands::Command;
 use crate::commands::ViewerCommand;
@@ -48,22 +49,6 @@ impl Viewer {
             .cache()
             .kept(&slide.key, self.slides.deck_view.slide)?;
         self.slides.deck_view.canvas.edit.selected_text(drawn)
-    }
-
-    /// The origin locators of the presentation shown are written against.
-    fn origin(&self) -> Option<DeckOrigin<'_>> {
-        let shown = self.app.shown.as_ref()?;
-        let package = shown
-            .package()
-            .inspect_err(|e| log::error!("no locator origin: {e}"))
-            .ok()?;
-        Some(match package {
-            Some(names) => DeckOrigin::Package {
-                file: &names.file,
-                slide_ids: &names.slide_ids,
-            },
-            None => DeckOrigin::Folder,
-        })
     }
 
     /// The locator of the element at `location` of the slide shown, of the slide for an empty
@@ -190,5 +175,23 @@ impl Viewer {
         if !on {
             self.slides.deck_view.canvas.edit.clear();
         }
+    }
+}
+
+impl App {
+    /// The origin locators of the presentation shown are written against.
+    fn origin(&self) -> Option<DeckOrigin<'_>> {
+        let shown = self.shown.as_ref()?;
+        let package = shown
+            .package()
+            .inspect_err(|e| log::error!("no locator origin: {e}"))
+            .ok()?;
+        Some(match package {
+            Some(names) => DeckOrigin::Package {
+                file: &names.file,
+                slide_ids: &names.slide_ids,
+            },
+            None => DeckOrigin::Folder,
+        })
     }
 }

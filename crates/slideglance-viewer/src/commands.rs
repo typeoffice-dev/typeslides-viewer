@@ -318,18 +318,18 @@ pub enum Need {
     Slides,
     /// Hits of a search.
     Hits,
-    /// An app that answers 「열기」 ([`crate::Viewer::answer_open`]).
+    /// An app that answers 「열기」 (`App::answer_open`).
     Opener,
     /// A recent list with at least one entry (the desktop's).
     Recent,
-    /// An app that opens windows ([`crate::Viewer::answer_windows`]) and a presentation opened
+    /// An app that opens windows (`App::answer_windows`) and a presentation opened
     /// from a path shown in this one.
     NewWindow,
     /// An app that opens windows and has another window open.
     OtherWindow,
     /// An app that opens windows and a recent list with at least one entry.
     RecentWindow,
-    /// An app that gave the about page its version and licenses ([`crate::Viewer::set_about`]).
+    /// An app that gave the about page its version and licenses (`App::set_about`).
     About,
     /// A window whose slide list is a drawer (a phone held landscape) and a slide to list.
     Drawer,

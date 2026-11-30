@@ -184,7 +184,7 @@ impl Viewer {
 
     /// The package the viewer's 「Export as PPTX」 made, once; the app saves it where it saves
     /// files, under [`Viewer::pptx_name`], and tells the person where with
-    /// [`Viewer::tell_download`].
+    /// `App::tell_download`.
     pub fn take_pptx(&mut self) -> Option<Result<Written, PptxExportError>> {
         self.slides.pptx.take()
     }

@@ -14,6 +14,7 @@ use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_look::widgets::{VariantAxis, VariantBar, WindowLayout};
 use typecore_registry::variants::VariantChoices;
 
+use crate::App;
 use crate::Viewer;
 use crate::keys::{
     VIEWER_VARIANTS_AXIS_AUDIENCE, VIEWER_VARIANTS_AXIS_LABEL, VIEWER_VARIANTS_AXIS_LANGUAGE,
@@ -136,12 +137,6 @@ impl Viewer {
         ctx.request_repaint();
     }
 
-    /// The document variant the presentation shown was built in.
-    #[must_use]
-    pub fn variant(&self) -> Option<&VariantSelection> {
-        self.app.shown.as_ref().map(|s| s.variant())
-    }
-
     /// Builds the presentation in `selection`: the session on its thread answers with the
     /// build's snapshot later; the viewer's own session builds now.
     pub fn set_variant(&mut self, selection: VariantSelection) {
@@ -164,5 +159,13 @@ impl Viewer {
         session.set_variant(selection);
         crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
         self.rebuilt(true);
+    }
+}
+
+impl App {
+    /// The document variant the presentation shown was built in.
+    #[must_use]
+    pub fn variant(&self) -> Option<&VariantSelection> {
+        self.shown.as_ref().map(|s| s.variant())
     }
 }
