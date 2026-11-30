@@ -39,4 +39,3 @@ look-picker-cancel = Cancel
 
 look-group-personal = Personalize
 look-dark-mode-off = Turn off Dark Mode
-    .description = When on, the app's screens are drawn light even while the system is in Dark Mode. Slides and slide shows keep their own colours.

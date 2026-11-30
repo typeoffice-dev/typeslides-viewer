@@ -166,3 +166,8 @@ w-licenses-use-app-fonts = 앱 글꼴 묶음
 w-start-drop = 프레젠테이션 폴더나 PPTX 파일을 이 창에 끌어 놓아도 엽니다.
 w-recent-title = 최근 프레젠테이션
 w-recent-none = 최근에 연 프레젠테이션이 없습니다.
+
+# A product's words the gallery shows in the look's widgets: the dark mode row's description and a
+# license use.
+w-dark-mode-off-description = 켜면 시스템이 어둡게 모드여도 앱 화면을 밝게 그립니다. 슬라이드와 슬라이드 쇼의 색은 바뀌지 않습니다.
+w-licenses-use-script = 프레젠테이션 평가

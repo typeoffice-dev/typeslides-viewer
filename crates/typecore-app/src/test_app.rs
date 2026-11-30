@@ -58,6 +58,7 @@ const IDENTITY: AppIdentity = AppIdentity {
 
 /// The tests' product's sentences: one key for every one.
 static TEXTS: AppTexts = AppTexts {
+    dark_mode_off_description: VIEWER_SETTINGS_BACK,
     open_dialog_filter: VIEWER_SETTINGS_BACK,
     about_license: VIEWER_SETTINGS_BACK,
     editor_open_failed: VIEWER_SETTINGS_BACK,

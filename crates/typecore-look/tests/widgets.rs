@@ -1039,8 +1039,20 @@ fn appearance_group_snapshot() {
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 ui.spacing_mut().item_spacing.y = 0.0;
-                AppearanceGroup::new(look, l10n, Appearance::System).show(ui);
-                AppearanceGroup::new(look, l10n, Appearance::Light).show(ui);
+                AppearanceGroup::new(
+                    look,
+                    l10n,
+                    Appearance::System,
+                    Key::message("w-dark-mode-off-description"),
+                )
+                .show(ui);
+                AppearanceGroup::new(
+                    look,
+                    l10n,
+                    Appearance::Light,
+                    Key::message("w-dark-mode-off-description"),
+                )
+                .show(ui);
             });
     });
     finish(&mut h, "appearance_group");
@@ -2726,11 +2738,7 @@ fn license_table_snapshot() {
                 "MIT OR Apache-2.0 OR Unicode-3.0",
                 Some(copy(l10n, "w-licenses-use-app-fonts")),
             ),
-            row(
-                "QuickJS",
-                "MIT",
-                Some(l10n.text(keys::ABOUT_LICENSES_USE_SCRIPT)),
-            ),
+            row("QuickJS", "MIT", Some(copy(l10n, "w-licenses-use-script"))),
             row("그 밖의 라이브러리 212개", "", None),
         ];
         let table = LicenseTable {

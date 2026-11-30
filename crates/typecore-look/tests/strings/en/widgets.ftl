@@ -166,3 +166,8 @@ w-licenses-use-app-fonts = App font set
 w-start-drop = You can also drop a presentation folder or a PPTX file on this window to open it.
 w-recent-title = Recent presentations
 w-recent-none = No presentations opened recently.
+
+# A product's words the gallery shows in the look's widgets: the dark mode row's description and a
+# license use.
+w-dark-mode-off-description = When on, the app's screens are drawn light even while the system is in Dark Mode. Slides and slide shows keep their own colours.
+w-licenses-use-script = Evaluating presentations

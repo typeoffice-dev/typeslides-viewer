@@ -142,4 +142,6 @@ pub struct AppTexts {
     pub settings_language: Key,
     /// The key of the name the open dialog gives the files it opens.
     pub open_dialog_filter: Key,
+    /// The key of the description of 「어둡게 모드 끄기」: what the setting leaves as it is.
+    pub dark_mode_off_description: Key,
 }

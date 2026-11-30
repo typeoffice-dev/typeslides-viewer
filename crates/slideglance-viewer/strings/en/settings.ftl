@@ -85,3 +85,6 @@ viewer-settings-fetch-all = Download all
     .description = Downloads every font the app does not include. Download them before presenting somewhere without an internet connection.
 viewer-settings-a11y-motion = Animations and transitions
     .description = When reduced, animations end in their last state and the next slide appears without a transition.
+
+# The description of the look's 「어둡게 모드 끄기」, in the presentation's words.
+viewer-settings-dark-mode-off-description = When on, the app's screens are drawn light even while the system is in Dark Mode. Slides and slide shows keep their own colours.

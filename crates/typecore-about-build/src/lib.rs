@@ -674,6 +674,8 @@ pub fn generate(about: &str) -> Result<(), AboutBuildError> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     /// The module the apps' about data is generated against.
@@ -949,13 +951,16 @@ mod tests {
     #[test]
     fn every_use_of_the_repositorys_groups_has_its_name_in_both_languages() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let groups =
-            parse_groups(&std::fs::read_to_string(root.join(GROUPS_FILE)).unwrap()).unwrap();
+        let groups = parse_groups(&fs::read_to_string(root.join(GROUPS_FILE)).unwrap()).unwrap();
         for lang in ["ko", "en"] {
-            let strings = std::fs::read_to_string(
-                root.join(format!("crates/typecore-look/strings/{lang}/about.ftl")),
-            )
-            .unwrap();
+            // The names stand in the look's strings or in a product's, each crate's about.ftl.
+            let strings: String = fs::read_dir(root.join("crates"))
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter_map(|entry| {
+                    fs::read_to_string(entry.path().join(format!("strings/{lang}/about.ftl"))).ok()
+                })
+                .collect();
             for group in &groups {
                 for id in &group.uses {
                     assert!(
