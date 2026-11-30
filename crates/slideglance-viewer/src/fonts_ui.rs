@@ -25,12 +25,13 @@ use typecore_render::RenderError;
 use crate::Viewer;
 use crate::commands::Command;
 use crate::components::FailedPage;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::font_fetch::FontTransport;
-use crate::font_fetch::{After, FetchFailure, FontDownloads, FontPlace};
-use crate::font_store::FontStore;
+use crate::font_fetch::{After, FontDownloads, fetch_reason};
 use crate::hosts::ViewerDialog;
 use crate::keys;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_app::font_fetch::FontTransport;
+use typecore_app::font_fetch::{FetchFailure, FontPlace};
+use typecore_app::font_store::FontStore;
 use typecore_commands::CoreCommand;
 
 /// The answer to the question before a show or a PDF export that waits for font groups.
@@ -302,7 +303,7 @@ impl Viewer {
         if let Some((group, why)) = self.font_downloads.failure() {
             let bytes = self.group_bytes(group);
             let args = group_args(group, bytes, place_message(&self.group_place(group)))
-                .message("reason", why.reason());
+                .message("reason", fetch_reason(why));
             return Some(FontBar::Failed(Message::new(
                 keys::VIEWER_FONTS_FAILED_MESSAGE,
                 args,

@@ -39,11 +39,11 @@ use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
 };
 use slideglance_viewer::{Viewer, resources};
+use typecore_app::font_store::FontStore;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::widgets::STATUS_BAR_HEIGHT;
 use zip::write::SimpleFileOptions;

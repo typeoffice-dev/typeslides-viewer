@@ -21,14 +21,14 @@ use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::Cache;
 
-use crate::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, base_resolved};
-use crate::font_store::FontStore;
 use crate::fonts_ui::place_message;
 use crate::keys::{
     VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD, VIEWER_REASON_DOWNLOAD,
     VIEWER_REASON_DOWNLOAD_MISSING, VIEWER_WEB_FONTS_FAILED_MESSAGE,
 };
 use crate::{Viewer, readable_fonts};
+use typecore_app::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, base_resolved};
+use typecore_app::font_store::FontStore;
 
 /// The name of the browser's cache that keeps the font groups the user confirmed.
 const KEPT_FONTS: &str = "slideglance-fonts";
