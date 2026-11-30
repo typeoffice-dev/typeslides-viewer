@@ -3,10 +3,10 @@
 //! file name and whether the hidden slides go in, and has no location, since the browser's
 //! downloads decide where the file goes, and no warning of installed fonts, which the web never
 //! reads. 「내보내기」 makes the PDF of the build shown (the variant viewed) and hands it to the
-//! app under the name typed ([`Viewer::take_pdf`], [`Viewer::pdf_name`]).
+//! app under the name typed ([`Viewer::take_pdf`], [`App::pdf_name`]).
 //!
 //! The viewer shows it whenever no app took the export's system part
-//! ([`Viewer::set_export_host`]): the web page.
+//! ([`App::set_export_host`]): the web page.
 
 use egui::{Context, Ui};
 use typecore_l10n::{Args, Localizer};
@@ -15,6 +15,7 @@ use typecore_look::widgets::{
     Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, TextField, Tone,
 };
 
+use crate::App;
 use crate::hosts::ViewerDialog;
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT,
@@ -102,7 +103,9 @@ impl Viewer {
             self.slides.pdf = Some(self.export_pdf(form.hidden));
         }
     }
+}
 
+impl App {
     /// How many slides the presentation hides and shows.
     pub(crate) fn slide_counts(&self) -> (usize, usize) {
         let Some(deck) = self.deck() else {

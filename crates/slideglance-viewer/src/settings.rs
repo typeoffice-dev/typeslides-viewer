@@ -22,6 +22,7 @@ use typecore_canvas::ZOOM_STEPS;
 use typecore_l10n::{Language, Message, choose};
 use typecore_look::form::StatusBarSize;
 
+use crate::App;
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
 use crate::keys;
@@ -359,18 +360,6 @@ impl Viewer {
         &self.slides.settings
     }
 
-    /// The language the user chose, `None` for the system language.
-    #[must_use]
-    pub fn chosen_language(&self) -> Option<Language> {
-        self.app.language_choice.chosen()
-    }
-
-    /// The language the system's languages give ([`Viewer::set_system_languages`]).
-    #[must_use]
-    pub fn system_language(&self) -> Language {
-        choose(self.app.system_languages.iter().map(String::as_str))
-    }
-
     /// Gives the system's languages, most wanted first (desktop: `sys-locale`, web:
     /// `navigator.languages`), and shows the UI in the language the user chose, or in the one
     /// they give when the user chose none.
@@ -456,31 +445,6 @@ impl Viewer {
         }
     }
 
-    /// Whether the main input is touch, as the app reads it (web: `pointer: coarse`): the
-    /// widgets that have touch sizes take them.
-    pub fn set_touch_input(&mut self, touch: bool) {
-        self.app.window_form.set_touch_input(touch);
-    }
-
-    /// Whether the device has a pointer next to touch, as the app reads it (web:
-    /// `any-pointer: fine`; a desktop window has one). The setting only a pointer uses, 「쇼 도구
-    /// 표시」, shows only then. A viewer starts as if it had one.
-    pub fn set_pointer_device(&mut self, pointer: bool) {
-        self.app.pointer_device = pointer;
-    }
-
-    /// Whether the device has a pointer.
-    #[must_use]
-    pub fn pointer_device(&self) -> bool {
-        self.app.pointer_device
-    }
-
-    /// Whether the main input is touch.
-    #[must_use]
-    pub fn touch_input(&self) -> bool {
-        self.app.window_form.touch_input()
-    }
-
     /// Whether a show draws each step at its end and no transition: the settings say so, or
     /// they follow the system and the system asks for it. A system the app could not read
     /// plays them.
@@ -496,7 +460,46 @@ impl Viewer {
     /// Shows as many recent presentations on the start page as the settings say.
     fn apply_recent_count(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        self.set_recent_shown(self.slides.settings.recent_count);
+        self.app.set_recent_shown(self.slides.settings.recent_count);
+    }
+}
+
+impl App {
+    /// The language the user chose, `None` for the system language.
+    #[must_use]
+    pub fn chosen_language(&self) -> Option<Language> {
+        self.language_choice.chosen()
+    }
+
+    /// The language the system's languages give ([`Viewer::set_system_languages`]).
+    #[must_use]
+    pub fn system_language(&self) -> Language {
+        choose(self.system_languages.iter().map(String::as_str))
+    }
+
+    /// Whether the main input is touch, as the app reads it (web: `pointer: coarse`): the
+    /// widgets that have touch sizes take them.
+    pub fn set_touch_input(&mut self, touch: bool) {
+        self.window_form.set_touch_input(touch);
+    }
+
+    /// Whether the device has a pointer next to touch, as the app reads it (web:
+    /// `any-pointer: fine`; a desktop window has one). The setting only a pointer uses, 「쇼 도구
+    /// 표시」, shows only then. A viewer starts as if it had one.
+    pub fn set_pointer_device(&mut self, pointer: bool) {
+        self.pointer_device = pointer;
+    }
+
+    /// Whether the device has a pointer.
+    #[must_use]
+    pub fn pointer_device(&self) -> bool {
+        self.pointer_device
+    }
+
+    /// Whether the main input is touch.
+    #[must_use]
+    pub fn touch_input(&self) -> bool {
+        self.window_form.touch_input()
     }
 }
 

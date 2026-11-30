@@ -10,6 +10,7 @@ pub use typecore_apphost::app_data::{
 };
 use typecore_apphost::identity::AppIdentity;
 
+use crate::App;
 use crate::Viewer;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::font_fetch::FontOrigin;
@@ -25,7 +26,7 @@ pub const VIEWER: AppIdentity = AppIdentity {
 };
 
 /// A document whose fallbacks and failed saves the window tells on a bar
-/// ([`Viewer::data_loaded`], [`Viewer::data_saved`]). A document that implements
+/// ([`App::data_loaded`], [`App::data_saved`]). A document that implements
 /// [`Document`] alone (the window places) is read and saved through [`AppData`] directly and
 /// falls back without a word.
 pub trait Notified: Document {
@@ -61,23 +62,24 @@ impl Viewer {
         self.recent_loaded();
         self.settings_loaded();
     }
+}
 
+impl App {
     /// The app data, when the app gave one.
     #[must_use]
     pub fn app_data(&self) -> Option<&AppData> {
-        self.app.app_data.as_ref()
+        self.app_data.as_ref()
     }
 
     /// The document `D` from the app data ([`AppData::load`]), its defaults without app data.
     /// When the stored copy did not read, the window tells it on an information bar until it
     /// is closed or `D` is saved.
     pub fn data_loaded<D: Notified>(&mut self) -> D {
-        let Some(data) = &self.app.app_data else {
+        let Some(data) = &self.app_data else {
             return D::default();
         };
         let loaded = data.load::<D>();
-        self.app
-            .data_notices
+        self.data_notices
             .loaded::<D>(loaded.fallback.as_ref(), D::fallback_message);
         loaded.value
     }
@@ -85,7 +87,7 @@ impl Viewer {
     /// Stores `document` in the app data ([`AppData::save`]); whether it was stored. When it
     /// could not be, the window tells it on a warning bar until it is closed or `D` is saved.
     pub fn data_saved<D: Notified>(&mut self, document: &D) -> bool {
-        let Some(data) = &self.app.app_data else {
+        let Some(data) = &self.app_data else {
             return false;
         };
         let result = data.save(document);
@@ -96,15 +98,14 @@ impl Viewer {
     /// Tells how storing the document `D` ended ([`AppData::save`]): a failed save on a warning
     /// bar; a save that stored it closes the bars `D` had.
     pub(crate) fn data_saved_as<D: Notified>(&mut self, result: &Result<(), AppDataError>) {
-        self.app.data_notices.saved::<D>(result, D::unsaved_message);
+        self.data_notices.saved::<D>(result, D::unsaved_message);
     }
 
     /// Tells that the document `D` was read as its defaults for `fallback`, on an information
     /// bar. Only the desktop's recent list applies a change to a stored copy it read first.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn data_fell_back<D: Notified>(&mut self, fallback: &Fallback) {
-        self.app
-            .data_notices
+        self.data_notices
             .loaded::<D>(Some(fallback), D::fallback_message);
     }
 }

@@ -39,6 +39,7 @@ use typecore_session::{Completion, Session};
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 
+use crate::App;
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, SlidesRefusal};
 use crate::unlocking::LockedFrom;
@@ -87,30 +88,6 @@ pub(crate) struct SteppedOpen {
 }
 
 impl Viewer {
-    /// Starts the first build of a presentation chosen as `chosen` in steps; `build` makes its
-    /// session reporting into `progress`. A build in steps running already is dropped.
-    pub(crate) fn start_stepped(
-        &mut self,
-        build: impl Future<Output = Result<Opened, DocError>> + 'static,
-        start: usize,
-        progress: Arc<BuildProgress>,
-        chosen: (String, RecentKind),
-        package: Option<String>,
-        locked: Option<(LockedFrom, Unlocking)>,
-    ) {
-        if let Some(reading) = &mut self.app.reading {
-            reading.making = true;
-        }
-        self.app.stepped = Some(SteppedOpen {
-            build: Box::pin(build),
-            start,
-            progress,
-            chosen,
-            package,
-            locked,
-        });
-    }
-
     /// Runs the first build in steps for a frame's budget; shows the presentation once it
     /// ended, or why it could not be made.
     pub(crate) fn step_open(&mut self, ctx: &Context) {
@@ -164,17 +141,6 @@ impl Viewer {
             },
         }
         ctx.request_repaint();
-    }
-
-    /// Whether the slide `index` (kept within the deck) is built whole: always, once the rest of
-    /// the presentation is built; before, only the slide shown first and those asked for since.
-    #[must_use]
-    pub fn slide_is_built(&self, index: usize) -> bool {
-        let Some(completing) = &self.app.completing else {
-            return true;
-        };
-        let last = self.slide_count().saturating_sub(1);
-        completing.wanted.contains(&index.min(last))
     }
 
     /// Wants the slide `index` (kept within the deck) built whole now, ahead of the rest of the
@@ -274,6 +240,43 @@ impl Viewer {
             self.faces_arrived();
         }
         ctx.request_repaint();
+    }
+}
+
+impl App {
+    /// Starts the first build of a presentation chosen as `chosen` in steps; `build` makes its
+    /// session reporting into `progress`. A build in steps running already is dropped.
+    pub(crate) fn start_stepped(
+        &mut self,
+        build: impl Future<Output = Result<Opened, DocError>> + 'static,
+        start: usize,
+        progress: Arc<BuildProgress>,
+        chosen: (String, RecentKind),
+        package: Option<String>,
+        locked: Option<(LockedFrom, Unlocking)>,
+    ) {
+        if let Some(reading) = &mut self.reading {
+            reading.making = true;
+        }
+        self.stepped = Some(SteppedOpen {
+            build: Box::pin(build),
+            start,
+            progress,
+            chosen,
+            package,
+            locked,
+        });
+    }
+
+    /// Whether the slide `index` (kept within the deck) is built whole: always, once the rest of
+    /// the presentation is built; before, only the slide shown first and those asked for since.
+    #[must_use]
+    pub fn slide_is_built(&self, index: usize) -> bool {
+        let Some(completing) = &self.completing else {
+            return true;
+        };
+        let last = self.slide_count().saturating_sub(1);
+        completing.wanted.contains(&index.min(last))
     }
 }
 

@@ -25,6 +25,7 @@ use typecore_l10n::Localizer;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
 
+use crate::App;
 use crate::Viewer;
 use crate::commands::Command;
 use crate::dispatch::OpenRequest;
@@ -314,49 +315,6 @@ impl Viewer {
         bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
     }
 
-    /// The header bar of changes made from outside: the one that waits with its button, or
-    /// that the last one was taken.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn refresh_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
-        use crate::keys::{
-            VIEWER_REFRESH_CHANGED, VIEWER_REFRESH_DETAILS, VIEWER_REFRESH_FAILED,
-            VIEWER_REFRESH_RELOAD, VIEWER_REFRESH_UPDATED, VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
-        };
-
-        if self.rebuild_problem().is_some() {
-            // The slide being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
-            // that the changed files do not build.
-            let fixing = self
-                .app
-                .shown
-                .as_ref()
-                .and_then(|shown| shown.errors().iter().find_map(|e| e.slide));
-            let message = match fixing {
-                Some(number) => Message::new(
-                    VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
-                    Args::new().number("number", number as f64),
-                ),
-                None => Message::from(VIEWER_REFRESH_FAILED),
-            };
-            let bar = Bar::new(MessageKind::Warning, message)
-                .action(VIEWER_REFRESH_DETAILS, BarCommand::Details);
-            return Some((Source::Failed, bar));
-        }
-        // A slide show, a PPTX file and 「파일이 수정되면 자동으로 새로 고침」 off all wait for
-        // the same button.
-        if self.refresh_waiting() {
-            let bar = Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_CHANGED))
-                .primary_action(VIEWER_REFRESH_RELOAD, BarCommand::Refresh);
-            return Some((Source::Refresh, bar));
-        }
-        self.refresh_updated().then(|| {
-            (
-                Source::Updated,
-                Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_UPDATED)).closable(),
-            )
-        })
-    }
-
     /// Does what `outcome` on the bar [`Viewer::bar`] shows asks, and closes that bar: the
     /// button of a refusal runs 「열기」 again through the command table, the
     /// export's buttons show, open or export again the file; the close button only closes it.
@@ -479,13 +437,57 @@ impl Viewer {
         self.show_unlocking_dialogs(ctx);
         self.show_keep_ink_dialog(ctx);
     }
+}
+
+impl App {
+    /// The header bar of changes made from outside: the one that waits with its button, or
+    /// that the last one was taken.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn refresh_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
+        use crate::keys::{
+            VIEWER_REFRESH_CHANGED, VIEWER_REFRESH_DETAILS, VIEWER_REFRESH_FAILED,
+            VIEWER_REFRESH_RELOAD, VIEWER_REFRESH_UPDATED, VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
+        };
+
+        if self.rebuild_problem().is_some() {
+            // The slide being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
+            // that the changed files do not build.
+            let fixing = self
+                .shown
+                .as_ref()
+                .and_then(|shown| shown.errors().iter().find_map(|e| e.slide));
+            let message = match fixing {
+                Some(number) => Message::new(
+                    VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
+                    Args::new().number("number", number as f64),
+                ),
+                None => Message::from(VIEWER_REFRESH_FAILED),
+            };
+            let bar = Bar::new(MessageKind::Warning, message)
+                .action(VIEWER_REFRESH_DETAILS, BarCommand::Details);
+            return Some((Source::Failed, bar));
+        }
+        // A slide show, a PPTX file and 「파일이 수정되면 자동으로 새로 고침」 off all wait for
+        // the same button.
+        if self.refresh_waiting() {
+            let bar = Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_CHANGED))
+                .primary_action(VIEWER_REFRESH_RELOAD, BarCommand::Refresh);
+            return Some((Source::Refresh, bar));
+        }
+        self.refresh_updated().then(|| {
+            (
+                Source::Updated,
+                Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_UPDATED)).closable(),
+            )
+        })
+    }
 
     /// What the bar says while the presentation's folder or PPTX file is gone from where it was
     /// opened (「폴더가 없어짐」 · 「PPTX 파일이 없어짐」), unless its bar was closed since it went.
     #[cfg(not(target_arch = "wasm32"))]
     fn gone_message(&self) -> Option<Message> {
-        let shown = self.app.shown.as_ref()?;
-        if shown.source() != SourceState::Gone || self.app.gone_closed {
+        let shown = self.shown.as_ref()?;
+        if shown.source() != SourceState::Gone || self.gone_closed {
             return None;
         }
         Some(Message::from(match self.opened() {
@@ -498,7 +500,7 @@ impl Viewer {
     /// `None` when the files build or nothing was built from them yet.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn rebuild_problem(&self) -> Option<&Message> {
-        let shown = self.app.shown.as_ref()?;
+        let shown = self.shown.as_ref()?;
         shown.built()?;
         shown.problem()
     }
@@ -507,11 +509,11 @@ impl Viewer {
     /// Esc close it.
     #[cfg(not(target_arch = "wasm32"))]
     fn show_failure_dialog(&mut self, ctx: &Context) {
-        let Some(ViewerDialog::Failure(problem)) = self.app.hosts.dialogs.current().cloned() else {
+        let Some(ViewerDialog::Failure(problem)) = self.hosts.dialogs.current().cloned() else {
             return;
         };
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        self.app.hosts.dialogs.show(
+        let (look, l10n) = (&self.look, &self.l10n);
+        self.hosts.dialogs.show(
             ctx,
             look,
             |_| failure_spec(l10n),

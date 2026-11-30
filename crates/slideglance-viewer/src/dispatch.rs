@@ -10,6 +10,7 @@ use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use typecore_canvas::{ZOOM_STEPS, Zoom};
 use typecore_l10n::Key as TextKey;
 
+use crate::App;
 use crate::commands::{Command, Need, Notation, commands, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::components::{CommandButton, Place};
@@ -161,30 +162,6 @@ impl Viewer {
             .collect()
     }
 
-    /// Whether a need of the window commands is met; the web viewer opens no windows.
-    fn window_need(&self, need: Need) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        return match need {
-            Need::NewWindow => self.can_open_new_window(),
-            Need::OtherWindow => self.has_other_window(),
-            Need::RecentWindow => self.can_open_recent_in_new_window(),
-            _ => false,
-        };
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = need;
-            false
-        }
-    }
-
-    /// Whether the recent list holds an entry; the web viewer keeps none.
-    fn has_recent(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        return !self.recent().entries().is_empty();
-        #[cfg(target_arch = "wasm32")]
-        false
-    }
-
     /// Runs 「최근 사용한 파일 열기」 on the recent entry `index` (the menu bar's submenu rows;
     /// the command itself opens the most recent, `0`) if the command is enabled, and says
     /// whether it ran.
@@ -258,60 +235,6 @@ impl Viewer {
             },
             _ => false,
         }
-    }
-
-    /// Says that the app answers 「열기」 ([`Viewer::take_open_request`]) with a way to choose a
-    /// presentation; until it does, 「열기」 is disabled.
-    pub fn answer_open(&mut self) {
-        self.app.open_answered = true;
-    }
-
-    /// Says whether the app's way to choose a presentation takes presentation folders as well
-    /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
-    /// viewer says of choosing names files only.
-    pub fn offer_folders(&mut self, offered: bool) {
-        self.app.folders = offered;
-    }
-
-    /// Whether the app's way to choose a presentation takes presentation folders: never on a
-    /// phone, which opens PPTX files only (viewer.md 「휴대폰의 제약」).
-    #[must_use]
-    pub fn offers_folders(&self) -> bool {
-        self.app.folders && !self.form().phone
-    }
-
-    /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
-    /// toolbar, the menu bar, the web page's open button). The app answers it with what it
-    /// has: the desktop its open dialog, the web page its menu of the browser's folder and
-    /// file pickers.
-    pub fn request_open(&mut self) {
-        self.app.open_requested = Some(OpenRequest::Any);
-    }
-
-    /// Whether the open dialog was asked for since the last call; the app shows it then.
-    pub fn take_open_request(&mut self) -> bool {
-        self.take_open().is_some()
-    }
-
-    /// What the open dialog was asked for with since the last call, if it was.
-    pub fn take_open(&mut self) -> Option<OpenRequest> {
-        self.app.open_requested.take()
-    }
-
-    /// Draws `page` over the view, in place of the page already over it: what the commands
-    /// 「설정」, 「SlideGlance Viewer 정보」 and 「키보드 바로 가기」 do, and what a link to a
-    /// section of the settings does (「설정에서 끄기」 opens 글꼴).
-    pub fn open_page(&mut self, page: Page) {
-        if self.app.page != Some(page) {
-            self.app.version_copied = false;
-        }
-        self.app.page = Some(page);
-    }
-
-    /// The page drawn over the view, if one is open.
-    #[must_use]
-    pub fn page(&self) -> Option<Page> {
-        self.app.page
     }
 
     /// Runs `command` if it is enabled, and says whether it ran. Every entry point (the bars,
@@ -725,5 +648,85 @@ impl Viewer {
         if self.slides.settings.last_view != last {
             self.change_settings(|s| s.last_view = last);
         }
+    }
+}
+
+impl App {
+    /// Whether a need of the window commands is met; the web viewer opens no windows.
+    fn window_need(&self, need: Need) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return match need {
+            Need::NewWindow => self.can_open_new_window(),
+            Need::OtherWindow => self.has_other_window(),
+            Need::RecentWindow => self.can_open_recent_in_new_window(),
+            _ => false,
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = need;
+            false
+        }
+    }
+
+    /// Whether the recent list holds an entry; the web viewer keeps none.
+    fn has_recent(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return !self.recent().entries().is_empty();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    /// Says that the app answers 「열기」 ([`App::take_open_request`]) with a way to choose a
+    /// presentation; until it does, 「열기」 is disabled.
+    pub fn answer_open(&mut self) {
+        self.open_answered = true;
+    }
+
+    /// Says whether the app's way to choose a presentation takes presentation folders as well
+    /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
+    /// viewer says of choosing names files only.
+    pub fn offer_folders(&mut self, offered: bool) {
+        self.folders = offered;
+    }
+
+    /// Whether the app's way to choose a presentation takes presentation folders: never on a
+    /// phone, which opens PPTX files only (viewer.md 「휴대폰의 제약」).
+    #[must_use]
+    pub fn offers_folders(&self) -> bool {
+        self.folders && !self.form().phone
+    }
+
+    /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
+    /// toolbar, the menu bar, the web page's open button). The app answers it with what it
+    /// has: the desktop its open dialog, the web page its menu of the browser's folder and
+    /// file pickers.
+    pub fn request_open(&mut self) {
+        self.open_requested = Some(OpenRequest::Any);
+    }
+
+    /// Whether the open dialog was asked for since the last call; the app shows it then.
+    pub fn take_open_request(&mut self) -> bool {
+        self.take_open().is_some()
+    }
+
+    /// What the open dialog was asked for with since the last call, if it was.
+    pub fn take_open(&mut self) -> Option<OpenRequest> {
+        self.open_requested.take()
+    }
+
+    /// Draws `page` over the view, in place of the page already over it: what the commands
+    /// 「설정」, 「SlideGlance Viewer 정보」 and 「키보드 바로 가기」 do, and what a link to a
+    /// section of the settings does (「설정에서 끄기」 opens 글꼴).
+    pub fn open_page(&mut self, page: Page) {
+        if self.page != Some(page) {
+            self.version_copied = false;
+        }
+        self.page = Some(page);
+    }
+
+    /// The page drawn over the view, if one is open.
+    #[must_use]
+    pub fn page(&self) -> Option<Page> {
+        self.page
     }
 }

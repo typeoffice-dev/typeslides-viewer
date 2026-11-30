@@ -12,7 +12,7 @@ use egui::Ui;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::{Button, SettingRow};
 
-use crate::Viewer;
+use crate::App;
 use crate::components::{FontGroupRow, FontGroupState, FontGroupTable, SettingGroup};
 use crate::fonts_ui::{group_name, place_summary};
 use crate::keys;
@@ -43,7 +43,7 @@ fn megabytes(bytes: u64) -> f64 {
     (bytes as f64 / 1_000_000.0 * 10.0).round() / 10.0
 }
 
-impl Viewer {
+impl App {
     /// The fetched groups' row, 「모두 받기」 and the group table; what the user did.
     pub(crate) fn font_set_rows(
         &self,
@@ -51,12 +51,12 @@ impl Viewer {
         first: impl FnOnce(&mut Ui),
     ) -> Vec<FontIntent> {
         let mut intents = Vec::new();
-        let Some(store) = self.app.font_downloads.store() else {
+        let Some(store) = self.font_downloads.store() else {
             // Without the store of the app font set there are no groups to list.
             SettingGroup::untitled().show(ui, first);
             return intents;
         };
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let (look, l10n) = (&self.look, &self.l10n);
         let fetched = store.fetched_bytes();
         let missing: u64 = store
             .groups()
@@ -118,7 +118,7 @@ impl Viewer {
                 });
             // Where the sets are downloaded from: the domain, and the mirror font-origin.json
             // names when it names one.
-            if let Some(place) = self.app.font_downloads.place() {
+            if let Some(place) = self.font_downloads.place() {
                 let key = match place {
                     FontPlace::Lock(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__LOCK,
                     FontPlace::Mirror(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__MIRROR,
@@ -165,7 +165,7 @@ impl Viewer {
                     keys::VIEWER_SETTINGS_DOWNLOADED_FONTS_SIZE,
                     &Args::new().number("size", megabytes(g.bytes)),
                 );
-                let (state, action) = match self.app.font_downloads.state_of(g) {
+                let (state, action) = match self.font_downloads.state_of(g) {
                     GroupState::Included => (
                         FontGroupState::Text(l10n.text(keys::VIEWER_FONTS_STATE_INCLUDED)),
                         None,
@@ -213,7 +213,7 @@ impl Viewer {
         if let Some(index) = table.show(ui)
             && let Some(group) = store.groups().get(index)
         {
-            intents.push(match self.app.font_downloads.state_of(group) {
+            intents.push(match self.font_downloads.state_of(group) {
                 GroupState::Fetched => FontIntent::Forget(group.id.clone()),
                 GroupState::Fetching(_) | GroupState::Queued => FontIntent::Cancel,
                 GroupState::Missing | GroupState::Included => FontIntent::Fetch(group.id.clone()),
@@ -226,41 +226,36 @@ impl Viewer {
     pub(crate) fn apply_font_intent(&mut self, intent: FontIntent) {
         let forgot = match intent {
             FontIntent::Fetch(group) => {
-                self.app.font_downloads.fetch([group.as_str()]);
+                self.font_downloads.fetch([group.as_str()]);
                 Ok(())
             }
-            FontIntent::Forget(group) => self.app.font_downloads.forget(&group),
+            FontIntent::Forget(group) => self.font_downloads.forget(&group),
             FontIntent::Cancel => {
-                self.app.font_downloads.cancel();
+                self.font_downloads.cancel();
                 Ok(())
             }
             FontIntent::FetchAll => {
                 let groups: Vec<String> = self
-                    .app
                     .font_downloads
                     .store()
                     .map(|s| s.groups().iter().map(|g| g.id.clone()).collect())
                     .unwrap_or_default();
-                self.app
-                    .font_downloads
-                    .fetch(groups.iter().map(String::as_str));
+                self.font_downloads.fetch(groups.iter().map(String::as_str));
                 Ok(())
             }
             FontIntent::ForgetAll => {
                 let groups: Vec<String> = self
-                    .app
                     .font_downloads
                     .store()
                     .map(|s| s.groups().iter().map(|g| g.id.clone()).collect())
                     .unwrap_or_default();
                 groups
                     .iter()
-                    .try_for_each(|g| self.app.font_downloads.forget(g))
+                    .try_for_each(|g| self.font_downloads.forget(g))
             }
             #[cfg(not(target_arch = "wasm32"))]
             FontIntent::Reveal => {
                 if let Some(folder) = self
-                    .app
                     .font_downloads
                     .store()
                     .and_then(|s| s.fetched_folder())

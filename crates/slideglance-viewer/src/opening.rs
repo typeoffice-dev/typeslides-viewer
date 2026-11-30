@@ -1,6 +1,6 @@
 //! Opening a presentation on the desktop: a presentation folder or a PPTX file chosen in the
 //! open dialog, dropped on the window, picked from the recent list or named on the command
-//! line ([`Viewer::open_path`]).
+//! line ([`App::open_path`]).
 //!
 //! A folder is a presentation when it holds the deck module ([`ENTRY`]); it is opened as a
 //! view session ([`Session::view`]), which takes no write lock. A PPTX file is imported in
@@ -39,6 +39,7 @@ use slideglance_session::Opening as OpenTarget;
 #[cfg(doc)]
 use typecore_session::Session;
 
+use crate::App;
 use crate::commands::Command;
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::keys;
@@ -154,32 +155,6 @@ impl Opening {
 }
 
 impl Viewer {
-    /// Opens every presentation from now on with the app font set `fonts`.
-    pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
-        self.app.installed_seen = fonts
-            .as_ref()
-            .map(|f| f.installed_seen())
-            .unwrap_or_default();
-        self.app.opening.fonts = fonts;
-    }
-
-    /// Reads the recent list from the app data.
-    pub(crate) fn recent_loaded(&mut self) {
-        self.app.opening.list = self.data_loaded::<RecentList>();
-        self.app.opening.forget_rows();
-    }
-
-    /// The recent list, most recent first.
-    #[must_use]
-    pub fn recent(&self) -> &RecentList {
-        &self.app.opening.list
-    }
-
-    /// Empties the recent list and keeps the empty list in the app data.
-    pub fn clear_recent(&mut self) {
-        self.change_recent(|list| *list = RecentList::default());
-    }
-
     /// Opens the presentation the settings ask for at start-up: the one opened last when
     /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
     /// no presentation to open.
@@ -187,24 +162,6 @@ impl Viewer {
         if self.slides.settings.startup == Startup::LastPresentation {
             self.open_recent(0);
         }
-    }
-
-    /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
-    pub fn set_recent_shown(&mut self, count: usize) {
-        self.app.opening.shown = count.min(RECENT_MAX);
-        self.app.opening.forget_rows();
-    }
-
-    /// The rows the start page lists: the recent entries it shows, each with its name, the
-    /// folder it is in and the time it last changed. Read again from the file system only
-    /// when the list changed.
-    pub fn recent_rows(&mut self) -> &[RecentRow] {
-        let shown = self.app.opening.shown;
-        let list = &self.app.opening.list;
-        self.app
-            .opening
-            .rows
-            .get_or_insert_with(|| rows(list, shown, ENTRY))
     }
 
     /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
@@ -247,14 +204,77 @@ impl Viewer {
         }
     }
 
+    /// The window's title: the app's name with nothing open, the reading view's title in the
+    /// reading view, the presenter view's in the presenter view, else the presentation's name
+    /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
+    #[must_use]
+    pub fn window_title(&self) -> ScreenText {
+        if let Some(title) = self.reading_title().or_else(|| self.presenter_title()) {
+            return title;
+        }
+        // The presentation being opened names the window from the moment it was chosen.
+        let opening = || self.being_read().map(|reading| reading.name.clone());
+        match self.presentation_name().or_else(opening) {
+            Some(name) => self.app.l10n.text_with(
+                keys::VIEWER_WINDOW_TITLE_OPEN,
+                &Args::new().text("name", name),
+            ),
+            None => self.app.l10n.text(keys::VIEWER_WINDOW_TITLE),
+        }
+    }
+}
+
+impl App {
+    /// Opens every presentation from now on with the app font set `fonts`.
+    pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
+        self.installed_seen = fonts
+            .as_ref()
+            .map(|f| f.installed_seen())
+            .unwrap_or_default();
+        self.opening.fonts = fonts;
+    }
+
+    /// Reads the recent list from the app data.
+    pub(crate) fn recent_loaded(&mut self) {
+        self.opening.list = self.data_loaded::<RecentList>();
+        self.opening.forget_rows();
+    }
+
+    /// The recent list, most recent first.
+    #[must_use]
+    pub fn recent(&self) -> &RecentList {
+        &self.opening.list
+    }
+
+    /// Empties the recent list and keeps the empty list in the app data.
+    pub fn clear_recent(&mut self) {
+        self.change_recent(|list| *list = RecentList::default());
+    }
+
+    /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
+    pub fn set_recent_shown(&mut self, count: usize) {
+        self.opening.shown = count.min(RECENT_MAX);
+        self.opening.forget_rows();
+    }
+
+    /// The rows the start page lists: the recent entries it shows, each with its name, the
+    /// folder it is in and the time it last changed. Read again from the file system only
+    /// when the list changed.
+    pub fn recent_rows(&mut self) -> &[RecentRow] {
+        let shown = self.opening.shown;
+        let list = &self.opening.list;
+        self.opening
+            .rows
+            .get_or_insert_with(|| rows(list, shown, ENTRY))
+    }
+
     /// Writes the start page's rows in the UI language as of `now`, the local time, unless
     /// they were written for the same rows, language and day.
     fn write_rows(&mut self, now: Option<DateTime>) {
-        let revision = self.app.l10n.revision();
+        let revision = self.l10n.revision();
         let today = now.map(|at| at.date);
-        let current = self.app.opening.rows.is_some()
+        let current = self.opening.rows.is_some()
             && self
-                .app
                 .opening
                 .written
                 .as_ref()
@@ -273,12 +293,12 @@ impl Viewer {
                 name: row.name,
                 location: row.location,
                 modified: row.modified.map(|at| match &now {
-                    Some(now) => self.app.l10n.relative_date(&at, now),
-                    None => self.app.l10n.date_time(&at),
+                    Some(now) => self.l10n.relative_date(&at, now),
+                    None => self.l10n.date_time(&at),
                 }),
             })
             .collect();
-        self.app.opening.written = Some(Written {
+        self.opening.written = Some(Written {
             revision,
             today,
             entries,
@@ -288,8 +308,7 @@ impl Viewer {
     /// The folder or file shown, and which it is.
     #[must_use]
     pub fn opened(&self) -> Option<(&Path, RecentKind)> {
-        self.app
-            .opening
+        self.opening
             .opened
             .as_ref()
             .map(|(path, kind)| (path.as_path(), *kind))
@@ -297,7 +316,7 @@ impl Viewer {
 
     /// Forgets the path of the presentation shown, for one handed over from no path.
     pub(crate) fn forget_opened(&mut self) {
-        self.app.opening.opened = None;
+        self.opening.opened = None;
     }
 
     /// The name of the presentation shown: its folder's name, or its file's name without the
@@ -306,25 +325,6 @@ impl Viewer {
     pub fn presentation_name(&self) -> Option<String> {
         self.opened()
             .map(|(path, kind)| presentation_name(path, kind))
-    }
-
-    /// The window's title: the app's name with nothing open, the reading view's title in the
-    /// reading view, the presenter view's in the presenter view, else the presentation's name
-    /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
-    #[must_use]
-    pub fn window_title(&self) -> ScreenText {
-        if let Some(title) = self.reading_title().or_else(|| self.presenter_title()) {
-            return title;
-        }
-        // The presentation being opened names the window from the moment it was chosen.
-        let opening = || self.being_read().map(|reading| reading.name.clone());
-        match self.presentation_name().or_else(opening) {
-            Some(name) => self.app.l10n.text_with(
-                keys::VIEWER_WINDOW_TITLE_OPEN,
-                &Args::new().text("name", name),
-            ),
-            None => self.app.l10n.text(keys::VIEWER_WINDOW_TITLE),
-        }
     }
 
     /// Opens the presentation folder or PPTX file at `path` in place of the one shown and
@@ -351,7 +351,7 @@ impl Viewer {
     }
 
     /// Opens the presentation shown again from where it was opened, measured in the app font
-    /// set given since ([`Viewer::set_app_fonts`]): the app does so when 「컴퓨터에 설치된 글꼴
+    /// set given since ([`App::set_app_fonts`]): the app does so when 「컴퓨터에 설치된 글꼴
     /// 사용」 changes, which changes the fonts every slide may be measured in.
     pub fn reopen(&mut self) {
         if let Some((path, _)) = self.opened().map(|(p, k)| (p.to_path_buf(), k)) {
@@ -383,7 +383,7 @@ impl Viewer {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
         });
-        self.app.opening.opened = Some((opened, kind));
+        self.opening.opened = Some((opened, kind));
     }
 
     /// Opens the recent entry `index` of the start page's rows; an entry no longer where it
@@ -419,17 +419,17 @@ impl Viewer {
     /// nothing is applied. A list that cannot be stored is kept for this window, and the window
     /// tells it.
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
-        self.app.opening.forget_rows();
-        match recent::change(self.app_data(), &self.app.opening.list, change) {
+        self.opening.forget_rows();
+        match recent::change(self.app_data(), &self.opening.list, change) {
             RecentChange::Newer(fallback) => {
                 self.data_fell_back::<RecentList>(&fallback);
-                self.app.opening.list = RecentList::default();
+                self.opening.list = RecentList::default();
             }
             RecentChange::Applied { list, saved } => {
                 if let Some(result) = saved {
                     self.data_saved_as::<RecentList>(&result);
                 }
-                self.app.opening.list = list;
+                self.opening.list = list;
             }
         }
     }

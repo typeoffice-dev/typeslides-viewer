@@ -17,8 +17,8 @@
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
 //! On the desktop the viewer opens a presentation folder or a PPTX file itself
-//! ([`Viewer::open_path`]): chosen in the open dialog the app shows when asked
-//! ([`Viewer::take_open_request`]), dropped on the window, or picked from the recent list
+//! ([`App::open_path`]): chosen in the open dialog the app shows when asked
+//! ([`App::take_open_request`]), dropped on the window, or picked from the recent list
 //! ([`recent`]), which it keeps in the app data folder the editor shares.
 //!
 //! What a user chose is kept in the app data and applied at once ([`settings`]): the display
@@ -126,6 +126,7 @@ mod l10n {
 }
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -293,7 +294,7 @@ pub struct Viewer {
 /// What every app built on the shared library keeps of its window: the document's session and
 /// the build shown, the open flow and its questions, the hosts, the look, the language and the
 /// form, the app data, the fonts and the long jobs.
-pub(crate) struct App {
+pub struct App {
     session: Option<Session>,
     /// What the screens draw of the presentation's last build, from `session` or `thread`.
     shown: Option<Shown>,
@@ -320,7 +321,7 @@ pub(crate) struct App {
     /// What opening the presentation shown tells: that it was repaired as it opened.
     open_notice: Option<(MessageKind, Message)>,
     /// What came of the last PDF the web page handed to the browser's downloads, on the
-    /// message bar until it is closed or the next export answers ([`Viewer::tell_download`]).
+    /// message bar until it is closed or the next export answers ([`App::tell_download`]).
     download_bar: Option<(MessageKind, Message)>,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
@@ -348,7 +349,7 @@ pub(crate) struct App {
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
     export: export::Export,
-    /// What hands the presentation shown to the editor app ([`Viewer::set_editor_host`]).
+    /// What hands the presentation shown to the editor app ([`App::set_editor_host`]).
     #[cfg(not(target_arch = "wasm32"))]
     editor: Option<Arc<dyn editor::EditorHost>>,
     /// Why the deck could not be opened, watched or drawn.
@@ -406,9 +407,9 @@ pub(crate) struct App {
     text_field: Option<Rect>,
     /// What 「열기」 asked the app's open dialog for since the app last looked.
     open_requested: Option<dispatch::OpenRequest>,
-    /// Whether the app answers that request ([`Viewer::answer_open`]).
+    /// Whether the app answers that request ([`App::answer_open`]).
     open_answered: bool,
-    /// Whether the app's way to choose a presentation takes folders ([`Viewer::offer_folders`]).
+    /// Whether the app's way to choose a presentation takes folders ([`App::offer_folders`]).
     folders: bool,
     /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
     /// starts from.
@@ -416,7 +417,7 @@ pub(crate) struct App {
     /// The look the widgets draw in: its style, UI fonts and icon textures.
     look: Look,
     /// The room the system's window buttons take at the left of the title bar, when the app
-    /// draws the title bar itself ([`Viewer::draw_title_bar`]).
+    /// draws the title bar itself ([`App::draw_title_bar`]).
     title_bar: Option<f32>,
     /// The window's one dialog host and one message bar host.
     hosts: hosts::Hosts,
@@ -433,10 +434,10 @@ pub(crate) struct App {
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
     /// Whether the device has a pointer (a mouse, a trackpad or a pen) next to touch
-    /// ([`Viewer::set_pointer_device`]); the settings that only a pointer uses show only then.
+    /// ([`App::set_pointer_device`]); the settings that only a pointer uses show only then.
     pointer_device: bool,
     /// The window's form: the input kind, the sizes it is read from, and the form this frame
-    /// ([`Viewer::form`]).
+    /// ([`App::form`]).
     window_form: FormState,
     /// Whether the phone's find bar stands in the toolbar's place.
     find_bar: bool,
@@ -468,6 +469,22 @@ pub(crate) struct App {
     frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     theme: Theme,
+}
+
+// The app's part is what the shared library will hold; the presentation's app reads it through
+// the viewer as if it were the viewer's own.
+impl Deref for Viewer {
+    type Target = App;
+
+    fn deref(&self) -> &App {
+        &self.app
+    }
+}
+
+impl DerefMut for Viewer {
+    fn deref_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
 }
 
 /// What the window keeps of the presentation's own views: the slide panels' state, the ink and
@@ -700,17 +717,6 @@ impl Viewer {
         viewer
     }
 
-    /// Whether the window shows a presentation or is opening one, as opposed to the start
-    /// page.
-    #[must_use]
-    pub fn shows_presentation(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        if self.app.pending.is_some() {
-            return true;
-        }
-        self.app.shown.is_some()
-    }
-
     /// Decodes the slides' pictures into `images`, shared with the app's other windows, in
     /// place of a cache of this window's own: the canvas of every presentation this window
     /// opens draws through it.
@@ -788,7 +794,7 @@ impl Viewer {
         self.slides.deck_view.comments = CommentsPane::default();
         self.app.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
-        // ones before, [`Viewer::open_path`]): a path that is none named after it on the
+        // ones before, [`App::open_path`]): a path that is none named after it on the
         // command line, which stays told over it.
         self.app.reading = None;
         self.app.named = None;
@@ -808,7 +814,7 @@ impl Viewer {
                 .canvas
                 .share_images(Arc::clone(images));
         }
-        // A session handed over comes from no path; [`Viewer::open_path`] names its own after.
+        // A session handed over comes from no path; [`App::open_path`] names its own after.
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.forget_opened();
@@ -886,62 +892,6 @@ impl Viewer {
         self.faces_arrived();
     }
 
-    /// Opens 설정 › 글꼴: 「설정에서 끄기」 of 「이 컴퓨터의 글꼴」.
-    pub(crate) fn open_font_settings(&mut self) {
-        self.open_page(Page::Settings(Section::Fonts));
-    }
-
-    /// Shows why a deck could not be opened.
-    pub fn fail(&mut self, message: impl Into<Message>) {
-        self.app.reading = None;
-        self.app.message = Some(message.into());
-    }
-
-    /// Says in an error bar with 「다시 시도」 that app fonts could not be fetched, `message`
-    /// saying which and why, until the bar is closed or the retry pressed (viewer.md 「웹」
-    /// 앱 글꼴을 받지 못함).
-    pub fn fonts_failed(&mut self, message: impl Into<Message>) {
-        self.app.fonts_problem = Some(message.into());
-    }
-
-    /// Says in a warning bar that the browser runs the viewer without its compiler at this
-    /// address, so opening and drawing a presentation takes many times longer: Safari and other
-    /// WebKit browsers do so for a page served over plain HTTP from anywhere but this computer
-    /// (viewer.md 「웹」 느리게 실행하는 주소).
-    pub fn slow_origin(&mut self) {
-        self.app.slow_origin = true;
-    }
-
-    /// Whether app fonts could not be fetched and the bar saying so is still up.
-    #[must_use]
-    pub fn fonts_problem(&self) -> Option<&Message> {
-        self.app.fonts_problem.as_ref()
-    }
-
-    /// Whether the fonts bar's 「다시 시도」 was pressed since this was last asked: the app
-    /// fetches the fonts that failed again.
-    pub fn take_fonts_retry(&mut self) -> bool {
-        std::mem::take(&mut self.app.fonts_retry)
-    }
-
-    /// Shows on the message bar what came of a PDF handed to the browser's downloads: an
-    /// information bar naming the file, or an error bar, until it is closed or the next export
-    /// answers.
-    pub fn tell_download(&mut self, kind: MessageKind, message: impl Into<Message>) {
-        self.app.download_bar = Some((kind, message.into()));
-    }
-
-    /// Shows what was done, in the status line, until the next notice.
-    pub fn notify(&mut self, notice: impl Into<Message>) {
-        self.app.notice = Some(notice.into());
-    }
-
-    /// The UI language.
-    #[must_use]
-    pub fn language(&self) -> Language {
-        self.app.l10n.language()
-    }
-
     /// Shows every text in `language` from the next frame: the text the next frame lays out
     /// is read from the other language's bundle (parsed the first time it is used). The
     /// session is not called and nothing is built. When the language the renderer draws its
@@ -964,50 +914,6 @@ impl Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             self.share_build();
         }
-    }
-
-    /// The UI language's text, for the apps around the viewer.
-    #[must_use]
-    pub fn localizer(&self) -> &Localizer {
-        &self.app.l10n
-    }
-
-    /// The look the viewer draws in, which the app applies to its context once
-    /// ([`Look::apply`]).
-    #[must_use]
-    pub fn look(&self) -> &Look {
-        &self.app.look
-    }
-
-    /// The look, to give it the UI fonts ([`Look::set_fonts`]) when the app font set is read
-    /// and when the UI language changes.
-    pub fn look_mut(&mut self) -> &mut Look {
-        &mut self.app.look
-    }
-
-    /// The text of `message` in the UI language.
-    #[must_use]
-    pub fn text(&self, message: &Message) -> ScreenText {
-        self.app.l10n.message(message)
-    }
-
-    /// The session shown when the viewer owns it: one handed over ([`Viewer::open`]), not the
-    /// session of a presentation opened from a path, which lives on a thread of its own.
-    #[must_use]
-    pub fn session(&self) -> Option<&Session> {
-        self.app.session.as_ref()
-    }
-
-    /// The deck shown: the last build of the presentation open that succeeded.
-    #[must_use]
-    pub fn presentation(&self) -> Option<&Deck> {
-        self.deck()
-    }
-
-    /// Whether a presentation chosen is being read, before it shows.
-    #[must_use]
-    pub fn is_reading(&self) -> bool {
-        self.app.reading.is_some()
     }
 
     /// The view.
@@ -1047,40 +953,6 @@ impl Viewer {
         )
     }
 
-    /// Where the last frame drew a field that takes text (the find field), in points: what a
-    /// touch screen's app reads to give its text input the keyboard within the tap that lands
-    /// on it, which its system requires before it shows the on-screen keyboard.
-    #[must_use]
-    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
-    pub fn text_field(&self) -> Option<Rect> {
-        self.app.text_field
-    }
-
-    /// What 「글꼴 대체 n」 and its popover show.
-    #[must_use]
-    pub fn font_report(&self) -> &FontReport {
-        &self.app.font_report
-    }
-
-    /// The status indicator's popover open.
-    #[must_use]
-    pub fn status_popover(&self) -> Option<StatusPopover> {
-        self.app.hosts.popovers.current().copied()
-    }
-
-    /// The program holding the write lock of the presentation folder shown, which the status
-    /// bar names (「편집기에서 고치는 중」).
-    #[must_use]
-    pub fn writer(&self) -> Option<&Holder> {
-        self.app.shown.as_ref()?.writer()
-    }
-
-    /// Why the deck could not be opened, watched or drawn.
-    #[must_use]
-    pub fn message(&self) -> Option<&Message> {
-        self.app.message.as_ref()
-    }
-
     /// Why the slide the status line names could not be drawn, until it is drawn or the deck
     /// is built again.
     #[must_use]
@@ -1115,30 +987,6 @@ impl Viewer {
         self.slides.skipped_seen.iter().cloned().collect()
     }
 
-    fn deck(&self) -> Option<&Deck> {
-        self.app.shown.as_ref()?.built().map(|b| b.deck.as_ref())
-    }
-
-    /// The deck shown, shared.
-    fn deck_arc(&self) -> Option<Arc<Deck>> {
-        self.app
-            .shown
-            .as_ref()?
-            .built()
-            .map(|b| Arc::clone(&b.deck))
-    }
-
-    fn slide_count(&self) -> usize {
-        self.deck().map_or(0, |d| d.slides.len())
-    }
-
-    /// Whether the rest of the presentation is still being built after the slide a host asked
-    /// for was shown ([`Viewer::open_bytes_from`]): no command runs until it is.
-    #[must_use]
-    pub fn is_building(&self) -> bool {
-        self.app.completing.is_some()
-    }
-
     /// Notes which slide is shown before a build replaces the deck, so a build that takes it out
     /// of the deck can show the slide before it.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1155,7 +1003,7 @@ impl Viewer {
         self.mark_hits();
     }
 
-    /// Opens what was dropped on the window ([`Viewer::open_path`]) and takes what the writer
+    /// Opens what was dropped on the window ([`App::open_path`]) and takes what the writer
     /// changed: drains the watch when it holds a change and [`DRAIN_INTERVAL`] has passed since
     /// the last drain, and asks `ctx` for a frame when the next drain is due. The watch asks
     /// `ctx` for a frame itself when it takes a change, so a viewer whose deck nothing changes
@@ -1321,30 +1169,6 @@ impl Viewer {
         }
     }
 
-    /// Drops what the canvas keeps of the slides drawn in a family the font change before this
-    /// build touched, so they are drawn again through faces read now; whether there was such a
-    /// change.
-    fn drop_installed_change(&mut self) -> bool {
-        let Some(families) = self.app.installed_changed.take() else {
-            return false;
-        };
-        match families {
-            Some(families) => self
-                .slides
-                .deck_view
-                .canvas
-                .cache_mut()
-                .invalidate_installed(&families),
-            None => self
-                .slides
-                .deck_view
-                .canvas
-                .cache_mut()
-                .invalidate(&PartChanges::everything()),
-        }
-        true
-    }
-
     /// Gives the canvas's drawing threads the build shown ([`DeckView::share_build`]).
     #[cfg(not(target_arch = "wasm32"))]
     fn share_build(&mut self) {
@@ -1426,31 +1250,6 @@ impl Viewer {
         }
     }
 
-    /// What the status line says: why the deck is not shown or not drawn, else what was
-    /// done last.
-    fn status(&self) -> Option<ScreenText> {
-        if let Some(m) = self.reading_status() {
-            return Some(self.app.l10n.message(&m));
-        }
-        if let Some(m) = &self.app.message {
-            return Some(self.app.l10n.message(m));
-        }
-        // A slide that could not be drawn says why on its card and marks its preview.
-        if let Some(session) = &self.app.shown {
-            // Files that never built have the slide area's list of errors and 「오류 n」.
-            if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
-                return Some(self.app.l10n.text_with(
-                    keys::VIEWER_DECK_PROBLEM,
-                    &Args::new().message("reason", problem.clone()),
-                ));
-            }
-            if let Some(Err(_)) = self.app.shown.as_ref().and_then(Shown::deck_fonts) {
-                return Some(self.app.l10n.text(keys::VIEWER_DECK_FACES));
-            }
-        }
-        self.app.notice.as_ref().map(|n| self.app.l10n.message(n))
-    }
-
     /// The scale the normal view shows its slide at, which the zoom control names as a
     /// percentage; `None` before a fitted slide was first drawn.
     fn zoom_scale(&self) -> Option<f32> {
@@ -1458,6 +1257,224 @@ impl Viewer {
             Zoom::Fit => self.app.fitted,
             Zoom::Scale(s) => Some(s),
         }
+    }
+}
+
+impl App {
+    /// Whether the window shows a presentation or is opening one, as opposed to the start
+    /// page.
+    #[must_use]
+    pub fn shows_presentation(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending.is_some() {
+            return true;
+        }
+        self.shown.is_some()
+    }
+
+    /// Opens 설정 › 글꼴: 「설정에서 끄기」 of 「이 컴퓨터의 글꼴」.
+    pub(crate) fn open_font_settings(&mut self) {
+        self.open_page(Page::Settings(Section::Fonts));
+    }
+
+    /// Shows why a deck could not be opened.
+    pub fn fail(&mut self, message: impl Into<Message>) {
+        self.reading = None;
+        self.message = Some(message.into());
+    }
+
+    /// Says in an error bar with 「다시 시도」 that app fonts could not be fetched, `message`
+    /// saying which and why, until the bar is closed or the retry pressed (viewer.md 「웹」
+    /// 앱 글꼴을 받지 못함).
+    pub fn fonts_failed(&mut self, message: impl Into<Message>) {
+        self.fonts_problem = Some(message.into());
+    }
+
+    /// Says in a warning bar that the browser runs the viewer without its compiler at this
+    /// address, so opening and drawing a presentation takes many times longer: Safari and other
+    /// WebKit browsers do so for a page served over plain HTTP from anywhere but this computer
+    /// (viewer.md 「웹」 느리게 실행하는 주소).
+    pub fn slow_origin(&mut self) {
+        self.slow_origin = true;
+    }
+
+    /// Whether app fonts could not be fetched and the bar saying so is still up.
+    #[must_use]
+    pub fn fonts_problem(&self) -> Option<&Message> {
+        self.fonts_problem.as_ref()
+    }
+
+    /// Whether the fonts bar's 「다시 시도」 was pressed since this was last asked: the app
+    /// fetches the fonts that failed again.
+    pub fn take_fonts_retry(&mut self) -> bool {
+        std::mem::take(&mut self.fonts_retry)
+    }
+
+    /// Shows on the message bar what came of a PDF handed to the browser's downloads: an
+    /// information bar naming the file, or an error bar, until it is closed or the next export
+    /// answers.
+    pub fn tell_download(&mut self, kind: MessageKind, message: impl Into<Message>) {
+        self.download_bar = Some((kind, message.into()));
+    }
+
+    /// Shows what was done, in the status line, until the next notice.
+    pub fn notify(&mut self, notice: impl Into<Message>) {
+        self.notice = Some(notice.into());
+    }
+
+    /// The UI language.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        self.l10n.language()
+    }
+
+    /// The UI language's text, for the apps around the viewer.
+    #[must_use]
+    pub fn localizer(&self) -> &Localizer {
+        &self.l10n
+    }
+
+    /// The look the viewer draws in, which the app applies to its context once
+    /// ([`Look::apply`]).
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// The look, to give it the UI fonts ([`Look::set_fonts`]) when the app font set is read
+    /// and when the UI language changes.
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
+    }
+
+    /// The text of `message` in the UI language.
+    #[must_use]
+    pub fn text(&self, message: &Message) -> ScreenText {
+        self.l10n.message(message)
+    }
+
+    /// The session shown when the viewer owns it: one handed over ([`Viewer::open`]), not the
+    /// session of a presentation opened from a path, which lives on a thread of its own.
+    #[must_use]
+    pub fn session(&self) -> Option<&Session> {
+        self.session.as_ref()
+    }
+
+    /// The deck shown: the last build of the presentation open that succeeded.
+    #[must_use]
+    pub fn presentation(&self) -> Option<&Deck> {
+        self.deck()
+    }
+
+    /// Whether a presentation chosen is being read, before it shows.
+    #[must_use]
+    pub fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    /// Where the last frame drew a field that takes text (the find field), in points: what a
+    /// touch screen's app reads to give its text input the keyboard within the tap that lands
+    /// on it, which its system requires before it shows the on-screen keyboard.
+    #[must_use]
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    pub fn text_field(&self) -> Option<Rect> {
+        self.text_field
+    }
+
+    /// What 「글꼴 대체 n」 and its popover show.
+    #[must_use]
+    pub fn font_report(&self) -> &FontReport {
+        &self.font_report
+    }
+
+    /// The status indicator's popover open.
+    #[must_use]
+    pub fn status_popover(&self) -> Option<StatusPopover> {
+        self.hosts.popovers.current().copied()
+    }
+
+    /// The program holding the write lock of the presentation folder shown, which the status
+    /// bar names (「편집기에서 고치는 중」).
+    #[must_use]
+    pub fn writer(&self) -> Option<&Holder> {
+        self.shown.as_ref()?.writer()
+    }
+
+    /// Why the deck could not be opened, watched or drawn.
+    #[must_use]
+    pub fn message(&self) -> Option<&Message> {
+        self.message.as_ref()
+    }
+
+    fn deck(&self) -> Option<&Deck> {
+        self.shown.as_ref()?.built().map(|b| b.deck.as_ref())
+    }
+
+    /// The deck shown, shared.
+    fn deck_arc(&self) -> Option<Arc<Deck>> {
+        self.shown.as_ref()?.built().map(|b| Arc::clone(&b.deck))
+    }
+
+    fn slide_count(&self) -> usize {
+        self.deck().map_or(0, |d| d.slides.len())
+    }
+
+    /// Whether the rest of the presentation is still being built after the slide a host asked
+    /// for was shown ([`Viewer::open_bytes_from`]): no command runs until it is.
+    #[must_use]
+    pub fn is_building(&self) -> bool {
+        self.completing.is_some()
+    }
+
+    /// What the status line says: why the deck is not shown or not drawn, else what was
+    /// done last.
+    fn status(&self) -> Option<ScreenText> {
+        if let Some(m) = self.reading_status() {
+            return Some(self.l10n.message(&m));
+        }
+        if let Some(m) = &self.message {
+            return Some(self.l10n.message(m));
+        }
+        // A slide that could not be drawn says why on its card and marks its preview.
+        if let Some(session) = &self.shown {
+            // Files that never built have the slide area's list of errors and 「오류 n」.
+            if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
+                return Some(self.l10n.text_with(
+                    keys::VIEWER_DECK_PROBLEM,
+                    &Args::new().message("reason", problem.clone()),
+                ));
+            }
+            if let Some(Err(_)) = self.shown.as_ref().and_then(Shown::deck_fonts) {
+                return Some(self.l10n.text(keys::VIEWER_DECK_FACES));
+            }
+        }
+        self.notice.as_ref().map(|n| self.l10n.message(n))
+    }
+}
+
+impl Viewer {
+    /// Drops what the canvas keeps of the slides drawn in a family the font change before this
+    /// build touched, so they are drawn again through faces read now; whether there was such a
+    /// change.
+    fn drop_installed_change(&mut self) -> bool {
+        let Some(families) = self.app.installed_changed.take() else {
+            return false;
+        };
+        match families {
+            Some(families) => self
+                .slides
+                .deck_view
+                .canvas
+                .cache_mut()
+                .invalidate_installed(&families),
+            None => self
+                .slides
+                .deck_view
+                .canvas
+                .cache_mut()
+                .invalidate(&PartChanges::everything()),
+        }
+        true
     }
 }
 

@@ -121,7 +121,7 @@ fn with_the_setting_off_a_change_waits_for_apply() {
     frames_until(&ctx, &mut v, |v| !v.opening_pending());
     let before = first_words(&v);
     retitle(&deck, "Held back");
-    frames_until(&ctx, &mut v, Viewer::refresh_waiting);
+    frames_until(&ctx, &mut v, |v| v.refresh_waiting());
     for _ in 0..40 {
         frame(&ctx, &mut v);
         sleep(Duration::from_millis(25));
@@ -148,7 +148,7 @@ fn a_change_during_a_show_is_taken_when_the_show_ends() {
     v.set_view(View::Show);
     frame(&ctx, &mut v);
     retitle(&deck, "After the show");
-    frames_until(&ctx, &mut v, Viewer::refresh_waiting);
+    frames_until(&ctx, &mut v, |v| v.refresh_waiting());
     assert_eq!(first_words(&v), before, "the show keeps what it shows");
     v.set_view(View::Normal);
     frames_until(&ctx, &mut v, |v| first_words(v) != before);
@@ -166,7 +166,7 @@ fn a_pptx_file_that_changed_is_imported_again_when_asked() {
     // Saved again by another program: the same bytes written over it.
     let bytes = std::fs::read(&file).unwrap();
     std::fs::write(&file, bytes).unwrap();
-    frames_until(&ctx, &mut v, Viewer::refresh_waiting);
+    frames_until(&ctx, &mut v, |v| v.refresh_waiting());
     v.apply_refresh();
     frames_until(&ctx, &mut v, |v| {
         !v.refresh_waiting() && v.refresh_updated()

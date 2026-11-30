@@ -47,7 +47,7 @@ fn the_notice_of_a_change_taken_stands_three_seconds() {
     let file = deck.join("slides/words.tsx");
     let text = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, text.replace("Quarterly report", "Annual report")).unwrap();
-    frames_until(&ctx, &mut v, Viewer::refresh_updated);
+    frames_until(&ctx, &mut v, |v| v.refresh_updated());
     let bar = v.bar().expect("the information bar");
     assert_eq!(bar.message.key, keys::VIEWER_REFRESH_UPDATED);
     let now = Instant::now();
