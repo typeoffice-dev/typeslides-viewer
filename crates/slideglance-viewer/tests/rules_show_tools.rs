@@ -9,6 +9,7 @@ use egui::{Key, Modifiers, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::settings::InkColour;
 use slideglance_viewer::{View, resources};
 use support::Framed;
@@ -39,11 +40,11 @@ fn click_slide(h: &mut Harness<'static, Framed>) {
 /// The show tools bar's 「펜」 opens the pen menu; ⌘P turns the pen on and opens no menu.
 #[test]
 fn the_pen_button_opens_the_pen_menu_and_the_shortcut_does_not() {
-    let highlighter = name_of(Command::Highlighter);
+    let highlighter = name_of(Command::Product(ViewerCommand::Highlighter));
     let mut h = shown("rules-tools-pen-menu");
     point(&mut h, pos2(640.0, 360.0));
     let before = h.query_all_by_label(&highlighter).count();
-    h.query_all_by_label(&name_of(Command::Pen))
+    h.query_all_by_label(&name_of(Command::Product(ViewerCommand::Pen)))
         .last()
         .expect("the show tools bar's pen")
         .click();
@@ -66,7 +67,10 @@ fn the_pen_button_opens_the_pen_menu_and_the_shortcut_does_not() {
     };
     h.key_press_modifiers(chord, Key::P);
     h.run();
-    assert!(viewer(&h).checked(Command::Pen), "⌘P turns the pen on");
+    assert!(
+        viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
+        "⌘P turns the pen on"
+    );
     assert_eq!(
         h.query_all_by_label(&highlighter).count(),
         before,
@@ -79,8 +83,8 @@ fn the_pen_button_opens_the_pen_menu_and_the_shortcut_does_not() {
 #[test]
 fn with_a_tool_on_a_press_does_not_step_a_key_does_and_escape_ends_the_tool_first() {
     let mut h = shown("rules-tools-tool-on");
-    run(&mut h, Command::Laser);
-    assert!(viewer(&h).checked(Command::Laser));
+    run(&mut h, Command::Product(ViewerCommand::Laser));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::Laser)));
     click_slide(&mut h);
     assert_eq!(
         viewer(&h).showing(),
@@ -98,7 +102,7 @@ fn with_a_tool_on_a_press_does_not_step_a_key_does_and_escape_ends_the_tool_firs
         "the first Escape leaves the show on"
     );
     assert!(
-        !viewer(&h).checked(Command::Laser),
+        !viewer(&h).checked(Command::Product(ViewerCommand::Laser)),
         "and turns the tool off"
     );
     key(&mut h, Key::Escape);
@@ -109,20 +113,20 @@ fn with_a_tool_on_a_press_does_not_step_a_key_does_and_escape_ends_the_tool_firs
 #[test]
 fn the_ruler_stays_through_the_slides_and_goes_with_the_show() {
     let mut h = shown("rules-tools-ruler");
-    run(&mut h, Command::Ruler);
-    assert!(viewer(&h).checked(Command::Ruler));
-    run(&mut h, Command::Next);
+    run(&mut h, Command::Product(ViewerCommand::Ruler));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::Ruler)));
+    run(&mut h, Command::Product(ViewerCommand::Next));
     assert_ne!(viewer(&h).showing(), Some(2));
     assert!(
-        viewer(&h).checked(Command::Ruler),
+        viewer(&h).checked(Command::Product(ViewerCommand::Ruler)),
         "the ruler stays on the next slide"
     );
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     assert_ne!(viewer(&h).view(), View::Show);
     h.state_mut().viewer.set_view(View::Show);
     h.run_steps(4);
     assert!(
-        !viewer(&h).checked(Command::Ruler),
+        !viewer(&h).checked(Command::Product(ViewerCommand::Ruler)),
         "the next show starts without it"
     );
 }
@@ -136,12 +140,15 @@ fn the_next_show_starts_in_the_last_colour_with_no_tool_on() {
     h.run();
     h.get_by_label("파랑").click();
     h.run();
-    assert!(viewer(&h).checked(Command::Pen), "the pen is on in blue");
-    run(&mut h, Command::EndShow);
+    assert!(
+        viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
+        "the pen is on in blue"
+    );
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     h.state_mut().viewer.set_view(View::Show);
     h.run_steps(4);
     assert!(
-        !viewer(&h).checked(Command::Pen),
+        !viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
         "no tool is on in the next show"
     );
     assert_eq!(viewer(&h).settings().pen_colour, InkColour::Blue);
@@ -152,16 +159,18 @@ fn the_next_show_starts_in_the_last_colour_with_no_tool_on() {
 fn the_sorter_and_the_reading_view_have_no_drawing_tools() {
     for view in [View::Sorter, View::Reading] {
         let mut h = shown("rules-tools-no-draw");
-        run(&mut h, Command::EndShow);
+        run(&mut h, Command::Product(ViewerCommand::EndShow));
         h.state_mut().viewer.set_view(view);
         h.run_steps(4);
         let ctx = h.ctx.clone();
         assert!(
-            !viewer(&h).enabled(Command::Draw),
+            !viewer(&h).enabled(Command::Product(ViewerCommand::Draw)),
             "{view:?}: 「그리기」 is off"
         );
         assert!(
-            !h.state_mut().viewer.run(&ctx, Command::Draw),
+            !h.state_mut()
+                .viewer
+                .run(&ctx, Command::Product(ViewerCommand::Draw)),
             "{view:?}: it runs nothing"
         );
         h.run_steps(4);
@@ -169,6 +178,6 @@ fn the_sorter_and_the_reading_view_have_no_drawing_tools() {
             h.query_all_by_label("막대 메뉴").next().is_none(),
             "{view:?}: no bar"
         );
-        assert!(!viewer(&h).checked(Command::Pen));
+        assert!(!viewer(&h).checked(Command::Product(ViewerCommand::Pen)));
     }
 }

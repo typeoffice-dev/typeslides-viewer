@@ -19,6 +19,7 @@ use slideglance_viewer::{
     BarCommand, OpenAgain, OpenRefusal, View, Viewer, keys, reason, resources,
 };
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_doc::DocError;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::widgets::{BarOutcome, MessageKind};
@@ -762,7 +763,10 @@ fn open_recent_runs_on_the_recent_list_through_the_command_table() {
     let second = deck_in(&dir, "제품 소개");
     let ctx = Context::default();
     let mut v = viewer_in(&dir);
-    assert!(!v.enabled(Command::OpenRecent), "an empty list");
+    assert!(
+        !v.enabled(Command::Core(CoreCommand::OpenRecent)),
+        "an empty list"
+    );
     assert!(!v.run_recent(0));
     v.open_path(&first);
     support::opened(&mut v);
@@ -773,8 +777,8 @@ fn open_recent_runs_on_the_recent_list_through_the_command_table() {
     let files = slideglance_doc::read_folder(&first).unwrap();
     v.open(Session::view_files(files, ENTRY, Some(common::app_fonts())));
     assert_eq!(v.presentation_name(), None);
-    assert!(v.enabled(Command::OpenRecent));
-    assert!(v.run(&ctx, Command::OpenRecent));
+    assert!(v.enabled(Command::Core(CoreCommand::OpenRecent)));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::OpenRecent)));
     support::opened(&mut v);
     assert_eq!(v.presentation_name().as_deref(), Some("제품 소개"));
     assert!(v.run_recent(1));

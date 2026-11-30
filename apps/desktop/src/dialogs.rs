@@ -206,6 +206,7 @@ mod tests {
     use std::rc::Rc;
 
     use slideglance_viewer::commands::Command;
+    use typecore_commands::CoreCommand;
 
     use super::*;
 
@@ -255,7 +256,7 @@ mod tests {
         let mut dialogs = FileDialogs::new(Rc::clone(&system));
         let mut viewer = Viewer::default();
         viewer.answer_open();
-        assert!(viewer.run(&ctx, Command::Open));
+        assert!(viewer.run(&ctx, Command::Core(CoreCommand::Open)));
         assert!(
             system.asked.borrow().is_empty(),
             "nothing shown inside the frame"

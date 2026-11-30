@@ -6,6 +6,7 @@ mod support;
 use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use support::Framed;
 use support::draw::{drawing, run, traces, until};
 use support::pointer::{drag, line};
@@ -59,12 +60,17 @@ fn a_size_handle_dragged_with_a_large_first_move_still_sizes_the_stroke() {
     drag(&mut h, &line(slide, 0.2, 0.5, 0.3));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     press(
         &mut h,
         slide.min + vec2(0.35 * slide.width(), 0.302 * slide.height()),
     );
-    assert!(h.state().viewer.enabled(Command::DeleteInk), "picked");
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk)),
+        "picked"
+    );
     let (start, fx, fy) = far_end(&h).expect("a stroke");
     let corner = slide.min + vec2(fx as f32 * slide.width(), fy as f32 * slide.height());
     drag(&mut h, &[corner, corner + vec2(80.0, 40.0)]);
@@ -81,10 +87,15 @@ fn a_picked_box_dragged_with_a_large_first_move_still_moves_the_strokes() {
     drag(&mut h, &line(slide, 0.2, 0.5, 0.3));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     let on = slide.min + vec2(0.35 * slide.width(), 0.302 * slide.height());
     press(&mut h, on);
-    assert!(h.state().viewer.enabled(Command::DeleteInk), "picked");
+    assert!(
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk)),
+        "picked"
+    );
     let (start, _, _) = far_end(&h).expect("a stroke");
     drag(&mut h, &[on, on + vec2(90.0, 50.0)]);
     pump_until(&mut h, "the move never landed", |h| {

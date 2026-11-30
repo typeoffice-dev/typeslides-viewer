@@ -27,6 +27,7 @@ use crate::commands::Command;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::{PdfExportError, Viewer};
 use typecore_app::jobs::waker;
+use typecore_commands::CoreCommand;
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
@@ -790,7 +791,7 @@ fn the_download_dialog_starts_from_the_settings_and_exports_under_the_name_typed
     let ctx = Context::default();
     for (setting, expected) in [(false, &shown), (true, &all)] {
         v.change_settings(|s| s.pdf_hidden = setting);
-        assert!(v.run(&ctx, Command::ExportPdf));
+        assert!(v.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
         let Some(ViewerDialog::Download(form)) = v.hosts.dialogs.current().cloned() else {
             panic!("no download dialog");
         };

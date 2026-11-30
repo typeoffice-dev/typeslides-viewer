@@ -23,9 +23,11 @@ use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, commented_deck, deck_in, framed, scratch, settle, status_bar, viewer_in};
 use typecore_canvas::Zoom;
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
@@ -57,7 +59,7 @@ fn drawn(v: Viewer, language: Language, size: (f32, f32)) -> Harness<'static, Fr
 fn notes_folded(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
     let mut v = opened(dir, &deck_in(dir, "분기 보고"));
     let ctx = Context::default();
-    v.run(&ctx, Command::Notes);
+    v.run(&ctx, Command::Product(ViewerCommand::Notes));
     drawn(v, language, size)
 }
 
@@ -66,7 +68,10 @@ fn zoomed(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, 
     let ctx = Context::default();
     // ⌘+ from 100 % up to the frame's 200 %.
     while v.canvas().zoom != Zoom::Scale(2.0) {
-        assert!(v.run(&ctx, Command::ZoomIn), "200 % is a step of the zoom");
+        assert!(
+            v.run(&ctx, Command::Core(CoreCommand::ZoomIn)),
+            "200 % is a step of the zoom"
+        );
     }
     drawn(v, language, size)
 }
@@ -86,7 +91,7 @@ fn find_none(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'stati
 fn comments(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
     let mut v = opened(dir, &commented_deck(dir));
     let ctx = Context::default();
-    v.run(&ctx, Command::Comments);
+    v.run(&ctx, Command::Product(ViewerCommand::Comments));
     v.show_thread(0);
     drawn(v, language, size)
 }

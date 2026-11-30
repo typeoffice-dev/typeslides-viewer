@@ -32,6 +32,7 @@ use typecore_look::Look;
 use typecore_look::widgets::MessageKind;
 
 use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};
+use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::font_fetch::FontDownloads;
 use crate::frameless::{DrawnAt, FrameEvent, InkTarget, ShowClick, ShowEnd};
 use crate::keys::{
@@ -41,57 +42,148 @@ use crate::keys::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{Viewer, reason};
+use typecore_commands::CoreCommand;
 use typecore_commands::Input;
 
 /// The show's slots and the viewer's command in each.
 const SLOTS: [(ShowSlot, Command); 47] = [
-    (ShowSlot::Next, Command::Next),
-    (ShowSlot::Previous, Command::Previous),
-    (ShowSlot::EndShow, Command::EndShow),
-    (ShowSlot::Normal, Command::Normal),
-    (ShowSlot::GoToNumber, Command::GoToNumber),
-    (ShowSlot::Pen, Command::Pen),
-    (ShowSlot::Pencil, Command::Pencil),
-    (ShowSlot::PenOff, Command::PenOff),
-    (ShowSlot::Highlighter, Command::Highlighter),
-    (ShowSlot::Eraser, Command::Eraser),
-    (ShowSlot::PartEraser, Command::PartEraser),
-    (ShowSlot::SegmentEraser, Command::SegmentEraser),
-    (ShowSlot::InkSelect, Command::InkSelect),
-    (ShowSlot::StraightLine, Command::StraightLine),
-    (ShowSlot::Ruler, Command::Ruler),
-    (ShowSlot::ShapeRecognition, Command::ShapeRecognition),
-    (ShowSlot::ClearInk, Command::ClearInk),
-    (ShowSlot::Laser, Command::Laser),
-    (ShowSlot::SlideZoom, Command::SlideZoom),
-    (ShowSlot::AllSlides, Command::AllSlides),
-    (ShowSlot::BlackScreen, Command::BlackScreen),
-    (ShowSlot::WhiteScreen, Command::WhiteScreen),
-    (ShowSlot::MoreOptions, Command::MoreOptions),
-    (ShowSlot::ToolsBar, Command::ToolsBar),
-    (ShowSlot::InkBar, Command::InkBar),
-    (ShowSlot::ViewBar, Command::ViewBar),
-    (ShowSlot::InkReplay, Command::InkReplay),
-    (ShowSlot::UndoInk, Command::UndoInk),
-    (ShowSlot::RedoInk, Command::RedoInk),
-    (ShowSlot::DeleteInk, Command::DeleteInk),
-    (ShowSlot::CopyInk, Command::CopyInk),
-    (ShowSlot::PasteInk, Command::PasteInk),
-    (ShowSlot::HidePresenter, Command::HidePresenter),
-    (ShowSlot::ShowPresenter, Command::ShowPresenter),
-    (ShowSlot::SwapDisplays, Command::SwapDisplays),
-    (ShowSlot::UseSlideShow, Command::UseSlideShow),
-    (ShowSlot::PauseTimer, Command::PauseTimer),
-    (ShowSlot::ResumeTimer, Command::ResumeTimer),
-    (ShowSlot::RestartTimer, Command::RestartTimer),
-    (ShowSlot::NotesLarger, Command::NotesLarger),
-    (ShowSlot::NotesSmaller, Command::NotesSmaller),
-    (ShowSlot::PreviousSlide, Command::PreviousSlide),
-    (ShowSlot::NextSlide, Command::NextSlide),
-    (ShowSlot::ZoomIn, Command::ZoomIn),
-    (ShowSlot::ZoomOut, Command::ZoomOut),
-    (ShowSlot::ZoomFit, Command::ZoomFit),
-    (ShowSlot::FromCurrent, Command::FromCurrent),
+    (ShowSlot::Next, Command::Product(ViewerCommand::Next)),
+    (
+        ShowSlot::Previous,
+        Command::Product(ViewerCommand::Previous),
+    ),
+    (ShowSlot::EndShow, Command::Product(ViewerCommand::EndShow)),
+    (ShowSlot::Normal, Command::Product(ViewerCommand::Normal)),
+    (
+        ShowSlot::GoToNumber,
+        Command::Product(ViewerCommand::GoToNumber),
+    ),
+    (ShowSlot::Pen, Command::Product(ViewerCommand::Pen)),
+    (ShowSlot::Pencil, Command::Product(ViewerCommand::Pencil)),
+    (ShowSlot::PenOff, Command::Product(ViewerCommand::PenOff)),
+    (
+        ShowSlot::Highlighter,
+        Command::Product(ViewerCommand::Highlighter),
+    ),
+    (ShowSlot::Eraser, Command::Product(ViewerCommand::Eraser)),
+    (
+        ShowSlot::PartEraser,
+        Command::Product(ViewerCommand::PartEraser),
+    ),
+    (
+        ShowSlot::SegmentEraser,
+        Command::Product(ViewerCommand::SegmentEraser),
+    ),
+    (
+        ShowSlot::InkSelect,
+        Command::Product(ViewerCommand::InkSelect),
+    ),
+    (
+        ShowSlot::StraightLine,
+        Command::Product(ViewerCommand::StraightLine),
+    ),
+    (ShowSlot::Ruler, Command::Product(ViewerCommand::Ruler)),
+    (
+        ShowSlot::ShapeRecognition,
+        Command::Product(ViewerCommand::ShapeRecognition),
+    ),
+    (
+        ShowSlot::ClearInk,
+        Command::Product(ViewerCommand::ClearInk),
+    ),
+    (ShowSlot::Laser, Command::Product(ViewerCommand::Laser)),
+    (
+        ShowSlot::SlideZoom,
+        Command::Product(ViewerCommand::SlideZoom),
+    ),
+    (
+        ShowSlot::AllSlides,
+        Command::Product(ViewerCommand::AllSlides),
+    ),
+    (
+        ShowSlot::BlackScreen,
+        Command::Product(ViewerCommand::BlackScreen),
+    ),
+    (
+        ShowSlot::WhiteScreen,
+        Command::Product(ViewerCommand::WhiteScreen),
+    ),
+    (
+        ShowSlot::MoreOptions,
+        Command::Product(ViewerCommand::MoreOptions),
+    ),
+    (
+        ShowSlot::ToolsBar,
+        Command::Product(ViewerCommand::ToolsBar),
+    ),
+    (ShowSlot::InkBar, Command::Product(ViewerCommand::InkBar)),
+    (ShowSlot::ViewBar, Command::Product(ViewerCommand::ViewBar)),
+    (
+        ShowSlot::InkReplay,
+        Command::Product(ViewerCommand::InkReplay),
+    ),
+    (ShowSlot::UndoInk, Command::Product(ViewerCommand::UndoInk)),
+    (ShowSlot::RedoInk, Command::Product(ViewerCommand::RedoInk)),
+    (
+        ShowSlot::DeleteInk,
+        Command::Product(ViewerCommand::DeleteInk),
+    ),
+    (ShowSlot::CopyInk, Command::Product(ViewerCommand::CopyInk)),
+    (
+        ShowSlot::PasteInk,
+        Command::Product(ViewerCommand::PasteInk),
+    ),
+    (
+        ShowSlot::HidePresenter,
+        Command::Product(ViewerCommand::HidePresenter),
+    ),
+    (
+        ShowSlot::ShowPresenter,
+        Command::Product(ViewerCommand::ShowPresenter),
+    ),
+    (
+        ShowSlot::SwapDisplays,
+        Command::Product(ViewerCommand::SwapDisplays),
+    ),
+    (
+        ShowSlot::UseSlideShow,
+        Command::Product(ViewerCommand::UseSlideShow),
+    ),
+    (
+        ShowSlot::PauseTimer,
+        Command::Product(ViewerCommand::PauseTimer),
+    ),
+    (
+        ShowSlot::ResumeTimer,
+        Command::Product(ViewerCommand::ResumeTimer),
+    ),
+    (
+        ShowSlot::RestartTimer,
+        Command::Product(ViewerCommand::RestartTimer),
+    ),
+    (
+        ShowSlot::NotesLarger,
+        Command::Product(ViewerCommand::NotesLarger),
+    ),
+    (
+        ShowSlot::NotesSmaller,
+        Command::Product(ViewerCommand::NotesSmaller),
+    ),
+    (
+        ShowSlot::PreviousSlide,
+        Command::Product(ViewerCommand::PreviousSlide),
+    ),
+    (
+        ShowSlot::NextSlide,
+        Command::Product(ViewerCommand::NextSlide),
+    ),
+    (ShowSlot::ZoomIn, Command::Core(CoreCommand::ZoomIn)),
+    (ShowSlot::ZoomOut, Command::Core(CoreCommand::ZoomOut)),
+    (ShowSlot::ZoomFit, Command::Core(CoreCommand::ZoomFit)),
+    (
+        ShowSlot::FromCurrent,
+        Command::Product(ViewerCommand::FromCurrent),
+    ),
 ];
 
 /// The gestures the show reads, in the order the gesture table is asked.
@@ -119,15 +211,15 @@ pub(crate) fn command_of(slot: ShowSlot) -> Option<Command> {
 /// The viewer's command of a media key.
 pub(crate) fn media_key(command: Command) -> Option<MediaKey> {
     Some(match command {
-        Command::MediaPlayPause => MediaKey::PlayPause,
-        Command::MediaStop => MediaKey::Stop,
-        Command::MediaSeekForward => MediaKey::SeekForward,
-        Command::MediaSeekBack => MediaKey::SeekBack,
-        Command::MediaNextBookmark => MediaKey::NextBookmark,
-        Command::MediaPreviousBookmark => MediaKey::PreviousBookmark,
-        Command::MediaVolumeUp => MediaKey::VolumeUp,
-        Command::MediaVolumeDown => MediaKey::VolumeDown,
-        Command::MediaMute => MediaKey::Mute,
+        Command::Product(ViewerCommand::MediaPlayPause) => MediaKey::PlayPause,
+        Command::Product(ViewerCommand::MediaStop) => MediaKey::Stop,
+        Command::Product(ViewerCommand::MediaSeekForward) => MediaKey::SeekForward,
+        Command::Product(ViewerCommand::MediaSeekBack) => MediaKey::SeekBack,
+        Command::Product(ViewerCommand::MediaNextBookmark) => MediaKey::NextBookmark,
+        Command::Product(ViewerCommand::MediaPreviousBookmark) => MediaKey::PreviousBookmark,
+        Command::Product(ViewerCommand::MediaVolumeUp) => MediaKey::VolumeUp,
+        Command::Product(ViewerCommand::MediaVolumeDown) => MediaKey::VolumeDown,
+        Command::Product(ViewerCommand::MediaMute) => MediaKey::Mute,
         _ => return None,
     })
 }

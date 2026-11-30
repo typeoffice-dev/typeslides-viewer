@@ -15,6 +15,7 @@ use image::RgbaImage;
 use slideglance_doc::read_folder;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent};
 use support::{Framed, common, framed, pptx_in, scratch, viewer_in};
 use typecore_l10n::Language;
@@ -106,7 +107,12 @@ fn a_slide_opened_first_is_shown_before_the_rest_is_built_and_the_deck_ends_as_b
     let state = first.state().viewer.frame_state();
     assert!(state.building, "the rest of the deck is not built yet");
     assert_eq!((state.slide, state.slides), (start, count));
-    assert!(!first.state().viewer.enabled(Command::PreviousSlide));
+    assert!(
+        !first
+            .state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::PreviousSlide))
+    );
     let preview = {
         support::settle(&mut first, |s| &s.viewer);
         image(&mut first)
@@ -121,7 +127,12 @@ fn a_slide_opened_first_is_shown_before_the_rest_is_built_and_the_deck_ends_as_b
         "the deck is told when it is built"
     );
     assert!(!first.state().viewer.frame_state().building);
-    assert!(first.state().viewer.enabled(Command::PreviousSlide));
+    assert!(
+        first
+            .state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::PreviousSlide))
+    );
     // The slide shown first is not drawn again, and no slide differs from the deck built at
     // once.
     first.state_mut().viewer.go_to(start);

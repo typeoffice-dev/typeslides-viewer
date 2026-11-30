@@ -31,6 +31,7 @@ use egui::{
 };
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
     VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
@@ -38,6 +39,7 @@ use slideglance_viewer::keys::{
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::palette::{DARK, LIGHT};
 use typecore_look::tokens::dark::{TITLE_GAP, TITLE_HEIGHT};
@@ -177,7 +179,7 @@ fn stage(h: &Harness<'_, State>, language: Language, width: f32, full_field: f32
     // 「처음부터」 shows its name while it is wider than an icon button.
     let from_start = text(
         language,
-        slideglance_viewer::commands::Command::FromStart
+        slideglance_viewer::commands::Command::Product(ViewerCommand::FromStart)
             .spec()
             .label,
     );
@@ -493,11 +495,10 @@ fn find_opens_the_popup_of_a_find_button() {
     let dir = scratch("shell-find-command");
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
     let ctx = h.ctx.clone();
-    assert!(
-        h.state_mut()
-            .viewer
-            .run(&ctx, slideglance_viewer::commands::Command::Find)
-    );
+    assert!(h.state_mut().viewer.run(
+        &ctx,
+        slideglance_viewer::commands::Command::Core(CoreCommand::Find)
+    ));
     h.run();
     let input = h.get_by_role(Role::TextInput);
     assert!(input.is_focused(), "the field takes the keyboard");
@@ -511,7 +512,9 @@ fn a_command_picked_in_more_runs() {
     let mut width = width_of(&stages, Stage::More);
     let reading = text(
         Language::Korean,
-        slideglance_viewer::commands::Command::Reading.spec().label,
+        slideglance_viewer::commands::Command::Product(ViewerCommand::Reading)
+            .spec()
+            .label,
     );
     // The widest window whose 「더 보기」 holds 「읽기용 보기」.
     let mut h = loop {

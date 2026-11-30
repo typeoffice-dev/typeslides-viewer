@@ -9,11 +9,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{View, resources};
 use support::link_deck::link_package;
 use support::show::viewer;
 use support::{Framed, framed, scratch, settle, viewer_in};
 use typecore_canvas::Zoom;
+use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer};
 
 const WEB_ADDRESS: &str = "https://example.org/page";
@@ -116,7 +118,9 @@ fn a_zoom_stays_when_the_window_goes_to_another_slide() {
     let ctx = h.ctx.clone();
     assert_eq!(viewer(&h).canvas().zoom, Zoom::Fit);
     for _ in 0..2 {
-        h.state_mut().viewer.run(&ctx, Command::ZoomIn);
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Core(CoreCommand::ZoomIn));
     }
     settle(&mut h, |s| &s.viewer);
     let Zoom::Scale(scale) = viewer(&h).canvas().zoom else {
@@ -132,7 +136,9 @@ fn a_zoom_stays_when_the_window_goes_to_another_slide() {
             "slide {slide} drawn at the scale of the slide before it"
         );
     }
-    h.state_mut().viewer.run(&ctx, Command::Next);
+    h.state_mut()
+        .viewer
+        .run(&ctx, Command::Product(ViewerCommand::Next));
     settle(&mut h, |s| &s.viewer);
     assert_eq!(viewer(&h).canvas().zoom, Zoom::Scale(scale));
 }

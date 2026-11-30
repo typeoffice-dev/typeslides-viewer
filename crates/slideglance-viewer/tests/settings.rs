@@ -14,6 +14,7 @@ use slideglance_viewer::commands::Command;
 use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};
 use slideglance_viewer::{Page, Viewer};
 use support::{deck_in, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::Language;
 use typecore_look::widgets::MessageKind;
 
@@ -448,9 +449,15 @@ fn settings_and_about_open_through_the_command_table_and_escape_goes_back() {
     let dir = scratch("settings-commands");
     let ctx = Context::default();
     let mut v = viewer_in(&dir);
-    assert!(v.enabled(Command::Settings), "from the start page");
-    assert!(!v.enabled(Command::About), "the app gave no about data");
-    assert!(!v.run(&ctx, Command::About));
+    assert!(
+        v.enabled(Command::Core(CoreCommand::Options)),
+        "from the start page"
+    );
+    assert!(
+        !v.enabled(Command::Core(CoreCommand::About)),
+        "the app gave no about data"
+    );
+    assert!(!v.run(&ctx, Command::Core(CoreCommand::About)));
 
     // ⌘, opens the page, Escape closes it, and it opens again from a presentation.
     frame(&ctx, &mut v, vec![press(Key::Comma, command())]);
@@ -459,18 +466,18 @@ fn settings_and_about_open_through_the_command_table_and_escape_goes_back() {
     assert_eq!(v.page(), None);
 
     v.set_about(ABOUT);
-    assert!(v.enabled(Command::About));
-    assert!(v.run(&ctx, Command::About));
+    assert!(v.enabled(Command::Core(CoreCommand::About)));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::About)));
     assert_eq!(v.page(), Some(Page::Settings(Section::About)));
     // The settings page is reachable from another page, as the shortcuts page is left by ⌘,.
-    assert!(v.run(&ctx, Command::Settings));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::Options)));
     assert_eq!(v.page(), Some(Page::Settings(Section::General)));
     frame(&ctx, &mut v, vec![press(Key::Escape, Modifiers::NONE)]);
 
     let deck = deck_in(&dir, "quarterly");
     v.open_path(&deck);
     support::opened(&mut v);
-    assert!(v.run(&ctx, Command::Settings));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::Options)));
     assert_eq!(v.slide(), 0, "the view under the page is as it was");
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -11,6 +11,7 @@ use typecore_canvas::{ZOOM_STEPS, Zoom};
 use typecore_l10n::Key as TextKey;
 
 use crate::commands::{Command, Need, Notation, commands, shortcut_text};
+use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
 use crate::frameless;
@@ -20,11 +21,16 @@ use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
 use slideglance_panels::show::Bar;
 use slideglance_panels::show::strokes::Tool;
+use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input};
 
 /// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
 /// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
-const SHOW_ONLY_KEYS: [Command; 3] = [Command::Pen, Command::PenOff, Command::ClearInk];
+const SHOW_ONLY_KEYS: [Command; 3] = [
+    Command::Product(ViewerCommand::Pen),
+    Command::Product(ViewerCommand::PenOff),
+    Command::Product(ViewerCommand::ClearInk),
+];
 
 /// An information page drawn over the whole window in place of the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,8 +96,9 @@ impl Viewer {
             // A text field with the keyboard copies its own selection.
             Need::Selection => {
                 (self.has_selection()
-                    || (command == Command::Copy && !self.ink.picks.picked.is_empty()))
-                    && !(command == Command::Copy && self.typing)
+                    || (command == Command::Core(CoreCommand::Copy)
+                        && !self.ink.picks.picked.is_empty()))
+                    && !(command == Command::Core(CoreCommand::Copy) && self.typing)
             }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
@@ -124,7 +131,7 @@ impl Viewer {
         };
         // One PDF export runs at a time.
         #[cfg(not(target_arch = "wasm32"))]
-        if command == Command::ExportPdf {
+        if command == Command::Core(CoreCommand::ExportPdf) {
             return needed && self.pdf_export_available();
         }
         needed
@@ -181,7 +188,7 @@ impl Viewer {
     /// the command itself opens the most recent, `0`) if the command is enabled, and says
     /// whether it ran.
     pub fn run_recent(&mut self, index: usize) -> bool {
-        if !self.enabled(Command::OpenRecent) {
+        if !self.enabled(Command::Core(CoreCommand::OpenRecent)) {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -199,40 +206,48 @@ impl Viewer {
             return false;
         }
         match command {
-            Command::Normal => self.view == View::Normal,
-            Command::Sorter => self.view == View::Sorter,
-            Command::Reading => self.view == View::Reading,
-            Command::ShowHidden => self.settings.show_hidden,
-            Command::Notes => self.view == View::Normal && self.notes_open_here(),
-            Command::SlideList => self.drawer_open,
-            Command::Comments => {
+            Command::Product(ViewerCommand::Normal) => self.view == View::Normal,
+            Command::Product(ViewerCommand::Sorter) => self.view == View::Sorter,
+            Command::Product(ViewerCommand::Reading) => self.view == View::Reading,
+            Command::Product(ViewerCommand::ShowHidden) => self.settings.show_hidden,
+            Command::Product(ViewerCommand::Notes) => {
+                self.view == View::Normal && self.notes_open_here()
+            }
+            Command::Product(ViewerCommand::SlideList) => self.drawer_open,
+            Command::Product(ViewerCommand::Comments) => {
                 self.deck_view.comments.open && !self.deck_view.comments.threads.is_empty()
             }
-            Command::Animations => self.view == View::Normal && self.animations.open,
-            Command::Pen
-            | Command::Highlighter
-            | Command::Eraser
-            | Command::Laser
-            | Command::SlideZoom
-            | Command::AllSlides
-            | Command::BlackScreen
-            | Command::WhiteScreen
-            | Command::InkSelect
-            | Command::ShapeRecognition
-            | Command::Pencil
-            | Command::Ruler
-            | Command::SegmentEraser
-            | Command::StraightLine => self.tool_on(command),
-            Command::InkBar => {
+            Command::Product(ViewerCommand::Animations) => {
+                self.view == View::Normal && self.animations.open
+            }
+            Command::Product(ViewerCommand::Pen)
+            | Command::Product(ViewerCommand::Highlighter)
+            | Command::Product(ViewerCommand::Eraser)
+            | Command::Product(ViewerCommand::Laser)
+            | Command::Product(ViewerCommand::SlideZoom)
+            | Command::Product(ViewerCommand::AllSlides)
+            | Command::Product(ViewerCommand::BlackScreen)
+            | Command::Product(ViewerCommand::WhiteScreen)
+            | Command::Product(ViewerCommand::InkSelect)
+            | Command::Product(ViewerCommand::ShapeRecognition)
+            | Command::Product(ViewerCommand::Pencil)
+            | Command::Product(ViewerCommand::Ruler)
+            | Command::Product(ViewerCommand::SegmentEraser)
+            | Command::Product(ViewerCommand::StraightLine) => self.tool_on(command),
+            Command::Product(ViewerCommand::InkBar) => {
                 matches!(self.view, View::Normal | View::Show | View::Presenter)
                     && self.bar_open(Bar::Ink)
             }
-            Command::ToolsBar => self.view.is_show() && self.bar_open(Bar::Controls),
-            Command::ViewBar => self.view == View::Normal && self.bar_open(Bar::View),
-            Command::Draw => {
+            Command::Product(ViewerCommand::ToolsBar) => {
+                self.view.is_show() && self.bar_open(Bar::Controls)
+            }
+            Command::Product(ViewerCommand::ViewBar) => {
+                self.view == View::Normal && self.bar_open(Bar::View)
+            }
+            Command::Product(ViewerCommand::Draw) => {
                 self.view == View::Normal && self.drawing.ink.tools.tool != Tool::Arrow
             }
-            Command::PartEraser => match self.view {
+            Command::Product(ViewerCommand::PartEraser) => match self.view {
                 View::Normal if !self.bar_open(Bar::Ink) => self.ink.erasing,
                 _ => self.tool_on(command),
             },
@@ -301,7 +316,7 @@ impl Viewer {
             return false;
         }
         // A replay under way ends with the next thing asked of the window, which is not done.
-        if self.replay.is_some() && command != Command::InkReplay {
+        if self.replay.is_some() && command != Command::Product(ViewerCommand::InkReplay) {
             self.replay = None;
             ctx.request_repaint();
             return true;
@@ -309,10 +324,10 @@ impl Viewer {
         // A show or a PDF export asks first while font groups the presentation needs were not
         // fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
         let after = match command {
-            Command::FromStart | Command::FromCurrent | Command::Presenter => {
-                Some(After::Show(command))
-            }
-            Command::ExportPdf => Some(After::Pdf),
+            Command::Product(ViewerCommand::FromStart)
+            | Command::Product(ViewerCommand::FromCurrent)
+            | Command::Product(ViewerCommand::Presenter) => Some(After::Show(command)),
+            Command::Core(CoreCommand::ExportPdf) => Some(After::Pdf),
             _ => None,
         };
         if let Some(after) = after
@@ -321,154 +336,180 @@ impl Viewer {
             return true;
         }
         match command {
+            // The viewer gives these shared commands no row: no input or menu issues them.
+            Command::Core(
+                CoreCommand::Undo
+                | CoreCommand::Redo
+                | CoreCommand::Cut
+                | CoreCommand::Paste
+                | CoreCommand::CommandSearch
+                | CoreCommand::New
+                | CoreCommand::Save
+                | CoreCommand::SaveAs,
+            ) => {}
             #[cfg(not(target_arch = "wasm32"))]
-            Command::ExportPdf => self.begin_pdf_export(),
+            Command::Core(CoreCommand::ExportPdf) => self.begin_pdf_export(),
             #[cfg(target_arch = "wasm32")]
-            Command::ExportPdf => self.begin_download(),
-            Command::ExportPptx => self.begin_pptx_export(),
-            Command::Find => {
+            Command::Core(CoreCommand::ExportPdf) => self.begin_download(),
+            Command::Product(ViewerCommand::ExportPptx) => self.begin_pptx_export(),
+            Command::Core(CoreCommand::Find) => {
                 self.find_focus = true;
                 // The phone opens its find bar in the toolbar's place (read where the form is).
                 self.find_bar = true;
             }
-            Command::NextResult => self.next_hit(true),
-            Command::PreviousResult => self.next_hit(false),
-            Command::Shortcuts => self.open_page(Page::Shortcuts),
-            Command::Settings => {
+            Command::Core(CoreCommand::NextResult) => self.next_hit(true),
+            Command::Core(CoreCommand::PreviousResult) => self.next_hit(false),
+            Command::Product(ViewerCommand::Shortcuts) => self.open_page(Page::Shortcuts),
+            Command::Core(CoreCommand::Options) => {
                 // Opened in the narrow layout, the settings show their menu first; a wider
                 // window shows the menu beside the page whatever this says.
                 self.settings_menu_page = true;
                 self.open_page(Page::Settings(Section::General));
             }
-            Command::About => self.open_page(Page::Settings(Section::About)),
-            Command::CloseWindow => ctx.send_viewport_cmd(ViewportCommand::Close),
-            Command::Normal => self.set_view(View::Normal),
-            Command::Sorter => self.set_view(View::Sorter),
-            Command::Reading => self.set_view(View::Reading),
-            Command::ZoomIn | Command::ZoomOut => {
-                self.deck_view.canvas.zoom =
-                    Zoom::step(self.shown_scale(), command == Command::ZoomIn);
+            Command::Core(CoreCommand::About) => self.open_page(Page::Settings(Section::About)),
+            Command::Core(CoreCommand::Close) => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Command::Product(ViewerCommand::Normal) => self.set_view(View::Normal),
+            Command::Product(ViewerCommand::Sorter) => self.set_view(View::Sorter),
+            Command::Product(ViewerCommand::Reading) => self.set_view(View::Reading),
+            Command::Core(CoreCommand::ZoomIn) | Command::Core(CoreCommand::ZoomOut) => {
+                self.deck_view.canvas.zoom = Zoom::step(
+                    self.shown_scale(),
+                    command == Command::Core(CoreCommand::ZoomIn),
+                );
                 self.remember_zoom();
             }
-            Command::ZoomFit => {
+            Command::Core(CoreCommand::ZoomFit) => {
                 self.deck_view.canvas.zoom = Zoom::Fit;
                 self.remember_zoom();
             }
-            Command::NextSlide => self.go_to(self.deck_view.slide + 1),
-            Command::PreviousSlide => self.go_to(self.deck_view.slide.saturating_sub(1)),
-            Command::FirstSlide | Command::LastSlide => {
-                let last = command == Command::LastSlide;
+            Command::Product(ViewerCommand::NextSlide) => self.go_to(self.deck_view.slide + 1),
+            Command::Product(ViewerCommand::PreviousSlide) => {
+                self.go_to(self.deck_view.slide.saturating_sub(1))
+            }
+            Command::Product(ViewerCommand::FirstSlide)
+            | Command::Product(ViewerCommand::LastSlide) => {
+                let last = command == Command::Product(ViewerCommand::LastSlide);
                 match self.view.is_show() {
                     true => self.step_to_end(last),
                     false => self.go_to(if last { usize::MAX } else { 0 }),
                 }
             }
-            Command::FromStart => {
+            Command::Product(ViewerCommand::FromStart) => {
                 self.go_to(0);
                 self.start_show();
             }
-            Command::FromCurrent => self.start_show(),
-            Command::Presenter => self.set_view(View::Presenter),
-            Command::Next => self.advance(true),
-            Command::PlayTrigger => return self.play_trigger(),
-            Command::MediaPlayPause
-            | Command::MediaStop
-            | Command::MediaSeekForward
-            | Command::MediaSeekBack
-            | Command::MediaNextBookmark
-            | Command::MediaPreviousBookmark
-            | Command::MediaVolumeUp
-            | Command::MediaVolumeDown
-            | Command::MediaMute => return self.media_command(command),
-            Command::Previous => self.advance(false),
-            Command::EndShow => self.end_show(),
-            Command::HideSlide => self.set_slides_hidden(true),
-            Command::UnhideSlide => self.set_slides_hidden(false),
-            Command::ShowHidden => {
+            Command::Product(ViewerCommand::FromCurrent) => self.start_show(),
+            Command::Product(ViewerCommand::Presenter) => self.set_view(View::Presenter),
+            Command::Product(ViewerCommand::Next) => self.advance(true),
+            Command::Product(ViewerCommand::PlayTrigger) => return self.play_trigger(),
+            Command::Product(ViewerCommand::MediaPlayPause)
+            | Command::Product(ViewerCommand::MediaStop)
+            | Command::Product(ViewerCommand::MediaSeekForward)
+            | Command::Product(ViewerCommand::MediaSeekBack)
+            | Command::Product(ViewerCommand::MediaNextBookmark)
+            | Command::Product(ViewerCommand::MediaPreviousBookmark)
+            | Command::Product(ViewerCommand::MediaVolumeUp)
+            | Command::Product(ViewerCommand::MediaVolumeDown)
+            | Command::Product(ViewerCommand::MediaMute) => return self.media_command(command),
+            Command::Product(ViewerCommand::Previous) => self.advance(false),
+            Command::Product(ViewerCommand::EndShow) => self.end_show(),
+            Command::Product(ViewerCommand::HideSlide) => self.set_slides_hidden(true),
+            Command::Product(ViewerCommand::UnhideSlide) => self.set_slides_hidden(false),
+            Command::Product(ViewerCommand::ShowHidden) => {
                 let shown = !self.settings.show_hidden;
                 self.change_settings(|s| s.show_hidden = shown);
             }
-            Command::Copy
-            | Command::CopyText
-            | Command::CopyLocation
-            | Command::CopySlideLocation => {
+            Command::Core(CoreCommand::Copy)
+            | Command::Product(ViewerCommand::CopyText)
+            | Command::Product(ViewerCommand::CopyLocation)
+            | Command::Product(ViewerCommand::CopySlideLocation) => {
                 return self.copy(ctx, command);
             }
-            Command::PasteLocation => {
+            Command::Product(ViewerCommand::PasteLocation) => {
                 let Some(text) = self.pasted.clone() else {
                     return false;
                 };
                 return self.paste_location(&text);
             }
-            Command::Open => {
+            Command::Core(CoreCommand::Open) => {
                 self.request_open();
                 // The app shows its dialog outside the frame: the next one takes the request.
                 ctx.request_repaint();
             }
-            Command::OpenRecent => return self.run_recent(0),
+            Command::Core(CoreCommand::OpenRecent) => return self.run_recent(0),
             #[cfg(not(target_arch = "wasm32"))]
-            Command::OpenInNewWindow => self.open_recent_in_new_window(0),
+            Command::Product(ViewerCommand::OpenInNewWindow) => self.open_recent_in_new_window(0),
             #[cfg(not(target_arch = "wasm32"))]
-            Command::NewWindow => self.request_new_window(),
+            Command::Core(CoreCommand::NewWindow) => self.request_new_window(),
             #[cfg(not(target_arch = "wasm32"))]
-            Command::NextWindow => self.request_next_window(),
+            Command::Core(CoreCommand::NextWindow) => self.request_next_window(),
             // Desktop only: never enabled in the browser.
             #[cfg(target_arch = "wasm32")]
-            Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
-            Command::Notes => self.toggle_notes(),
-            Command::SlideList => self.drawer_open = !self.drawer_open,
-            Command::Comments => self.deck_view.comments.open = !self.deck_view.comments.open,
-            Command::Animations => self.animations.open = !self.animations.open,
-            Command::GoToNumber
-            | Command::AllSlides
-            | Command::BlackScreen
-            | Command::WhiteScreen
-            | Command::Pen
-            | Command::PenOff
-            | Command::Highlighter
-            | Command::Eraser
-            | Command::ClearInk
-            | Command::Laser
-            | Command::SlideZoom
-            | Command::MoreOptions
-            | Command::InkSelect
-            | Command::ShapeRecognition
-            | Command::Pencil
-            | Command::Ruler
-            | Command::SegmentEraser
-            | Command::StraightLine => {
+            Command::Product(ViewerCommand::OpenInNewWindow)
+            | Command::Core(CoreCommand::NewWindow)
+            | Command::Core(CoreCommand::NextWindow) => return false,
+            Command::Product(ViewerCommand::Notes) => self.toggle_notes(),
+            Command::Product(ViewerCommand::SlideList) => self.drawer_open = !self.drawer_open,
+            Command::Product(ViewerCommand::Comments) => {
+                self.deck_view.comments.open = !self.deck_view.comments.open
+            }
+            Command::Product(ViewerCommand::Animations) => {
+                self.animations.open = !self.animations.open
+            }
+            Command::Product(ViewerCommand::GoToNumber)
+            | Command::Product(ViewerCommand::AllSlides)
+            | Command::Product(ViewerCommand::BlackScreen)
+            | Command::Product(ViewerCommand::WhiteScreen)
+            | Command::Product(ViewerCommand::Pen)
+            | Command::Product(ViewerCommand::PenOff)
+            | Command::Product(ViewerCommand::Highlighter)
+            | Command::Product(ViewerCommand::Eraser)
+            | Command::Product(ViewerCommand::ClearInk)
+            | Command::Product(ViewerCommand::Laser)
+            | Command::Product(ViewerCommand::SlideZoom)
+            | Command::Product(ViewerCommand::MoreOptions)
+            | Command::Product(ViewerCommand::InkSelect)
+            | Command::Product(ViewerCommand::ShapeRecognition)
+            | Command::Product(ViewerCommand::Pencil)
+            | Command::Product(ViewerCommand::Ruler)
+            | Command::Product(ViewerCommand::SegmentEraser)
+            | Command::Product(ViewerCommand::StraightLine) => {
                 return match self.view {
                     View::Normal => self.run_draw_tool(command),
                     _ => self.run_show_tool(command),
                 };
             }
-            Command::RulerTurnLeft | Command::RulerTurnRight => {
-                return self.turn_ruler(ctx, command == Command::RulerTurnRight);
+            Command::Product(ViewerCommand::RulerTurnLeft)
+            | Command::Product(ViewerCommand::RulerTurnRight) => {
+                return self.turn_ruler(
+                    ctx,
+                    command == Command::Product(ViewerCommand::RulerTurnRight),
+                );
             }
-            Command::InkBar => self.toggle_bar(Bar::Ink),
-            Command::ViewBar => self.toggle_bar(Bar::View),
-            Command::Draw => return self.run_draw(),
-            Command::InkReplay => return self.replay_ink(ctx),
-            Command::CopyInk => return self.copy_picked_ink(ctx),
-            Command::PasteInk => return self.paste_ink(),
-            Command::ToolsBar => self.toggle_bar(Bar::Controls),
-            Command::PartEraser => match self.view {
+            Command::Product(ViewerCommand::InkBar) => self.toggle_bar(Bar::Ink),
+            Command::Product(ViewerCommand::ViewBar) => self.toggle_bar(Bar::View),
+            Command::Product(ViewerCommand::Draw) => return self.run_draw(),
+            Command::Product(ViewerCommand::InkReplay) => return self.replay_ink(ctx),
+            Command::Product(ViewerCommand::CopyInk) => return self.copy_picked_ink(ctx),
+            Command::Product(ViewerCommand::PasteInk) => return self.paste_ink(),
+            Command::Product(ViewerCommand::ToolsBar) => self.toggle_bar(Bar::Controls),
+            Command::Product(ViewerCommand::PartEraser) => match self.view {
                 View::Normal if self.bar_open(Bar::Ink) => return self.run_draw_tool(command),
                 View::Normal => self.ink.erasing = !self.ink.erasing,
                 _ => return self.run_show_tool(command),
             },
-            Command::DeleteInk => return self.delete_picked_ink(),
-            Command::UndoInk => return self.undo_ink(),
-            Command::RedoInk => return self.redo_ink(),
-            Command::HidePresenter
-            | Command::ShowPresenter
-            | Command::SwapDisplays
-            | Command::UseSlideShow
-            | Command::PauseTimer
-            | Command::ResumeTimer
-            | Command::RestartTimer
-            | Command::NotesLarger
-            | Command::NotesSmaller => {
+            Command::Product(ViewerCommand::DeleteInk) => return self.delete_picked_ink(),
+            Command::Product(ViewerCommand::UndoInk) => return self.undo_ink(),
+            Command::Product(ViewerCommand::RedoInk) => return self.redo_ink(),
+            Command::Product(ViewerCommand::HidePresenter)
+            | Command::Product(ViewerCommand::ShowPresenter)
+            | Command::Product(ViewerCommand::SwapDisplays)
+            | Command::Product(ViewerCommand::UseSlideShow)
+            | Command::Product(ViewerCommand::PauseTimer)
+            | Command::Product(ViewerCommand::ResumeTimer)
+            | Command::Product(ViewerCommand::RestartTimer)
+            | Command::Product(ViewerCommand::NotesLarger)
+            | Command::Product(ViewerCommand::NotesSmaller) => {
                 let now = ctx.input(|i| i.time);
                 self.presenter_command(command, now);
             }
@@ -627,7 +668,7 @@ impl Viewer {
     /// Shows the slide at the zoom step `scale` the status bar's slider was dragged to, when
     /// 「확대」 runs: the slider is that command's control.
     pub(crate) fn zoom_to(&mut self, scale: f32) -> bool {
-        if !self.enabled(Command::ZoomIn) {
+        if !self.enabled(Command::Core(CoreCommand::ZoomIn)) {
             return false;
         }
         self.deck_view.canvas.zoom = Zoom::Scale(scale);

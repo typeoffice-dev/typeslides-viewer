@@ -53,7 +53,7 @@ mod web {
     use js_sys::{Function, Promise, Reflect};
     use slideglance_session::{FOLDER, PPTX};
     use slideglance_viewer::app_data::{AppData, VIEWER};
-    use slideglance_viewer::commands::Command;
+    use slideglance_viewer::commands::{Command, ViewerCommand};
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
         VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
@@ -71,6 +71,7 @@ mod web {
     };
     use typecore_app::wheel::WheelEnds;
     use typecore_commands::Chord;
+    use typecore_commands::CoreCommand;
     use typecore_doc::Files;
     use typecore_l10n::{Args, Message};
     use typecore_look::Icon;
@@ -314,7 +315,7 @@ mod web {
             if !showing && !bare {
                 WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
                     let l10n = self.viewer.localizer();
-                    let enabled = self.viewer.enabled(Command::Open);
+                    let enabled = self.viewer.enabled(Command::Core(CoreCommand::Open));
                     // A touch screen with nothing open has the page bar alone, its 「열기」 the
                     // primary button (mockup 「뷰어 태블릿 · 시작 쪽」).
                     let open = match self.viewer.form().touch() {
@@ -347,7 +348,7 @@ mod web {
                 });
             }
             if run_open {
-                self.viewer.run(ui.ctx(), Command::Open);
+                self.viewer.run(ui.ctx(), Command::Core(CoreCommand::Open));
             }
             self.viewer.show(ui);
             self.follow_show();
@@ -371,7 +372,8 @@ mod web {
             if showing && left && self.full_screen {
                 self.full_screen = false;
                 if let Some(ctx) = self.inbox.borrow().repaint.clone() {
-                    self.viewer.run(&ctx, Command::EndShow);
+                    self.viewer
+                        .run(&ctx, Command::Product(ViewerCommand::EndShow));
                 }
                 return;
             }

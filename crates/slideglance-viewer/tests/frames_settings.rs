@@ -39,6 +39,7 @@ use slideglance_viewer::settings::{
 };
 use slideglance_viewer::{Page, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, framed, scratch};
+use typecore_commands::CoreCommand;
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
 use typecore_look::keys::ABOUT_COPY_INFO;
@@ -640,7 +641,7 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     }
     // Without about data the menu has no 「정보」.
     let mut v = Viewer::default();
-    v.run(&Context::default(), Command::Settings);
+    v.run(&Context::default(), Command::Core(CoreCommand::Options));
     let h = framed(v, Language::Korean, WINDOW);
     assert!(h.query_by_label("정보").is_none());
     std::fs::remove_dir_all(&dir).unwrap();

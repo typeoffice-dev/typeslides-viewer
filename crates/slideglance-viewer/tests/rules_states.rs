@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{ExportStage, View, Viewer};
 use support::export::RecordingHost;
 use support::{deck_in, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_look::widgets::MessageKind;
 
 /// A viewer of the test deck's folder, which is then moved away: the folder is gone and its
@@ -39,8 +41,8 @@ fn gone(name: &str) -> Viewer {
 fn a_folder_that_is_gone_leaves_the_show_and_the_pdf_export_to_the_last_slides() {
     let ctx = Context::default();
     let mut viewer = gone("rules-states-gone-show");
-    assert!(viewer.enabled(Command::FromStart));
-    assert!(viewer.run(&ctx, Command::FromStart));
+    assert!(viewer.enabled(Command::Product(ViewerCommand::FromStart)));
+    assert!(viewer.run(&ctx, Command::Product(ViewerCommand::FromStart)));
     assert_eq!(viewer.view(), View::Show);
     assert_eq!(viewer.showing(), Some(0));
 
@@ -48,8 +50,8 @@ fn a_folder_that_is_gone_leaves_the_show_and_the_pdf_export_to_the_last_slides()
     let host = RecordingHost::new("deck", Some(&out));
     let mut viewer = gone("rules-states-gone-pdf");
     viewer.set_export_host(host);
-    assert!(viewer.enabled(Command::ExportPdf));
-    assert!(viewer.run(&ctx, Command::ExportPdf));
+    assert!(viewer.enabled(Command::Core(CoreCommand::ExportPdf)));
+    assert!(viewer.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
     assert_eq!(viewer.pdf_export_stage(), ExportStage::Dialog);
     let exported = viewer
         .export_pdf(false)

@@ -7,6 +7,7 @@ use egui::{Event, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::resources;
 use support::Framed;
 use support::show::{point, press, run, show_in, viewer};
@@ -31,14 +32,14 @@ fn a_touch_screen_turns_the_straight_line_on_in_the_pen_menu() {
     let mut h = shown("rules-b-touch-straight");
     h.state_mut().viewer.set_touch_input(true);
     point(&mut h, pos2(640.0, 360.0));
-    let straight = name_of(Command::StraightLine);
+    let straight = name_of(Command::Product(ViewerCommand::StraightLine));
     let before = h.query_all_by_label(&straight).count();
-    h.query_all_by_label(&name_of(Command::Pen))
+    h.query_all_by_label(&name_of(Command::Product(ViewerCommand::Pen)))
         .last()
         .expect("the show tools bar's pen")
         .click();
     h.run();
-    assert!(!viewer(&h).checked(Command::StraightLine));
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::StraightLine)));
     assert_eq!(
         h.query_all_by_label(&straight).count(),
         before + 1,
@@ -50,7 +51,7 @@ fn a_touch_screen_turns_the_straight_line_on_in_the_pen_menu() {
         .click();
     h.run();
     assert!(
-        viewer(&h).checked(Command::StraightLine),
+        viewer(&h).checked(Command::Product(ViewerCommand::StraightLine)),
         "the menu's 「직선」 is on without ⇧"
     );
 }
@@ -61,7 +62,7 @@ fn a_touch_screen_turns_the_straight_line_on_in_the_pen_menu() {
 fn a_phone_asks_whether_to_keep_the_ink_in_a_sheet_with_the_same_words() {
     let mut h = show_in("rules-b-keep-sheet", (400.0, 860.0), 0.25, 0);
     h.state_mut().viewer.set_touch_input(true);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     let from = pos2(100.0, 420.0);
     point(&mut h, from);
     press(&mut h, from, true);
@@ -74,7 +75,7 @@ fn a_phone_asks_whether_to_keep_the_ink_in_a_sheet_with_the_same_words() {
     }
     press(&mut h, pos2(280.0, 420.0), false);
     h.run();
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     let title = h.get_by_role_and_label(Role::Label, "잉크 주석을 유지하시겠습니까?");
     h.get_by_label("「예」는 쇼에서 그린 잉크를 프레젠테이션에 저장하고, 「아니요」는 버립니다.");
     h.get_by_label("아니요");

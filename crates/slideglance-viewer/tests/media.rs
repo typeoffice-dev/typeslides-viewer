@@ -22,6 +22,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::commands::{Command, Need, commands};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};
@@ -217,21 +218,29 @@ fn the_media_controls_show_over_the_media_and_pause_it() {
 fn the_media_commands_act_on_the_media_playing() {
     let (mut h, recorder) = show("media-commands");
     assert!(
-        !h.state().viewer.enabled(Command::MediaPlayPause),
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::MediaPlayPause)),
         "nothing plays"
     );
     press(&mut h, centre(CLIP));
     recorder.take();
     let clip = h.state().viewer.show_media()[0].id.clone();
-    assert!(run(&mut h, Command::MediaPlayPause));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaPlayPause)));
     assert!(h.state().viewer.show_media()[0].paused);
-    assert!(run(&mut h, Command::MediaVolumeDown));
+    assert!(run(
+        &mut h,
+        Command::Product(ViewerCommand::MediaVolumeDown)
+    ));
     let volume = h.state().viewer.show_media()[0].volume;
     assert!((volume - 0.7).abs() < 1e-9, "80 % less 10: {volume}");
-    assert!(run(&mut h, Command::MediaMute));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaMute)));
     assert!(h.state().viewer.show_media()[0].mute);
-    assert!(run(&mut h, Command::MediaSeekForward));
-    assert!(run(&mut h, Command::MediaStop));
+    assert!(run(
+        &mut h,
+        Command::Product(ViewerCommand::MediaSeekForward)
+    ));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaStop)));
     let commands = recorder.take();
     assert!(
         commands
@@ -252,7 +261,8 @@ fn every_media_command_runs_from_each_of_its_keys() {
     for spec in media {
         if matches!(
             spec.command,
-            Command::MediaNextBookmark | Command::MediaPreviousBookmark
+            Command::Product(ViewerCommand::MediaNextBookmark)
+                | Command::Product(ViewerCommand::MediaPreviousBookmark)
         ) {
             continue;
         }
@@ -280,12 +290,17 @@ fn every_media_command_runs_from_each_of_its_keys() {
             h.run_steps(4);
             let sent = recorder.take();
             let answered = sent.iter().any(|c| match spec.command {
-                Command::MediaPlayPause => matches!(c, HostCommand::Pause { .. }),
-                Command::MediaStop => matches!(c, HostCommand::Stop { .. }),
-                Command::MediaSeekForward | Command::MediaSeekBack => {
+                Command::Product(ViewerCommand::MediaPlayPause) => {
+                    matches!(c, HostCommand::Pause { .. })
+                }
+                Command::Product(ViewerCommand::MediaStop) => matches!(c, HostCommand::Stop { .. }),
+                Command::Product(ViewerCommand::MediaSeekForward)
+                | Command::Product(ViewerCommand::MediaSeekBack) => {
                     matches!(c, HostCommand::Seek { .. })
                 }
-                Command::MediaVolumeUp | Command::MediaVolumeDown | Command::MediaMute => {
+                Command::Product(ViewerCommand::MediaVolumeUp)
+                | Command::Product(ViewerCommand::MediaVolumeDown)
+                | Command::Product(ViewerCommand::MediaMute) => {
                     matches!(c, HostCommand::Gain { .. })
                 }
                 other => panic!("{other:?} is not a media command this test knows"),
@@ -302,7 +317,7 @@ fn leaving_the_slide_and_ending_the_show_stop_the_media() {
     let (mut h, recorder) = show("media-leave");
     press(&mut h, centre(CLIP));
     recorder.take();
-    assert!(run(&mut h, Command::Next));
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert_eq!(h.state().viewer.showing(), Some(1));
     let commands = recorder.take();
     assert!(
@@ -314,7 +329,7 @@ fn leaving_the_slide_and_ending_the_show_stop_the_media() {
     let (mut h, recorder) = show("media-end");
     press(&mut h, centre(TONE));
     recorder.take();
-    assert!(run(&mut h, Command::EndShow));
+    assert!(run(&mut h, Command::Product(ViewerCommand::EndShow)));
     let commands = recorder.take();
     assert!(
         commands
@@ -365,11 +380,11 @@ fn a_frameless_show_state_lists_the_media_playing_paused_and_muted() {
         ("video", false, false)
     );
     assert!(listed[0].id.starts_with("media/0/"), "{}", listed[0].id);
-    assert!(run(&mut h, Command::MediaPlayPause));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaPlayPause)));
     assert!(h.state().viewer.frame_state().show.unwrap().media[0].paused);
-    assert!(run(&mut h, Command::MediaMute));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaMute)));
     assert!(h.state().viewer.frame_state().show.unwrap().media[0].muted);
-    assert!(run(&mut h, Command::MediaStop));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaStop)));
     assert!(
         h.state()
             .viewer
@@ -406,12 +421,12 @@ fn playing_and_leaving_a_slide_k_times_holds_one_player_at_most_and_none_after()
         assert_eq!(playing, 1, "round {round}: the video plays");
         count(recorder.take());
         // Another slide: the video stops with its slide.
-        assert!(run(&mut h, Command::Next));
+        assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
         assert_eq!(h.state().viewer.showing(), Some(1), "round {round}");
         let playing = h.state().viewer.frame_state().show.unwrap().media.len();
         assert_eq!(playing, 0, "round {round}: nothing plays on the next slide");
         count(recorder.take());
-        assert!(run(&mut h, Command::Previous));
+        assert!(run(&mut h, Command::Product(ViewerCommand::Previous)));
         assert_eq!(h.state().viewer.showing(), Some(0), "round {round}");
         count(recorder.take());
     }
@@ -493,7 +508,7 @@ fn a_muted_video_offers_to_unmute_snapshot() {
     let at = at_frame(&h, CLIP);
     press(&mut h, at);
     point(&mut h, at);
-    assert!(run(&mut h, Command::MediaMute));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaMute)));
     point(&mut h, at);
     h.get_by_role_and_label(Role::Button, "음소거 해제");
     media_frame(&mut h, frame, "media_muted");

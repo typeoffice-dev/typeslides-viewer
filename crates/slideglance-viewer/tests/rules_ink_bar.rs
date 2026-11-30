@@ -8,6 +8,7 @@ use egui::{Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::resources;
 use slideglance_viewer::settings::{InkColour, PenWidth};
 use support::pointer::{drag, line};
@@ -32,7 +33,9 @@ fn bars(name: &str) -> Harness<'static, Framed> {
 /// The buttons of the ink bar, top to bottom: the bar is the vertical stack at the screen's
 /// left edge, which holds the button named 「잉크 재생」.
 fn ink_bar(h: &Harness<'static, Framed>) -> Vec<(String, Rect)> {
-    let replay = h.get_by_label(&name_of(Command::InkReplay)).rect();
+    let replay = h
+        .get_by_label(&name_of(Command::Product(ViewerCommand::InkReplay)))
+        .rect();
     let mut found: Vec<(String, Rect)> = h
         .query_all_by_role(Role::Button)
         .filter(|n| (n.rect().center().x - replay.center().x).abs() < 2.0)
@@ -68,31 +71,31 @@ fn the_bars_are_toolbars_named_for_the_bar() {
     let found = toolbars(&h);
     let ink = found
         .iter()
-        .find(|(name, _)| *name == name_of(Command::InkBar))
+        .find(|(name, _)| *name == name_of(Command::Product(ViewerCommand::InkBar)))
         .expect("the ink bar is a toolbar of its name");
     assert!(
         found
             .iter()
-            .any(|(name, _)| *name == name_of(Command::ToolsBar))
+            .any(|(name, _)| *name == name_of(Command::Product(ViewerCommand::ToolsBar)))
     );
     assert!(
-        h.query_all_by_label(&name_of(Command::Pen))
+        h.query_all_by_label(&name_of(Command::Product(ViewerCommand::Pen)))
             .any(|n| ink.1.contains_rect(n.rect())),
         "the pen button stands in the ink toolbar"
     );
 
     let (mut h, _, _) = support::draw::drawing("rules-ink-bar-toolbar-normal");
-    if !viewer(&h).checked(Command::ViewBar) {
-        support::draw::run(&mut h, Command::ViewBar);
+    if !viewer(&h).checked(Command::Product(ViewerCommand::ViewBar)) {
+        support::draw::run(&mut h, Command::Product(ViewerCommand::ViewBar));
     }
     let found = toolbars(&h);
     let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
     assert!(
-        names.contains(&name_of(Command::InkBar).as_str()),
+        names.contains(&name_of(Command::Product(ViewerCommand::InkBar)).as_str()),
         "{names:?}"
     );
     assert!(
-        names.contains(&name_of(Command::ViewBar).as_str()),
+        names.contains(&name_of(Command::Product(ViewerCommand::ViewBar)).as_str()),
         "{names:?}"
     );
 }
@@ -106,21 +109,21 @@ fn the_ink_bar_holds_its_tools_in_four_groups_and_a_pressed_tool_goes_off() {
     let grip = "막대 메뉴".to_owned();
     let expected = [
         grip,
-        name_of(Command::Pen),
-        name_of(Command::Pencil),
-        name_of(Command::Highlighter),
-        name_of(Command::Eraser),
-        name_of(Command::PartEraser),
-        name_of(Command::SegmentEraser),
-        name_of(Command::InkSelect),
+        name_of(Command::Product(ViewerCommand::Pen)),
+        name_of(Command::Product(ViewerCommand::Pencil)),
+        name_of(Command::Product(ViewerCommand::Highlighter)),
+        name_of(Command::Product(ViewerCommand::Eraser)),
+        name_of(Command::Product(ViewerCommand::PartEraser)),
+        name_of(Command::Product(ViewerCommand::SegmentEraser)),
+        name_of(Command::Product(ViewerCommand::InkSelect)),
         "색과 굵기".to_owned(),
-        name_of(Command::StraightLine),
-        name_of(Command::Ruler),
-        name_of(Command::ShapeRecognition),
-        name_of(Command::InkReplay),
-        name_of(Command::UndoInk),
-        name_of(Command::RedoInk),
-        name_of(Command::ClearInk),
+        name_of(Command::Product(ViewerCommand::StraightLine)),
+        name_of(Command::Product(ViewerCommand::Ruler)),
+        name_of(Command::Product(ViewerCommand::ShapeRecognition)),
+        name_of(Command::Product(ViewerCommand::InkReplay)),
+        name_of(Command::Product(ViewerCommand::UndoInk)),
+        name_of(Command::Product(ViewerCommand::RedoInk)),
+        name_of(Command::Product(ViewerCommand::ClearInk)),
     ];
     let names: Vec<&str> = bar.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(
@@ -143,19 +146,25 @@ fn the_ink_bar_holds_its_tools_in_four_groups_and_a_pressed_tool_goes_off() {
         "the groups' breaks stand at {gaps:?}"
     );
 
-    let pen = name_of(Command::Pen);
+    let pen = name_of(Command::Product(ViewerCommand::Pen));
     h.query_all_by_label(&pen)
         .next()
         .expect("the ink bar's pen")
         .click();
     h.run();
-    assert!(viewer(&h).checked(Command::Pen), "the pen is on");
+    assert!(
+        viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
+        "the pen is on"
+    );
     h.query_all_by_label(&pen)
         .next()
         .expect("the ink bar's pen")
         .click();
     h.run();
-    assert!(!viewer(&h).checked(Command::Pen), "the pen went off");
+    assert!(
+        !viewer(&h).checked(Command::Product(ViewerCommand::Pen)),
+        "the pen went off"
+    );
 }
 
 /// How many pixels of the show's slide area are within `tolerance` of `colour`.
@@ -279,13 +288,13 @@ fn the_colour_button_draws_the_pens_dot_and_its_picker_holds_every_choice() {
 fn a_picked_colour_and_width_go_to_the_tool_in_use() {
     // Highlighter on: its colour changes, the pen's stays.
     let mut h = bars("rules-ink-bar-highlighter");
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     h.get_by_label("색과 굵기").click();
     h.run();
     h.get_by_label("파랑").click();
     h.run();
     assert!(
-        viewer(&h).checked(Command::Highlighter),
+        viewer(&h).checked(Command::Product(ViewerCommand::Highlighter)),
         "still the highlighter"
     );
     let s = viewer(&h).settings();
@@ -294,7 +303,7 @@ fn a_picked_colour_and_width_go_to_the_tool_in_use() {
 
     // An effect pen draws in its effect; a colour picked on it draws a plain pen in that colour.
     let mut h = bars("rules-ink-bar-effect");
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     h.get_by_label("색과 굵기").click();
     h.run();
     h.get_by_label("바다").click();
@@ -319,13 +328,16 @@ fn a_picked_colour_and_width_go_to_the_tool_in_use() {
 
     // The pencil stays the pencil and draws in the colour picked.
     let mut h = bars("rules-ink-bar-pencil");
-    run(&mut h, Command::Pencil);
+    run(&mut h, Command::Product(ViewerCommand::Pencil));
     h.get_by_label("색과 굵기").click();
     h.run();
     h.get_by_label("파랑").click();
     h.run();
-    assert!(viewer(&h).checked(Command::Pencil), "still the pencil");
-    assert!(!viewer(&h).checked(Command::Pen));
+    assert!(
+        viewer(&h).checked(Command::Product(ViewerCommand::Pencil)),
+        "still the pencil"
+    );
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::Pen)));
     stroke(&mut h, 0.4);
     let blue = pixels_of(&mut h, slide(), BLUE, 40);
     assert!(blue > 50, "the pencil drew {blue} blue pixels");
@@ -399,17 +411,17 @@ fn button_height(h: &Harness<'static, Framed>, name: &str) -> f32 {
 fn the_bar_size_setting_sizes_the_show_bars_and_the_normal_views_bars_alike() {
     use slideglance_viewer::View;
     use slideglance_viewer::settings::BarSize;
-    let pen = name_of(Command::Pen);
-    let previous = name_of(Command::PreviousSlide);
-    let back = name_of(Command::Previous);
+    let pen = name_of(Command::Product(ViewerCommand::Pen));
+    let previous = name_of(Command::Product(ViewerCommand::PreviousSlide));
+    let back = name_of(Command::Product(ViewerCommand::Previous));
     let mut heights = Vec::new();
     for size in BarSize::ALL {
         let (mut h, _, _) = support::draw::drawing(&format!("rules-ink-bar-size-{size:?}"));
         h.state_mut()
             .viewer
             .change_settings(|s| s.show_bars.size = Some(size));
-        if !viewer(&h).checked(Command::ViewBar) {
-            support::draw::run(&mut h, Command::ViewBar);
+        if !viewer(&h).checked(Command::Product(ViewerCommand::ViewBar)) {
+            support::draw::run(&mut h, Command::Product(ViewerCommand::ViewBar));
         }
         h.run();
         let normal = (button_height(&h, &pen), button_height(&h, &previous));
@@ -514,7 +526,8 @@ fn the_bars_places_are_kept_for_the_next_show() {
         grips[0]
     );
     assert!(
-        h.query_by_label(&name_of(Command::Pen)).is_none(),
+        h.query_by_label(&name_of(Command::Product(ViewerCommand::Pen)))
+            .is_none(),
         "folded to its grip"
     );
 }

@@ -6,6 +6,7 @@ mod support;
 use egui::{Key, vec2};
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use support::draw::{WINDOW, drawing, run, traces, until};
 use support::framed;
 use support::pointer::{drag, line};
@@ -20,7 +21,7 @@ fn picked_ink_is_let_go_when_the_window_goes_to_another_slide() {
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     let on_stroke = slide.min + vec2(0.4 * slide.width(), 0.5 * slide.height());
     h.hover_at(on_stroke);
     h.run();
@@ -28,16 +29,19 @@ fn picked_ink_is_let_go_when_the_window_goes_to_another_slide() {
     h.drop_at(on_stroke);
     h.run();
     assert!(
-        viewer(&h).enabled(Command::DeleteInk),
+        viewer(&h).enabled(Command::Product(ViewerCommand::DeleteInk)),
         "a press on the stroke picked it"
     );
     h.state_mut().viewer.go_to(1);
     support::settle(&mut h, |s| &s.viewer);
-    assert!(!viewer(&h).enabled(Command::DeleteInk), "left on slide 1");
+    assert!(
+        !viewer(&h).enabled(Command::Product(ViewerCommand::DeleteInk)),
+        "left on slide 1"
+    );
     h.state_mut().viewer.go_to(0);
     support::settle(&mut h, |s| &s.viewer);
     assert!(
-        !viewer(&h).enabled(Command::DeleteInk),
+        !viewer(&h).enabled(Command::Product(ViewerCommand::DeleteInk)),
         "coming back picks nothing again"
     );
 }
@@ -67,9 +71,9 @@ fn the_ink_a_show_did_not_keep_is_not_in_the_pdf() {
         h.state_mut().viewer.go_to(0);
         h.state_mut().viewer.set_view(View::Show);
         support::settle(&mut h, |s| &s.viewer);
-        run(&mut h, Command::Pen);
+        run(&mut h, Command::Product(ViewerCommand::Pen));
         drag(&mut h, &line(show_slide(), 0.2, 0.6, 0.5));
-        run(&mut h, Command::EndShow);
+        run(&mut h, Command::Product(ViewerCommand::EndShow));
         key(&mut h, if keep { Key::Enter } else { Key::Escape });
         assert_eq!(viewer(&h).view(), View::Normal);
         if keep {

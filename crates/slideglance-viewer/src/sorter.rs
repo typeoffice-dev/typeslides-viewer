@@ -25,6 +25,7 @@ use typecore_look::tokens::list::{SECTION_HEIGHT, SECTION_INSET};
 use typecore_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use typecore_panels::FontWaits;
 
+use crate::commands::ViewerCommand;
 use crate::commands::{Command, Notation};
 use crate::components::{NumberPlace, SlideTile, thumbnail_height};
 use crate::hiding::slide_menu_rows;
@@ -76,7 +77,7 @@ impl Viewer {
         } else if up && self.deck_view.slide >= columns {
             self.go_to(self.deck_view.slide - columns);
         } else if open {
-            self.run(ui.ctx(), Command::Normal);
+            self.run(ui.ctx(), Command::Product(ViewerCommand::Normal));
         }
     }
 
@@ -119,7 +120,7 @@ impl Viewer {
         let sections = list_sections(&runs, &self.deck_view.folded, |run| {
             run.len.div_ceil(columns)
         });
-        let copy = self.enabled(Command::CopySlideLocation);
+        let copy = self.enabled(Command::Product(ViewerCommand::CopySlideLocation));
         let downloads = &self.font_downloads;
         let waits = |groups: &[String]| downloads.waits_for_user(groups);
         let form = self.form();
@@ -222,7 +223,7 @@ impl Viewer {
         if let Some(index) = opened {
             self.deck_view.picked.clear();
             self.go_to(index);
-            self.run(ui.ctx(), Command::Normal);
+            self.run(ui.ctx(), Command::Product(ViewerCommand::Normal));
         } else if let Some((index, modifiers)) = picked {
             self.pick_slide(index, modifiers);
         }

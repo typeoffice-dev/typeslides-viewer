@@ -19,6 +19,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::import_pptx;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{LinkHost, View};
 use support::link_deck::{link_package, rewrite};
 use support::{Framed, common, encrypted, framed, scratch, settle, viewer_in};
@@ -344,10 +345,17 @@ fn the_tools_reach_the_linked_show_and_its_ink_stays_there() {
     press_link(&mut h);
     until_read(&mut h);
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::Pen), "the pen");
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Pen)),
+        "the pen"
+    );
     h.run_steps(4);
     assert!(
-        h.state().viewer.checked(Command::Pen),
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Pen)),
         "the pen is on in the linked show"
     );
     let (from, to) = (pos2(400.0, 300.0), pos2(800.0, 500.0));

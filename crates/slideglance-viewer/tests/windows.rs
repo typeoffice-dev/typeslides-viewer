@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::windows::WindowRequest;
 use support::{deck_in, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 
 /// How long a test waits for a thread before it calls the change lost.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -145,17 +147,20 @@ fn an_answered_viewer_hands_its_choices_to_the_window_host() {
     // A start page that lists the deck, in an app that opens windows.
     let mut start = viewer_in(&dir);
     assert!(
-        !start.enabled(Command::OpenInNewWindow),
+        !start.enabled(Command::Product(ViewerCommand::OpenInNewWindow)),
         "no app opens windows yet"
     );
     start.answer_windows();
     start.set_window_count(1);
-    assert!(start.enabled(Command::OpenInNewWindow));
+    assert!(start.enabled(Command::Product(ViewerCommand::OpenInNewWindow)));
     assert!(
-        !start.enabled(Command::NewWindow),
+        !start.enabled(Command::Core(CoreCommand::NewWindow)),
         "no presentation is shown"
     );
-    assert!(!start.enabled(Command::NextWindow), "no other window");
+    assert!(
+        !start.enabled(Command::Core(CoreCommand::NextWindow)),
+        "no other window"
+    );
     let listed = std::fs::canonicalize(&deck).unwrap();
     start.open_recent(0);
     assert!(
@@ -166,7 +171,7 @@ fn an_answered_viewer_hands_its_choices_to_the_window_host() {
         start.take_window_requests(),
         vec![WindowRequest::Open(listed.clone())]
     );
-    assert!(start.run(&ctx, Command::OpenInNewWindow));
+    assert!(start.run(&ctx, Command::Product(ViewerCommand::OpenInNewWindow)));
     assert_eq!(
         start.take_window_requests(),
         vec![WindowRequest::OpenInNewWindow(listed.clone())]
@@ -175,8 +180,8 @@ fn an_answered_viewer_hands_its_choices_to_the_window_host() {
     v.answer_windows();
     v.set_window_count(2);
     v.go_to(1);
-    assert!(v.run(&ctx, Command::NewWindow));
-    assert!(v.run(&ctx, Command::NextWindow));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::NewWindow)));
+    assert!(v.run(&ctx, Command::Core(CoreCommand::NextWindow)));
     assert_eq!(
         v.take_window_requests(),
         vec![

@@ -21,7 +21,9 @@ use muda::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
 use slideglance_viewer::Viewer;
+use slideglance_viewer::commands::ViewerCommands;
 use slideglance_viewer::commands::{Command, MENU_BAR, system_label};
+use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, MenuRole, MenuRow, SystemRow};
 use typecore_l10n::Localizer;
 
@@ -268,7 +270,7 @@ fn append_rows(
                     false => None,
                 };
                 let item = match (command, check) {
-                    (Command::OpenRecent, _) => {
+                    (Command::Core(CoreCommand::OpenRecent), _) => {
                         let recent = Submenu::with_id(id, text.as_str(), false);
                         submenu.append(&recent)?;
                         Item::Sub(recent)
@@ -361,7 +363,7 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_viewer::commands::MENU_BAR;
+    use slideglance_viewer::commands::{MENU_BAR, ViewerCommands};
     use slideglance_viewer::resources;
     use typecore_commands::MenuRow;
     use typecore_l10n::{Language, Localizer};

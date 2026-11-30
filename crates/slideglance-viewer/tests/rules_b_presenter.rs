@@ -9,6 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::VIEWER_PRESENTER_NEXT_HEADING;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::{View, resources};
 use support::{Framed, deck_in, framed_stepping, scratch, settle, viewer_in};
@@ -64,8 +65,8 @@ fn more_row(h: &mut Harness<'static, Framed>, row: &str) {
 /// tools then offers 「발표자 보기 표시」, which brings the presenter view back.
 #[test]
 fn hiding_the_presenter_view_shows_the_show_here_and_the_same_menu_shows_it_again() {
-    let hide = text(Command::HidePresenter.spec().label);
-    let show = text(Command::ShowPresenter.spec().label);
+    let hide = text(Command::Product(ViewerCommand::HidePresenter).spec().label);
+    let show = text(Command::Product(ViewerCommand::ShowPresenter).spec().label);
     let next = text(VIEWER_PRESENTER_NEXT_HEADING);
     let mut h = presenter("rules-b-presenter-hide");
     assert!(h.query_by_label(&next).is_some(), "the presenter view");
@@ -133,7 +134,11 @@ fn the_displays_are_read_once_as_a_show_starts_in_the_order_the_host_lists_them(
     settle(&mut h, |s| &s.viewer);
     let before = reads.load(Ordering::SeqCst);
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::FromStart))
+    );
     h.run();
     assert_eq!(
         reads.load(Ordering::SeqCst) - before,
@@ -149,7 +154,11 @@ fn the_displays_are_read_once_as_a_show_starts_in_the_order_the_host_lists_them(
         }),
         "a screen's number is its place in the host's list"
     );
-    for command in [Command::Next, Command::SwapDisplays, Command::Next] {
+    for command in [
+        Command::Product(ViewerCommand::Next),
+        Command::Product(ViewerCommand::SwapDisplays),
+        Command::Product(ViewerCommand::Next),
+    ] {
         assert!(h.state_mut().viewer.run(&ctx, command), "{command:?}");
         h.run();
     }
@@ -199,7 +208,11 @@ fn without_a_display_list_the_show_takes_the_windows_display_and_the_presenter_v
     };
     let mut h = start("rules-b-displays-unread", Arc::new(Unread));
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::FromStart))
+    );
     let sent = commands(&mut h, 3);
     assert_eq!(h.state().viewer.view(), View::Show);
     assert!(
@@ -224,7 +237,11 @@ fn without_a_display_list_the_show_takes_the_windows_display_and_the_presenter_v
 
     let mut h = start("rules-b-displays-read", Arc::new(Two));
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::FromStart))
+    );
     let sent = commands(&mut h, 3);
     assert!(
         sent.contains(&egui::ViewportCommand::SetMonitor(0)),

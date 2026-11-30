@@ -29,6 +29,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{SLIDE_STROKES, View, Viewer, resources};
 use support::draw::{WINDOW, drawing, opened, red_in, run, traces, until};
 use support::pointer::{button, drag, line};
@@ -67,18 +68,22 @@ fn strokes_drawn_one_after_another_are_added_to_one_part_and_undone_one_by_one()
     drag(&mut h, &line(slide, 0.2, 0.6, 0.7));
     until(&mut h, |v| traces(v) == [3]);
     // Each stroke is a step of its own, whichever write it went with.
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v) == [2]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v) == [1]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v).is_empty());
-    assert!(!h.state().viewer.enabled(Command::UndoInk));
-    run(&mut h, Command::RedoInk);
+    assert!(
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::UndoInk))
+    );
+    run(&mut h, Command::Product(ViewerCommand::RedoInk));
     until(&mut h, |v| traces(v) == [1]);
-    run(&mut h, Command::RedoInk);
+    run(&mut h, Command::Product(ViewerCommand::RedoInk));
     until(&mut h, |v| traces(v) == [2]);
-    run(&mut h, Command::RedoInk);
+    run(&mut h, Command::Product(ViewerCommand::RedoInk));
     until(&mut h, |v| traces(v) == [3]);
 }
 
@@ -86,14 +91,14 @@ fn strokes_drawn_one_after_another_are_added_to_one_part_and_undone_one_by_one()
 fn the_highlighter_is_a_part_of_its_own_beside_the_pen_s() {
     let (mut h, _, slide) = drawing("draw-highlight");
     drag(&mut h, &line(slide, 0.2, 0.6, 0.3));
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
     until(&mut h, |v| traces(v).len() == 2);
     let mut parts = traces(&h.state().viewer);
     parts.sort_unstable();
     assert_eq!(parts, [1, 1]);
     // A pen stroke after it goes back to the pen's part.
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.8));
     until(&mut h, |v| {
         let mut t = traces(v);
@@ -105,12 +110,22 @@ fn the_highlighter_is_a_part_of_its_own_beside_the_pen_s() {
 #[test]
 fn escape_turns_the_tool_off_and_the_bar_stays() {
     let (mut h, _, slide) = drawing("draw-escape");
-    assert!(h.state().viewer.checked(Command::InkBar));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar))
+    );
     h.key_press(Key::Escape);
     h.run();
-    assert!(!h.state().viewer.checked(Command::Draw));
     assert!(
-        h.state().viewer.checked(Command::InkBar),
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw))
+    );
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar)),
         "the bar stays open"
     );
     // With the tool off a drag over the slide draws nothing.
@@ -122,19 +137,37 @@ fn escape_turns_the_tool_off_and_the_bar_stays() {
 #[test]
 fn closing_the_ink_bar_and_leaving_the_view_turn_the_tool_off() {
     let (mut h, _, _) = drawing("draw-close");
-    run(&mut h, Command::InkBar);
-    assert!(!h.state().viewer.checked(Command::InkBar));
-    assert!(!h.state().viewer.checked(Command::Draw));
+    run(&mut h, Command::Product(ViewerCommand::InkBar));
+    assert!(
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar))
+    );
+    assert!(
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw))
+    );
     // 「그리기」 opens the bar again and turns the pen on; the sorter leaves the tool off.
-    run(&mut h, Command::Draw);
-    assert!(h.state().viewer.checked(Command::Draw));
+    run(&mut h, Command::Product(ViewerCommand::Draw));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw))
+    );
     h.state_mut().viewer.set_view(View::Sorter);
     support::settle(&mut h, |s| &s.viewer);
     h.state_mut().viewer.set_view(View::Normal);
     support::settle(&mut h, |s| &s.viewer);
-    assert!(!h.state().viewer.checked(Command::Draw));
     assert!(
-        h.state().viewer.checked(Command::InkBar),
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw))
+    );
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar)),
         "the bar's opening is kept"
     );
 }
@@ -144,20 +177,25 @@ fn the_drawing_tools_are_for_the_open_ink_bar_and_no_phone() {
     let (v, _) = opened("draw-enabled");
     let mut h = framed(v, Language::Korean, WINDOW);
     let viewer = &h.state().viewer;
-    assert!(viewer.enabled(Command::Draw));
-    assert!(viewer.enabled(Command::InkBar));
-    assert!(viewer.enabled(Command::ViewBar));
-    assert!(!viewer.enabled(Command::Pen), "no tool before the bar");
+    assert!(viewer.enabled(Command::Product(ViewerCommand::Draw)));
+    assert!(viewer.enabled(Command::Product(ViewerCommand::InkBar)));
+    assert!(viewer.enabled(Command::Product(ViewerCommand::ViewBar)));
+    assert!(
+        !viewer.enabled(Command::Product(ViewerCommand::Pen)),
+        "no tool before the bar"
+    );
     // The ink menu of a picked stroke offers the part eraser with no bar open.
-    assert!(viewer.enabled(Command::PartEraser));
-    assert!(!viewer.enabled(Command::Highlighter));
-    run(&mut h, Command::InkBar);
+    assert!(viewer.enabled(Command::Product(ViewerCommand::PartEraser)));
+    assert!(!viewer.enabled(Command::Product(ViewerCommand::Highlighter)));
+    run(&mut h, Command::Product(ViewerCommand::InkBar));
     let viewer = &h.state().viewer;
-    assert!(viewer.enabled(Command::Pen));
-    assert!(viewer.enabled(Command::Highlighter));
+    assert!(viewer.enabled(Command::Product(ViewerCommand::Pen)));
+    assert!(viewer.enabled(Command::Product(ViewerCommand::Highlighter)));
     // Keys of the show that would clear or end a drawing by mistake are not the normal view's.
     assert!(
-        !h.state().viewer.enabled(Command::ClearInk),
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::ClearInk)),
         "nothing to clear on a slide with no ink"
     );
 }
@@ -174,11 +212,13 @@ fn a_stroke_the_session_cannot_write_is_taken_back_and_the_tool_goes_off() {
     std::fs::set_permissions(&dir, open).unwrap();
     assert!(traces(&h.state().viewer).is_empty(), "nothing was written");
     assert!(
-        !h.state().viewer.checked(Command::Draw),
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw)),
         "the tool is off after a refusal"
     );
     // The stroke is no longer on the screen: tool on again, a stroke now is written.
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
     until(&mut h, |v| traces(v) == [1]);
 }
@@ -233,7 +273,7 @@ fn a_finger_draws_when_touch_drawing_is_on_and_a_pen_always_does() {
 #[test]
 fn the_bars_over_the_slide_snapshot() {
     let (mut h, _, slide) = drawing("draw-bars-frame");
-    run(&mut h, Command::ViewBar);
+    run(&mut h, Command::Product(ViewerCommand::ViewBar));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
@@ -278,7 +318,7 @@ fn the_bar_menu_snapshot() {
 #[test]
 fn the_folded_bar_and_the_tool_off_snapshots() {
     let (mut h, _, slide) = drawing("draw-folded-frame");
-    run(&mut h, Command::ViewBar);
+    run(&mut h, Command::Product(ViewerCommand::ViewBar));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
@@ -288,7 +328,9 @@ fn the_folded_bar_and_the_tool_off_snapshots() {
     h.get_by_label("접기").click();
     h.run();
     assert!(
-        h.state().viewer.checked(Command::Draw),
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw)),
         "folding leaves the tool on"
     );
     support::board::hold(
@@ -319,8 +361,8 @@ fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
         let (v, _) = opened(&format!("draw-fits-{language:?}"));
         let mut h = framed(v, language, WINDOW);
         support::settle(&mut h, |s| &s.viewer);
-        run(&mut h, Command::ViewBar);
-        run(&mut h, Command::Draw);
+        run(&mut h, Command::Product(ViewerCommand::ViewBar));
+        run(&mut h, Command::Product(ViewerCommand::Draw));
         pseudo::assert_fits(h.output(), screen, &format!("two bars, {language:?}"));
         let text = |key| {
             Localizer::new(language, &resources())
@@ -345,28 +387,51 @@ fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
 #[test]
 fn a_tool_button_pressed_while_its_tool_is_on_turns_it_off() {
     let (mut h, _, _) = drawing("draw-button-off");
-    assert!(h.state().viewer.checked(Command::Draw));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw))
+    );
     h.get_by_label("펜").click();
     h.run();
     assert!(
-        !h.state().viewer.checked(Command::Draw),
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw)),
         "the lit pen is off"
     );
-    assert!(h.state().viewer.checked(Command::InkBar), "the bar stays");
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::InkBar)),
+        "the bar stays"
+    );
     h.get_by_label("형광펜").click();
     h.run();
-    assert!(h.state().viewer.checked(Command::Highlighter));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Highlighter))
+    );
     h.get_by_label("부분 지우개").click();
     h.run();
-    assert!(h.state().viewer.checked(Command::PartEraser));
-    assert!(!h.state().viewer.checked(Command::Highlighter));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::PartEraser))
+    );
+    assert!(
+        !h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Highlighter))
+    );
 }
 
 #[test]
 fn a_bar_that_fits_no_edge_keeps_its_aids_behind_the_more_button() {
     let (v, _) = opened("draw-more");
     let mut h = framed(v, Language::Korean, (760.0, 380.0));
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     assert!(
         h.query_by_label("더 보기").is_some(),
         "the 「더 보기」 button"
@@ -384,7 +449,11 @@ fn a_bar_that_fits_no_edge_keeps_its_aids_behind_the_more_button() {
     h.run();
     h.get_by_label("직선").click();
     h.run();
-    assert!(h.state().viewer.checked(Command::StraightLine));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::StraightLine))
+    );
 }
 
 /// The largest x of the points of the presentation's first slide's ink, in EMU.
@@ -414,8 +483,12 @@ fn the_segment_eraser_takes_the_stretch_between_crossings() {
     drag(&mut h, &upright);
     until(&mut h, |v| traces(v) == [2]);
     let before = ink_right(&h.state().viewer);
-    run(&mut h, Command::SegmentEraser);
-    assert!(h.state().viewer.checked(Command::SegmentEraser));
+    run(&mut h, Command::Product(ViewerCommand::SegmentEraser));
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::SegmentEraser))
+    );
     let across: Vec<Pos2> = (0..=6)
         .map(|i| {
             slide.min
@@ -456,8 +529,16 @@ fn an_eraser_drag_within_one_frame_takes_what_it_crossed() {
     // The segment eraser takes a stroke nothing crosses whole; the part eraser cuts out the
     // stretch under its circle and leaves the stroke in two traces.
     for (name, eraser, left) in [
-        ("draw-flick-segment", Command::SegmentEraser, Vec::new()),
-        ("draw-flick-part", Command::PartEraser, vec![2]),
+        (
+            "draw-flick-segment",
+            Command::Product(ViewerCommand::SegmentEraser),
+            Vec::new(),
+        ),
+        (
+            "draw-flick-part",
+            Command::Product(ViewerCommand::PartEraser),
+            vec![2],
+        ),
     ] {
         let (mut h, _, slide) = drawing(name);
         drag(&mut h, &line(slide, 0.2, 0.8, 0.5));
@@ -493,7 +574,7 @@ fn a_lasso_within_one_frame_picks_what_it_surrounds() {
     let (mut h, _, slide) = drawing("draw-flick-lasso");
     drag(&mut h, &line(slide, 0.3, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
-    run(&mut h, Command::InkSelect);
+    run(&mut h, Command::Product(ViewerCommand::InkSelect));
     let ring: Vec<Pos2> = [(0.2, 0.4), (0.7, 0.4), (0.7, 0.6), (0.2, 0.6), (0.2, 0.41)]
         .iter()
         .map(|(x, y)| slide.min + vec2(x * slide.width(), y * slide.height()))
@@ -501,7 +582,9 @@ fn a_lasso_within_one_frame_picks_what_it_surrounds() {
     drag_within_one_frame(&mut h, &ring);
     h.run();
     assert!(
-        h.state().viewer.enabled(Command::DeleteInk),
+        h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::DeleteInk)),
         "the lasso picked the stroke it surrounds"
     );
 }
@@ -513,15 +596,15 @@ fn a_stroke_after_an_undo_and_a_redo_goes_into_the_part_the_redo_brought_back() 
     let (mut h, _, slide) = drawing("draw-redo-part");
     drag(&mut h, &line(slide, 0.2, 0.6, 0.3));
     until(&mut h, |v| traces(v) == [1]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v).is_empty());
-    run(&mut h, Command::RedoInk);
+    run(&mut h, Command::Product(ViewerCommand::RedoInk));
     until(&mut h, |v| traces(v) == [1]);
     drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
     until(&mut h, |v| traces(v) == [2]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v) == [1]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v).is_empty());
 }
 
@@ -533,7 +616,7 @@ fn frame_of(h: &mut Harness<'static, Framed>, frame: &str, name: &str) {
 #[test]
 fn the_bar_on_the_top_with_the_highlighter_snapshot() {
     let (mut h, _, _) = drawing("draw-frame-top");
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     h.query_all_by_label("막대 메뉴").next().unwrap().click();
     h.run();
     h.get_by_label("위쪽에 두기").click();
@@ -553,7 +636,7 @@ fn the_segment_eraser_snapshot() {
         ],
     );
     until(&mut h, |v| traces(v).iter().sum::<usize>() == 2);
-    run(&mut h, Command::SegmentEraser);
+    run(&mut h, Command::Product(ViewerCommand::SegmentEraser));
     let at = |x: f32, y: f32| slide.min + vec2(x * slide.width(), y * slide.height());
     h.event(Event::PointerMoved(at(0.6, 0.5)));
     h.run();
@@ -574,7 +657,7 @@ fn the_lasso_snapshot() {
     drag(&mut h, &line(slide, 0.3, 0.5, 0.4));
     drag(&mut h, &line(slide, 0.3, 0.5, 0.6));
     until(&mut h, |v| traces(v).iter().sum::<usize>() == 2);
-    run(&mut h, Command::InkSelect);
+    run(&mut h, Command::Product(ViewerCommand::InkSelect));
     let at = |x: f32, y: f32| slide.min + vec2(x * slide.width(), y * slide.height());
     h.event(Event::PointerMoved(at(0.2, 0.25)));
     h.run();
@@ -612,7 +695,7 @@ fn stroke_and_bar(v: Viewer, frame: &str) -> Harness<'static, Framed> {
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     support::settle(&mut h, |s| &s.viewer);
     let slide = h.get_by_label("슬라이드 3").rect();
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| v.bar().is_some());
     support::settle(&mut h, |s| &s.viewer);
@@ -689,7 +772,12 @@ fn a_slide_that_holds_the_most_strokes_refuses_one_more_snapshot() {
         red_in(&mut h, slide) <= base + 2,
         "the refused stroke is off the screen"
     );
-    assert!(h.state().viewer.checked(Command::Draw), "the pen stays on");
+    assert!(
+        h.state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::Draw)),
+        "the pen stays on"
+    );
     support::board::hold(
         &mut h,
         "뷰어 · 그리기 · 슬라이드의 잉크 한도",

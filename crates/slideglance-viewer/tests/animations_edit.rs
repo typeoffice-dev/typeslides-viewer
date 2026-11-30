@@ -19,6 +19,7 @@ use slideglance_panels::keys::{
 };
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{EffectDetail, Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
@@ -36,7 +37,11 @@ fn viewer_on(name: &str, editing: bool) -> Harness<'static, Framed> {
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
     settle(&mut h, |s| &s.viewer);
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::Animations));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Animations))
+    );
     h.run();
     settle(&mut h, |s| &s.viewer);
     h
@@ -178,7 +183,11 @@ fn the_edit_pane_fits_in_every_language() {
         let mut h = framed(v, language, (1280.0, 800.0));
         settle(&mut h, |s| &s.viewer);
         let ctx = h.ctx.clone();
-        assert!(h.state_mut().viewer.run(&ctx, Command::Animations));
+        assert!(
+            h.state_mut()
+                .viewer
+                .run(&ctx, Command::Product(ViewerCommand::Animations))
+        );
         pump(&mut h);
         let shape = h.state().viewer.effect_infos(1).unwrap()[0].shape.clone();
         h.state_mut().viewer.select_effect(Some(&shape)).unwrap();
@@ -216,7 +225,11 @@ fn edit_frame(frame: &str, slide: usize) -> Harness<'static, Framed> {
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     settle(&mut h, |s| &s.viewer);
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::Animations));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Animations))
+    );
     pump(&mut h);
     h
 }

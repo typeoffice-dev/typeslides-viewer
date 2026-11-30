@@ -10,7 +10,9 @@ use egui::{Context, Key, Rect, pos2, vec2};
 use slideglance_pptx::Written;
 use slideglance_session::SlidesError;
 use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::{PptxExportError, Viewer, pptx_download_notice, resources};
+use typecore_commands::CoreCommand;
 use typecore_commands::Input;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Icon;
@@ -20,7 +22,7 @@ use typecore_look::widgets::MessageKind;
 /// phone's 「더 보기」 menu lists it right after 「PDF로 내보내기」.
 #[test]
 fn the_command_has_its_icon_its_key_and_its_place_after_the_pdf_in_the_phones_menu() {
-    let spec = Command::ExportPptx.spec();
+    let spec = Command::Product(ViewerCommand::ExportPptx).spec();
     assert_eq!(spec.command.icon(), Some(Icon::ArrowExport));
     let [Input::Chord(chord)] = spec.inputs else {
         panic!("the command has one chord");
@@ -36,9 +38,12 @@ fn the_command_has_its_icon_its_key_and_its_place_after_the_pdf_in_the_phones_me
         .collect();
     let pdf = menu
         .iter()
-        .position(|c| *c == Command::ExportPdf)
+        .position(|c| *c == Command::Core(CoreCommand::ExportPdf))
         .expect("the PDF is in the menu");
-    assert_eq!(menu.get(pdf + 1), Some(&Command::ExportPptx));
+    assert_eq!(
+        menu.get(pdf + 1),
+        Some(&Command::Product(ViewerCommand::ExportPptx))
+    );
 }
 
 /// The file is named after the presentation with no character a file name cannot hold, at most

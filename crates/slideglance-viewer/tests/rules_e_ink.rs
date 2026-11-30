@@ -15,6 +15,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_model::schema::p;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{View, Viewer};
 use support::draw::{WINDOW, drawing, opened, run, traces, until};
 use support::pointer::{button, drag, line};
@@ -86,7 +87,7 @@ fn slow_drag(h: &mut Harness<'static, Framed>, points: &[Pos2]) {
 
 /// Ends the show and keeps its ink.
 fn keep(h: &mut Harness<'static, Framed>) {
-    run(h, Command::EndShow);
+    run(h, Command::Product(ViewerCommand::EndShow));
     h.get_by_label("예").click();
     h.run();
 }
@@ -173,12 +174,12 @@ fn stroke(h: &mut Harness<'static, Framed>, slide: Rect, y: f32, parts: &[usize]
 fn saved_and_shown(name: &str) -> (Harness<'static, Framed>, PathBuf) {
     let (mut h, file) = window(name);
     to_show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.3);
     keep(&mut h);
     until(&mut h, |v| traces(v) == [1]);
     to_show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.6);
     (h, file)
 }
@@ -193,7 +194,7 @@ fn the_eraser_and_the_part_eraser_take_the_show_s_ink_and_the_saved_ink_together
     // The slide's own red lies between the two strokes: the band of the show's stroke is bare.
     let shown = Rect::from_min_max(on_show(0.0, 0.55), on_show(1.0, 0.65));
     assert!(red(&mut h, shown) > 100);
-    run(&mut h, Command::Eraser);
+    run(&mut h, Command::Product(ViewerCommand::Eraser));
     down(&mut h, 0.4, 0.8);
     until(&mut h, |v| traces(v).is_empty());
     h.run();
@@ -208,7 +209,7 @@ fn the_eraser_and_the_part_eraser_take_the_show_s_ink_and_the_saved_ink_together
     let band = Rect::from_min_max(on_show(0.397, 0.55), on_show(0.403, 0.65));
     let rest = Rect::from_min_max(on_show(0.2, 0.55), on_show(0.35, 0.65));
     assert!(red(&mut h, band) > 10, "the show's stroke crosses the band");
-    run(&mut h, Command::PartEraser);
+    run(&mut h, Command::Product(ViewerCommand::PartEraser));
     down(&mut h, 0.4, 0.8);
     until(&mut h, |v| traces(v) == [2]);
     h.run();
@@ -231,16 +232,20 @@ fn the_eraser_and_the_part_eraser_take_the_show_s_ink_and_the_saved_ink_together
 fn the_zoomed_slide_follows_a_drag_and_the_arrows_and_four_things_release_it() {
     let (mut h, _) = window("rules-e-zoom");
     to_show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.3, 0.5, 0.1);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     // The band over the slide's top, which holds none of the slide's own red.
     let full = show_slide();
     let slide = Rect::from_min_max(full.min, pos2(full.max.x, full.min.y + 0.2 * full.height()));
     let plain = red_box(&mut h, slide).expect("the stroke is drawn");
     let zoom = |h: &mut Harness<'static, Framed>| {
-        if !h.state().viewer.checked(Command::SlideZoom) {
-            run(h, Command::SlideZoom);
+        if !h
+            .state()
+            .viewer
+            .checked(Command::Product(ViewerCommand::SlideZoom))
+        {
+            run(h, Command::Product(ViewerCommand::SlideZoom));
         }
         press(h, on_show(0.4, 0.1), PointerButton::Primary);
         red_box(h, slide).expect("the zoomed stroke is drawn")
@@ -289,7 +294,7 @@ fn the_zoomed_slide_follows_a_drag_and_the_arrows_and_four_things_release_it() {
     );
     // 「슬라이드 확대」 again.
     zoom(&mut h);
-    run(&mut h, Command::SlideZoom);
+    run(&mut h, Command::Product(ViewerCommand::SlideZoom));
     let released = red_box(&mut h, slide).unwrap();
     assert!(
         (released.width() - plain.width()).abs() < 3.0,
@@ -297,8 +302,8 @@ fn the_zoomed_slide_follows_a_drag_and_the_arrows_and_four_things_release_it() {
     );
     // Another slide.
     zoom(&mut h);
-    run(&mut h, Command::Next);
-    run(&mut h, Command::Previous);
+    run(&mut h, Command::Product(ViewerCommand::Next));
+    run(&mut h, Command::Product(ViewerCommand::Previous));
     assert_eq!(h.state().viewer.showing(), Some(0));
     let released = red_box(&mut h, slide).unwrap();
     assert!(
@@ -317,7 +322,7 @@ fn escape_and_the_move_keys_end_the_replay_with_all_the_ink_and_step_nothing() {
     {
         let (mut h, _) = window(&format!("rules-e-replay-{n}"));
         to_show(&mut h);
-        run(&mut h, Command::Pen);
+        run(&mut h, Command::Product(ViewerCommand::Pen));
         pen_line(&mut h, 0.2, 0.5, 0.3);
         pen_line(&mut h, 0.2, 0.5, 0.6);
         keep(&mut h);
@@ -327,7 +332,11 @@ fn escape_and_the_move_keys_end_the_replay_with_all_the_ink_and_step_nothing() {
         let whole = red(&mut h, slide);
         assert!(whole > 500);
         let ctx = h.ctx.clone();
-        assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+        assert!(
+            h.state_mut()
+                .viewer
+                .run(&ctx, Command::Product(ViewerCommand::InkReplay))
+        );
         h.step();
         let start = red(&mut h, slide);
         assert!(
@@ -362,9 +371,9 @@ fn an_edit_is_saved_at_once_and_the_show_s_new_ink_when_the_show_ends() {
     let (mut h, file, slide) = drawing("rules-e-save");
     stroke(&mut h, slide, 0.3, &[1]);
     until_file(&mut h, &file, 1);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     press(&mut h, on(slide, 0.4, 0.302), PointerButton::Primary);
-    run(&mut h, Command::DeleteInk);
+    run(&mut h, Command::Product(ViewerCommand::DeleteInk));
     until(&mut h, |v| traces(v).is_empty());
     until_file(&mut h, &file, 0);
 
@@ -378,7 +387,7 @@ fn an_edit_is_saved_at_once_and_the_show_s_new_ink_when_the_show_ends() {
         before,
         "the show's new ink waits"
     );
-    run(&mut h, Command::Eraser);
+    run(&mut h, Command::Product(ViewerCommand::Eraser));
     down(&mut h, 0.4, 0.45);
     until(&mut h, |v| traces(v).is_empty());
     until_file(&mut h, &file, 0);
@@ -421,10 +430,10 @@ fn a_new_stroke_goes_on_top_into_the_windows_own_part_of_its_kind() {
         "the part is the tree's last shape"
     );
     stroke(&mut h, slide, 0.4, &[2]);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     stroke(&mut h, slide, 0.6, &[2, 1]);
     assert!(tree_ends_with_ink(&h.state().viewer));
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     stroke(&mut h, slide, 0.7, &[3, 1]);
     until_file(&mut h, &file, 2);
 
@@ -442,7 +451,7 @@ fn a_new_stroke_goes_on_top_into_the_windows_own_part_of_its_kind() {
         "the saved parts are read"
     );
     let slide = support::draw::slide_rect(&later);
-    run(&mut later, Command::Draw);
+    run(&mut later, Command::Product(ViewerCommand::Draw));
     stroke(&mut later, slide, 0.8, &[3, 1, 1]);
 }
 
@@ -452,40 +461,40 @@ fn a_drag_of_an_eraser_is_one_edit() {
     let (mut h, _, slide) = drawing("rules-e-eraser-one-edit");
     stroke(&mut h, slide, 0.3, &[1]);
     stroke(&mut h, slide, 0.65, &[2]);
-    run(&mut h, Command::Eraser);
+    run(&mut h, Command::Product(ViewerCommand::Eraser));
     let across: Vec<Pos2> = (0..=100)
         .map(|i| on(slide, 0.4, 0.2 + 0.6 * i as f32 / 100.0))
         .collect();
     slow_drag(&mut h, &across);
     until(&mut h, |v| traces(v).is_empty());
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v) == [2]);
 
     // The part eraser over one stroke in two places, in one drag.
     let (mut h, _, slide) = drawing("rules-e-part-eraser-one-edit");
     stroke(&mut h, slide, 0.3, &[1]);
-    run(&mut h, Command::PartEraser);
+    run(&mut h, Command::Product(ViewerCommand::PartEraser));
     let mut path: Vec<Pos2> = (0..=20)
         .map(|i| on(slide, 0.3, 0.2 + 0.2 * i as f32 / 20.0))
         .collect();
     path.extend((0..=20).map(|i| on(slide, 0.5, 0.4 - 0.2 * i as f32 / 20.0)));
     slow_drag(&mut h, &path);
     until(&mut h, |v| traces(v) == [3]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v) == [1]);
 
     // One drag of the part eraser over a pen part and a highlighter part is one edit as well.
     let (mut h, _, slide) = drawing("rules-e-part-eraser-two-parts");
     stroke(&mut h, slide, 0.3, &[1]);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     stroke(&mut h, slide, 0.65, &[1, 1]);
-    run(&mut h, Command::PartEraser);
+    run(&mut h, Command::Product(ViewerCommand::PartEraser));
     let across: Vec<Pos2> = (0..=100)
         .map(|i| on(slide, 0.4, 0.2 + 0.6 * i as f32 / 100.0))
         .collect();
     slow_drag(&mut h, &across);
     until(&mut h, |v| traces(v) == [2, 2]);
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v) == [1, 1]);
 }
 
@@ -601,13 +610,13 @@ fn space_held_keeps_a_drag_from_drawing() {
 fn the_normal_view_and_the_show_keep_a_stroke_with_the_same_brush() {
     let (mut h, _, slide) = drawing("rules-e-same-brush");
     stroke(&mut h, slide, 0.3, &[1]);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     stroke(&mut h, slide, 0.6, &[1, 1]);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     to_show(&mut h);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     pen_line(&mut h, 0.2, 0.6, 0.4);
-    run(&mut h, Command::Highlighter);
+    run(&mut h, Command::Product(ViewerCommand::Highlighter));
     pen_line(&mut h, 0.2, 0.6, 0.7);
     keep(&mut h);
     until(&mut h, |v| traces(v).len() == 4);

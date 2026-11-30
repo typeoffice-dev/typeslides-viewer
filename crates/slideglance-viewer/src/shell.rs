@@ -7,10 +7,12 @@ use typecore_l10n::{Args, ScreenText};
 use typecore_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 
 use crate::commands::Command;
+use crate::commands::ViewerCommands;
 use crate::keys::{
     VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use crate::{View, Viewer};
+use typecore_commands::CoreCommand;
 
 impl Viewer {
     /// Draws the title bar in the window from the next frame, leaving `window_buttons` points at
@@ -64,11 +66,15 @@ impl Viewer {
                 self.l10n.text(VIEWER_WINDOW_TITLE),
             ),
         };
-        let open = Command::Open.spec();
-        if let Some(icon) = Command::Open.icon() {
+        let open = Command::Core(CoreCommand::Open).spec();
+        if let Some(icon) = Command::Core(CoreCommand::Open).icon() {
             bar = bar.button(
-                ToolbarCommand::new(icon, self.l10n.text(open.label), Command::Open)
-                    .enabled(self.enabled(Command::Open)),
+                ToolbarCommand::new(
+                    icon,
+                    self.l10n.text(open.label),
+                    Command::Core(CoreCommand::Open),
+                )
+                .enabled(self.enabled(Command::Core(CoreCommand::Open))),
             );
         }
         let answer = layout.title_bar(bar);

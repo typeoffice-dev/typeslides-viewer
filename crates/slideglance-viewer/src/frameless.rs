@@ -54,9 +54,11 @@ use typecore_render::RenderError;
 pub(crate) use state::Skipped;
 
 use crate::commands::{Command, Group, commands};
+use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::font_fetch::After;
 use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
+use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input};
 
 /// The most events kept until a host takes them.
@@ -363,98 +365,119 @@ pub enum Disposition {
 pub fn disposition(command: Command) -> Disposition {
     use Disposition::{Frame, Host, Runs};
     match command {
-        Command::OpenRecent => Host("the recent list is the host's"),
-        Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => {
+        // The viewer gives these shared commands no row: no input, menu or call issues them.
+        Command::Core(
+            CoreCommand::Undo
+            | CoreCommand::Redo
+            | CoreCommand::Cut
+            | CoreCommand::Paste
+            | CoreCommand::CommandSearch
+            | CoreCommand::New
+            | CoreCommand::Save
+            | CoreCommand::SaveAs,
+        ) => Host("the viewer has no such command"),
+        Command::Core(CoreCommand::OpenRecent) => Host("the recent list is the host's"),
+        Command::Product(ViewerCommand::OpenInNewWindow)
+        | Command::Core(CoreCommand::NewWindow)
+        | Command::Core(CoreCommand::NextWindow) => {
             Host("the embed has one canvas and no windows; the host makes another view")
         }
-        Command::CloseWindow => Host("the host destroys the view"),
-        Command::ExportPdf => Host("the PDF is the exportPdf call"),
-        Command::ExportPptx => Host("the PPTX is the exportPptx call"),
-        Command::Find => Host("the find box is the host's; the find is the find call"),
-        Command::Settings | Command::About | Command::Shortcuts => {
+        Command::Core(CoreCommand::Close) => Host("the host destroys the view"),
+        Command::Core(CoreCommand::ExportPdf) => Host("the PDF is the exportPdf call"),
+        Command::Product(ViewerCommand::ExportPptx) => Host("the PPTX is the exportPptx call"),
+        Command::Core(CoreCommand::Find) => {
+            Host("the find box is the host's; the find is the find call")
+        }
+        Command::Core(CoreCommand::Options)
+        | Command::Core(CoreCommand::About)
+        | Command::Product(ViewerCommand::Shortcuts) => {
             Host("a page of the app; the host draws its own settings, about and shortcuts")
         }
-        Command::Notes => Frame("the notes pane; the host draws the notes it reads"),
-        Command::Comments => Frame("the comments pane"),
-        Command::Presenter
-        | Command::HidePresenter
-        | Command::ShowPresenter
-        | Command::SwapDisplays
-        | Command::UseSlideShow
-        | Command::PauseTimer
-        | Command::ResumeTimer
-        | Command::RestartTimer
-        | Command::NotesLarger
-        | Command::NotesSmaller => {
+        Command::Product(ViewerCommand::Notes) => {
+            Frame("the notes pane; the host draws the notes it reads")
+        }
+        Command::Product(ViewerCommand::Comments) => Frame("the comments pane"),
+        Command::Product(ViewerCommand::Presenter)
+        | Command::Product(ViewerCommand::HidePresenter)
+        | Command::Product(ViewerCommand::ShowPresenter)
+        | Command::Product(ViewerCommand::SwapDisplays)
+        | Command::Product(ViewerCommand::UseSlideShow)
+        | Command::Product(ViewerCommand::PauseTimer)
+        | Command::Product(ViewerCommand::ResumeTimer)
+        | Command::Product(ViewerCommand::RestartTimer)
+        | Command::Product(ViewerCommand::NotesLarger)
+        | Command::Product(ViewerCommand::NotesSmaller) => {
             Frame("the presenter view is notes, a timer and a preview beside the slide")
         }
-        Command::MoreOptions => Frame("the show's more-options menu"),
-        Command::SlideList => Frame("the slide list drawer"),
-        Command::InkBar | Command::ViewBar | Command::ToolsBar => Frame("a bar of the frame"),
-        Command::Open
-        | Command::NextResult
-        | Command::PreviousResult
-        | Command::Normal
-        | Command::Sorter
-        | Command::AllSlides
-        | Command::Reading
-        | Command::ZoomIn
-        | Command::ZoomOut
-        | Command::ZoomFit
-        | Command::NextSlide
-        | Command::PreviousSlide
-        | Command::FirstSlide
-        | Command::LastSlide
-        | Command::FromStart
-        | Command::FromCurrent
-        | Command::Next
-        | Command::Previous
-        | Command::PlayTrigger
-        | Command::MediaPlayPause
-        | Command::MediaStop
-        | Command::MediaSeekForward
-        | Command::MediaSeekBack
-        | Command::MediaNextBookmark
-        | Command::MediaPreviousBookmark
-        | Command::MediaVolumeUp
-        | Command::MediaVolumeDown
-        | Command::MediaMute
-        | Command::GoToNumber
-        | Command::BlackScreen
-        | Command::WhiteScreen
-        | Command::Pen
-        | Command::PenOff
-        | Command::Highlighter
-        | Command::Eraser
-        | Command::ClearInk
-        | Command::Laser
-        | Command::SlideZoom
-        | Command::EndShow
-        | Command::Copy
-        | Command::CopyText
-        | Command::CopyLocation
-        | Command::CopySlideLocation
-        | Command::PasteLocation
-        | Command::HideSlide
-        | Command::UnhideSlide
-        | Command::ShowHidden
-        | Command::InkSelect
-        | Command::PartEraser
-        | Command::SegmentEraser
-        | Command::Draw
-        | Command::StraightLine
-        | Command::DeleteInk
-        | Command::UndoInk
-        | Command::RedoInk
-        | Command::ShapeRecognition
-        | Command::CopyInk
-        | Command::PasteInk
-        | Command::Pencil
-        | Command::Ruler
-        | Command::RulerTurnLeft
-        | Command::RulerTurnRight
-        | Command::InkReplay
-        | Command::Animations => Runs,
+        Command::Product(ViewerCommand::MoreOptions) => Frame("the show's more-options menu"),
+        Command::Product(ViewerCommand::SlideList) => Frame("the slide list drawer"),
+        Command::Product(ViewerCommand::InkBar)
+        | Command::Product(ViewerCommand::ViewBar)
+        | Command::Product(ViewerCommand::ToolsBar) => Frame("a bar of the frame"),
+        Command::Core(CoreCommand::Open)
+        | Command::Core(CoreCommand::NextResult)
+        | Command::Core(CoreCommand::PreviousResult)
+        | Command::Product(ViewerCommand::Normal)
+        | Command::Product(ViewerCommand::Sorter)
+        | Command::Product(ViewerCommand::AllSlides)
+        | Command::Product(ViewerCommand::Reading)
+        | Command::Core(CoreCommand::ZoomIn)
+        | Command::Core(CoreCommand::ZoomOut)
+        | Command::Core(CoreCommand::ZoomFit)
+        | Command::Product(ViewerCommand::NextSlide)
+        | Command::Product(ViewerCommand::PreviousSlide)
+        | Command::Product(ViewerCommand::FirstSlide)
+        | Command::Product(ViewerCommand::LastSlide)
+        | Command::Product(ViewerCommand::FromStart)
+        | Command::Product(ViewerCommand::FromCurrent)
+        | Command::Product(ViewerCommand::Next)
+        | Command::Product(ViewerCommand::Previous)
+        | Command::Product(ViewerCommand::PlayTrigger)
+        | Command::Product(ViewerCommand::MediaPlayPause)
+        | Command::Product(ViewerCommand::MediaStop)
+        | Command::Product(ViewerCommand::MediaSeekForward)
+        | Command::Product(ViewerCommand::MediaSeekBack)
+        | Command::Product(ViewerCommand::MediaNextBookmark)
+        | Command::Product(ViewerCommand::MediaPreviousBookmark)
+        | Command::Product(ViewerCommand::MediaVolumeUp)
+        | Command::Product(ViewerCommand::MediaVolumeDown)
+        | Command::Product(ViewerCommand::MediaMute)
+        | Command::Product(ViewerCommand::GoToNumber)
+        | Command::Product(ViewerCommand::BlackScreen)
+        | Command::Product(ViewerCommand::WhiteScreen)
+        | Command::Product(ViewerCommand::Pen)
+        | Command::Product(ViewerCommand::PenOff)
+        | Command::Product(ViewerCommand::Highlighter)
+        | Command::Product(ViewerCommand::Eraser)
+        | Command::Product(ViewerCommand::ClearInk)
+        | Command::Product(ViewerCommand::Laser)
+        | Command::Product(ViewerCommand::SlideZoom)
+        | Command::Product(ViewerCommand::EndShow)
+        | Command::Core(CoreCommand::Copy)
+        | Command::Product(ViewerCommand::CopyText)
+        | Command::Product(ViewerCommand::CopyLocation)
+        | Command::Product(ViewerCommand::CopySlideLocation)
+        | Command::Product(ViewerCommand::PasteLocation)
+        | Command::Product(ViewerCommand::HideSlide)
+        | Command::Product(ViewerCommand::UnhideSlide)
+        | Command::Product(ViewerCommand::ShowHidden)
+        | Command::Product(ViewerCommand::InkSelect)
+        | Command::Product(ViewerCommand::PartEraser)
+        | Command::Product(ViewerCommand::SegmentEraser)
+        | Command::Product(ViewerCommand::Draw)
+        | Command::Product(ViewerCommand::StraightLine)
+        | Command::Product(ViewerCommand::DeleteInk)
+        | Command::Product(ViewerCommand::UndoInk)
+        | Command::Product(ViewerCommand::RedoInk)
+        | Command::Product(ViewerCommand::ShapeRecognition)
+        | Command::Product(ViewerCommand::CopyInk)
+        | Command::Product(ViewerCommand::PasteInk)
+        | Command::Product(ViewerCommand::Pencil)
+        | Command::Product(ViewerCommand::Ruler)
+        | Command::Product(ViewerCommand::RulerTurnLeft)
+        | Command::Product(ViewerCommand::RulerTurnRight)
+        | Command::Product(ViewerCommand::InkReplay)
+        | Command::Product(ViewerCommand::Animations) => Runs,
     }
 }
 
@@ -469,14 +492,14 @@ pub fn is_frame_command(command: Command) -> bool {
 fn is_ink_tool(command: Command) -> bool {
     matches!(
         command,
-        Command::Pen
-            | Command::Highlighter
-            | Command::Pencil
-            | Command::Eraser
-            | Command::PartEraser
-            | Command::SegmentEraser
-            | Command::InkSelect
-            | Command::Draw
+        Command::Product(ViewerCommand::Pen)
+            | Command::Product(ViewerCommand::Highlighter)
+            | Command::Product(ViewerCommand::Pencil)
+            | Command::Product(ViewerCommand::Eraser)
+            | Command::Product(ViewerCommand::PartEraser)
+            | Command::Product(ViewerCommand::SegmentEraser)
+            | Command::Product(ViewerCommand::InkSelect)
+            | Command::Product(ViewerCommand::Draw)
     )
 }
 
@@ -559,18 +582,18 @@ impl Viewer {
         // The normal view's ink tools are enabled while its ink tools bar is open, which a
         // frameless viewer never draws: a call for a tool opens it, as 「그리기」 does.
         if is_ink_tool(command)
-            && command != Command::Draw
+            && command != Command::Product(ViewerCommand::Draw)
             && self.view == View::Normal
             && !self.enabled(command)
-            && self.enabled(Command::Draw)
+            && self.enabled(Command::Product(ViewerCommand::Draw))
         {
-            self.run(ctx, Command::Draw);
+            self.run(ctx, Command::Product(ViewerCommand::Draw));
         }
         if !self.enabled(command) {
             return Err(CallError::Disabled(id.to_owned()));
         }
         match command {
-            Command::GoToNumber => {
+            Command::Product(ViewerCommand::GoToNumber) => {
                 let number = args.index(id, "slide")?;
                 let Some(tools) = self.show_ink_mut() else {
                     return Err(CallError::Disabled(id.to_owned()));
@@ -579,7 +602,7 @@ impl Viewer {
                     tools.digits.push(digit - b'0');
                 }
             }
-            Command::PasteLocation => {
+            Command::Product(ViewerCommand::PasteLocation) => {
                 self.pasted = Some(args.text(id, "text")?.to_owned());
             }
             _ => {}

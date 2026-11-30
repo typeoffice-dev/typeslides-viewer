@@ -8,6 +8,7 @@ mod support;
 use egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::settings::{Appearance, Settings};
 use slideglance_viewer::{View, Viewer, resources};
 use support::show::{key, run, show_in, viewer};
@@ -105,20 +106,20 @@ fn next_and_previous_leave_a_hidden_slide_in_the_decks_order() {
     key(&mut h, Key::Num4);
     key(&mut h, Key::Enter);
     assert_eq!(viewer(&h).showing(), Some(3), "a number: the hidden slide");
-    run(&mut h, Command::Next);
+    run(&mut h, Command::Product(ViewerCommand::Next));
     assert_eq!(viewer(&h).showing(), Some(4), "next: the slide after it");
     key(&mut h, Key::Num4);
     key(&mut h, Key::Enter);
     assert_eq!(viewer(&h).showing(), Some(3));
-    run(&mut h, Command::Previous);
+    run(&mut h, Command::Product(ViewerCommand::Previous));
     assert_eq!(viewer(&h).showing(), Some(2), "back: the slide before it");
     // The grid takes the same way.
-    run(&mut h, Command::AllSlides);
+    run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     h.get_by_label("4 · 숨긴 슬라이드").click();
     h.run();
     assert_eq!(viewer(&h).showing(), Some(3), "the grid: the hidden slide");
-    run(&mut h, Command::Next);
+    run(&mut h, Command::Product(ViewerCommand::Next));
     assert_eq!(viewer(&h).showing(), Some(4));
 }
 

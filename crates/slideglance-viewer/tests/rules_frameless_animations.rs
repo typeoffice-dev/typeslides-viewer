@@ -13,6 +13,7 @@ use image::RgbaImage;
 use slideglance_panels::keys::VIEWER_ANIMATIONS_ROW;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::frameless::{
     CallArgs, CallError, EffectInfo, EffectsEnd, EffectsError, FrameEvent,
 };
@@ -160,7 +161,12 @@ fn the_rows_equal_the_framed_viewers_pane_rows() {
     let bare = bare("fa-pane-bare");
     let mut framed = pane("fa-pane-framed");
     let ctx = framed.ctx.clone();
-    assert!(framed.state_mut().viewer.run(&ctx, Command::Animations));
+    assert!(
+        framed
+            .state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Animations))
+    );
     after(&mut framed);
     let labels: Vec<String> = framed
         .query_all_by_label_contains(" · ")
@@ -511,7 +517,11 @@ fn a_play_ends_when_it_settles_on_escape_and_when_another_slide_is_shown() {
 fn a_framed_viewer_collects_no_events_of_the_display() {
     let mut h = pane("fa-framed");
     let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, Command::Animations));
+    assert!(
+        h.state_mut()
+            .viewer
+            .run(&ctx, Command::Product(ViewerCommand::Animations))
+    );
     h.state_mut().viewer.play_effects(None).unwrap();
     h.step();
     h.state_mut().viewer.stop_effects();

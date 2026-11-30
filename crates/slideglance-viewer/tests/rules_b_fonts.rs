@@ -18,6 +18,7 @@ use slideglance_viewer::settings::Section;
 use slideglance_viewer::{FontReport, UnreadFont, resources};
 use slideglance_viewer::{Page, Viewer};
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_doc::UnreadReason;
 use typecore_l10n::{Language, Localizer};
 
@@ -253,11 +254,10 @@ fn the_pdf_dialog_names_the_slides_laid_out_with_an_installed_font_and_still_exp
     let used = report.installed[0].used.clone();
     let slides = report.installed[0].slides.len();
     let ctx = h.ctx.clone();
-    assert!(
-        h.state_mut()
-            .viewer
-            .run(&ctx, slideglance_viewer::commands::Command::ExportPdf)
-    );
+    assert!(h.state_mut().viewer.run(
+        &ctx,
+        slideglance_viewer::commands::Command::Core(CoreCommand::ExportPdf)
+    ));
     h.run();
     let tail = format!(
         " 이 컴퓨터에 설치된 글꼴({used}) 기준으로 배치했습니다. 다른 컴퓨터에서 열면 배치가 다를 수 있습니다."

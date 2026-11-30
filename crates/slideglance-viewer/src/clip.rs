@@ -26,7 +26,9 @@ use typecore_look::widgets::MessageKind;
 
 use crate::Viewer;
 use crate::commands::Command;
+use crate::commands::ViewerCommand;
 use crate::keys::{VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND};
+use typecore_commands::CoreCommand;
 
 impl Viewer {
     /// Whether one element of the slide shown is selected.
@@ -74,18 +76,20 @@ impl Viewer {
     /// What `command`, one of the copy commands, puts on the clipboard; `None` when it has
     /// nothing to put there.
     pub(crate) fn copied(&self, command: Command) -> Option<String> {
-        if command == Command::CopySlideLocation {
+        if command == Command::Product(ViewerCommand::CopySlideLocation) {
             return self.located(&[]);
         }
         let key = self.deck_view.canvas.edit.selected_one()?;
         let deck = self.deck()?;
         let location = key_location(deck, self.deck_view.slide, key.as_str())?;
         match command {
-            Command::Copy => self
+            Command::Core(CoreCommand::Copy) => self
                 .selected_words()
                 .or_else(|| element_text(deck, self.deck_view.slide, &location)),
-            Command::CopyText => element_text(deck, self.deck_view.slide, &location),
-            Command::CopyLocation => self.located(&location),
+            Command::Product(ViewerCommand::CopyText) => {
+                element_text(deck, self.deck_view.slide, &location)
+            }
+            Command::Product(ViewerCommand::CopyLocation) => self.located(&location),
             _ => None,
         }
     }
@@ -93,7 +97,7 @@ impl Viewer {
     /// Runs a copy command: its text on the clipboard, and whether there was one.
     pub(crate) fn copy(&mut self, ctx: &Context, command: Command) -> bool {
         // Picked ink goes on the window's ink clipboard (viewer.md 「잉크 편집」).
-        if command == Command::Copy && !self.ink.picks.picked.is_empty() {
+        if command == Command::Core(CoreCommand::Copy) && !self.ink.picks.picked.is_empty() {
             return self.copy_picked_ink(ctx);
         }
         match self.copied(command) {

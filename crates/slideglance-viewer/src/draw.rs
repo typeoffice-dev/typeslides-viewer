@@ -18,6 +18,7 @@ use typecore_look::widgets::MenuKind;
 use typecore_model::ink::{InkEffect, InkRasterOp};
 
 use crate::commands::Command;
+use crate::commands::ViewerCommand;
 use crate::components::InkLayer;
 use crate::frameless::InkTarget;
 use crate::inking::slide_height_emu;
@@ -123,12 +124,12 @@ impl Viewer {
                     .l10n
                     .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", number));
             }
-            Some(Command::Pencil) => VIEWER_DRAW_AREA_PENCIL,
-            Some(Command::Highlighter) => VIEWER_DRAW_AREA_HIGHLIGHTER,
-            Some(Command::Eraser) => VIEWER_DRAW_AREA_ERASER,
-            Some(Command::PartEraser) => VIEWER_DRAW_AREA_PART_ERASER,
-            Some(Command::SegmentEraser) => VIEWER_DRAW_AREA_SEGMENT_ERASER,
-            Some(Command::InkSelect) => VIEWER_DRAW_AREA_SELECT,
+            Some(Command::Product(ViewerCommand::Pencil)) => VIEWER_DRAW_AREA_PENCIL,
+            Some(Command::Product(ViewerCommand::Highlighter)) => VIEWER_DRAW_AREA_HIGHLIGHTER,
+            Some(Command::Product(ViewerCommand::Eraser)) => VIEWER_DRAW_AREA_ERASER,
+            Some(Command::Product(ViewerCommand::PartEraser)) => VIEWER_DRAW_AREA_PART_ERASER,
+            Some(Command::Product(ViewerCommand::SegmentEraser)) => VIEWER_DRAW_AREA_SEGMENT_ERASER,
+            Some(Command::Product(ViewerCommand::InkSelect)) => VIEWER_DRAW_AREA_SELECT,
             Some(_) => VIEWER_DRAW_AREA_PEN,
         };
         let pending = self
@@ -148,13 +149,15 @@ impl Viewer {
         let tools = &self.drawing.ink.tools;
         match tools.tool {
             Tool::Arrow | Tool::Laser | Tool::Zoom => None,
-            Tool::Pen if tools.effect == Some(InkEffect::Pencil) => Some(Command::Pencil),
-            Tool::Pen => Some(Command::Pen),
-            Tool::Highlighter => Some(Command::Highlighter),
-            Tool::Eraser => Some(Command::Eraser),
-            Tool::PartEraser => Some(Command::PartEraser),
-            Tool::SegmentEraser => Some(Command::SegmentEraser),
-            Tool::Select => Some(Command::InkSelect),
+            Tool::Pen if tools.effect == Some(InkEffect::Pencil) => {
+                Some(Command::Product(ViewerCommand::Pencil))
+            }
+            Tool::Pen => Some(Command::Product(ViewerCommand::Pen)),
+            Tool::Highlighter => Some(Command::Product(ViewerCommand::Highlighter)),
+            Tool::Eraser => Some(Command::Product(ViewerCommand::Eraser)),
+            Tool::PartEraser => Some(Command::Product(ViewerCommand::PartEraser)),
+            Tool::SegmentEraser => Some(Command::Product(ViewerCommand::SegmentEraser)),
+            Tool::Select => Some(Command::Product(ViewerCommand::InkSelect)),
         }
     }
 
@@ -241,15 +244,18 @@ impl Viewer {
     /// Runs the drawing command `command` over the normal view's tools; whether it ran.
     pub(crate) fn run_draw_tool(&mut self, command: Command) -> bool {
         match command {
-            Command::ClearInk => return self.clear_slide_ink(),
-            Command::PartEraser | Command::SegmentEraser | Command::PenOff => {}
+            Command::Product(ViewerCommand::ClearInk) => return self.clear_slide_ink(),
+            Command::Product(ViewerCommand::PartEraser)
+            | Command::Product(ViewerCommand::SegmentEraser)
+            | Command::Product(ViewerCommand::PenOff) => {}
             _ => self.draw_start(),
         }
         let ran = match command {
-            Command::PartEraser | Command::SegmentEraser => {
+            Command::Product(ViewerCommand::PartEraser)
+            | Command::Product(ViewerCommand::SegmentEraser) => {
                 self.draw_start();
                 let tool = match command {
-                    Command::PartEraser => Tool::PartEraser,
+                    Command::Product(ViewerCommand::PartEraser) => Tool::PartEraser,
                     _ => Tool::SegmentEraser,
                 };
                 self.drawing.ink.tools.choose(tool, false);

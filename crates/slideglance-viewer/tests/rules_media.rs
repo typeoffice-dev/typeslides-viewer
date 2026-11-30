@@ -13,6 +13,7 @@ use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::media::HostCommand;
 use slideglance_viewer::{View, Viewer};
 use support::link_deck::{exported, rewrite, with_presentation_properties};
@@ -118,16 +119,16 @@ fn the_camera_goes_with_the_slide_and_with_the_show_and_records_nothing() {
     let dir = scratch("rules-media-cameo-away");
     let (mut h, recorder) = cameo_show(&dir);
     recorder.take();
-    run(&mut h, Command::Next);
+    run(&mut h, Command::Product(ViewerCommand::Next));
     let commands = recorder.take();
     assert_eq!(cameras(&commands), vec![None], "{commands:?}");
-    run(&mut h, Command::Previous);
+    run(&mut h, Command::Product(ViewerCommand::Previous));
     let commands = recorder.take();
     assert!(
         matches!(cameras(&commands).as_slice(), [Some(_)]),
         "back on the slide the camera comes again: {commands:?}"
     );
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     let commands = recorder.take();
     assert_eq!(
         cameras(&commands),
@@ -183,7 +184,7 @@ fn the_end_of_the_show_stops_every_media_playing() {
     press(&mut h, centre(TONE));
     assert_eq!(h.state().viewer.show_media().len(), 2, "both play");
     recorder.take();
-    run(&mut h, Command::EndShow);
+    run(&mut h, Command::Product(ViewerCommand::EndShow));
     let commands = recorder.take();
     let stopped = commands
         .iter()

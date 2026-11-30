@@ -12,6 +12,7 @@ use typecore_model::ink::InkEffect;
 
 use super::InkState;
 use crate::commands::Command;
+use crate::commands::ViewerCommand;
 use crate::{View, Viewer};
 
 /// How the slide area shows the deck.
@@ -303,8 +304,8 @@ impl Viewer {
             problems: self.shown.as_ref().map_or(0, |s| s.errors().len()),
             ink: self.ink_state(),
             dirty: self.package_changed(),
-            can_undo: self.enabled(Command::UndoInk),
-            can_redo: self.enabled(Command::RedoInk),
+            can_undo: self.enabled(Command::Product(ViewerCommand::UndoInk)),
+            can_redo: self.enabled(Command::Product(ViewerCommand::RedoInk)),
             building: self.is_building(),
             animation_tags: self.animations_open(),
             effects_playing: self.animations_playing(),

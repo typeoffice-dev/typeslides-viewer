@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, Key, Modifiers};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{Viewer, resources};
 use support::show::{key, run, show_in, viewer};
@@ -98,7 +99,7 @@ fn a_slide_the_code_makes_for_others_or_hides_by_a_computation_is_left_as_it_is_
         "two slides of one element"
     );
     v.pick_slide(3, Modifiers::NONE);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| v.bar().is_some());
     let said = refusal(&v);
     assert!(
@@ -121,7 +122,7 @@ fn a_slide_the_code_makes_for_others_or_hides_by_a_computation_is_left_as_it_is_
     });
     let before = folder_bytes(&deck);
     v.pick_slide(0, Modifiers::NONE);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| v.bar().is_some());
     let said = refusal(&v);
     assert!(
@@ -182,7 +183,7 @@ fn hiding_a_slide_the_signature_does_not_point_at_keeps_the_signature() {
     v.open_path(&file);
     support::opened(&mut v);
     v.pick_slide(0, Modifiers::NONE);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| hidden(v).contains(&0));
     // Let the answer of the write land before looking for a bar it would raise.
     for _ in 0..20 {
@@ -196,7 +197,7 @@ fn hiding_a_slide_the_signature_does_not_point_at_keeps_the_signature() {
     );
     assert_eq!(signatures(&file), all, "the signature stays");
     v.pick_slide(1, Modifiers::NONE);
-    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     until(&ctx, &mut v, |v| v.bar().is_some());
     assert_eq!(v.bar().unwrap().message.key, VIEWER_SIGNATURE_DROPPED);
     assert!(
@@ -220,7 +221,7 @@ const SCREEN: (f32, f32) = (1296.0, 736.0);
 #[test]
 fn a_hidden_slide_reached_by_number_is_shown_and_the_steps_go_to_the_playable_slides_around_it() {
     let mut h = show_in("rules-b-hidden-by-number", SCREEN, 0.25, 0);
-    assert!(!viewer(&h).checked(Command::ShowHidden));
+    assert!(!viewer(&h).checked(Command::Product(ViewerCommand::ShowHidden)));
     go_to_number(&mut h, Key::Num4);
     assert_eq!(viewer(&h).showing(), Some(3), "the hidden slide is shown");
     key(&mut h, Key::ArrowRight);
@@ -238,15 +239,15 @@ fn a_hidden_slide_reached_by_number_is_shown_and_the_steps_go_to_the_playable_sl
     );
     // Turned on while a hidden slide is shown: it stays, and the order now includes it.
     go_to_number(&mut h, Key::Num4);
-    run(&mut h, Command::ShowHidden);
-    assert!(viewer(&h).checked(Command::ShowHidden));
+    run(&mut h, Command::Product(ViewerCommand::ShowHidden));
+    assert!(viewer(&h).checked(Command::Product(ViewerCommand::ShowHidden)));
     assert_eq!(viewer(&h).showing(), Some(3), "the slide shown stays");
     key(&mut h, Key::ArrowLeft);
     assert_eq!(viewer(&h).showing(), Some(2));
     key(&mut h, Key::ArrowRight);
     assert_eq!(viewer(&h).showing(), Some(3), "played in its place");
     // Turned off on a hidden slide: it stays; the next move skips it again.
-    run(&mut h, Command::ShowHidden);
+    run(&mut h, Command::Product(ViewerCommand::ShowHidden));
     assert_eq!(viewer(&h).showing(), Some(3), "the slide shown stays");
     key(&mut h, Key::ArrowRight);
     assert_eq!(viewer(&h).showing(), Some(4));

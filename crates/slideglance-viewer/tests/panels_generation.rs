@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use slideglance_panels::Panel;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::{View, Viewer};
 use support::live::{Live, replace_in};
 use support::{commented_deck, scratch};
@@ -37,10 +38,12 @@ fn every_panel_and_the_slide_draw_the_same_build_in_a_frame() {
     let dir = scratch("panels-generation");
     let mut live = Live::over(commented_deck(&dir), View::Normal);
     if !live.viewer.comments_open() {
-        live.viewer.run(&live.ctx, Command::Comments);
+        live.viewer
+            .run(&live.ctx, Command::Product(ViewerCommand::Comments));
     }
     if !live.viewer.notes_open() {
-        live.viewer.run(&live.ctx, Command::Notes);
+        live.viewer
+            .run(&live.ctx, Command::Product(ViewerCommand::Notes));
     }
     live.draw();
     let before = drew_one_build(&live.viewer, "opened");

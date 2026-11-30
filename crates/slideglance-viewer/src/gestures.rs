@@ -11,6 +11,7 @@ use typecore_look::gesture::Swipe;
 
 use crate::Viewer;
 use crate::commands::{Command, Gesture, gesture_command};
+use typecore_commands::CoreCommand;
 
 impl Viewer {
     /// Runs the command the table gives `gesture` in the view shown; whether one ran.
@@ -68,7 +69,11 @@ impl Viewer {
         let Some(command) = gesture_command(self.view, gesture) else {
             return;
         };
-        if !matches!(command, Command::ZoomIn | Command::ZoomOut) || !self.enabled(command) {
+        if !matches!(
+            command,
+            Command::Core(CoreCommand::ZoomIn) | Command::Core(CoreCommand::ZoomOut)
+        ) || !self.enabled(command)
+        {
             return;
         }
         let (Some(&least), Some(&most)) = (ZOOM_STEPS.first(), ZOOM_STEPS.last()) else {

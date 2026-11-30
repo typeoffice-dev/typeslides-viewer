@@ -11,12 +11,14 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::keys::{VIEWER_INK_FAILED, VIEWER_INK_MEMORY};
 use slideglance_viewer::resources;
 use slideglance_viewer::{View, Viewer};
 use support::draw::{WINDOW, drawing, opened, red_in, run, traces, until};
 use support::pointer::{drag, line};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_commands::CoreCommand;
 use typecore_l10n::Language;
 use typecore_l10n::Localizer;
 use typecore_look::widgets::MessageKind;
@@ -101,14 +103,14 @@ fn the_pen_width_is_a_slide_length_that_grows_with_the_zoom() {
         drag(h, &points);
         at
     };
-    run(&mut h, Command::ZoomIn);
+    run(&mut h, Command::Core(CoreCommand::ZoomIn));
     let first = h.state().viewer.settings().last_zoom.expect("zoomed");
     let at = stroke_at(&mut h, -80.0);
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
     let thin = thickness(&mut h, at);
-    run(&mut h, Command::ZoomIn);
-    run(&mut h, Command::ZoomIn);
+    run(&mut h, Command::Core(CoreCommand::ZoomIn));
+    run(&mut h, Command::Core(CoreCommand::ZoomIn));
     let second = h.state().viewer.settings().last_zoom.expect("zoomed more");
     assert!(
         second > first * 1.3,
@@ -154,14 +156,14 @@ fn strokes_finished_while_the_session_works_are_one_request_and_each_an_undo_ste
     }
     until(&mut h, |v| traces(v) == [3]);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::PenOff);
+    run(&mut h, Command::Product(ViewerCommand::PenOff));
     for left in [2, 1] {
-        run(&mut h, Command::UndoInk);
+        run(&mut h, Command::Product(ViewerCommand::UndoInk));
         until(&mut h, |v| traces(v) == [left]);
     }
-    run(&mut h, Command::UndoInk);
+    run(&mut h, Command::Product(ViewerCommand::UndoInk));
     until(&mut h, |v| traces(v).is_empty());
-    run(&mut h, Command::RedoInk);
+    run(&mut h, Command::Product(ViewerCommand::RedoInk));
     until(&mut h, |v| traces(v) == [1]);
 }
 
@@ -201,7 +203,7 @@ fn a_presentation_opened_from_memory_keeps_ink_in_memory_and_says_so_once() {
     let mut h = framed(v, Language::Korean, WINDOW);
     support::settle(&mut h, |s| &s.viewer);
     let slide = support::draw::slide_rect(&h);
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.2, 0.6, 0.3));
     until(&mut h, |v| traces(v) == [1]);
     let bar = h.state().viewer.bar().expect("the information bar");
@@ -272,23 +274,23 @@ fn the_aids_stand_behind_the_more_button_and_the_tools_and_history_stay() {
             .to_owned()
     }
     let aids = [
-        Command::StraightLine,
-        Command::Ruler,
-        Command::ShapeRecognition,
-        Command::InkReplay,
-        Command::ClearInk,
+        Command::Product(ViewerCommand::StraightLine),
+        Command::Product(ViewerCommand::Ruler),
+        Command::Product(ViewerCommand::ShapeRecognition),
+        Command::Product(ViewerCommand::InkReplay),
+        Command::Product(ViewerCommand::ClearInk),
     ];
     let stays = [
-        Command::Pen,
-        Command::Highlighter,
-        Command::Eraser,
-        Command::PartEraser,
-        Command::UndoInk,
-        Command::RedoInk,
+        Command::Product(ViewerCommand::Pen),
+        Command::Product(ViewerCommand::Highlighter),
+        Command::Product(ViewerCommand::Eraser),
+        Command::Product(ViewerCommand::PartEraser),
+        Command::Product(ViewerCommand::UndoInk),
+        Command::Product(ViewerCommand::RedoInk),
     ];
     let (v, _) = opened("rules-e-more-normal");
     let mut h = framed(v, Language::Korean, (760.0, 380.0));
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     for c in aids {
         assert!(
             h.query_by_label(&name_of(c)).is_none(),
@@ -315,7 +317,7 @@ fn the_aids_stand_behind_the_more_button_and_the_tools_and_history_stay() {
 
     // The show's bar on a screen that small.
     let mut h = support::show::show_in("rules-e-more-show", (420.0, 300.0), 0.25, 2);
-    run(&mut h, Command::Pen);
+    run(&mut h, Command::Product(ViewerCommand::Pen));
     support::show::point(&mut h, pos2(300.0, 200.0));
     assert!(
         h.query_by_label("더 보기").is_some(),
@@ -374,7 +376,7 @@ fn the_sorter_draws_the_ink_the_build_holds() {
     let bare = sorter(&mut h);
     h.state_mut().viewer.set_view(View::Normal);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.1, 0.9, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
@@ -417,7 +419,7 @@ fn the_reading_view_draws_the_ink_the_build_holds() {
     let bare = reading(&mut h);
     h.state_mut().viewer.set_view(View::Normal);
     support::settle(&mut h, |s| &s.viewer);
-    run(&mut h, Command::Draw);
+    run(&mut h, Command::Product(ViewerCommand::Draw));
     drag(&mut h, &line(slide, 0.1, 0.9, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
