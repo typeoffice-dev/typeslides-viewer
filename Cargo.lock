@@ -5800,6 +5800,7 @@ dependencies = [
  "typecore-doc",
  "typecore-l10n",
  "typecore-look",
+ "typecore-web",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -6714,6 +6715,21 @@ dependencies = [
  "typecore-model",
  "unicode-normalization",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "typecore-web"
+version = "0.1.0-preview.23"
+dependencies = [
+ "eframe",
+ "js-sys",
+ "typecore-apphost",
+ "typecore-commands",
+ "typecore-doc",
+ "typecore-l10n",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
