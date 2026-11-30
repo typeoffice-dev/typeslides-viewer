@@ -2,7 +2,7 @@
 //! the platform lets its content run under the system's title bar, and the language the status
 //! bar names.
 
-use egui::{Context, ViewportCommand};
+use egui::Context;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 
@@ -84,15 +84,8 @@ impl Viewer {
     /// Runs what the title bar's user did: a button's command, a drag that moves the window, a
     /// double click that zooms it.
     fn title_bar_answer(&mut self, ctx: &Context, answer: TitleBarResponse<Command>) {
-        if let Some(command) = answer.pressed {
+        if let Some(command) = answer.move_window(ctx) {
             self.run(ctx, command);
-        }
-        if answer.drag_started {
-            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
-        }
-        if answer.double_clicked {
-            let zoomed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-            ctx.send_viewport_cmd(ViewportCommand::Maximized(!zoomed));
         }
     }
 

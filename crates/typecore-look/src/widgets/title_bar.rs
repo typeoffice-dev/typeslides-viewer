@@ -8,8 +8,8 @@
 use std::mem;
 
 use egui::{
-    Align, Color32, FontFamily, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo,
-    pos2, vec2,
+    Align, Color32, Context, FontFamily, Layout, Rect, Response, Role, Sense, Ui, UiBuilder,
+    ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use typecore_l10n::ScreenText;
 
@@ -32,6 +32,21 @@ pub struct TitleBarResponse<A> {
     pub drag_started: bool,
     /// The bar was double-clicked: the window zooms, or returns from its zoom.
     pub double_clicked: bool,
+}
+
+impl<A> TitleBarResponse<A> {
+    /// Moves the window the way the bar asked: a drag that started moves it with the pointer, a
+    /// double click zooms it or returns it from its zoom; the button pressed, for the app to run.
+    pub fn move_window(self, ctx: &Context) -> Option<A> {
+        if self.drag_started {
+            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        if self.double_clicked {
+            let zoomed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(!zoomed));
+        }
+        self.pressed
+    }
 }
 
 /// The title bar: `buttons` after the window buttons' room, and the document `icon`, its name and
