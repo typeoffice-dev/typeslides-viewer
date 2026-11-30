@@ -1,9 +1,9 @@
-//! The one source of the app font set the viewer reads on the desktop and on the web
+//! The one source of the app font set an app reads on the desktop and on the web
 //! ([`FontStore`]): the essential groups the app ships, and every other group only once the
 //! user confirmed it and it was fetched (viewer.md 「글꼴」, plan 04 D11).
 //!
 //! A file of a group that has not arrived answers `WouldBlock`, so the builder marks the text
-//! that needs it as waiting and the slide is not drawn with another face
+//! that needs it as waiting and the page is not drawn with another face
 //! ([`slideglance_font::AppLookup::Waiting`]). The store never fetches: [`crate::font_fetch`]
 //! does, on the user's confirmation, and hands each file it checked to the store
 //! ([`FontStore::take`]), which counts the arrival so the next build lays out again only the
@@ -34,7 +34,7 @@ use crate::font_fetch::FetchFailure;
 #[cfg(not(target_arch = "wasm32"))]
 pub const FETCHED_FOLDER: &str = "fonts";
 
-/// The app font set's files as the viewer reads them: shipped, fetched on confirmation, or
+/// The app font set's files as the app reads them: shipped, fetched on confirmation, or
 /// waiting. Clones share the files, so the fetch keeps one to hand files to while the set
 /// reads through another.
 #[derive(Clone, Debug)]
@@ -251,7 +251,7 @@ impl FontStore {
 
     /// Forgets the fetched files of `group`: drops them from memory and, on the desktop,
     /// removes them from the fetched folder. A face already read keeps drawing until the
-    /// presentation is opened again.
+    /// document is opened again.
     ///
     /// # Errors
     ///
