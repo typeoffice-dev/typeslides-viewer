@@ -19,11 +19,13 @@ use typecore_look::widgets::{StatusSegment, WindowLayout, ZoomAnswer, ZoomNames,
 use typecore_panels::PanelEnv;
 use typecore_session::BuildState;
 
+use crate::DeckView;
+use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_SLIDE_POSITION, VIEWER_STATUS_ERRORS, VIEWER_STATUS_LANGUAGE, VIEWER_ZOOM_PERCENT,
     VIEWER_ZOOM_SLIDER,
 };
-use crate::{DeckView, Shown};
+use typecore_panels::shown::Shown;
 
 /// One cell of the status bar.
 pub enum StatusCell<'c, R> {

@@ -3,7 +3,7 @@
 //! that one section holds, under its name, in the deck's order. A deck without sections is one
 //! run with no header. A section that holds no slide is a run of none under its name, where
 //! the deck's order of sections puts it. The runs are made once per build
-//! ([`crate::Shown::runs`]).
+//! ([`crate::SlidesShownOf::runs`]).
 
 use std::collections::HashMap;
 

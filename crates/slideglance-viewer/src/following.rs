@@ -39,7 +39,8 @@ use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 
 use crate::{View, Viewer, keys, reason};
-use slideglance_panels::Shown;
+use slideglance_panels::SlidesShownOf;
+use typecore_panels::shown::Shown;
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);

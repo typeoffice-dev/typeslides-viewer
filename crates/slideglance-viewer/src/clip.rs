@@ -28,6 +28,7 @@ use crate::Viewer;
 use crate::commands::Command;
 use crate::commands::ViewerCommand;
 use crate::keys::{VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND};
+use slideglance_panels::SlidesShownOf;
 use typecore_commands::CoreCommand;
 
 impl Viewer {

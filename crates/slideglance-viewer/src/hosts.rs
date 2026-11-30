@@ -39,6 +39,8 @@ use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 use crate::refusal::OpenRefusal;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_panels::SlidesShownOf;
 use typecore_commands::CoreCommand;
 
 /// The dialog the PDF export shows.

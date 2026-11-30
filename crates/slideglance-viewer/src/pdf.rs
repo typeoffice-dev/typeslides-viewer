@@ -12,10 +12,11 @@ use std::sync::Arc;
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_model::read_part;
 use slideglance_model::schema::p;
-use slideglance_panels::Shown;
+use slideglance_panels::SlidesShownOf;
 use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
 use slideglance_render::{RenderOptions, Rendered, render_slide};
 use typecore_l10n::{Args, Language, Localizer, Message};
+use typecore_panels::shown::Shown;
 use typecore_render::RenderError;
 
 use crate::{Viewer, keys, reason, shown_in_show};

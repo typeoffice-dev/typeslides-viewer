@@ -25,10 +25,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use egui::Context;
 use slideglance_canvas::DeckFonts;
 use slideglance_model::deck::Deck;
-use slideglance_panels::Shown;
+use slideglance_panels::SlidesShownOf;
 use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 use slideglance_session::{PDF_EXTENSION, pdf_file_name};
 use typecore_l10n::{Args, Localizer, Message, ScreenText};
+use typecore_panels::shown::Shown;
 
 use crate::Viewer;
 use crate::hosts::{ExportDialog, ViewerDialog};

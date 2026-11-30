@@ -17,8 +17,9 @@ use std::sync::Arc;
 use egui::{Context, Event, Vec2};
 use slideglance_canvas::DrawSource;
 
-use crate::shown::Shown;
+use crate::SlidesShownOf;
 use crate::view::DeckView;
+use typecore_panels::shown::Shown;
 
 /// How long nothing on the screen moves before a page without drawing threads draws a slide
 /// in a frame (the web): longer than the gap between two events of a scroll in progress or

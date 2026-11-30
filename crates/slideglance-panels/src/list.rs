@@ -6,7 +6,7 @@
 //! What one edit does through the list: the build that carries it has the canvas drop that one
 //! slide ([`crate::DeckView::rebuilt`]); the next frame draws the previews on the screen from the
 //! canvas, which draws the changed slide again and serves the others it keeps, and reads the
-//! section runs the build made once ([`crate::Shown::runs`]). A frame makes nothing from the whole
+//! section runs the build made once ([`crate::SlidesShownOf::runs`]). A frame makes nothing from the whole
 //! deck.
 //!
 //! Bound: the previews on the screen and a screenful past each end of them, drawn through the
@@ -34,13 +34,15 @@ use typecore_look::widgets::{
 use typecore_panels::PanelEnv;
 use typecore_render::RenderError;
 
+use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,
     VIEWER_SLIDES_STATE_HITS, VIEWER_SLIDES_STATE_PENDING,
 };
 use crate::sections::SlideRun;
 use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
-use crate::{DeckView, Panel, Shown};
+use crate::{DeckView, Panel};
+use typecore_panels::shown::Shown;
 
 /// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
 /// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.
