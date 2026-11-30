@@ -1,13 +1,11 @@
 //! The viewer's menu bar table as the desktop's menu bar reads it: no command's identifier reads
-//! as a row of the recent submenu or of the window list, the bar's check passes (every shortcut a
-//! row shows is a key equivalent), and the menus are named in the UI language.
+//! as a row of the recent submenu or of the window list, and the menus are named in the UI
+//! language. The bar itself is built in `menu_bar.rs`.
 #![cfg(target_os = "macos")]
 
-use slideglance_viewer::Viewer;
-use slideglance_viewer::commands::{MENU_BAR, ViewerCommands, system_label};
+use slideglance_viewer::commands::{MENU_BAR, ViewerCommands};
 use slideglance_viewer::resources;
 use typecore_commands::MenuRow;
-use typecore_desktop::menu::MenuTable;
 use typecore_l10n::{Language, Localizer};
 
 /// No command's identifier holds a `:`, which the menu bar's rows of the recent submenu and of
@@ -20,19 +18,6 @@ fn no_command_row_reads_as_a_recent_or_window_row() {
                 assert!(!command.id().contains(':'), "{command:?}");
             }
         }
-    }
-}
-
-/// Every command row that shows a shortcut can carry it as the menu's key equivalent: the
-/// table the menu bar is built from passes the bar's check.
-#[test]
-fn every_menu_shortcut_is_a_key_equivalent() {
-    let table = MenuTable {
-        bar: MENU_BAR,
-        system_label,
-    };
-    if let Err(error) = table.check(&Viewer::default()) {
-        panic!("{error:?}");
     }
 }
 

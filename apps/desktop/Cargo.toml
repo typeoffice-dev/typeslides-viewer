@@ -21,6 +21,11 @@ all = { level = "warn", priority = -1 }
 name = "slideglance-viewer"
 path = "src/main.rs"
 
+# Builds the menu bar on the main thread, where the system makes its menus.
+[[test]]
+name = "menu_bar"
+harness = false
+
 [dependencies]
 slideglance-viewer.workspace = true
 typecore-app.workspace = true
