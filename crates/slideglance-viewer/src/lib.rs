@@ -883,6 +883,8 @@ impl AppHooks for Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    /// What a frameless viewer keeps of the presentation.
+    pub(crate) frame: frameless::SlidesFrame,
     pub(crate) view: View,
     /// The finger a swipe on the normal view's slide is read from.
     pub(crate) slide_swipes: SwipeReader,
@@ -1059,6 +1061,7 @@ impl Default for Viewer {
                 theme: Theme::Light,
             },
             slides: SlidesPart {
+                frame: frameless::SlidesFrame::default(),
                 view: View::Normal,
                 slide_swipes: SwipeReader::default(),
                 slide_wheel: WheelPager::default(),
@@ -1207,10 +1210,10 @@ impl Viewer {
             self.slides.animations.open = self.slides.settings.open_animations;
         }
         self.app.frame.opened += 1;
-        self.app.frame.forget_effects();
+        self.slides.frame.forget_effects();
         self.app.frame.drawn = None;
-        self.app.frame.shown_scale = None;
-        self.app.frame.preparing.clear();
+        self.slides.frame.shown_scale = None;
+        self.slides.frame.preparing.clear();
         self.supersede_thumbnails();
         self.app.frame.password_tries = 0;
     }
@@ -1380,19 +1383,19 @@ impl Viewer {
                 .map(|(i, _)| i)
                 .collect()
         });
-        self.app.frame.changed.note(changes.all, &changed);
+        self.slides.frame.changed.note(changes.all, &changed);
         self.slides.ink.forget_changed(changes.all, &changed);
         // The slides the show skips are read again for the slides the build changed.
         if let Some(built) = session.built() {
             let skipped = |i: usize| !shown_in_show(&built.deck, i);
             match changes.all {
                 true => self
-                    .app
+                    .slides
                     .frame
                     .skipped
                     .rebuilt(count, (0..count).map(|i| (i, skipped(i)))),
                 false => self
-                    .app
+                    .slides
                     .frame
                     .skipped
                     .rebuilt(count, changed.iter().map(|&i| (i, skipped(i)))),
@@ -1469,7 +1472,7 @@ impl Viewer {
         let Some(shown) = &self.app.shown else {
             return;
         };
-        let urgent = !self.app.frame.preparing.is_empty();
+        let urgent = !self.slides.frame.preparing.is_empty();
         if self.slides.deck_view.end_frame(ctx, shown, urgent) {
             self.collect_thumbnails();
         }

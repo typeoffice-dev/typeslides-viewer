@@ -274,7 +274,7 @@ impl Viewer {
         let last = ZOOM_STEPS.last().copied().unwrap_or(4.0);
         FrameState {
             slides: self.slide_count(),
-            hidden: self.app.frame.skipped.list(),
+            hidden: self.slides.frame.skipped.list(),
             slide: self.slides.deck_view.slide,
             mode: match self.slides.view {
                 View::Normal => FrameMode::Normal,

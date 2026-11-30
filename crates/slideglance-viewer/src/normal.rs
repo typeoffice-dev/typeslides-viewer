@@ -913,7 +913,7 @@ impl Viewer {
             self.asks_for_fonts(out.error.as_ref()),
         );
         if let Some(t) = out.transform {
-            self.app.frame.shown_scale = Some(f64::from(t.scale * ui.ctx().pixels_per_point()));
+            self.slides.frame.shown_scale = Some(f64::from(t.scale * ui.ctx().pixels_per_point()));
         }
         if out.waiting
             && let Some(t) = out.transform

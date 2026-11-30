@@ -616,16 +616,16 @@ impl Viewer {
                 }
                 ShowAnswer::KeepInk => {
                     if self.app.frame.on
-                        && self.app.frame.end_reason.is_none()
+                        && self.slides.frame.end_reason.is_none()
                         && self.app.frame.api
                     {
-                        self.app.frame.end_reason = Some(ShowEnd::Api);
+                        self.slides.frame.end_reason = Some(ShowEnd::Api);
                     }
                     self.ask_keep_ink();
                 }
                 ShowAnswer::Ended(cause) => {
                     if self.app.frame.on {
-                        let reason = match (cause, self.app.frame.end_reason.take()) {
+                        let reason = match (cause, self.slides.frame.end_reason.take()) {
                             (_, Some(reason)) => reason,
                             (ShowEndCause::End, None) => ShowEnd::End,
                             (ShowEndCause::Ended, None) if self.app.frame.api => ShowEnd::Api,
