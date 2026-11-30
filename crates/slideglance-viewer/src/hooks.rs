@@ -116,9 +116,10 @@ pub trait AppHooks {
     #[cfg(not(target_arch = "wasm32"))]
     fn linked_refused(&mut self, name: String, error: &DocError);
 
-    /// Opens the product's linked document at `path` once its question was answered.
+    /// Opens the product's linked document at `path`, at its page `page` (from 1), once its
+    /// question was answered.
     #[cfg(not(target_arch = "wasm32"))]
-    fn open_linked(&mut self, path: PathBuf, slide: Option<u32>, unlocking: Unlocking);
+    fn open_linked(&mut self, path: PathBuf, page: Option<u32>, unlocking: Unlocking);
 
     /// Runs `command`, which the app does not run itself, and says whether it ran.
     fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;

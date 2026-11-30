@@ -150,7 +150,7 @@ impl Viewer {
                 slide,
                 unlocking,
             } => {
-                self.refuse_package(&error, LockedFrom::Linked { path, slide }, unlocking);
+                self.refuse_package(&error, LockedFrom::Linked { path, page: slide }, unlocking);
             }
             LinkedRead::Refused { path, .. } => {
                 self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
