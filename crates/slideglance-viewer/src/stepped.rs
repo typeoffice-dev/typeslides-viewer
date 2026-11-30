@@ -26,7 +26,6 @@ use std::time::Duration;
 use std::time::Instant;
 
 use egui::Context;
-use slideglance_doc::steps::step;
 use slideglance_session::SlidesSession;
 use typecore_doc::DocError;
 use typecore_package::Unlocking;
@@ -34,6 +33,7 @@ use typecore_panels::stepping::completion_budget;
 #[cfg(test)]
 use typecore_panels::stepping::{IDLE_STEP_BUDGET, STEP_BUDGET};
 use typecore_registry::BuildProgress;
+use typecore_registry::steps::step;
 use typecore_session::BuildState;
 use typecore_session::{Completion, Session};
 #[cfg(target_arch = "wasm32")]

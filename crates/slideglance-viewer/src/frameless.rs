@@ -268,8 +268,6 @@ pub(crate) struct Frame {
     /// The values the last `state` event gave.
     last: Option<FrameState>,
     events: VecDeque<FrameEvent>,
-    /// The slides the show skips.
-    pub(crate) skipped: Skipped,
     /// How many passwords were given to the package waiting for one.
     pub(crate) password_tries: u32,
     /// Whether the slide shown was still being drawn at its last frame.
@@ -279,16 +277,9 @@ pub(crate) struct Frame {
     /// Whether the slide shown waits for fonts that are not here (the viewer asks the user to
     /// fetch them or to draw without): the state's `drawing` stays on until it does not.
     pub(crate) fonts_waiting: bool,
-    /// The scale the canvas last drew the slide shown at, in device pixels per slide pixel, which
-    /// [`Viewer::prepare_slide`] draws other slides at.
-    pub(crate) shown_scale: Option<f64>,
-    /// The slides [`Viewer::prepare_slide`] was asked for and are not drawn yet.
-    pub(crate) preparing: BTreeSet<usize>,
     /// Whether a link to a web address is opened by the viewer (`links: "open"`) and not left
     /// to the host.
     pub(crate) links_open: bool,
-    /// The slides the builds changed since a host last took them.
-    pub(crate) changed: deck::Changed,
     /// Whether the question before a PDF export was answered, so the host may export.
     pub(crate) pdf_ready: bool,
     /// The question announced, and which try of the password it asked for.
@@ -308,14 +299,36 @@ pub(crate) struct Frame {
     shown: Option<(usize, usize)>,
     /// Whether a call of the host is being run.
     pub(crate) api: bool,
+}
+
+/// What a frameless viewer keeps of the presentation beside the frame's own state.
+#[derive(Default)]
+pub(crate) struct SlidesFrame {
+    /// The slides the show skips.
+    pub(crate) skipped: Skipped,
+    /// The scale the canvas last drew the slide shown at, in device pixels per slide pixel, which
+    /// [`Viewer::prepare_slide`] draws other slides at.
+    pub(crate) shown_scale: Option<f64>,
+    /// The slides [`Viewer::prepare_slide`] was asked for and are not drawn yet.
+    pub(crate) preparing: BTreeSet<usize>,
+    /// The slides the builds changed since a host last took them.
+    pub(crate) changed: deck::Changed,
     /// Why the show is ending, when the ending was asked for.
     pub(crate) end_reason: Option<ShowEnd>,
     /// The requests of a host for thumbnails and their answers.
     pub(crate) thumbnails: thumbnails::Thumbnails,
     /// The slide and canvas selection the last `effectSelected` was decided for.
-    effect_seen: Option<(usize, Vec<slideglance_draw::NodeKey>)>,
+    pub(crate) effect_seen: Option<(usize, Vec<slideglance_draw::NodeKey>)>,
     /// The shape the last `effectSelected` named; none after one that named none.
-    effect_told: Option<String>,
+    pub(crate) effect_told: Option<String>,
+}
+
+impl SlidesFrame {
+    /// Forgets which effect was told as selected: a new presentation starts a new telling.
+    pub(crate) fn forget_effects(&mut self) {
+        self.effect_seen = None;
+        self.effect_told = None;
+    }
 }
 
 impl Frame {
@@ -333,12 +346,6 @@ impl Frame {
                 self.push(FrameEvent::SlideDrawn(at));
             }
         }
-    }
-
-    /// Forgets which effect was told as selected: a new presentation starts a new telling.
-    pub(crate) fn forget_effects(&mut self) {
-        self.effect_seen = None;
-        self.effect_told = None;
     }
 
     pub(crate) fn push(&mut self, event: FrameEvent) {
@@ -618,7 +625,7 @@ impl Viewer {
 
     /// Ends the show because the browser left full screen.
     pub fn end_show_for_fullscreen(&mut self) {
-        self.app.frame.end_reason = Some(ShowEnd::Fullscreen);
+        self.slides.frame.end_reason = Some(ShowEnd::Fullscreen);
         self.end_show();
     }
 
@@ -819,16 +826,16 @@ impl Viewer {
             self.slides.deck_view.slide,
             self.slides.deck_view.canvas.edit.selected.clone(),
         );
-        if self.app.frame.effect_seen.as_ref() == Some(&seen) {
+        if self.slides.frame.effect_seen.as_ref() == Some(&seen) {
             return;
         }
-        self.app.frame.effect_seen = Some(seen);
+        self.slides.frame.effect_seen = Some(seen);
         let now = self.selected_effect();
         let shape = now.as_ref().map(|(_, shape)| shape.clone());
-        if shape == self.app.frame.effect_told {
+        if shape == self.slides.frame.effect_told {
             return;
         }
-        self.app.frame.effect_told = shape.clone();
+        self.slides.frame.effect_told = shape.clone();
         self.app.frame.push(FrameEvent::EffectSelected {
             slide: self.slides.deck_view.slide,
             index: now.map(|(index, _)| index),
@@ -907,7 +914,11 @@ impl Viewer {
         }
         self.want_slide(index);
         let deck = self.deck_arc().ok_or(PrepareError::NoDeck)?;
-        let scale = self.app.frame.shown_scale.ok_or(PrepareError::NotReady)?;
+        let scale = self
+            .slides
+            .frame
+            .shown_scale
+            .ok_or(PrepareError::NotReady)?;
         let ahead = self.slides.deck_view.canvas.cache_mut().picture_ahead(
             ctx,
             &deck,
@@ -918,20 +929,20 @@ impl Viewer {
         );
         match ahead {
             Ahead::Drawn(_) => {
-                self.app.frame.preparing.remove(&index);
+                self.slides.frame.preparing.remove(&index);
                 Ok(true)
             }
             Ahead::Standing(_) | Ahead::Waiting => {
-                self.app.frame.preparing.insert(index);
+                self.slides.frame.preparing.insert(index);
                 ask_next_frame(ctx);
                 Ok(false)
             }
             Ahead::Failed(CanvasError::Render(RenderError::Waiting(_))) => {
-                self.app.frame.preparing.insert(index);
+                self.slides.frame.preparing.insert(index);
                 Ok(false)
             }
             Ahead::Failed(e) => {
-                self.app.frame.preparing.remove(&index);
+                self.slides.frame.preparing.remove(&index);
                 Err(PrepareError::Failed(e.to_string()))
             }
         }

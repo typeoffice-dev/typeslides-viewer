@@ -138,7 +138,7 @@ impl Changed {
 impl Viewer {
     /// Takes the slides the builds changed since the last call.
     pub fn take_deck_changes(&mut self) -> DeckChanges {
-        let changed = std::mem::take(&mut self.app.frame.changed);
+        let changed = std::mem::take(&mut self.slides.frame.changed);
         DeckChanges {
             all: changed.all,
             slides: changed.slides.into_iter().collect(),
