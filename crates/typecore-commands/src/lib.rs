@@ -2,7 +2,11 @@
 //! which name no command of an app: a row ([`CommandSpec`]) over the app's command
 //! type and what the app adds to a row, the icon it is drawn with ([`IconName`]), the inputs
 //! that give a command ([`Input`], [`Chord`]), the platforms that have it ([`Platforms`]), and
-//! the menus ([`MenuSpec`], [`MenuRow`], [`MenuRole`], [`SystemRow`]).
+//! the menus ([`MenuSpec`], [`MenuRow`], [`MenuRole`], [`SystemRow`]); and the commands the shared
+//! library gives every app ([`CoreCommand`]), a command of an app as one of them or one of the
+//! product's ([`Command`]), and the table a window reads ([`CommandTable`]). Each app writes its
+//! rows for the shared commands in its own words, icons and inputs, among its own rows in its
+//! own order.
 
 use egui::{Key, KeyboardShortcut, Modifiers};
 use typecore_l10n::Key as TextKey;
@@ -257,4 +261,73 @@ pub struct MenuSpec<C: 'static> {
     pub title: TextKey,
     pub role: MenuRole,
     pub rows: &'static [MenuRow<C>],
+}
+
+/// A command the shared library gives every app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum CoreCommand {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    Find,
+    NextResult,
+    PreviousResult,
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
+    CommandSearch,
+    Options,
+    About,
+    New,
+    Open,
+    OpenRecent,
+    Save,
+    SaveAs,
+    ExportPdf,
+    Close,
+    NewWindow,
+    NextWindow,
+}
+
+impl CoreCommand {
+    /// How many shared commands there are.
+    pub const COUNT: usize = CoreCommand::NextWindow as usize + 1;
+}
+
+/// A command of an app: one the shared library gives, or one of the product's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Command<P> {
+    Core(CoreCommand),
+    Product(P),
+}
+
+/// The table a window reads: every row of the app, its rows for the shared commands among its
+/// own in the order the app lists them, each held over [`Command`].
+pub struct CommandTable<P: 'static, X: 'static> {
+    pub rows: &'static [CommandSpec<Command<P>, X>],
+}
+
+impl<P: Copy + Eq + 'static, X: 'static> CommandTable<P, X> {
+    /// The row of `command`; `None` for a shared command the app gives no row.
+    #[must_use]
+    pub fn spec(&self, command: Command<P>) -> Option<&'static CommandSpec<Command<P>, X>> {
+        self.rows.iter().find(|s| s.command == command)
+    }
+
+    /// The command whose identifier is `id`.
+    #[must_use]
+    pub fn from_id(&self, id: &str) -> Option<Command<P>> {
+        self.rows.iter().find(|s| s.id == id).map(|s| s.command)
+    }
+
+    /// The first command `input` gives, in the table's order.
+    #[must_use]
+    pub fn for_input(&self, input: Input) -> Option<Command<P>> {
+        self.rows
+            .iter()
+            .find(|s| s.inputs.contains(&input))
+            .map(|s| s.command)
+    }
 }
