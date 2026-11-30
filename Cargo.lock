@@ -6348,6 +6348,7 @@ dependencies = [
  "egui",
  "flexi_logger",
  "icu_calendar",
+ "js-sys",
  "libm",
  "log",
  "rfd",
@@ -6370,6 +6371,9 @@ dependencies = [
  "typecore-session",
  "ureq",
  "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "web-time",
 ]
 
