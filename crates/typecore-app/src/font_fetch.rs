@@ -1,20 +1,20 @@
 //! Fetching a font group on the user's confirmation (viewer.md 「글꼴」, plan 04 D11).
 //!
-//! The viewer never fetches a group nobody asked for: a group is queued only by 「받기」 on the
-//! bar or the slide's card, by 「받고 시작」 · 「받고 내보내기」, or by 「받기」 · 「모두 받기」 in
-//! 설정 › 글꼴 ([`FontDownloads::fetch`]). The groups queued are fetched one at a time; each file
+//! An app never fetches a group nobody asked for: a group is queued only by a confirmation the
+//! person gives (「받기」 on a bar or a page's card, an app's 「받고 …」, 「받기」 · 「모두 받기」 in
+//! 설정 › 글꼴; [`FontDownloads::fetch`]). The groups queued are fetched one at a time; each file
 //! is checked against the SHA-256 `fonts.lock` pins and kept ([`FontStore::take`]), on the
 //! desktop in the app data's font folder, on the web in memory and the browser's storage.
 //!
-//! On the desktop a group is fetched on a job of the viewer's [`JobRunner`], through a
+//! On the desktop a group is fetched on a job of the app's [`JobRunner`], through a
 //! [`FontTransport`] ([`HttpTransport`] over HTTPS), from the address the lock names for each
 //! file or from the mirror the app data names ([`FontOrigin`]). On the web the page fetches the
 //! files beside it ([`FontDownloads::take_request`]) and reports back
 //! ([`FontDownloads::received`], [`FontDownloads::ended`]).
 //!
-//! When a group has arrived the viewer builds again, which lays out again only the text that
-//! waited for it, and redraws the slides that failed for it (one fetched group rebuilds only
-//! the slides that use it; [`crate::Viewer::faces_arrived`]).
+//! When a group has arrived the app builds again, which lays out again only the text that
+//! waited for it, and redraws the pages that failed for it (one fetched group rebuilds only
+//! the pages that use it).
 //!
 //! Bound: one group fetched at a time, the queue at most every group of the lock once, a file
 //! read up to the size the lock states.
@@ -54,7 +54,7 @@ pub enum FetchFailure {
 
 /// Where the desktop fetches the groups from: the address `fonts.lock` names for each file, or
 /// the mirror an organization names in the app data, which holds each file under its name
-/// (`<mirror>/<file>`). Kept in the app data as `font-origin.json`; the viewer only reads it.
+/// (`<mirror>/<file>`). Kept in the app data as `font-origin.json`; the app only reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct FontOrigin {
@@ -62,7 +62,7 @@ pub struct FontOrigin {
     pub mirror: Option<String>,
 }
 
-/// The longest mirror address the viewer takes.
+/// The longest mirror address the app takes.
 const MIRROR_MAX: usize = 2048;
 
 impl Document for FontOrigin {
@@ -158,7 +158,7 @@ pub enum FontPlace {
     Lock(Vec<String>),
     /// The base address of the mirror the app data's `font-origin.json` names.
     Mirror(String),
-    /// The base address of the folder on the server of the page the viewer runs in (web);
+    /// The base address of the folder on the server of the page the app runs in (web);
     /// unknown for a page opened from a file.
     Page(Option<String>),
 }
@@ -279,7 +279,7 @@ pub enum GroupState {
     Queued,
 }
 
-/// What the web page fetches for the viewer: the files of one group, from `fonts/` beside the
+/// What the web page fetches for the app: the files of one group, from `fonts/` beside the
 /// page, handing each to the store ([`FontStore::take`]).
 #[derive(Clone, Debug)]
 pub struct FontFetchRequest {
@@ -307,7 +307,7 @@ struct Running {
 /// for have arrived.
 #[derive(Debug)]
 pub struct Polled<A> {
-    /// A group arrived: the presentation is built again.
+    /// A group arrived: the document is built again.
     pub arrived: bool,
     /// What to do now that every group asked for arrived.
     pub after: Option<A>,
@@ -322,7 +322,7 @@ impl<A> Default for Polled<A> {
     }
 }
 
-/// The viewer's font fetching: the store, the queue of confirmed groups, the one fetched now,
+/// An app's font fetching: the store, the queue of confirmed groups, the one fetched now,
 /// the failure the bar tells, and whether the confirmation bar was put off.
 pub struct FontDownloads<A> {
     store: Option<FontStore>,
@@ -338,12 +338,12 @@ pub struct FontDownloads<A> {
     /// The request the web page has not taken yet.
     request: Option<FontFetchRequest>,
     failed: Option<(String, FetchFailure)>,
-    /// 「나중에」 closed the confirmation bar for the presentation open.
+    /// 「나중에」 closed the confirmation bar for the document open.
     pub later: bool,
     then: Option<A>,
     /// How many group fetches started, which a test reads to see none starts unasked.
     started: u64,
-    /// The store's arrival count the presentation was last built at (desktop): a file another
+    /// The store's arrival count the document was last built at (desktop): a file another
     /// window fetched into the shared store is built with too.
     #[cfg(not(target_arch = "wasm32"))]
     seen: u64,
@@ -454,7 +454,7 @@ impl<A: Copy> FontDownloads<A> {
         Some(FontPlace::Lock(bases))
     }
 
-    /// How many fetches of a group were started since the viewer was made.
+    /// How many fetches of a group were started since the app was made.
     #[must_use]
     pub fn started(&self) -> u64 {
         self.started
