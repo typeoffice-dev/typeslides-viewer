@@ -10,7 +10,7 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::any::Any;
 
-use egui::{Context, Event};
+use egui::{Context, Event, Ui};
 use typecore_commands::{Command, CommandSpec};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::DocError;
@@ -20,6 +20,8 @@ use typecore_package::Unlocking;
 use crate::App;
 use crate::hosts::{BarCommand, Source};
 use crate::settings::AppSettings;
+use crate::settings::Section;
+use crate::settings_ui::Intent;
 use crate::shell::TitleView;
 use typecore_canvas::Zoom;
 use typecore_look::widgets::Bar;
@@ -131,6 +133,13 @@ pub trait AppHooks {
     /// The keys of `events` the product reads before the command table, by index; `typing`
     /// says a text field has the keyboard.
     fn keys_first(&mut self, ctx: &Context, events: &[Event], typing: bool) -> Vec<usize>;
+
+    /// Draws the rows of the product's own settings `section`, adding what they changed to
+    /// `intents`.
+    fn product_settings_rows(&self, ui: &mut Ui, section: Section, intents: &mut Vec<Intent>);
+
+    /// Writes what a settings row changed into the product's settings.
+    fn apply_settings_intent(&mut self, intent: Intent);
 
     /// Adds the product's bars to `bars`, in their order.
     fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>);
