@@ -82,6 +82,7 @@ pub mod frameless;
 mod frames_building;
 mod gestures;
 mod hiding;
+pub mod hooks;
 mod hosts;
 mod ink_edit;
 pub use ink_edit::SLIDE_STROKES;
@@ -175,8 +176,9 @@ use typecore_session::{Session, Snapshot};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
+use crate::hooks::AppHooks;
 
-use crate::settings::{OpenView, OpenZoom, Section};
+use crate::settings::{AppSettings, OpenView, OpenZoom, Section};
 use slideglance_registry::kinds::SLIDE;
 use typecore_registry::part::PartChanges;
 
@@ -484,6 +486,20 @@ impl Deref for Viewer {
 impl DerefMut for Viewer {
     fn deref_mut(&mut self) -> &mut App {
         &mut self.app
+    }
+}
+
+impl AppHooks for Viewer {
+    fn app(&self) -> &App {
+        &self.app
+    }
+
+    fn app_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
+
+    fn app_settings(&self) -> &dyn AppSettings {
+        &self.slides.settings
     }
 }
 
@@ -1218,7 +1234,7 @@ impl Viewer {
     /// moves a show to this frame's time, and runs the frame's keys.
     pub(crate) fn begin_frame(&mut self, ui: &mut Ui) {
         self.app.look.apply_once(ui.ctx());
-        self.read_form(ui.ctx());
+        self.core().read_form(ui.ctx());
         // The theme the settings choose; the system's is followed by egui frame by frame. A
         // switch repaints the chrome in the other palette and rebuilds nothing.
         apply_theme(ui.ctx(), self.slides.settings.appearance.dark());

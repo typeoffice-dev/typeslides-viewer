@@ -25,6 +25,7 @@ use typecore_look::form::StatusBarSize;
 use crate::App;
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
+use crate::hooks::AppHooks;
 use crate::keys;
 use typecore_apphost::identity::AppIdentity;
 
@@ -288,6 +289,83 @@ impl Document for Settings {
     }
 }
 
+/// The values of an app's settings the shared app reads: its look, what it opens at start, the
+/// recent list, where an export goes, motion, fonts, the status bar and the accessibility
+/// choices. The settings file is the app's own document; the shared app never writes it.
+pub trait AppSettings {
+    /// 「어둡게 모드 끄기」.
+    fn appearance(&self) -> Appearance;
+    /// 「시작할 때」.
+    fn startup(&self) -> Startup;
+    /// How many recent documents the start page shows.
+    fn recent_count(&self) -> usize;
+    /// Where the export dialog's location starts.
+    fn pdf_folder(&self) -> PdfFolder;
+    /// Whether an exported file is opened once written.
+    fn pdf_open(&self) -> bool;
+    /// Whether motion plays, follows the system or is reduced.
+    fn motion(&self) -> Motion;
+    /// Whether the fonts installed on the machine are read.
+    fn installed_fonts(&self) -> bool;
+    /// Whether changes made to the open document from outside are drawn as they come; when
+    /// off they wait for the user to apply them.
+    fn auto_apply(&self) -> bool;
+    /// The status bar's size.
+    fn status_bar(&self) -> StatusBarSize;
+    /// Whether a screen reader is told the document's words in reading order; when off it is
+    /// told the names of the buttons and fields only.
+    fn announce(&self) -> bool;
+    /// Whether the focus ring is drawn after a press too, not only after the keyboard moved
+    /// the focus.
+    fn focus_always(&self) -> bool;
+}
+
+impl AppSettings for Settings {
+    fn appearance(&self) -> Appearance {
+        self.appearance
+    }
+
+    fn startup(&self) -> Startup {
+        self.startup
+    }
+
+    fn recent_count(&self) -> usize {
+        self.recent_count
+    }
+
+    fn pdf_folder(&self) -> PdfFolder {
+        self.pdf_folder
+    }
+
+    fn pdf_open(&self) -> bool {
+        self.pdf_open
+    }
+
+    fn motion(&self) -> Motion {
+        self.motion
+    }
+
+    fn installed_fonts(&self) -> bool {
+        self.installed_fonts
+    }
+
+    fn auto_apply(&self) -> bool {
+        self.auto_apply
+    }
+
+    fn status_bar(&self) -> StatusBarSize {
+        self.status_bar
+    }
+
+    fn announce(&self) -> bool {
+        self.announce
+    }
+
+    fn focus_always(&self) -> bool {
+        self.focus_always
+    }
+}
+
 impl Notified for Settings {
     fn fallback_message(fallback: &Fallback) -> Message {
         reset_message(fallback)
@@ -377,7 +455,7 @@ impl Viewer {
         if self.app.language_choice.chosen().is_some() || !self.app.system_languages.is_empty() {
             self.apply_language();
         }
-        self.apply_recent_count();
+        self.core().apply_recent_count();
     }
 
     /// Shows the UI in the language chosen, else the system's.
@@ -421,7 +499,7 @@ impl Viewer {
         let motion = settings.motion != self.slides.settings.motion;
         let hidden = settings.show_hidden != self.slides.settings.show_hidden;
         self.slides.settings = settings;
-        self.apply_recent_count();
+        self.core().apply_recent_count();
         if motion {
             self.show_motion();
         }
@@ -444,23 +522,28 @@ impl Viewer {
             self.show_motion();
         }
     }
+}
 
+impl dyn AppHooks + '_ {
     /// Whether a show draws each step at its end and no transition: the settings say so, or
     /// they follow the system and the system asks for it. A system the app could not read
     /// plays them.
     #[must_use]
     pub fn reduced_motion(&self) -> bool {
-        match self.slides.settings.motion {
+        match self.app_settings().motion() {
             Motion::Play => false,
             Motion::Reduce => true,
-            Motion::System => self.app.system_motion.unwrap_or(false),
+            Motion::System => self.app().system_motion.unwrap_or(false),
         }
     }
 
     /// Shows as many recent presentations on the start page as the settings say.
     fn apply_recent_count(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        self.app.set_recent_shown(self.slides.settings.recent_count);
+        {
+            let count = self.app_settings().recent_count();
+            self.app_mut().set_recent_shown(count);
+        }
     }
 }
 

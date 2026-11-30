@@ -1,5 +1,5 @@
-//! The system's file dialogs: the open dialog 「열기」 asks for (`App::take_open_request`)
-//! and the save dialog the PDF export's 「위치」 asks for (`App::take_location_request`).
+//! The system's file dialogs: the open dialog 「열기」 asks for (`viewer.take_open_request()`)
+//! and the save dialog the PDF export's 「위치」 asks for (`viewer.take_location_request()`).
 //! The app has one host of them for all its windows, [`FileDialogs`] (viewer.md 「여러 창」
 //! 대화상자): a window hands it what its viewer asked for after the viewer's frame, never inside
 //! it ([`take_ask`]), and the host shows one dialog at a time without waiting for it, so every
@@ -42,7 +42,7 @@ pub struct Rfd;
 impl System for Rfd {
     /// macOS picks a folder or a file in one dialog. The other desktops' dialogs pick a file
     /// or a folder, not both, so they pick a file: a PPTX file, or a folder's deck module,
-    /// which opens its folder (`App::open_path`).
+    /// which opens its folder (`viewer.open_path()`).
     fn open(&self, title: &str, filter: &str) -> Answer {
         let dialog = AsyncFileDialog::new().set_title(title);
         #[cfg(target_os = "macos")]

@@ -33,6 +33,7 @@ use crate::commands::ViewerCommands;
 use crate::components::{
     AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
 };
+use crate::hooks::AppHooks;
 use crate::keys::{
     VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_REPOSITORY,
     VIEWER_SETTINGS_A11Y_ANNOUNCE, VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
@@ -183,9 +184,11 @@ impl Viewer {
                             Section::Show => {
                                 intents.extend(self.show_rows(ui).into_iter().map(Intent::Show));
                             }
-                            Section::Fonts => self.font_rows(ui, &mut intents),
+                            Section::Fonts => self.core_ref().font_rows(ui, &mut intents),
                             Section::PdfExport => self.pdf_rows(ui, &mut intents),
-                            Section::Accessibility => self.accessibility_rows(ui, &mut intents),
+                            Section::Accessibility => {
+                                self.core_ref().accessibility_rows(ui, &mut intents)
+                            }
                             Section::About => self.about_card(ui, look, &mut intents),
                         });
                     });
@@ -233,22 +236,9 @@ impl Viewer {
                 intents.push(Intent::Language(language));
             }
         });
-        self.appearance_rows(ui, intents);
+        self.core_ref().appearance_rows(ui, intents);
         #[cfg(not(target_arch = "wasm32"))]
-        self.start_rows(ui, intents);
-    }
-
-    /// 「일반 › 개인 설정」: 「어둡게 모드 끄기」, the group both apps draw.
-    fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        if let Some(appearance) = AppearanceGroup::new(
-            &self.app.look,
-            &self.app.l10n,
-            self.slides.settings.appearance,
-        )
-        .show(ui)
-        {
-            intents.push(Intent::Appearance(appearance));
-        }
+        self.core_ref().start_rows(ui, intents);
     }
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.
@@ -257,7 +247,7 @@ impl Viewer {
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
             #[cfg(not(target_arch = "wasm32"))]
-            self.pdf_folder_row(ui, intents);
+            self.core_ref().pdf_folder_row(ui, intents);
             let mut hidden = self.slides.settings.pdf_hidden;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN))
                 .description(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION))
@@ -266,90 +256,7 @@ impl Viewer {
                 intents.push(Intent::PdfHidden(hidden));
             }
             #[cfg(not(target_arch = "wasm32"))]
-            self.pdf_open_row(ui, intents);
-        });
-    }
-
-    /// 「글꼴」: whether the fonts installed on the machine are read (desktop; the browser reads
-    /// none), then the font groups ([`crate::settings_fonts`]).
-    fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        // The installed fonts row stands first in the section's one group (desktop).
-        let mut installed: Option<bool> = None;
-        let first = |ui: &mut Ui| {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                use crate::keys::{
-                    VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
-                };
-
-                let mut on = self.slides.settings.installed_fonts;
-                SettingRow::new(self.app.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
-                    .description(
-                        self.app
-                            .l10n
-                            .text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION),
-                    )
-                    .checkbox(ui, &self.app.look, &mut on);
-                if on != self.slides.settings.installed_fonts {
-                    installed = Some(on);
-                }
-            }
-            #[cfg(target_arch = "wasm32")]
-            let _ = (ui, &mut installed);
-        };
-        let fonts = self.font_set_rows(ui, first);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(on) = installed {
-            intents.push(Intent::InstalledFonts(on));
-        }
-        intents.extend(fonts.into_iter().map(Intent::Fonts));
-    }
-
-    /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
-    /// transitions, and when the focus ring is drawn.
-    fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        SettingGroup::untitled().show(ui, |ui| {
-            let mut announce = self.slides.settings.announce;
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE))
-                .description(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION))
-                .checkbox(ui, look, &mut announce);
-            if announce != self.slides.settings.announce {
-                intents.push(Intent::Announce(announce));
-            }
-            let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
-            let options = vec![
-                (Motion::Play, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_PLAY)),
-                (
-                    Motion::Reduce,
-                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_REDUCE),
-                ),
-                (
-                    Motion::System,
-                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_SYSTEM),
-                ),
-            ];
-            let chosen = options
-                .iter()
-                .position(|(motion, _)| *motion == self.slides.settings.motion)
-                .unwrap_or(0);
-            let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION))
-                .show(ui, |ui| {
-                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
-                });
-            if let Some(motion) = picked {
-                intents.push(Intent::Motion(motion));
-            }
-            let mut focus = self.slides.settings.focus_always;
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS))
-                .description(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION))
-                .checkbox(ui, look, &mut focus);
-            if focus != self.slides.settings.focus_always {
-                intents.push(Intent::FocusAlways(focus));
-            }
+            self.core_ref().pdf_open_row(ui, intents);
         });
     }
 
@@ -459,6 +366,104 @@ impl Viewer {
                 Intent::OpenRepository => ctx.open_url(OpenUrl::new_tab(REPOSITORY)),
             }
         }
+    }
+}
+
+impl dyn AppHooks + '_ {
+    /// 「일반 › 개인 설정」: 「어둡게 모드 끄기」, the group both apps draw.
+    fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        if let Some(appearance) = AppearanceGroup::new(
+            &self.app().look,
+            &self.app().l10n,
+            self.app_settings().appearance(),
+        )
+        .show(ui)
+        {
+            intents.push(Intent::Appearance(appearance));
+        }
+    }
+
+    /// 「글꼴」: whether the fonts installed on the machine are read (desktop; the browser reads
+    /// none), then the font groups ([`crate::settings_fonts`]).
+    fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // The installed fonts row stands first in the section's one group (desktop).
+        let mut installed: Option<bool> = None;
+        let first = |ui: &mut Ui| {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                use crate::keys::{
+                    VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
+                };
+
+                let mut on = self.app_settings().installed_fonts();
+                SettingRow::new(self.app().l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
+                    .description(
+                        self.app()
+                            .l10n
+                            .text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION),
+                    )
+                    .checkbox(ui, &self.app().look, &mut on);
+                if on != self.app_settings().installed_fonts() {
+                    installed = Some(on);
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = (ui, &mut installed);
+        };
+        let fonts = self.app().font_set_rows(ui, first);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(on) = installed {
+            intents.push(Intent::InstalledFonts(on));
+        }
+        intents.extend(fonts.into_iter().map(Intent::Fonts));
+    }
+
+    /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
+    /// transitions, and when the focus ring is drawn.
+    fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let (look, l10n) = (&self.app().look, &self.app().l10n);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        SettingGroup::untitled().show(ui, |ui| {
+            let mut announce = self.app_settings().announce();
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE))
+                .description(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION))
+                .checkbox(ui, look, &mut announce);
+            if announce != self.app_settings().announce() {
+                intents.push(Intent::Announce(announce));
+            }
+            let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
+            let options = vec![
+                (Motion::Play, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_PLAY)),
+                (
+                    Motion::Reduce,
+                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_REDUCE),
+                ),
+                (
+                    Motion::System,
+                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_SYSTEM),
+                ),
+            ];
+            let chosen = options
+                .iter()
+                .position(|(motion, _)| *motion == self.app_settings().motion())
+                .unwrap_or(0);
+            let (_, picked) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION))
+                .show(ui, |ui| {
+                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                });
+            if let Some(motion) = picked {
+                intents.push(Intent::Motion(motion));
+            }
+            let mut focus = self.app_settings().focus_always();
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS))
+                .description(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION))
+                .checkbox(ui, look, &mut focus);
+            if focus != self.app_settings().focus_always() {
+                intents.push(Intent::FocusAlways(focus));
+            }
+        });
     }
 }
 
@@ -628,7 +633,7 @@ impl Licenses {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Viewer {
+impl dyn AppHooks + '_ {
     /// 「저장 위치」 (desktop): where the export dialog starts its location.
     fn pdf_folder_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         use crate::keys::{
@@ -637,7 +642,7 @@ impl Viewer {
             VIEWER_SETTINGS_PDF_FOLDER_LAST,
         };
 
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let (look, l10n) = (&self.app().look, &self.app().l10n);
         let name = l10n.text(VIEWER_SETTINGS_PDF_FOLDER);
         let options = vec![
             (PdfFolder::Last, l10n.text(VIEWER_SETTINGS_PDF_FOLDER_LAST)),
@@ -652,7 +657,7 @@ impl Viewer {
         ];
         let chosen = options
             .iter()
-            .position(|(folder, _)| *folder == self.slides.settings.pdf_folder)
+            .position(|(folder, _)| *folder == self.app_settings().pdf_folder())
             .unwrap_or(0);
         let (_, picked) = SettingRow::new(name.clone())
             .description(l10n.text(VIEWER_SETTINGS_PDF_FOLDER__DESCRIPTION))
@@ -668,13 +673,13 @@ impl Viewer {
     fn pdf_open_row(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         use crate::keys::VIEWER_SETTINGS_PDF_OPEN;
 
-        let mut open = self.slides.settings.pdf_open;
-        SettingRow::new(self.app.l10n.text(VIEWER_SETTINGS_PDF_OPEN)).checkbox(
+        let mut open = self.app_settings().pdf_open();
+        SettingRow::new(self.app().l10n.text(VIEWER_SETTINGS_PDF_OPEN)).checkbox(
             ui,
-            &self.app.look,
+            &self.app().look,
             &mut open,
         );
-        if open != self.slides.settings.pdf_open {
+        if open != self.app_settings().pdf_open() {
             intents.push(Intent::PdfOpen(open));
         }
     }
@@ -691,7 +696,7 @@ impl Viewer {
         use crate::settings::RECENT_COUNTS;
         use typecore_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
 
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
+        let (look, l10n) = (&self.app().look, &self.app().l10n);
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_START)).show(ui, |ui| {
             let name = l10n.text(VIEWER_SETTINGS_STARTUP);
             let options = vec![
@@ -704,7 +709,7 @@ impl Viewer {
                     l10n.text(VIEWER_SETTINGS_STARTUP_LAST),
                 ),
             ];
-            let chosen = usize::from(self.slides.settings.startup == Startup::LastPresentation);
+            let chosen = usize::from(self.app_settings().startup() == Startup::LastPresentation);
             let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
                 Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
             });
@@ -718,7 +723,7 @@ impl Viewer {
                 .collect();
             let chosen = RECENT_COUNTS
                 .iter()
-                .position(|count| *count == self.slides.settings.recent_count)
+                .position(|count| *count == self.app_settings().recent_count())
                 .unwrap_or(0);
             let (_, (picked, clear)) = SettingRow::new(name.clone())
                 .description(l10n.text(VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION))
@@ -739,11 +744,11 @@ impl Viewer {
             if clear {
                 intents.push(Intent::ClearRecent);
             }
-            let mut on = self.slides.settings.auto_apply;
+            let mut on = self.app_settings().auto_apply();
             SettingRow::new(l10n.text(VIEWER_SETTINGS_AUTO_APPLY))
                 .description(l10n.text(VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
                 .checkbox(ui, look, &mut on);
-            if on != self.slides.settings.auto_apply {
+            if on != self.app_settings().auto_apply() {
                 intents.push(Intent::AutoApply(on));
             }
         });
