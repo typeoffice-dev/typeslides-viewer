@@ -10,6 +10,7 @@ use egui::{Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::hosts::HostsCore;

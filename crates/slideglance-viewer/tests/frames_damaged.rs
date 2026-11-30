@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Key, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::refusal::RefusalCore;

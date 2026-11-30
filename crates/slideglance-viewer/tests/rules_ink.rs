@@ -4,6 +4,7 @@
 mod support;
 
 use egui::{Key, vec2};
+use slideglance_viewer::AppCore;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;

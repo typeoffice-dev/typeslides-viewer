@@ -13,6 +13,7 @@ use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use image::RgbaImage;
 use slideglance_doc::read_folder;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;

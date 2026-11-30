@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use egui::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_STATE_HIDDEN;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::{THUMBNAIL_WIDTH, resources};
 use support::{Framed, deck_in, framed, framed_unrun, scratch, settle, viewer_in};
 use typecore_l10n::{Args, Language, Localizer};

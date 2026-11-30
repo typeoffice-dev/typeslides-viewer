@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{Context, ViewportId};
 use slideglance_font::{AppFonts, DirectorySource};
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::app_data::{AppData, VIEWER};
 use slideglance_viewer::commands::{Command, commands};

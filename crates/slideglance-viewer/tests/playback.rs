@@ -27,6 +27,7 @@ use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::settings::SettingsCore;

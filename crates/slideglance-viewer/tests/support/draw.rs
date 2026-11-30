@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use egui::Rect;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;

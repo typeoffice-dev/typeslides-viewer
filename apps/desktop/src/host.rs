@@ -34,6 +34,7 @@ use eframe::egui::{
     Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, ViewportInfo,
 };
 use slideglance_font::{AppFonts, InstalledFonts};
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::dispatch::DispatchCore;
 #[cfg(target_os = "macos")]
