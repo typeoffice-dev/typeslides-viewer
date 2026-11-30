@@ -1,6 +1,6 @@
 //! A drag in edit mode: what it does, what it would leave where the pointer is, and the edit
 //! it hands back on release. A drag adds the pointer's movement to the answers read off the
-//! drawing (`crate::handle`) and the slide's layout (`crate::place`), and draws and builds
+//! drawing (`crate::handle`) and the page's layout (`crate::place`), and draws and builds
 //! nothing until it is released.
 
 use std::slice;

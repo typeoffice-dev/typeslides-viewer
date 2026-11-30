@@ -1,36 +1,22 @@
-//! The egui widget that draws a slide.
-//!
-//! One [`Canvas`] serves both modes: view mode draws the slide and reports the element whose
-//! box is under the pointer; edit mode draws the same picture from a drawing that also records
-//! each element's edit geometry, and adds the selection (presses picked by each element's
-//! outline under the hit rule, ⇧ and ⌘ presses, a drag rectangle, Tab, ⌘A), its turned boxes
-//! with their resize, rotation and adjust handles and a connector's ends, the picture of what a
-//! drag moves, stretches or turns, and the words being edited with their caret, selection and
-//! composition, the container, insertion line or cell a drop in the slide's layout would take
-//! ([`SlideLayout`], given with [`Canvas::layout`]), and turns pointer, key and input method
-//! events into [`Intent`]s it hands back
-//! to the caller, which changes the deck through its session. Both modes zoom by ⌘+, ⌘− and ⌘0
-//! and scroll a zoomed slide. A slide a build redrew is dropped from what the canvas keeps
-//! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every
-//! other slide is reused. A view-mode canvas drawn ahead ([`Canvas::ahead`]) and the screens
-//! around it ask for their pictures and the ones next to them, which threads draw off the UI
-//! frame ([`SlideCache::pump`], [`DrawSource`]) while the screen shows a picture of the slide
-//! at another size or nothing. Every answer is read off the drawing: boxes and edit geometry
-//! through `typecore_render::boxes`, words through `typecore_text::editing`, drops in
-//! a layout through `slideglance_layout::Laid`; the canvas
-//! measures nothing a second way. The widget has no panels, menus or toolbars: the viewer
-//! wraps view mode in its UI and the editor wraps edit mode in its own.
+//! A presentation's canvas: the shared canvas (`typecore_canvas::canvas::Canvas`) over the
+//! deck's slides ([`Canvas`], drawn by a [`SlideDrawer`] and kept in the [`SlideCache`]), the
+//! show's played slides ([`PlayedScene`], [`PlayedCache`]), the notes pane's notes
+//! ([`NotesCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the slide's
+//! reading order and layout, and the state a presentation keeps beside the canvas's own
+//! ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
+//! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every other
+//! slide is reused. Edit mode and its intents, the picture cache and its drawing threads are the
+//! shared canvas's, imported from `typecore_canvas`.
 //!
 //! # Embedding API
 //!
 //! An app that draws its own interface and shows slides in areas of it (`slideglance-embed`,
 //! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Canvas`], [`CanvasState`],
-//! [`CanvasOutput`], [`Mode`], [`Highlight`] and [`HighlightArea`], [`Overlay`] and
-//! [`OverlayStyle`] with [`HandleShape`], [`SlideTransform`], [`Zoom`], [`SlideCache`],
-//! [`DrawnSlide`] with its [`DrawnSlide::element_box`], [`DrawnSlide::element`] and
-//! [`DrawnSlide::element_at`], [`DrawnNotes`], and [`Playing`]. Edit mode ends at the
-//! [`Intent`]s it hands back: turning one into source patches for the session is the host's.
+//! [`SlideCache`], [`DrawnSlide`], [`DrawnNotes`], and [`Playing`], with the shared canvas's
+//! `CanvasOutput`, `Mode`, `Highlight`, `HighlightArea`, `Overlay`, `OverlayStyle`,
+//! `HandleShape`, `SlideTransform` and `Zoom` from `typecore_canvas`. Edit mode ends at the
+//! intents it hands back: turning one into source patches for the session is the host's.
 
 // The drawing threads share a build's deck, and the deck model nests deep enough that the
 // compiler checks it is `Send` and `Sync` past its default depth.

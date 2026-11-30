@@ -1,8 +1,8 @@
 //! Edit mode's state and the intents it hands back: which elements are selected, whose words
-//! are being edited, and what a press, a drag or a key asks the owner of the deck to do.
+//! are being edited, and what a press, a drag or a key asks the owner of the document to do.
 //!
-//! The canvas changes nothing of the deck. Every change is an [`Intent`] the caller turns into
-//! an edit through the session, and the slide it draws next is the one the session built.
+//! The canvas changes nothing of the document. Every change is an [`Intent`] the caller turns into
+//! an edit through the session, and the page it draws next is the one the session built.
 //! Every answer is read off the drawing ([`Answers`]): the element a press lands on by its
 //! outline under the hit rule (`crate::hit`), the handles from its edit geometry
 //! (`crate::handle`), the caret, the selection and the composition from the body of its words
@@ -11,7 +11,7 @@
 //! Two levels of element, as PowerPoint selects them: a press on a member of a group selects
 //! the group, and a press on a member of a group already selected (or holding a selected
 //! member) selects the member. Tab and ⇧Tab, ⌘A and a drag rectangle take the elements drawn
-//! on the slide itself (an [`ElementBox`] whose `top` is its own key), in the order they are
+//! on the page itself (an [`ElementBox`] whose `top` is its own key), in the order they are
 //! drawn, as PowerPoint's Tab walks its stacking order and its rectangle takes whole shapes. A
 //! Tab after a press on a member goes on from the group it is drawn in.
 //!
@@ -29,7 +29,7 @@
 //! words of one locked against text editing, or holding content kept as written, are not
 //! entered.
 //!
-//! Where the slide is laid out ([`Answers::layout`]), a drag of a layout item or over a layout
+//! Where the page is laid out ([`Answers::layout`]), a drag of a layout item or over a layout
 //! container is a drop in the layout (`crate::place`): the place among the container's
 //! children or the grid cell the layout answers, the item taken out to a free place past
 //! [`crate::LEAVE_REACH`] outside its container, and ⌘ held to place free over a container.

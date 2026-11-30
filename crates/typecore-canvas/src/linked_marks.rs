@@ -2,7 +2,7 @@
 //! over each line a run of it covers, from the top of its letters to their bottom and 2 px past
 //! its first and last letter, a bracket at each end of the run, and, while the caret stands in or
 //! beside the run, its label over it. Sizes are screen pixels at every zoom. The marks are drawn
-//! by the editor's overlay outside the slide's picture, so they change neither the letters nor
+//! by the editor's overlay outside the page's picture, so they change neither the letters nor
 //! the lines.
 
 use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};

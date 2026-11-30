@@ -47,7 +47,7 @@ pub enum CanvasError {
 impl fmt::Display for CanvasError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CanvasError::NoSlide(i) => write!(f, "the deck has no slide {}", i + 1),
+            CanvasError::NoSlide(i) => write!(f, "the document has no page {}", i + 1),
             CanvasError::Render(e) => write!(f, "{e}"),
             CanvasError::MissingFace(i) => {
                 write!(
@@ -60,8 +60,8 @@ impl fmt::Display for CanvasError {
             CanvasError::BadWidth(w) => {
                 write!(f, "a width is 1 to {MAX_PIXELS_SIDE} pixels, not {w}")
             }
-            CanvasError::NoSize => write!(f, "the slide has no size to draw at"),
-            CanvasError::Busy => write!(f, "too many slides wait to be drawn"),
+            CanvasError::NoSize => write!(f, "the page has no size to draw at"),
+            CanvasError::Busy => write!(f, "too many pages wait to be drawn"),
             CanvasError::Merge(e) => write!(f, "{e}"),
             CanvasError::Retouch(e) => write!(f, "{e}"),
             CanvasError::ImageTable => write!(f, "the drawing holds as many images as it can name"),

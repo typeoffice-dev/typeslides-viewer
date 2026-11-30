@@ -1,7 +1,7 @@
-//! The widget: a slide placed in the space it is given, its picture, the boxes a caller
+//! The widget: a page placed in the space it is given, its picture, the boxes a caller
 //! highlights, and in edit mode the selection, its handles, the caret and what a drag would
 //! do, with pointer and key input turned into [`Intent`]s. Both modes draw the same picture.
-//! View mode reports the element whose box is under the pointer; edit mode draws the slide
+//! View mode reports the element whose box is under the pointer; edit mode draws the page
 //! with its edit geometry and takes presses by each element's outline under the hit rule
 //! (`crate::hit`).
 
@@ -692,7 +692,7 @@ where
     }
 
     /// Draws the slide at a position `scene` plays instead of at rest: a slide show's slide
-    /// ([`crate::PlayedScene`]), drawn as the scene draws it.
+    /// (a presentation's show), drawn as the scene draws it.
     #[must_use]
     pub fn scene(mut self, scene: &'a dyn Scene<P, C>) -> Self {
         self.scene = Some(scene);
@@ -722,7 +722,7 @@ where
         self.index
     }
 
-    /// The slide's laid-out tree from the build `deck` came from ([`crate::slide_layout`]), which
+    /// The slide's laid-out tree from the build `deck` came from (the product's, as a presentation's `slide_layout`), which
     /// edit mode reads drops in a layout from and the elements whose composed words it fits
     /// again as the build will ([`SlideLayout::refits`]); without it every drag is a free move
     /// and composed words are drawn at their stated fit. A layout of another slide is not read.
@@ -755,10 +755,10 @@ where
     }
 
     /// In view mode, takes the slide's picture from what the cache's threads drew
-    /// ([`SlideCache::picture_ahead`]) instead of drawing it in this frame: until it lands
+    /// (`PageCache::picture_ahead_by`) instead of drawing it in this frame: until it lands
     /// the slide shows a picture of it at another size, or nothing
     /// ([`CanvasOutput::waiting`]). The host pumps the cache once a frame
-    /// ([`SlideCache::pump`]).
+    /// (`PageCache::pump_by`).
     #[must_use]
     pub fn ahead(mut self) -> Self {
         self.ahead = true;
@@ -767,7 +767,7 @@ where
 
     /// Whether this canvas takes its slide's picture from the cache's threads: a slide at
     /// rest, or a show's position at which the slide rests ([`Canvas::scene`]), while
-    /// drawing threads run ([`SlideCache::set_source`]). A position that moves is drawn in the
+    /// drawing threads run (`PageCache::set_source`). A position that moves is drawn in the
     /// frame from its layers; without threads (wasm32) a show draws in the frame as well, so
     /// it never shows a slide missing while a still frame draws it.
     fn rest_drawn_ahead(&self, state: &PageState<C>) -> bool {
@@ -1281,7 +1281,7 @@ where
 
     /// Whether a show's change between two slides ([`Scene::is_change`]) can play in a
     /// canvas of `rect` without a frame rasterising: every layer of it drawn. Where drawing
-    /// threads run ([`SlideCache::set_source`]) the layers it lacks are drawn there, and the
+    /// threads run (`PageCache::set_source`) the layers it lacks are drawn there, and the
     /// window is woken as they land; without them, and for any other position, it is ready,
     /// drawn in the frame that shows it.
     ///

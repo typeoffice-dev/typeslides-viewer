@@ -1,5 +1,5 @@
 //! How far an arrow key moves the selected elements, as PowerPoint moves them: one screen
-//! point at the scale the slide is drawn at, whatever the zoom, and further while a key is
+//! point at the scale the page is drawn at, whatever the zoom, and further while a key is
 //! held down (PowerPoint 16.114 moved a shape 1 pt at 100 %, 2 pt at 50 % and 0.5 pt at 200 % per press, ⌘ and ⌃ held alike).
 //!
 //! A press that follows the one before it within [`SERIES`] seconds counts on in one series:
@@ -8,7 +8,7 @@
 //! (measured in PowerPoint 16.114 at zoom 100: 36 presses 40 ms apart moved a shape 225 pt, which
 //! the top of 10 gives and 234 pt without it; six presses 100 to 130 ms apart moved 9 pt and six
 //! 140 ms or more apart mostly 6 pt, `testing/powerpoint-probes/nudge-series` in the builder).  ⌘ and ⌃
-//! move the same distance. With the deck's grid on, a press goes to the grid instead
+//! move the same distance. With the document's grid on, a press goes to the grid instead
 //! ([`crate::edit::Grid`]), ⌘ held alike (measured in PowerPoint 16.114).
 
 /// The most seconds between two presses of one series: between the 130 ms that ran on in every

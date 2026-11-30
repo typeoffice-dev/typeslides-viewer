@@ -1,18 +1,18 @@
-//! The slide drawn with the edits of words not built yet: the composition an input method
-//! holds, and the edits handed to the owner of the deck whose build has not come back
+//! The page drawn with the edits of words not built yet: the composition an input method
+//! holds, and the edits handed to the owner of the document whose build has not come back
 //! (`docs/design/viewer.md`, 「입력기 조합」).
 //!
-//! The drawing is the slide's own with each element whose words have such edits drawn again
+//! The drawing is the page's own with each element whose words have such edits drawn again
 //! alone (`PageDrawer::compose`) and put where its group stands
 //! (`typecore_render::merge::put_element`); every answer edit mode reads (the caret, the
-//! composition's underline, a press, a move) comes from it. Its picture is the slide's picture
+//! composition's underline, a press, a move) comes from it. Its picture is the page's picture
 //! with the pixels of the box those elements reach, before and after the edits, rastered
 //! again from it on the same pixel grid, and laid over the picture: the box holds the
 //! background and every element drawn there, so the words before the edits do not show
 //! through.
 //!
-//! One composition event: one body laid out, one element drawn and outlined, the slide's
-//! drawing list copied with the element put in it (a walk over the slide's items, none of them
+//! One composition event: one body laid out, one element drawn and outlined, the page's
+//! drawing list copied with the element put in it (a walk over the page's items, none of them
 //! drawn or outlined again), and the pixels the key changed rastered again. Drawn with the
 //! options edit mode passes (`DeckFonts::edit_options`), the body is laid out through the font
 //! chain's memo: only the lines the key changed are laid out and only their runs measured, the
@@ -20,21 +20,21 @@
 //! larger than what is shown) from the items that reach it; an event after it, on the same box,
 //! rasters only the rows from the box's top to the last row where its drawing differs from the
 //! one the box's texture holds, with the items that can draw in the rows it changed, and lays
-//! those rows over the texture ([`band`]). The deck, the session and every other slide are not
+//! those rows over the texture ([`band`]). The document, the session and every other page are not
 //! touched.
 //!
 //! A picture retouched by its owner ([`EditState::retouch`]: the pixels a drag of its
-//! corrections shows) is drawn the same way: the slide's drawing with that element's pictures
+//! corrections shows) is drawn the same way: the page's drawing with that element's pictures
 //! drawn from the owner's pixels ([`PageDrawing::with_image`]), and the box the element reaches
-//! rastered again and laid over the picture. One drag value: one copy of the shown slide's
-//! drawing, one raster of that box, one texture upload; the deck and the session are not
+//! rastered again and laid over the picture. One drag value: one copy of the shown page's
+//! drawing, one raster of that box, one texture upload; the document and the session are not
 //! touched. The box is rastered with an image cache of its own ([`RETOUCH_IMAGE_BYTES`]), so
-//! the pixels of the drag's steps, each new, take nothing from the cache of the deck's pictures.
+//! the pixels of the drag's steps, each new, take nothing from the cache of the document's pictures.
 //!
 //! Bound: one drawing and one picture of a box (its texture, no pixels kept besides), for the
-//! slide shown, and while a picture is retouched the images its box drew, at most
+//! page shown, and while a picture is retouched the images its box drew, at most
 //! [`RETOUCH_IMAGE_BYTES`]; all are dropped when no edit is left. The texture is rastered whole again when
-//! the slide is drawn again (a build landed, its faces changed), or the box, the picture's size
+//! the page is drawn again (a build landed, its faces changed), or the box, the picture's size
 //! or its scale change.
 
 use std::ops::Range;

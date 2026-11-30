@@ -1,4 +1,4 @@
-//! The part of the composed box a composition key changes: where two drawings of the slide
+//! The part of the composed box a composition key changes: where two drawings of the page
 //! differ, and the items of a drawing that can draw there.
 //!
 //! The box's picture is rastered with its own transform from the box's top left corner. The

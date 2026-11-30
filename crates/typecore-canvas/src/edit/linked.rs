@@ -1,6 +1,6 @@
 //! Linked text in edit mode (components-ui.md 「연결된 글자 표시」): words an element receives
-//! from a document variable, a data read or the deck structure rather than from the slide.
-//! The owner of the deck says where they are ([`EditState::linked`]); the caret steps over a
+//! from a document variable, a data read or the document structure rather than from the page.
+//! The owner of the document says where they are ([`EditState::linked`]); the caret steps over a
 //! run of them as one piece, a click inside one puts the caret at its nearer edge, and a
 //! deletion that reaches into one takes the whole run, which the owner then refuses with its
 //! reason. The overlay marks each run ([`crate::Overlay::linked`]).
