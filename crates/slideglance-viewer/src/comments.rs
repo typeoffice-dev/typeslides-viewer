@@ -34,7 +34,7 @@ impl Viewer {
         let env = PanelEnv {
             look: &self.look,
             l10n: &self.l10n,
-            form: self.form,
+            form: self.window_form.form(),
             waits: &self.font_downloads,
         };
         let Some(answer) = comments_pane(layout, shown, &mut self.deck_view, &env) else {

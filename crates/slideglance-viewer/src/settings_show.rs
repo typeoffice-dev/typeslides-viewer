@@ -121,7 +121,7 @@ impl Viewer {
             let size = s
                 .show_bars
                 .size
-                .unwrap_or(BarSize::default_for(self.touch_input));
+                .unwrap_or(BarSize::default_for(self.window_form.touch_input()));
             let (_, picked) = SettingRow::new(name.clone())
                 .description(l10n.text(VIEWER_SETTINGS_BAR_SIZE__DESCRIPTION))
                 .show(ui, |ui| {

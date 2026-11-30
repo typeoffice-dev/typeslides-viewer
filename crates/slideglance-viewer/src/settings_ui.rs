@@ -168,7 +168,7 @@ impl Viewer {
             // The narrow layout has no room for the menu beside the page: the menu is a page of
             // its own across the window, and a section's page names its way back in a
             // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
-            let narrow = self.form.narrow();
+            let narrow = self.window_form.form().narrow();
             if narrow && self.settings_menu_page {
                 if let Some(answer) = layout.body(Surface::Menu, |ui| menu.show(ui)) {
                     intents.push(menu_intent(answer));

@@ -137,7 +137,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use typecore_look::style::apply_theme;
 
-use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
+use egui::{Context, Rect, Theme, Ui};
 use slideglance_canvas::{CanvasState, Skipped};
 use slideglance_doc::folder_faces_changed;
 #[cfg(not(target_arch = "wasm32"))]
@@ -151,6 +151,7 @@ use slideglance_panels::{DeckView, Panel, shown_in_show};
 use slideglance_pdf::PdfOutput;
 pub use slideglance_pptx::Written;
 use slideglance_session::LinkedFolder;
+use typecore_app::form::FormState;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::jobs::wake_window;
 use typecore_canvas::CanvasError;
@@ -158,7 +159,6 @@ use typecore_canvas::Zoom;
 use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use typecore_look::Look;
-use typecore_look::form::Form;
 use typecore_look::gesture::{DoublePressReader, SwipeReader};
 use typecore_look::wheel::WheelPager;
 use typecore_look::widgets::{MessageKind, focus_ring};
@@ -498,21 +498,12 @@ pub struct Viewer {
     restart_notice: bool,
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
-    /// Whether the main input is touch (viewer.md 「너비 등급과 터치 배치」 입력 종류).
-    touch_input: bool,
     /// Whether the device has a pointer (a mouse, a trackpad or a pen) next to touch
     /// ([`Viewer::set_pointer_device`]); the settings that only a pointer uses show only then.
     pointer_device: bool,
-    /// The size the orientation and the phone class are read from, where it is not the
-    /// window's ([`Viewer::set_layout_size`]).
-    layout_size: Option<Vec2>,
-    /// The window's height this frame, which the keyboard shortens.
-    window_height: f32,
-    /// The window's form this frame ([`Viewer::form`]), read once it was read
-    /// (`form_read`), and the click duration egui had for a pointer.
-    form: Form,
-    form_read: bool,
-    pointer_click_duration: f64,
+    /// The window's form: the input kind, the sizes it is read from, and the form this frame
+    /// ([`Viewer::form`]).
+    window_form: FormState,
     /// Whether the phone's slide list drawer and notes sheet are open.
     drawer_open: bool,
     notes_sheet_open: bool,
@@ -654,13 +645,8 @@ impl Default for Viewer {
             restart_notice: false,
             system_languages: Vec::new(),
             system_motion: None,
-            touch_input: false,
             pointer_device: true,
-            layout_size: None,
-            window_height: 0.0,
-            form: Form::default(),
-            form_read: false,
-            pointer_click_duration: InputOptions::default().max_click_duration,
+            window_form: FormState::default(),
             drawer_open: false,
             notes_sheet_open: false,
             find_bar: false,
