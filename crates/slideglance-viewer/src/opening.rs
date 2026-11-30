@@ -89,7 +89,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
             });
         }
         Err(e) if pptx => {
-            return Err(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
+            return Err(OpenRefusal::from(SlidesRefusal::UnreadablePptx {
                 reason: reason::pptx_error(&PptxError::Io(e)),
             }));
         }
@@ -104,12 +104,14 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         // A folder that cannot be read is told as such, not as a folder without the module.
         return match std::fs::metadata(path.join(ENTRY)) {
             Ok(entry) if entry.is_file() => Ok(Target::Folder(path.to_path_buf())),
-            Ok(_) => Err(OpenRefusal::Product(
-                SlidesRefusal::NotAPresentationFolder { name: name() },
-            )),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(OpenRefusal::Product(
-                SlidesRefusal::NotAPresentationFolder { name: name() },
-            )),
+            Ok(_) => Err(OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
+                name: name(),
+            })),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
+                    name: name(),
+                }))
+            }
             Err(_) => Err(OpenRefusal::UnreadableFolder { name: name() }),
         };
     }
@@ -121,7 +123,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
     {
         return Ok(Target::Folder(folder.to_path_buf()));
     }
-    Err(OpenRefusal::Product(SlidesRefusal::NotAPresentation {
+    Err(OpenRefusal::from(SlidesRefusal::NotAPresentation {
         name: path.file_name().map_or_else(String::new, shown),
     }))
 }
@@ -481,8 +483,11 @@ mod tests {
         let other = dir.join("deck.docx");
         std::fs::write(&other, b"document").unwrap();
         assert!(matches!(
-            target(&other),
-            Err(OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. }))
+            target(&other)
+                .err()
+                .as_ref()
+                .and_then(OpenRefusal::product::<SlidesRefusal>),
+            Some(SlidesRefusal::NotAPresentation { .. })
         ));
         std::fs::remove_dir_all(&dir).unwrap();
     }

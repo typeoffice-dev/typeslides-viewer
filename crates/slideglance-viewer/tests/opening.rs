@@ -99,7 +99,7 @@ fn a_folder_without_the_deck_module_is_refused_and_the_shown_one_stays() {
     let refusal = v.open_refusal().expect("the folder is refused");
     assert_eq!(
         refusal,
-        &OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder {
+        &OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
             name: "자료".into()
         })
     );
@@ -176,7 +176,7 @@ fn a_pptx_that_does_not_import_is_refused_with_its_reason() {
     let refusal = v.open_refusal().expect("the file is refused");
     assert_eq!(
         refusal,
-        &OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
+        &OpenRefusal::from(SlidesRefusal::UnreadablePptx {
             reason: reason::pptx_error(&PptxError::Zip("x".into()))
         })
     );
@@ -210,7 +210,7 @@ fn each_import_failure_names_its_kind() {
             "The file is not a PPTX file or it is damaged.",
         ),
     ] {
-        let refusal = OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
+        let refusal = OpenRefusal::from(SlidesRefusal::UnreadablePptx {
             reason: reason::doc_error(&error),
         });
         let text = l10n.message(&refusal.message());
@@ -235,7 +235,7 @@ fn a_file_that_is_no_presentation_is_refused() {
     let refusal = v.open_refusal().unwrap();
     assert_eq!(
         refusal,
-        &OpenRefusal::Product(SlidesRefusal::NotAPresentation {
+        &OpenRefusal::from(SlidesRefusal::NotAPresentation {
             name: "매출.xlsx".into()
         })
     );
@@ -382,8 +382,9 @@ fn a_folder_or_file_dropped_on_the_window_opens() {
     std::fs::write(&sheet, b"x").unwrap();
     drop_frame(&ctx, &mut v, vec![sheet]);
     assert!(matches!(
-        v.open_refusal(),
-        Some(OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. }))
+        v.open_refusal()
+            .and_then(OpenRefusal::product::<SlidesRefusal>),
+        Some(SlidesRefusal::NotAPresentation { .. })
     ));
     assert_eq!(v.opened(), Some((file.as_path(), PPTX)));
 }
@@ -823,7 +824,7 @@ fn a_decomposed_file_name_is_shown_composed() {
     assert!(!web.open_bytes(&decomposed("가나 보고서.txt"), b"text".to_vec(), None));
     assert_eq!(
         web.open_refusal(),
-        Some(&OpenRefusal::Product(SlidesRefusal::NotAPresentation {
+        Some(&OpenRefusal::from(SlidesRefusal::NotAPresentation {
             name: "가나 보고서.txt".into()
         }))
     );

@@ -92,8 +92,8 @@ fn a_pptx_the_import_refuses_gets_the_desktops_bar_and_its_button_asks_for_the_f
     let refusal = v.open_refusal().expect("the package is refused").clone();
     assert!(
         matches!(
-            refusal,
-            OpenRefusal::Product(SlidesRefusal::UnreadablePptx { .. })
+            refusal.product::<SlidesRefusal>(),
+            Some(SlidesRefusal::UnreadablePptx { .. })
         ),
         "{refusal:?}"
     );
@@ -118,7 +118,7 @@ fn a_file_that_is_no_pptx_is_refused_by_its_name() {
     assert!(v.session().is_none());
     assert_eq!(
         v.open_refusal(),
-        Some(&OpenRefusal::Product(SlidesRefusal::NotAPresentation {
+        Some(&OpenRefusal::from(SlidesRefusal::NotAPresentation {
             name: "notes.txt".into()
         }))
     );
@@ -137,11 +137,9 @@ fn a_folder_opens_only_with_its_deck_module() {
     assert!(!v.open_files("사진", without, Some(app())));
     assert_eq!(
         v.open_refusal(),
-        Some(&OpenRefusal::Product(
-            SlidesRefusal::NotAPresentationFolder {
-                name: "사진".into()
-            }
-        ))
+        Some(&OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
+            name: "사진".into()
+        }))
     );
     assert_eq!(bar_button(&v), Some(keys::VIEWER_OPEN_OTHER_FOLDER));
     v.bar_pressed(&ctx, BarOutcome::Action(BarCommand::OpenAgain));
