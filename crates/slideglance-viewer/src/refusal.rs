@@ -35,6 +35,7 @@ use crate::AppCore;
 use crate::hooks::AppHooks;
 use crate::recent::{RecentKind, presentation_name, shown_name};
 use crate::stepped::Opened;
+use crate::texts::AppTexts;
 use crate::unlocking::LockedFrom;
 use crate::unlocking::UnlockingCore;
 use crate::{READ_LIMITS, keys};
@@ -118,13 +119,13 @@ impl OpenRefusal {
 
     /// The sentence of the error bar.
     #[must_use]
-    pub fn message(&self) -> Message {
+    pub fn message(&self, texts: &AppTexts) -> Message {
         match self {
             OpenRefusal::Product(refusal) => refusal.message(),
             OpenRefusal::NotFound { name, listed, .. } => Message::new(
                 match listed {
-                    true => keys::VIEWER_OPEN_NOT_FOUND_LISTED,
-                    false => keys::VIEWER_OPEN_NOT_FOUND,
+                    true => texts.open_not_found_listed,
+                    false => texts.open_not_found,
                 },
                 Args::new().text("name", name),
             ),

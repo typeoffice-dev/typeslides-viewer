@@ -27,6 +27,7 @@ use egui::{Context, Key, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_viewer::AppCore;
+use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::refusal::RefusalCore;
@@ -292,7 +293,7 @@ fn a_presentation_from_before_powerpoint_97_is_refused_with_its_reason() {
         .viewer
         .open_refusal()
         .expect("the refusal")
-        .message();
+        .message(&SLIDES_TEXTS);
     assert_eq!(
         h.state().viewer.bar().map(|bar| bar.kind),
         Some(MessageKind::Error)

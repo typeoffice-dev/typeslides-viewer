@@ -20,12 +20,11 @@ use typecore_look::widgets::{ReportRow, ReportSection};
 
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_HINT, VIEWER_FONTS_INSTALLED_ROW, VIEWER_FONTS_INSTALLED_TITLE,
-    VIEWER_FONTS_NOT_DRAWN, VIEWER_FONTS_REPLACEMENT_ROW, VIEWER_FONTS_SLIDES,
-    VIEWER_FONTS_SUBSTITUTED_HINT, VIEWER_FONTS_SUBSTITUTED_TITLE, VIEWER_FONTS_UNREAD_BARE,
+    VIEWER_FONTS_NOT_DRAWN, VIEWER_FONTS_REPLACEMENT_ROW, VIEWER_FONTS_UNREAD_BARE,
     VIEWER_FONTS_UNREAD_COMPRESSED, VIEWER_FONTS_UNREAD_HINT, VIEWER_FONTS_UNREAD_MALFORMED,
-    VIEWER_FONTS_UNREAD_MISSING, VIEWER_FONTS_UNREAD_NOT_A_FONT, VIEWER_FONTS_UNREAD_NOT_ENABLED,
-    VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE, VIEWER_PDF_INSTALLED,
+    VIEWER_FONTS_UNREAD_NOT_A_FONT, VIEWER_FONTS_UNREAD_ROW,
 };
+use crate::texts::AppTexts;
 
 /// A font the presentation supplies that was not read: its name and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,7 +75,7 @@ impl FontReport {
     /// The popover's sections in the UI language of `l10n`: the families drawn in another
     /// face, then the fonts not read, each only when it has a row.
     #[must_use]
-    pub fn sections(&self, l10n: &Localizer) -> Vec<ReportSection> {
+    pub fn sections(&self, l10n: &Localizer, texts: &AppTexts) -> Vec<ReportSection> {
         let mut sections = Vec::new();
         if !self.substituted.is_empty() {
             let rows =
@@ -91,7 +90,7 @@ impl FontReport {
                             name: family.requested.clone(),
                             detail: Some(
                                 l10n.text_with(
-                                    VIEWER_FONTS_SLIDES,
+                                    texts.fonts_slides,
                                     &Args::new()
                                         .text("slides", &slides)
                                         .number("count", family.slides.len() as f64),
@@ -108,9 +107,9 @@ impl FontReport {
                     })
                     .collect();
             sections.push(ReportSection {
-                title: l10n.text(VIEWER_FONTS_SUBSTITUTED_TITLE),
+                title: l10n.text(texts.fonts_substituted_title),
                 rows,
-                hint: Some(l10n.text(VIEWER_FONTS_SUBSTITUTED_HINT)),
+                hint: Some(l10n.text(texts.fonts_substituted_hint)),
             });
         }
         if !self.unread.is_empty() {
@@ -118,7 +117,7 @@ impl FontReport {
                 .unread
                 .iter()
                 .map(|font| {
-                    let reason = l10n.text(reason_key(font.reason));
+                    let reason = l10n.text(reason_key(font.reason, texts));
                     ReportRow {
                         name: font.name.clone(),
                         label: l10n.text_with(
@@ -133,7 +132,7 @@ impl FontReport {
                 })
                 .collect();
             sections.push(ReportSection {
-                title: l10n.text(VIEWER_FONTS_UNREAD_TITLE),
+                title: l10n.text(texts.fonts_unread_title),
                 rows,
                 hint: Some(l10n.text(VIEWER_FONTS_UNREAD_HINT)),
             });
@@ -147,7 +146,7 @@ impl FontReport {
     /// installed on this computer that laid out slides, the slides and the font. The export is
     /// not held back by them.
     #[must_use]
-    pub fn export_warnings(&self, l10n: &Localizer) -> Vec<ScreenText> {
+    pub fn export_warnings(&self, l10n: &Localizer, texts: &AppTexts) -> Vec<ScreenText> {
         self.installed
             .iter()
             .map(|family| {
@@ -158,7 +157,7 @@ impl FontReport {
                     .collect::<Vec<_>>()
                     .join(" · ");
                 l10n.text_with(
-                    VIEWER_PDF_INSTALLED,
+                    texts.pdf_installed,
                     &Args::new()
                         .text("slides", slides)
                         .number("count", family.slides.len() as f64)
@@ -172,13 +171,13 @@ impl FontReport {
     /// family with the slides drawn in it (the installed face after an arrow when its family
     /// is not the one named) and the hint.
     #[must_use]
-    pub fn installed_sections(&self, l10n: &Localizer) -> Vec<ReportSection> {
+    pub fn installed_sections(&self, l10n: &Localizer, texts: &AppTexts) -> Vec<ReportSection> {
         let rows = self
             .installed
             .iter()
             .map(|family| {
                 let slides = l10n.text_with(
-                    VIEWER_FONTS_SLIDES,
+                    texts.fonts_slides,
                     &Args::new()
                         .text("slides", slide_list(&family.slides))
                         .number("count", family.slides.len() as f64),
@@ -224,13 +223,13 @@ fn slide_list(slides: &[usize]) -> String {
 }
 
 /// The sentence saying why a font was not read.
-fn reason_key(reason: UnreadReason) -> Key {
+fn reason_key(reason: UnreadReason, texts: &AppTexts) -> Key {
     match reason {
-        UnreadReason::Missing => VIEWER_FONTS_UNREAD_MISSING,
+        UnreadReason::Missing => texts.fonts_unread_missing,
         UnreadReason::Compressed => VIEWER_FONTS_UNREAD_COMPRESSED,
         UnreadReason::Malformed => VIEWER_FONTS_UNREAD_MALFORMED,
         UnreadReason::NotAFont => VIEWER_FONTS_UNREAD_NOT_A_FONT,
-        UnreadReason::NotEnabled => VIEWER_FONTS_UNREAD_NOT_ENABLED,
+        UnreadReason::NotEnabled => texts.fonts_unread_not_enabled,
         UnreadReason::Bare => VIEWER_FONTS_UNREAD_BARE,
     }
 }

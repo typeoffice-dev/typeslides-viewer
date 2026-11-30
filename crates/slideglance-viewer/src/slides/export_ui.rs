@@ -43,7 +43,10 @@ impl Viewer {
             .app
             .shown()
             .and_then(|s| combination_name(self.app.l10n(), s.variants(), s.variant()));
-        let installed = self.app.font_report().export_warnings(self.app.l10n());
+        let installed = self
+            .app
+            .font_report()
+            .export_warnings(self.app.l10n(), &crate::SLIDES_TEXTS);
         let (dialogs, look, l10n) = self.app.dialogs_with_look();
         let product = self.slides.dialog.as_ref();
         let mut locate = None;

@@ -25,6 +25,7 @@ use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_session::SlidesSession;
 use slideglance_viewer::AppCore;
+use slideglance_viewer::SLIDES_TEXTS;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{
@@ -945,7 +946,10 @@ fn memory(bytes: Vec<u8>) -> PackageOrigin {
 /// the file's `name` taken as what a user wrote. Neither names a part of the package or a
 /// number of bytes.
 fn shown(v: &Viewer, name: &str) -> (String, String) {
-    let why = &v.open_refusal().expect("the package is refused").message();
+    let why = &v
+        .open_refusal()
+        .expect("the package is refused")
+        .message(&SLIDES_TEXTS);
     let (english, korean) = (
         copy_checked(Language::English, why, &[name]),
         copy_checked(Language::Korean, why, &[name]),

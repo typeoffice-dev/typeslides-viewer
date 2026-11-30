@@ -29,6 +29,7 @@ use crate::font_fetch::{FontDownloads, fetch_reason};
 use crate::hooks::AppHooks;
 use crate::hosts::ViewerDialog;
 use crate::keys;
+use crate::texts::AppTexts;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::font_fetch::FontTransport;
 use typecore_app::font_fetch::{FetchFailure, FontPlace};
@@ -263,14 +264,18 @@ pub(crate) fn fonts_spec(l10n: &Localizer, export: bool) -> DialogSpec {
 
 /// The question's body: which slides need which group and where it is downloaded from, and
 /// what starting without it shows.
-pub(crate) fn fonts_body(ui: &mut Ui, l10n: &Localizer, missing: &[(WaitingGroup, FontPlace)]) {
+pub(crate) fn fonts_body(
+    ui: &mut Ui,
+    (l10n, texts): (&Localizer, &AppTexts),
+    missing: &[(WaitingGroup, FontPlace)],
+) {
     let mut slides: Vec<usize> = Vec::new();
     for (group, place) in missing {
         // The sentence names the place; the address stands on a line of its own under it.
         let args = group_args(&group.group, group.bytes, place_summary(place))
             .text("slides", slide_numbers(&group.slides))
             .number("count", group.slides.len() as f64);
-        ui.add(Label::new(l10n.text_with(keys::VIEWER_FONTS_CONFIRM_MESSAGE, &args)).wrap());
+        ui.add(Label::new(l10n.text_with(texts.fonts_confirm_message, &args)).wrap());
         let addresses = Args::new().text("addresses", place.bases().join("\n"));
         ui.add(
             Label::new(l10n.text_with(keys::VIEWER_FONTS_CONFIRM_ADDRESSES, &addresses))
@@ -308,7 +313,7 @@ pub(crate) fn asks_for_fonts(downloads: &FontDownloads, error: Option<&CanvasErr
 /// response and whether 「받기」 was pressed.
 pub(crate) fn waiting_card(
     ui: &mut Ui,
-    (look, l10n): (&Look, &Localizer),
+    (look, l10n, texts): (&Look, &Localizer, &AppTexts),
     (downloads, problem): (&FontDownloads, Option<&Message>),
     (rect, index, groups): (Rect, usize, &[String]),
     offer: bool,
@@ -323,14 +328,14 @@ pub(crate) fn waiting_card(
         match problem {
             Some(_) if missing.is_empty() => FailedPage::new(
                 look,
-                l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
+                l10n.text_with(texts.fonts_missing_title, &number),
                 l10n.text(VIEWER_REASON_SLIDE_WAITING),
                 rect,
             ),
             _ => FailedPage::new(
                 look,
                 l10n.text(keys::VIEWER_FONTS_DOWNLOADING_TITLE),
-                l10n.text_with(keys::VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
+                l10n.text_with(texts.fonts_downloading_title_hint, &number),
                 rect,
             ),
         }
@@ -345,7 +350,7 @@ pub(crate) fn waiting_card(
         .number("number", (index + 1) as f64);
         let card = FailedPage::new(
             look,
-            l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
+            l10n.text_with(texts.fonts_missing_title, &number),
             l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE__HINT, &args),
             rect,
         )
@@ -552,7 +557,7 @@ pub trait FontsUiCore: AppHooks {
         let app = self.app();
         let (response, pressed) = waiting_card(
             ui,
-            (&app.look, &app.l10n),
+            (&app.look, &app.l10n, app.texts),
             (&app.font_downloads, app.fonts_problem.as_ref()),
             (rect, index, groups),
             offer,
@@ -595,12 +600,12 @@ pub trait FontsUiCore: AppHooks {
             .collect();
         let export = after == SharedCommand::Core(CoreCommand::ExportPdf);
         let app = self.app_mut();
-        let (look, l10n) = (&app.look, &app.l10n);
+        let (look, l10n, texts) = (&app.look, &app.l10n, app.texts);
         let outcome = app.hosts.dialogs.show(
             ctx,
             look,
             |_| fonts_spec(l10n, export),
-            |_, ui| fonts_body(ui, l10n, &missing),
+            |_, ui| fonts_body(ui, (l10n, texts), &missing),
         );
         match outcome {
             Some(DialogOutcome::Pressed(_, 1)) => self.answer_fonts(ctx, after, FontChoice::Anyway),

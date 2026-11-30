@@ -165,7 +165,7 @@ impl App {
         if anchor.clicked() {
             self.hosts.popovers.toggle(StatusPopover::Installed);
         }
-        let sections = self.font_report.installed_sections(&self.l10n);
+        let sections = self.font_report.installed_sections(&self.l10n, self.texts);
         let link = self.l10n.text(keys::VIEWER_FONTS_INSTALLED_TURN_OFF);
         let look = &self.look;
         let frame = report_frame(colors_of(&anchor.ctx));
@@ -213,7 +213,7 @@ impl App {
         if anchor.clicked() {
             self.hosts.popovers.toggle(StatusPopover::Fonts);
         }
-        let sections = self.font_report.sections(&self.l10n);
+        let sections = self.font_report.sections(&self.l10n, self.texts);
         let look = &self.look;
         let frame = report_frame(colors_of(&anchor.ctx));
         self.hosts

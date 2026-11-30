@@ -64,7 +64,7 @@ impl App {
                 kind: MessageKind::Error,
                 message: Message::new(
                     keys::VIEWER_PDF_FAILURE,
-                    Args::new().text("reason", cause_text(&self.l10n, &failed.cause)),
+                    Args::new().text("reason", cause_text(&self.l10n, self.texts, &failed.cause)),
                 ),
                 actions: vec![(keys::VIEWER_PDF_RETRY, ExportBarAction::Retry)],
             }),
