@@ -55,24 +55,29 @@ use typecore_l10n::Language;
 #[cfg(target_os = "macos")]
 use typecore_l10n::Message;
 
-use typecore_desktop::colour;
-use typecore_desktop::dialogs::{Answered, FileDialogs, Rfd, take_ask};
-use typecore_desktop::fonts::{FontWatch, desktop_fonts};
+use crate::colour;
+use crate::dialogs::{Answered, FileDialogs, Rfd, take_ask};
+use crate::fonts::{FontWatch, desktop_fonts};
 #[cfg(target_os = "macos")]
-use typecore_desktop::menu::{ListedWindow, MenuBar, MenuChoice};
-use typecore_desktop::motion::SystemMotion;
+use crate::menu::{ListedWindow, MenuBar, MenuChoice};
+use crate::motion::SystemMotion;
 
-/// What a window's app answers the host beside the app's own hooks.
-pub trait DesktopProduct: AppHooks + Default + Sized + 'static {
+/// What a product gives the host beside its windows' apps: the app every window holds, which
+/// answers the app's own hooks, and what the host asks of it besides. The product implements it
+/// on a type of its own.
+pub trait DesktopProduct: 'static {
+    /// A window's app.
+    type App: AppHooks + Default + 'static;
+
     /// The product's settings, which every window shares: a window that changed them has the
     /// others read them again.
     type Settings: Clone + Debug + Default + PartialEq;
 
-    /// The settings the app holds.
-    fn settings(&self) -> &Self::Settings;
+    /// The settings `app` holds.
+    fn settings(app: &Self::App) -> &Self::Settings;
 
-    /// Whether the settings ask for the fonts installed on the machine.
-    fn installed_fonts_wanted(&self) -> bool;
+    /// Whether `app`'s settings ask for the fonts installed on the machine.
+    fn installed_fonts_wanted(app: &Self::App) -> bool;
 
     /// The decoded pictures every window shares.
     type Images;
@@ -80,22 +85,25 @@ pub trait DesktopProduct: AppHooks + Default + Sized + 'static {
     /// The app's shared pictures, made once for all its windows.
     fn images() -> Self::Images;
 
-    /// Shares the app's decoded pictures, which every window holds once.
-    fn share_images(&mut self, images: Arc<Self::Images>);
+    /// Shares the app's decoded pictures with `app`, which every window holds once.
+    fn share_images(app: &mut Self::App, images: Arc<Self::Images>);
 
-    /// The system's click counts of the presses since the last frame.
-    fn press_counts(&mut self, counts: Vec<u32>);
+    /// The system's click counts of the presses on `app`'s window since the last frame.
+    fn press_counts(app: &mut Self::App, counts: Vec<u32>);
 
-    /// Whether the app follows the pointer's whole path (drawing), which the system then reports.
-    fn follows_pointer_path(&self) -> bool;
+    /// Whether `app` follows the pointer's whole path (drawing), which the system then reports.
+    fn follows_pointer_path(app: &Self::App) -> bool;
 
-    /// Reads the settings, the language and the recent list again from the app data: another
-    /// window changed them.
-    fn reread_app_data(&mut self);
+    /// Has `app` read the settings, the language and the recent list again from the app data:
+    /// another window changed them.
+    fn reread_app_data(app: &mut Self::App);
 
     /// Fonts were installed on the machine or removed from it.
-    fn installed_fonts_changed(&mut self);
+    fn installed_fonts_changed(app: &mut Self::App);
 }
+
+/// The command of a product's app.
+type CommandOf<P> = <<P as DesktopProduct>::App as AppHooks>::Command;
 
 thread_local! {
     /// The app's windows, on the UI thread that runs every window's frame.
@@ -135,14 +143,14 @@ enum Asked<C> {
 /// One window.
 struct Window<P: DesktopProduct> {
     id: ViewportId,
-    app: P,
+    app: P::App,
     /// The title last given to the window.
     title: String,
     places: WindowTracker,
     /// The place it opened at, given to egui unchanged each frame.
     builder: ViewportBuilder,
     /// The menu bar's choices waiting for the window's frame.
-    asked: Vec<Asked<P::Command>>,
+    asked: Vec<Asked<CommandOf<P>>>,
     /// The window the presentation this one opens for was chosen in, until it opens: a refusal
     /// is shown there and this window closes.
     chosen_in: Option<ViewportId>,
@@ -157,16 +165,16 @@ struct Shared<S> {
 }
 
 impl<S: Clone + PartialEq> Shared<S> {
-    fn of<P: DesktopProduct<Settings = S>>(app: &P) -> Self {
+    fn of<P: DesktopProduct<Settings = S>>(app: &P::App) -> Self {
         Shared {
-            settings: app.settings().clone(),
+            settings: P::settings(app).clone(),
             language: app.app().chosen_language(),
             recent: app.app().recent().entries().to_vec(),
         }
     }
 
-    fn agrees<P: DesktopProduct<Settings = S>>(&self, app: &P) -> bool {
-        self.settings == *app.settings()
+    fn agrees<P: DesktopProduct<Settings = S>>(&self, app: &P::App) -> bool {
+        self.settings == *P::settings(app)
             && self.language == app.app().chosen_language()
             && self.recent == app.app().recent().entries()
     }
@@ -239,10 +247,10 @@ pub type MenuSlot<C> = PhantomData<C>;
 /// system's menu bar nor the app data of the person running it.
 pub struct Seams<P: DesktopProduct> {
     /// Makes the menu bar over the first window and sets it as the app's.
-    pub menu: fn(&Context, &mut P) -> MenuSlot<P::Command>,
+    pub menu: fn(&Context, &mut P::App) -> MenuSlot<CommandOf<P>>,
     /// Makes an app as every window starts, with the app font set and the store it fetches
     /// groups into.
-    pub app: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> P,
+    pub app: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> P::App,
     /// Makes a window's viewport.
     pub viewport: Viewport,
     /// The system's file dialogs, opening the product's documents.
@@ -284,7 +292,7 @@ pub struct Host<P: DesktopProduct> {
     dialog_waits: u32,
     shared: Shared<P::Settings>,
     #[cfg(target_os = "macos")]
-    menu: MenuSlot<P::Command>,
+    menu: MenuSlot<CommandOf<P>>,
     /// What the product gives the host.
     seams: Seams<P>,
     /// The language last written for the system's dialogs.
@@ -299,13 +307,13 @@ impl<P: DesktopProduct> Host<P> {
     /// without it and the first window says why in its status line.
     pub fn with_seams(
         ctx: &Context,
-        mut first: P,
+        mut first: P::App,
         (fonts, font_store): (Option<Arc<AppFonts>>, Option<FontStore>),
         places: WindowPlaces,
         seams: Seams<P>,
     ) -> Self {
         let images = Arc::new(P::images());
-        first.share_images(Arc::clone(&images));
+        P::share_images(&mut first, Arc::clone(&images));
         first.app_mut().answer_windows();
         if let Some(app) = &fonts {
             let language = first.app().language();
@@ -323,7 +331,7 @@ impl<P: DesktopProduct> Host<P> {
         let title = first.window_title().as_str().to_owned();
         let builder = (seams.viewport)(&title, &places);
         Host {
-            shared: Shared::of(&first),
+            shared: Shared::of::<P>(&first),
             #[cfg(target_os = "macos")]
             dialog_language: first.app().chosen_language(),
             windows: vec![Window {
@@ -352,9 +360,9 @@ impl<P: DesktopProduct> Host<P> {
     }
 
     /// An app for a new window: the first window's setup, sharing the app's fonts and pictures.
-    fn new_app(&self) -> P {
+    fn new_app(&self) -> P::App {
         let mut app = (self.seams.app)(self.fonts.clone(), self.font_store.clone());
-        app.share_images(Arc::clone(&self.images));
+        P::share_images(&mut app, Arc::clone(&self.images));
         app.app_mut().answer_windows();
         app
     }
@@ -387,12 +395,12 @@ impl<P: DesktopProduct> Host<P> {
         #[cfg(target_os = "macos")]
         self.take_menu_choices(ctx);
         #[cfg(target_os = "macos")]
-        for path in typecore_desktop::open_documents::take() {
+        for path in crate::open_documents::take() {
             let from = self.target();
             self.open(ctx, from, &path, false);
         }
         #[cfg(target_os = "macos")]
-        if typecore_desktop::open_documents::take_reopen() {
+        if crate::open_documents::take_reopen() {
             self.reopen(ctx);
         }
         // A window that does not come forward within a second (the app is not let in front)
@@ -420,7 +428,7 @@ impl<P: DesktopProduct> Host<P> {
             let language = self.windows[0].app.app().chosen_language();
             if language != self.dialog_language {
                 self.dialog_language = language;
-                typecore_desktop::dialog_language::follow(language);
+                crate::dialog_language::follow(language);
             }
         }
     }
@@ -471,11 +479,9 @@ impl<P: DesktopProduct> Host<P> {
             self.front = id;
             // The window in front receives the presses: it takes their system click counts.
             #[cfg(target_os = "macos")]
-            self.windows[at]
-                .app
-                .press_counts(typecore_desktop::click_counts::take());
-            let exact = self.windows[at].app.follows_pointer_path();
-            typecore_desktop::click_counts::follow_pointer_path(exact);
+            P::press_counts(&mut self.windows[at].app, crate::click_counts::take());
+            let exact = P::follows_pointer_path(&self.windows[at].app);
+            crate::click_counts::follow_pointer_path(exact);
         }
         self.follow_font_setting(&ctx, at);
         self.follow_fonts(&ctx);
@@ -547,10 +553,10 @@ impl<P: DesktopProduct> Host<P> {
             self.dialogs.ask(id, ask);
             ctx.request_repaint_of(ViewportId::ROOT);
         }
-        if !self.shared.agrees(&self.windows[at].app) {
-            self.shared = Shared::of(&self.windows[at].app);
+        if !self.shared.agrees::<P>(&self.windows[at].app) {
+            self.shared = Shared::of::<P>(&self.windows[at].app);
             for other in self.windows.iter_mut().filter(|w| w.id != id) {
-                other.app.reread_app_data();
+                P::reread_app_data(&mut other.app);
                 ctx.request_repaint_of(other.id);
             }
         }
@@ -657,7 +663,7 @@ impl<P: DesktopProduct> Host<P> {
 
     /// Opens a window over `viewer` at `placement`: the first window when it is hidden, else a
     /// new viewport, which the first window's next frame registers.
-    fn new_window(&mut self, ctx: &Context, placement: Placement, app: P) {
+    fn new_window(&mut self, ctx: &Context, placement: Placement, app: P::App) {
         let places = self.kept_places();
         let title = app.window_title().as_str().to_owned();
         let (builder, tracker) = placement.open(&title, places, self.seams.viewport);
@@ -833,7 +839,7 @@ impl<P: DesktopProduct> Host<P> {
     /// again with the installed fonts or without them, every window takes it and opens its
     /// presentation again, and the installed fonts are watched only while they are read.
     fn follow_font_setting(&mut self, ctx: &Context, at: usize) {
-        let wanted = self.windows[at].app.installed_fonts_wanted();
+        let wanted = P::installed_fonts_wanted(&self.windows[at].app);
         let reads = self
             .fonts
             .as_ref()
@@ -874,7 +880,7 @@ impl<P: DesktopProduct> Host<P> {
                 .is_some_and(|installed| installed.refresh())
         {
             for window in &mut self.windows {
-                window.app.installed_fonts_changed();
+                P::installed_fonts_changed(&mut window.app);
                 ctx.request_repaint_of(window.id);
             }
         }
@@ -905,62 +911,6 @@ impl<P: DesktopProduct> Host<P> {
 }
 
 #[cfg(test)]
-mod windows;
-
+mod test_product;
 #[cfg(test)]
-mod tests {
-    use eframe::egui::{Rect, ViewportInfo, pos2, vec2};
-    use typecore_app::window_place::{Display, Place, WindowPlaces};
-
-    use super::Placement;
-    use crate::desktop;
-
-    const MONITOR: Display = Display {
-        width: 2048,
-        height: 1250,
-        scale: 200,
-    };
-
-    /// 「새 창」 opens at the outer corner and inner size of the window it copies, as
-    /// PowerPoint's 「새 창」 does; a presentation opened in a new window takes the place the app
-    /// data keeps, whatever other windows stand there (no cascade).
-    #[test]
-    fn a_new_window_opens_where_powerpoint_opens_it() {
-        let info = ViewportInfo {
-            monitor_size: Some(vec2(2048.0, 1250.0)),
-            native_pixels_per_point: Some(2.0),
-            outer_rect: Some(Rect::from_min_size(pos2(300.0, 120.0), vec2(1200.0, 828.0))),
-            inner_rect: Some(Rect::from_min_size(pos2(300.0, 148.0), vec2(1200.0, 800.0))),
-            ..ViewportInfo::default()
-        };
-        let copy = Placement::of(&info);
-        assert_eq!(
-            copy,
-            Placement::At {
-                at: pos2(300.0, 120.0),
-                size: vec2(1200.0, 800.0),
-                display: Some(MONITOR),
-            }
-        );
-        let (builder, _) = copy.open("분기 보고", WindowPlaces::default(), desktop::viewport);
-        assert_eq!(builder.position, Some(pos2(300.0, 120.0)));
-        assert_eq!(builder.inner_size, Some(vec2(1200.0, 800.0)));
-
-        let kept = WindowPlaces {
-            places: vec![Place {
-                display: MONITOR,
-                x: 100.0,
-                y: 180.0,
-                width: 1600.0,
-                height: 900.0,
-                maximized: false,
-            }],
-        };
-        for _ in 0..3 {
-            let (builder, _) = Placement::Kept.open("제품 소개", kept.clone(), desktop::viewport);
-            assert_eq!(builder.position, Some(pos2(100.0, 180.0)));
-            assert_eq!(builder.inner_size, Some(vec2(1600.0, 900.0)));
-        }
-        assert_eq!(Placement::of(&ViewportInfo::default()), Placement::Kept);
-    }
-}
+mod tests;

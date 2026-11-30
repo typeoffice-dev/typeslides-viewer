@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use crate::host::{DesktopProduct, MenuSlot, Seams};
 use eframe::egui::Context;
 use slideglance_viewer::commands::ViewerCommand;
 #[cfg(target_os = "macos")]
@@ -13,6 +12,7 @@ use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_ONLY, VIEWER_MENU_FAILED};
 use slideglance_viewer::settings::Settings;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, VIEWER, Viewer};
 use typecore_desktop::dialogs::Rfd;
+use typecore_desktop::host::{DesktopProduct, MenuSlot, Seams};
 #[cfg(target_os = "macos")]
 use typecore_desktop::menu::{MenuBar, MenuTable};
 #[cfg(target_os = "macos")]
@@ -24,15 +24,19 @@ use crate::desktop;
 /// that pick a file or a folder, not both, pick to open its folder.
 const ENTRY_EXTENSION: &str = "tsx";
 
-impl DesktopProduct for Viewer {
+/// The viewer as the desktop's window host takes it: each window holds a [`Viewer`].
+pub struct ViewerDesktop;
+
+impl DesktopProduct for ViewerDesktop {
+    type App = Viewer;
     type Settings = Settings;
 
-    fn settings(&self) -> &Settings {
-        Viewer::settings(self)
+    fn settings(app: &Viewer) -> &Settings {
+        app.settings()
     }
 
-    fn installed_fonts_wanted(&self) -> bool {
-        Viewer::settings(self).installed_fonts
+    fn installed_fonts_wanted(app: &Viewer) -> bool {
+        app.settings().installed_fonts
     }
 
     type Images = ImageCache;
@@ -41,31 +45,31 @@ impl DesktopProduct for Viewer {
         ImageCache::new(IMAGE_BUDGET)
     }
 
-    fn share_images(&mut self, images: Arc<ImageCache>) {
-        Viewer::share_images(self, images);
+    fn share_images(app: &mut Viewer, images: Arc<ImageCache>) {
+        app.share_images(images);
     }
 
-    fn press_counts(&mut self, counts: Vec<u32>) {
-        Viewer::press_counts(self, counts);
+    fn press_counts(app: &mut Viewer, counts: Vec<u32>) {
+        app.press_counts(counts);
     }
 
-    fn follows_pointer_path(&self) -> bool {
-        Viewer::follows_pointer_path(self)
+    fn follows_pointer_path(app: &Viewer) -> bool {
+        app.follows_pointer_path()
     }
 
-    fn reread_app_data(&mut self) {
-        Viewer::reread_app_data(self);
+    fn reread_app_data(app: &mut Viewer) {
+        app.reread_app_data();
     }
 
-    fn installed_fonts_changed(&mut self) {
-        Viewer::installed_fonts_changed(self);
+    fn installed_fonts_changed(app: &mut Viewer) {
+        app.installed_fonts_changed();
     }
 }
 
 /// The system's: the menu bar of the platform, the viewer of [`desktop::configured`], its
 /// window viewport and the dialogs that open presentations.
 #[must_use]
-pub fn system() -> Seams<Viewer> {
+pub fn system() -> Seams<ViewerDesktop> {
     Seams {
         menu: system_menu,
         app: desktop::configured,
