@@ -146,7 +146,7 @@ impl<A: Clone> MessageHost<A> {
     }
 
     /// Draws the bar shown over the top of `ui`'s area, as wide as it, after what `ui` drew
-    /// already, so it lies over it, as it lies over the slide area. A press on a button or on
+    /// already, so it lies over it, as it lies over the page area. A press on a button or on
     /// the close button takes the bar away and answers what it meant.
     pub fn show(&mut self, ui: &mut Ui, look: &Look, l10n: &Localizer) -> Option<BarOutcome<A>> {
         let area = ui.max_rect();

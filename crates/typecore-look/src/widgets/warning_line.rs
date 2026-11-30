@@ -1,5 +1,5 @@
 //! A warning line in a dialog: the warning icon and a sentence in the warning's colours, as the
-//! PDF export dialog tells of slides laid out with an installed font (viewer.md 「상태와 문구」
+//! PDF export dialog tells of pages laid out with an installed font (viewer.md 「상태와 문구」
 //! PDF로 내보내기; mockup `.vw-warnline`).
 
 use egui::{FontFamily, FontId, Response, Sense, Ui, Widget, WidgetInfo, pos2, vec2};

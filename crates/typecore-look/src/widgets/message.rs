@@ -1,4 +1,4 @@
-//! The message bar laid over the top of the slide area: information, a warning or an error,
+//! The message bar laid over the top of the page area: information, a warning or an error,
 //! one at a time (viewer.md 「창 구성」 메시지 막대, 「색」).
 
 use egui::text::{LayoutJob, TextFormat};

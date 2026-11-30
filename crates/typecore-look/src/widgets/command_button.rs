@@ -1,5 +1,5 @@
 //! A command's button where a bar places it: a toolbar button of the look (on the dark tools of
-//! the presenter view when `dark`) or a status bar segment, with the command's icon and name or
+//! a dark view when `dark`) or a status bar segment, with the command's icon and name or
 //! its icon alone, on while the command's state is (the view shown), disabled while the command
 //! does not run, its keys shown on hover; or, in the reading view's bar, the look's secondary
 //! button. The window's toolbar is the look's own row (`Toolbar`), fed from the command table.
@@ -62,7 +62,7 @@ impl<'a> CommandButton<'a> {
         self
     }
 
-    /// Draws a toolbar button on the dark surface of the presenter view and the show.
+    /// Draws a toolbar button on the dark surface of a dark view and the show.
     pub fn dark(mut self, dark: bool) -> Self {
         self.dark = dark;
         self

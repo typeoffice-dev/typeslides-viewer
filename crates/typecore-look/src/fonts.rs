@@ -113,7 +113,7 @@ pub fn ui_fonts(app: &AppFonts, language: Language) -> UiFonts {
     }
     // A set that reads none of these faces (its files are missing on the desktop) ends in the
     // faces its chains end in, the installed fonts' last resort, so the UI's Korean text is
-    // drawn as the slides' is.
+    // drawn as the pages' is.
     if regular_names.is_empty() {
         for (index, face) in app.last_resort_faces().iter().enumerate() {
             let name = format!("last resort {index}");

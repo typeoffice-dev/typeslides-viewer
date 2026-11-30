@@ -10,7 +10,7 @@
 
 use egui::Color32;
 
-/// What the dark menu of the presenter view and the show controls is drawn in (viewer.md
+/// What the dark menu of a dark view and the show controls is drawn in (viewer.md
 /// 「치수」 발표자 보기 · 메뉴, and the row under the pointer from the mockup `.vw-menu div.hov`).
 pub mod dark_menu {
     use egui::Color32;
@@ -53,7 +53,7 @@ pub mod dark {
     pub const TOOLS_INK: Color32 = Color32::WHITE;
     pub const TOOLS_TEXT: f32 = 14.0;
     /// The bar in the band under a page shown in a window view: 34 high (the band PowerPoint
-    /// leaves under a 16:9 slide in a 1600 x 1000 window), 12 from the window's sides, its
+    /// leaves under a 16:9 page in a 1600 x 1000 window), 12 from the window's sides, its
     /// buttons and text 4 apart (viewer.md 「치수」 읽기용 보기 · 읽기 막대).
     pub const BAR_HEIGHT: f32 = 34.0;
     pub const BAR_MARGIN: i8 = 12;
@@ -104,7 +104,7 @@ pub mod text {
     pub const DIALOG_TITLE: f32 = 13.5;
     /// An information page's title (viewer.md 「정보 쪽」 시작 쪽).
     pub const PAGE_TITLE: f32 = 24.0;
-    /// The presenter view's top tools' names (viewer.md 「치수」 발표자 보기 · 위 도구: 이름 12).
+    /// A dark view's top tools' names (viewer.md 「치수」 발표자 보기 · 위 도구: 이름 12).
     pub const DARK_TOOL: f32 = 12.0;
     /// The dark menu's row names at a pointer: PowerPoint's menu text, 13 (viewer.md 「치수」
     /// 발표자 보기 · 메뉴).
@@ -113,15 +113,15 @@ pub mod text {
     pub const DARK_MENU_SHORTCUT: f32 = 12.0;
     /// A light menu row's shortcut (mockup `.popmenu small`).
     pub const MENU_SHORTCUT: f32 = 10.5;
-    /// The line under a name in a status indicator's popover: the slides it is used on, why it
+    /// The line under a name in a status indicator's popover: the pages it is used on, why it
     /// was not read (mockup `.vw-popr small`).
     pub const POPOVER_DETAIL: f32 = 11.0;
     /// The hint at the foot of a status indicator's popover (mockup `.vw-popf`).
     pub const POPOVER_HINT: f32 = 11.5;
 }
 
-/// The tint an image is drawn with to show its own pixels: a slide's picture, the logo. It is
-/// the same in both themes, since a slide is drawn as authored.
+/// The tint an image is drawn with to show its own pixels: a page's picture, the logo. It is
+/// the same in both themes, since a page is drawn as authored.
 pub const AS_DRAWN: Color32 = Color32::WHITE;
 
 /// The width of every line and border the widgets draw.
@@ -142,7 +142,7 @@ pub mod find {
     /// The selection-colour outline around the current hit, and around the element a comment
     /// points at.
     pub const CURRENT_OUTLINE: f32 = 3.0;
-    /// The results list's width, and its space from the slide area's right and top edges.
+    /// The results list's width, and its space from the page area's right and top edges.
     pub const RESULTS_WIDTH: f32 = 330.0;
     pub const RESULTS_RIGHT: f32 = 12.0;
     pub const RESULTS_TOP: f32 = 10.0;
@@ -174,14 +174,14 @@ pub mod icon {
     pub const S16: u16 = 16;
     /// The backstage menu's rows (mockup `.bs-menu svg`).
     pub const S18: u16 = 18;
-    /// A toolbar button (viewer.md 「위젯」), the presenter view's top tools and the recent
+    /// A toolbar button (viewer.md 「위젯」), a dark view's top tools and the recent
     /// list's rows (mockup `.bs-list .r`).
     pub const S20: u16 = 20;
-    /// The presenter view's bottom tools and the show controls (viewer.md 「치수」).
+    /// A dark view's bottom tools and the show controls (viewer.md 「치수」).
     pub const S28: u16 = 28;
     /// A large button of the editor's ribbon (mockup `.big .bi svg`).
     pub const S32: u16 = 32;
-    /// A slide that could not be drawn (viewer.md 「치수」 창 · 그리지 못한 슬라이드).
+    /// A page that could not be drawn (viewer.md 「치수」 창 · 그리지 못한 슬라이드).
     pub const S48: u16 = 48;
 }
 
@@ -296,7 +296,7 @@ pub mod window {
     pub const TITLE_BUTTONS_LEFT: f32 = 100.0;
     pub const TITLE_BUTTON_WIDTH: f32 = 28.0;
     pub const TITLE_BUTTON_HEIGHT: f32 = 24.0;
-    /// The space between the title bar's buttons and the presentation's name, and between the
+    /// The space between the title bar's buttons and the document's name, and between the
     /// name's icon, the name and its state (mockup `.titlebar` gap 10, `.doc-title` gap 6).
     pub const TITLE_GAP: f32 = 6.0;
     /// The comments pane's width (viewer.md 「창 구성」 메모 창).
@@ -628,7 +628,7 @@ pub mod page {
     pub const LIST_GAP: f32 = 28.0;
 }
 
-/// The list of errors under the notice of a presentation that did not build (viewer.md 「치수」
+/// The list of errors under the notice of a document that did not build (viewer.md 「치수」
 /// 창 · 오류 목록; mockup `.vw-diag`): its widest, a row's padding (across, down), the space
 /// between a row's icon and its sentence, the corner radius, the sentence's and the place's sizes
 /// and the space above the list.
@@ -749,7 +749,7 @@ pub mod touch {
     pub const HANDLE: Vec2 = Vec2::new(36.0, 4.0);
     /// The handle bar's middle stands this far inside the pane's edge (mockup: top 6, 4 high).
     pub const HANDLE_TOP: f32 = 8.0;
-    /// The phone's slide list drawer: its width.
+    /// The phone's page list drawer: its width.
     pub const DRAWER: f32 = 252.0;
     /// A bottom sheet: its top corners and its handle (viewer.md 「휴대폰 등급」 대화상자).
     pub const SHEET_RADIUS: u8 = 14;

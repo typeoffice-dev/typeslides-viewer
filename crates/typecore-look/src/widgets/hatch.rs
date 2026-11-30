@@ -1,5 +1,5 @@
-//! The hatching of a place whose picture is still being drawn (viewer.md 「치수」 빗금): a slide's
-//! preview in the list and the sorter, and the presenter view's strip.
+//! The hatching of a place whose picture is still being drawn (viewer.md 「치수」 빗금): a page's
+//! preview in the list and the sorter, and a dark view's strip.
 
 use std::f32::consts::SQRT_2;
 
@@ -25,7 +25,7 @@ pub fn hatch(painter: &Painter, rect: Rect) {
     }
 }
 
-/// The most stripes [`pending_stripes`] answers: a preview at the widest and tallest slide size
+/// The most stripes [`pending_stripes`] answers: a preview at the widest and tallest page size
 /// `p:sldSz` allows needs well under this many.
 const MAX_STRIPES: usize = 4096;
 

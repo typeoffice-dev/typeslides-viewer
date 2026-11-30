@@ -1,5 +1,5 @@
 //! Popovers and menus: the light one of the window (viewer.md 「위젯」 팝오버와 메뉴) and the
-//! dark one of the presenter view and the show controls (viewer.md 「치수」 발표자 보기 · 메뉴).
+//! dark one of a dark view and the show controls (viewer.md 「치수」 발표자 보기 · 메뉴).
 
 use std::mem;
 

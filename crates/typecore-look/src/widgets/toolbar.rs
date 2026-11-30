@@ -28,7 +28,7 @@ pub fn toolbar_frame_in(ui: &Ui) -> Frame {
 /// A toolbar button: a 20 point icon and its name to the right, 28 points high (viewer.md
 /// 「위젯」 도구 막대 단추). A button that is on (the view shown) has the 「켜짐」 grey; a
 /// disabled one draws its name faint and its icon at 35 %. An icon-only button shows its name
-/// as its tooltip. On a dark surface (the presenter view's tools, the show's) its name is 12
+/// as its tooltip. On a dark surface (a dark view's tools, the show's) its name is 12
 /// points in `#B5B5B5` and the pointer lights it with white at 16 % (viewer.md 「치수」 발표자
 /// 보기 · 위 도구, 슬라이드 쇼 · 쇼 도구 막대).
 #[derive(Debug)]

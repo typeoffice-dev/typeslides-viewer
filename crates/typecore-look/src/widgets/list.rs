@@ -1,4 +1,4 @@
-//! The list with section headers: the slide list, the slide sorter's grid and any list whose
+//! The list with section headers: the page list, the page sorter's grid and any list whose
 //! rows fall into named groups (viewer.md 「창 구성」 슬라이드 목록, 「치수」 여러 슬라이드). Rows
 //! have one height; only the headers and rows on screen are drawn, so a list of any length
 //! costs a frame what one screen of it costs.
@@ -22,12 +22,12 @@ use crate::tokens::list::{
 };
 use crate::tokens::{LINE_WIDTH, touch};
 
-/// A section's name: screen text the app provides, or a name the presentation gives it.
+/// A section's name: screen text the app provides, or a name the document gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SectionName {
     /// The app's words.
     Screen(ScreenText),
-    /// A name the presentation's author wrote (a slide section).
+    /// A name the document's author wrote (a page section).
     Written(String),
 }
 
@@ -275,8 +275,8 @@ impl<'a> SectionedList<'a> {
     }
 
     /// Lays the rows side by side, scrolled across, each `row_height` points wide and as high
-    /// as the list, a section's header a box between its rows: the slide strip under the
-    /// slide (viewer.md 「너비 등급과 터치 배치」 슬라이드 목록).
+    /// as the list, a section's header a box between its rows: the page strip under the
+    /// page (viewer.md 「너비 등급과 터치 배치」 슬라이드 목록).
     #[must_use]
     pub fn across(mut self) -> Self {
         self.across = true;
@@ -308,7 +308,7 @@ impl<'a> SectionedList<'a> {
     }
 
     /// Scrolls the list back to its start this frame, whatever offset it kept: another
-    /// presentation's list is shown from its top.
+    /// document's list is shown from its top.
     #[must_use]
     pub fn from_top(mut self, yes: bool) -> Self {
         self.from_top = yes;

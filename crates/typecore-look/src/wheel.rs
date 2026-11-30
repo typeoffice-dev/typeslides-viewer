@@ -1,7 +1,7 @@
 //! Scrolling that turns pages (viewer.md 「스크롤로 슬라이드 넘기기」), as PowerPoint for Mac
-//! 16.114 does over a slide that fits its space and in a show. The rules and constants were
+//! 16.114 does over a page that fits its space and in a show. The rules and constants were
 //! measured by posting CGEvent scroll events to PowerPoint (line and pixel units, with scroll
-//! and momentum phases) and reading the slide shown after each burst:
+//! and momentum phases) and reading the page shown after each burst:
 //!
 //! - a wheel notch (a line or page event) turns one page, however many lines it carries, with
 //!   no pause between notches (two notches 26 ms apart turn two pages);

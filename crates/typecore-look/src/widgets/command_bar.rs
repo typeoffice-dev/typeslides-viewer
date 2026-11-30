@@ -205,7 +205,7 @@ impl<'a> FindField<'a> {
         self
     }
 
-    /// Whether it can be edited; with no presentation open it cannot.
+    /// Whether it can be edited; with no document open it cannot.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

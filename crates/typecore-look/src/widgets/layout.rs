@@ -34,9 +34,9 @@ use crate::tokens::{LINE_WIDTH, RESIZE_REACH, dark, touch, variants};
 pub enum Surface {
     /// The title bar, the toolbar and a window background that is not an information page.
     Chrome,
-    /// The slide area and the slide sorter.
+    /// The page area and the page sorter.
     Workspace,
-    /// The slide list and the information pages.
+    /// The page list and the information pages.
     Panel,
     /// Panes and the variant bar.
     Pane,
@@ -156,7 +156,7 @@ impl<'u> WindowLayout<'u> {
     pub fn title_bar<A: Clone>(&mut self, bar: TitleBar<'_, A>) -> TitleBarResponse<A> {
         let id = self.part_id("title", Edge::Top);
         let band = self.band(Some(Edge::Top));
-        // The presenter view's dark bar meets the view under it without a line.
+        // A dark view's dark bar meets the view under it without a line.
         Panel::top(id)
             .resizable(false)
             .exact_size(bar.height() + f32::from(band.top))
@@ -546,7 +546,7 @@ fn along(band: Margin, edge: Edge) -> f32 {
 }
 
 /// A line across the width of `ui` between two parts of a pane: the line colour between areas,
-/// or the presenter view's separator colour on a dark surface (viewer.md 「색」 선, 「치수」 발표자
+/// or a dark view's separator colour on a dark surface (viewer.md 「색」 선, 「치수」 발표자
 /// 보기).
 pub fn rule(ui: &mut Ui, surface: Surface) -> Response {
     let color = if surface.dark() {
@@ -574,8 +574,8 @@ pub fn scrolled<R>(ui: &mut Ui, id_salt: impl AsIdSalt, add: impl FnOnce(&mut Ui
         .inner
 }
 
-/// A row that scrolls left and right when what `add` draws is wider than it (the presenter
-/// view's slide strip); `id_salt` keeps its scroll position apart.
+/// A row that scrolls left and right when what `add` draws is wider than it (a dark view's
+/// page strip); `id_salt` keeps its scroll position apart.
 pub fn scrolled_across<R>(
     ui: &mut Ui,
     id_salt: impl AsIdSalt,
