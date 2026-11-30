@@ -6538,6 +6538,7 @@ dependencies = [
  "jiff",
  "libc",
  "rustix 1.1.5",
+ "slideglance-font",
  "typecore-doc",
  "typecore-l10n",
  "typecore-l10n-build",
@@ -6546,6 +6547,7 @@ dependencies = [
  "typecore-package",
  "typecore-registry",
  "typecore-render",
+ "typecore-session",
  "url",
  "web-time",
 ]
