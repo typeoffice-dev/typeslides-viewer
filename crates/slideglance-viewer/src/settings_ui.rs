@@ -8,6 +8,8 @@
 //! A page draws from the viewer's state and answers what the user did as [`Intent`]s, which are
 //! applied after the frame's drawing ends, so no widget holds the viewer while it changes.
 
+use std::any::Any;
+
 use egui::{Context, OpenUrl, Ui};
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::keys::{
@@ -60,9 +62,27 @@ use crate::shell::ShellCore;
 use crate::{BarCommand, Page, Viewer};
 use typecore_commands::CoreCommand;
 
-/// What the user did on a page of the settings.
+/// What the user did on the presentation's own settings rows.
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SlidesIntent {
+    /// Changed 「숨긴 슬라이드 포함」 of the PDF export.
+    PdfHidden(bool),
+    /// Changed a value of the 「슬라이드 쇼」 section.
+    Show(ShowIntent),
+    /// Changed a value of the 「보기」 section.
+    View(ViewIntent),
+}
+
+/// The presentation's `intent` as the settings page carries it.
+fn slides_intent(intent: SlidesIntent) -> Intent {
+    Intent::Product(Box::new(intent))
+}
+
+/// What the user did on a page of the settings.
+#[derive(Debug)]
 pub enum Intent {
+    /// Did something on a row of the product's own, which the product reads back.
+    Product(Box<dyn Any + Send>),
     /// Pressed 「설정」 in the narrow page's breadcrumb: the menu page again.
     Menu,
     /// Chose the display language, `None` for the system language.
@@ -77,9 +97,6 @@ pub enum Intent {
     ClearRecent,
     #[cfg(not(target_arch = "wasm32"))]
     PdfFolder(PdfFolder),
-    PdfHidden(bool),
-    /// Changed a value of the 「슬라이드 쇼」 section.
-    Show(ShowIntent),
     #[cfg(not(target_arch = "wasm32"))]
     PdfOpen(bool),
     #[cfg(not(target_arch = "wasm32"))]
@@ -89,8 +106,6 @@ pub enum Intent {
     /// Did something to the font groups.
     Fonts(FontIntent),
     Motion(Motion),
-    /// Changed a value of the 「보기」 section.
-    View(ViewIntent),
     Announce(bool),
     FocusAlways(bool),
     /// Chose a section in the menu.
@@ -146,8 +161,16 @@ impl Viewer {
         intents: &mut Vec<Intent>,
     ) {
         match section {
-            Section::View => intents.extend(self.view_rows(ui).into_iter().map(Intent::View)),
-            Section::Show => intents.extend(self.show_rows(ui).into_iter().map(Intent::Show)),
+            Section::View => intents.extend(
+                self.view_rows(ui)
+                    .into_iter()
+                    .map(|intent| slides_intent(SlidesIntent::View(intent))),
+            ),
+            Section::Show => intents.extend(
+                self.show_rows(ui)
+                    .into_iter()
+                    .map(|intent| slides_intent(SlidesIntent::Show(intent))),
+            ),
             Section::PdfExport => self.pdf_rows(ui, intents),
             Section::General | Section::Fonts | Section::Accessibility | Section::About => {}
         }
@@ -162,8 +185,14 @@ impl Viewer {
             Intent::RecentCount(count) => self.change_settings(|s| s.recent_count = count),
             #[cfg(not(target_arch = "wasm32"))]
             Intent::PdfFolder(folder) => self.change_settings(|s| s.pdf_folder = folder),
-            Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
-            Intent::Show(intent) => self.apply_show_intent(intent),
+            Intent::Product(intent) => match intent.downcast::<SlidesIntent>().map(|i| *i) {
+                Ok(SlidesIntent::PdfHidden(hidden)) => {
+                    self.change_settings(|s| s.pdf_hidden = hidden);
+                }
+                Ok(SlidesIntent::Show(intent)) => self.apply_show_intent(intent),
+                Ok(SlidesIntent::View(intent)) => self.apply_view_intent(intent),
+                Err(_) => {}
+            },
             #[cfg(not(target_arch = "wasm32"))]
             Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
             #[cfg(not(target_arch = "wasm32"))]
@@ -172,7 +201,6 @@ impl Viewer {
             Intent::InstalledFonts(on) => self.change_settings(|s| s.installed_fonts = on),
             Intent::Appearance(appearance) => self.change_settings(|s| s.appearance = appearance),
             Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
-            Intent::View(intent) => self.apply_view_intent(intent),
             Intent::Announce(on) => self.change_settings(|s| s.announce = on),
             Intent::FocusAlways(on) => self.change_settings(|s| s.focus_always = on),
             _ => {}
@@ -191,7 +219,7 @@ impl Viewer {
                 .description(l10n.text(VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION))
                 .checkbox(ui, look, &mut hidden);
             if hidden != self.slides.settings.pdf_hidden {
-                intents.push(Intent::PdfHidden(hidden));
+                intents.push(slides_intent(SlidesIntent::PdfHidden(hidden)));
             }
             #[cfg(not(target_arch = "wasm32"))]
             self.pdf_open_row(ui, intents);

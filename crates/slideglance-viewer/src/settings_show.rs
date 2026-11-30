@@ -38,7 +38,7 @@ use slideglance_panels::keys::{
 
 /// A value of the 「슬라이드 쇼」 section the user changed.
 #[derive(Clone, Debug, PartialEq)]
-pub enum ShowIntent {
+pub(crate) enum ShowIntent {
     #[cfg(not(target_arch = "wasm32"))]
     Display(ShowDisplay),
     #[cfg(not(target_arch = "wasm32"))]
