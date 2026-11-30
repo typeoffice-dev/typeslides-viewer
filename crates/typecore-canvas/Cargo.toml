@@ -19,7 +19,11 @@ slideglance-layout.workspace = true
 slideglance-raster.workspace = true
 slideglance-units.workspace = true
 typecore-doc.workspace = true
+typecore-compose.workspace = true
 typecore-model.workspace = true
 typecore-registry.workspace = true
 typecore-render.workspace = true
 typecore-text.workspace = true
+
+[dev-dependencies]
+slideglance-color.workspace = true

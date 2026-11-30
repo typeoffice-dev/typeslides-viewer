@@ -7,10 +7,10 @@
 use slideglance_draw::{Affine, Item, Rect as SlideRect};
 
 /// A box of a target's device pixels: left, top, right and bottom, the last two past it.
-pub(crate) type PixelBox = [usize; 4];
+pub type PixelBox = [usize; 4];
 
 /// The bytes a raster target of `b` takes.
-pub(crate) fn box_bytes(b: PixelBox) -> usize {
+pub fn box_bytes(b: PixelBox) -> usize {
     (b[2] - b[0]) * (b[3] - b[1]) * 4
 }
 
@@ -31,7 +31,7 @@ impl Reach {
 
 /// The device pixels of a target of `size` at `scale` pixels a slide px that `items` can draw
 /// into, with two pixels for the edges' smoothing; `None` when they draw nothing.
-pub(crate) fn reach(items: &[Item], scale: f64, size: [u32; 2]) -> Option<PixelBox> {
+pub fn reach(items: &[Item], scale: f64, size: [u32; 2]) -> Option<PixelBox> {
     let reach = items.iter().fold(Reach::Nothing, |r, item| {
         r.join(reach_of(item, Affine::IDENTITY))
     });

@@ -309,7 +309,7 @@ pub enum Need {
     Drawer,
     /// A press on a shape of the slide shown that starts one of its trigger sequences.
     Trigger,
-    /// One element of the slide shown selected (`slideglance_canvas::Mode::Read`).
+    /// One element of the slide shown selected (`typecore_canvas::Mode::Read`).
     Selection,
     /// A slide the command acts on (the slides picked in the list, else the one shown) that
     /// the show plays.

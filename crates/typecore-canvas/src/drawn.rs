@@ -41,10 +41,10 @@ use typecore_render::RenderError;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ahead::DRAWERS;
 use crate::ahead::{Drawers, Job, Landed, Request, Source, draw_job};
-use typecore_canvas::error::CanvasError;
-use typecore_canvas::host_pixels::{Answer, HostPixels, Pixels, Wanted, pixel_size};
-use typecore_canvas::page::{DrawnFor, Need, PageDrawer, PageDrawing, PageSource};
-use typecore_canvas::surface::{PageId, Surface};
+use crate::error::CanvasError;
+use crate::host_pixels::{Answer, HostPixels, Pixels, Wanted, pixel_size};
+use crate::page::{DrawnFor, Need, PageDrawer, PageDrawing, PageSource};
+use crate::surface::{PageId, Surface};
 use typecore_registry::part::PartChanges;
 
 /// The most pages whose drawing the canvas keeps: the page a show shows, the ones a press on
@@ -390,7 +390,7 @@ impl<D: PageDrawing + 'static> PageCache<D> {
     }
 
     /// The drawing threads, which also run a product's own tasks (a show's played layers).
-    pub(crate) fn drawers(&mut self) -> &mut Drawers<D> {
+    pub fn drawers(&mut self) -> &mut Drawers<D> {
         &mut self.ahead
     }
 
@@ -934,11 +934,11 @@ fn oldest<'k, K: Clone + 'k>(entries: impl Iterator<Item = (&'k K, u64)>) -> Opt
 /// The scale a page of `size` page px is drawn at for a picture asked at `scale` device
 /// pixels a page px: that scale, or the largest whose picture fits a texture of `side`
 /// pixels a side.
-pub(crate) fn picture_scale(size: (f64, f64), scale: f64, side: f64) -> f64 {
+pub fn picture_scale(size: (f64, f64), scale: f64, side: f64) -> f64 {
     scale.min(side / size.0.max(size.1).max(1.0))
 }
 
 /// A length in device pixels as the raster backend rounds it: to the nearest, at least one.
-pub(crate) fn pixels(v: f64) -> usize {
+pub fn pixels(v: f64) -> usize {
     v.round().max(1.0) as usize
 }

@@ -4,8 +4,8 @@
 //! The canvas changes nothing of the deck. Every change is an [`Intent`] the caller turns into
 //! an edit through the session, and the slide it draws next is the one the session built.
 //! Every answer is read off the drawing ([`Answers`]): the element a press lands on by its
-//! outline under the hit rule (`typecore_canvas::hit`), the handles from its edit geometry
-//! (`typecore_canvas::handle`), the caret, the selection and the composition from the body of its words
+//! outline under the hit rule (`crate::hit`), the handles from its edit geometry
+//! (`crate::handle`), the caret, the selection and the composition from the body of its words
 //! (`typecore_text::editing`).
 //!
 //! Two levels of element, as PowerPoint selects them: a press on a member of a group selects
@@ -24,13 +24,13 @@
 //! reports the cell entered, and Enter on a selected table enters its first cell.
 //!
 //! Locks are kept (slideglance-editor interactions.md, 「원칙」): an element locked against
-//! selection is passed over by Tab, ⌘A and a drag rectangle (and by a press, `typecore_canvas::hit`), one
+//! selection is passed over by Tab, ⌘A and a drag rectangle (and by a press, `crate::hit`), one
 //! locked against moving stays where it is when the selection is dragged or nudged, and the
 //! words of one locked against text editing, or holding content kept as written, are not
 //! entered.
 //!
 //! Where the slide is laid out ([`Answers::layout`]), a drag of a layout item or over a layout
-//! container is a drop in the layout (`typecore_canvas::place`): the place among the container's
+//! container is a drop in the layout (`crate::place`): the place among the container's
 //! children or the grid cell the layout answers, the item taken out to a free place past
 //! [`crate::LEAVE_REACH`] outside its container, and ⌘ held to place free over a container.
 //! An arrow key trades a layout item with its neighbour along the flow. Flipping and
@@ -47,9 +47,9 @@ use typecore_render::boxes::ElementBox;
 use typecore_render::boxes::edit::ElementFrame;
 use typecore_text::editing::TextSpan;
 
-use typecore_canvas::handle::{End, Handle, Side};
-use typecore_canvas::hit::{Answers, Target};
-use typecore_canvas::place::Place;
+use crate::handle::{End, Handle, Side};
+use crate::hit::{Answers, Target};
+use crate::place::Place;
 
 /// The degrees ⌥← and ⌥→ turn an element by.
 const TURN_STEP: f64 = 15.0;

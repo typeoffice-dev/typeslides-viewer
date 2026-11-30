@@ -27,7 +27,7 @@
 //! ([`LayerJob`], a task of the drawing threads) and only uploaded in a frame: a scene whose layers are all
 //! drawn is ready ([`Prepared::Ready`]), and a show waits for that before it plays it, so no
 //! frame of a change between slides rasterises one. Without threads (wasm32) they are
-//! rasterised in the frame as before. At most [`crate::ahead::TASKS_IN_FLIGHT`] layers wait
+//! rasterised in the frame as before. At most [`typecore_canvas::ahead::TASKS_IN_FLIGHT`] layers wait
 //! on the threads, drawn or landed, each counted against the budget at its raster target
 //! (twice where its pixels are kept) until it is uploaded; the ones of a scene no place holds any more are let go.
 //!
@@ -61,19 +61,19 @@ use slideglance_render::RenderOptions;
 #[cfg(not(target_arch = "wasm32"))]
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
-use crate::ahead::{Drawers, TASKS_IN_FLIGHT, Task};
-use crate::canvas::{AheadLimits, Canvas, PageState};
 use crate::layer_pixels::{Pixels, draw, image_of, over, upload, upload_image};
-use crate::reach::{PixelBox, box_bytes, reach};
-use crate::scene::{Prepared, Scene as CanvasScene};
 use crate::slide_cache::SlideCache;
 use crate::slide_drawn::{DrawnSlide, SlideDrawer};
 use crate::slide_error::SlideError;
 use slideglance_playback::TransitionKind;
 use slideglance_playback::transition::Transition;
 use slideglance_registry::kinds::SLIDE;
+use typecore_canvas::ahead::{Drawers, TASKS_IN_FLIGHT, Task};
+use typecore_canvas::canvas::{AheadLimits, Canvas, PageState};
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::DrawnFor;
+use typecore_canvas::reach::{PixelBox, box_bytes, reach};
+use typecore_canvas::scene::{Prepared, Scene as CanvasScene};
 use typecore_canvas::transform::SlideTransform;
 use typecore_registry::part::PartChanges;
 
@@ -1889,7 +1889,12 @@ impl<'a> PlayedScene<'a> {
         from: Option<usize>,
         options: &RenderOptions<'_>,
     ) -> Option<Arc<DrawnSlide>> {
-        from.and_then(|from| state.cache.drawn(canvas.pages().deck(), from, options).ok())
+        from.and_then(|from| {
+            state
+                .cache_mut()
+                .drawn(canvas.pages().deck(), from, options)
+                .ok()
+        })
     }
 }
 
@@ -2046,7 +2051,7 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
         let from = match self.playing.get() {
             Playing::Transition {
                 from: Some(from), ..
-            } if !(ahead.lay_out || state.cache.holds(canvas.pages().deck(), from, options)) => {
+            } if !(ahead.lay_out || state.cache().holds(canvas.pages().deck(), from, options)) => {
                 return Ok(Some(Prepared::Ready));
             }
             Playing::Transition { from, .. } => Self::outgoing(canvas, state, from, options),
@@ -2068,10 +2073,8 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
             Playing::Transition { .. } => BTreeSet::new(),
         };
         // Where drawing threads run, the layers are rasterised there.
-        let drawers = match state.cache.source() {
-            Some(_) => Some(state.cache.drawers()),
-            None => None,
-        };
+        let threads = state.cache().source().is_some();
+        let drawers = threads.then(|| state.cache_mut().drawers());
         cache
             .prepare(
                 ctx,

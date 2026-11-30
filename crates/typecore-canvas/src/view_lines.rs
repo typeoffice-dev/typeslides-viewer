@@ -10,8 +10,8 @@
 use egui::{Painter, Rect, Shape, Stroke, pos2};
 
 use crate::edit::{Grid, SmartLine};
-use typecore_canvas::style::OverlayStyle;
-use typecore_canvas::transform::SlideTransform;
+use crate::style::OverlayStyle;
+use crate::transform::SlideTransform;
 
 /// The least distance, in screen points, between two gridlines drawn.
 pub const MIN_GAP: f32 = 40.0;

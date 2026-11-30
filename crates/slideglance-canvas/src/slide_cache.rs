@@ -13,10 +13,10 @@ use slideglance_render::{RenderOptions, slide_size};
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::{Need, PageSource};
 
-use crate::drawn::{Ahead, PageCache, PageStore};
 use crate::layouts::LayoutPictures;
 use crate::slide_drawn::{DrawSource, DrawnSlide, SlideDrawer, drawn_for};
 use crate::slide_surface::SlideSurface;
+use typecore_canvas::drawn::{Ahead, PageCache, PageStore};
 
 /// The drawings and pictures of the slides the canvas shows, and the pictures of the deck's
 /// slide layouts.

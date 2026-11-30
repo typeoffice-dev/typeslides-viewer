@@ -5,7 +5,7 @@
 //! 「슬라이드 위치 복사」 the slide's, the one-line form `sg layout --at` reads back. A locator
 //! pasted on the slide (⌘V while no text field has the keyboard) goes to the slide it names
 //! and selects its element (「붙여 넣은 위치로 이동」). The selection is the canvas's read mode
-//! (`slideglance_canvas::Mode::Read`), its keys the elements' keys from provenance, so the
+//! (`typecore_canvas::Mode::Read`), its keys the elements' keys from provenance, so the
 //! editor reads the same selection and locator.
 //!
 //! Each text is read only when a command runs: the words from the slide's drawing the canvas

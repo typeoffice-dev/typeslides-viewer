@@ -19,13 +19,14 @@ use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
     ViewportCommand, WidgetInfo, vec2,
 };
-use slideglance_canvas::{Canvas, PlayedScene, Prepared, SlideDrawer};
+use slideglance_canvas::{Canvas, PlayedScene, SlideDrawer};
 use slideglance_draw::{Jump, Link, NodeKey};
 use slideglance_playback::{
     Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
 };
 use slideglance_render::{notes_text, slide_size};
 use typecore_canvas::CanvasError;
+use typecore_canvas::Prepared;
 use typecore_canvas::Zoom;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::gesture::SwipeReader;

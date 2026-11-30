@@ -4,22 +4,43 @@
 //! laid-out page, what a screen reader reads of a page, and the font chain a document's words
 //! are drawn with.
 
+pub mod ahead;
+pub mod canvas;
+pub mod composed;
 pub mod drag_tip;
+pub mod drawn;
+pub mod edit;
 pub mod error;
 pub mod fonts;
 pub mod handle;
 pub mod highlight;
 pub mod hit;
 pub mod host_pixels;
+pub mod linked_marks;
 pub mod page;
 pub mod place;
 pub mod pointed;
+pub mod reach;
 pub mod reading;
+pub mod scene;
 pub mod style;
 pub mod surface;
 pub mod transform;
+pub mod view_lines;
 
+pub use ahead::{DRAWERS, IMAGE_BUDGET};
+pub use canvas::{
+    AheadLimits, Canvas, CanvasOutput, Ghost, HANDLE_REACH, Mode, Overlay, PageState,
+};
+pub use composed::ComposeWork;
 pub use drag_tip::{DragTip, TipLabels};
+pub use drawn::{Ahead, CacheWork, DRAWN_LIMIT, PICTURE_BUDGET, PageCache, PageStore};
+pub use edit::{
+    Asked, Attach, Composer, Composition, Drag, Dragged, EditState, Editing, Ended, Ending, Flip,
+    GUIDE_REACH, Grid, Intent, LinkKind, LinkedText, Retouched, SCALE_STEP, SITE_REACH,
+    SMART_OVERHANG, SMART_REACH, Settled, SmartLine, Steps, Trigger, UNSETTLED_LIMIT, Unsettled,
+    UnsettledEdits, Words, trigger_of,
+};
 pub use error::CanvasError;
 pub use fonts::FontChain;
 pub use handle::{End, Handle, ROTATION_REACH, Side};
@@ -29,9 +50,12 @@ pub use host_pixels::{
     Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
     MAX_PIXELS_SIDE, Pixels,
 };
+pub use linked_marks::LinkedMark;
 pub use page::{DrawnFor, Need, PageDrawer, PageDrawing, PageSource};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use reading::Reading;
+pub use scene::{Prepared, Scene};
 pub use style::{HandleShape, OverlayStyle};
 pub use surface::{PageId, Surface};
 pub use transform::{Arrangement, PageBox, SlideTransform, ZOOM_STEPS, Zoom};
+pub use view_lines::{Guide, MIN_GAP, ViewLines, gridline_step};

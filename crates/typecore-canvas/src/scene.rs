@@ -5,11 +5,11 @@
 
 use std::sync::Arc;
 
+use crate::error::CanvasError;
+use crate::page::{DrawnFor, PageDrawer};
+use crate::surface::Surface;
+use crate::transform::SlideTransform;
 use egui::{Context, Id, Painter, Rect, Ui};
-use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::{DrawnFor, PageDrawer};
-use typecore_canvas::surface::Surface;
-use typecore_canvas::transform::SlideTransform;
 
 use crate::canvas::{AheadLimits, Canvas, PageState};
 use crate::drawn::PageStore;

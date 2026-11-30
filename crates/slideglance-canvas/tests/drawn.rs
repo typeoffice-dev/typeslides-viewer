@@ -10,13 +10,14 @@ use std::time::Instant;
 mod common;
 
 use common::app_fonts;
-use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
+use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_registry::kinds::SLIDE;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::Answers;
+use typecore_canvas::{DRAWN_LIMIT, PICTURE_BUDGET};
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;
 use typecore_session::SourcePatch;

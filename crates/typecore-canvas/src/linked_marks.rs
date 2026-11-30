@@ -9,8 +9,8 @@ use egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use typecore_text::editing::TextPos;
 
 use crate::edit::{EditState, LinkKind};
-use typecore_canvas::hit::Answers;
-use typecore_canvas::style::OverlayStyle;
+use crate::hit::Answers;
+use crate::style::OverlayStyle;
 
 /// How far the tint reaches past the first and the last letter, screen px.
 const REACH: f32 = 2.0;

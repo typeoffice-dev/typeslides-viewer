@@ -15,9 +15,10 @@ use egui::{Key, Modifiers, Pos2, vec2};
 use harness::{
     click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
 };
-use slideglance_canvas::{Editing, Intent, Mode, Overlay, SlideCache};
+use slideglance_canvas::SlideCache;
 use slideglance_draw::Rect;
 use typecore_canvas::Answers;
+use typecore_canvas::{Editing, Intent, Mode, Overlay};
 use typecore_canvas::{SlideTransform, Zoom};
 
 fn centre(t: &SlideTransform, r: Rect) -> Pos2 {
@@ -380,7 +381,7 @@ fn shift_and_an_arrow_size_the_element_a_tenth_about_its_centre() {
     let (key, _) = smallest(h.state());
     let at = off_words(h.state(), &key);
     click(&mut h, at, Modifiers::NONE);
-    let step = slideglance_canvas::SCALE_STEP;
+    let step = typecore_canvas::SCALE_STEP;
     for (arrow, x, y) in [
         (Key::ArrowRight, step, 1.0),
         (Key::ArrowLeft, 1.0 / step, 1.0),

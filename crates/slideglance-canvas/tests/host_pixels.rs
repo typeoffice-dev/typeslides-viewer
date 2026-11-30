@@ -10,11 +10,12 @@ mod common;
 
 use common::app_fonts;
 use egui::{ColorImage, Context};
-use slideglance_canvas::{DeckFonts, PICTURE_BUDGET, SlideCache};
+use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_model::deck::Deck;
 use slideglance_registry::kinds::SLIDE;
 use slideglance_session::SlidesSession;
+use typecore_canvas::PICTURE_BUDGET;
 use typecore_canvas::{MAX_PIXELS_AREA, MAX_PIXELS_SIDE};
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;

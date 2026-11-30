@@ -8,10 +8,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
-use slideglance_canvas::{Canvas, Mode, PlayedScene, Playing, SlideDrawer};
+use slideglance_canvas::{Canvas, PlayedScene, Playing, SlideDrawer};
 use slideglance_panels::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
 use slideglance_panels::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use typecore_canvas::CanvasError;
+use typecore_canvas::Mode;
 use typecore_canvas::Zoom;
 use typecore_l10n::Args;
 use typecore_look::Icon;

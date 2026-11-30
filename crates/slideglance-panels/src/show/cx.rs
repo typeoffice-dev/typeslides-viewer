@@ -4,9 +4,10 @@
 use std::sync::Arc;
 
 use egui::{Pos2, Rect};
-use slideglance_canvas::{AheadLimits, CanvasState};
+use slideglance_canvas::CanvasState;
 use slideglance_model::deck::Deck;
 use slideglance_render::PlacedInk;
+use typecore_canvas::AheadLimits;
 use typecore_l10n::{Localizer, ScreenText};
 use typecore_look::Look;
 use typecore_look::form::Form;

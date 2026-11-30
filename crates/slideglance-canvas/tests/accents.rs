@@ -24,11 +24,12 @@ mod harness;
 use egui::{Event, ImeEvent, Modifiers};
 use egui_kittest::Harness;
 use harness::{State, click, frame, harness_of, state};
-use slideglance_canvas::{Intent, Mode, SlideCache, Steps};
+use slideglance_canvas::SlideCache;
 use slideglance_doc::DeckModel;
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use typecore_canvas::Answers;
+use typecore_canvas::{Intent, Mode, Steps};
 
 /// The second paragraph of the words deck's note.
 const COSTS: &str = "Costs held.";

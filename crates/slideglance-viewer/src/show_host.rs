@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::{Context, Event, Pos2, Rect, Ui, ViewportBuilder, ViewportId};
-use slideglance_canvas::{AheadLimits, Skipped};
+use slideglance_canvas::Skipped;
 use slideglance_model::deck::Deck;
 use slideglance_panels::DeckView;
 use slideglance_panels::show::ink::kept::{kept_parts, rgb_of};
@@ -25,6 +25,7 @@ use slideglance_panels::show::{
     TitleBarSpec, View, eraser_reach, slide_has_ink,
 };
 use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
+use typecore_canvas::AheadLimits;
 use typecore_canvas::CanvasError;
 use typecore_l10n::{Args, Key, Localizer, Message};
 use typecore_look::Look;

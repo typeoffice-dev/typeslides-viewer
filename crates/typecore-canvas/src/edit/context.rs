@@ -8,7 +8,7 @@
 //! intents it hands back are view state only.
 
 use super::{EditState, Intent, Trigger, inside_element};
-use typecore_canvas::hit::{Answers, Target};
+use crate::hit::{Answers, Target};
 
 /// What the owner of the deck asks of edit mode outside a pointer or a key, from a menu row:
 /// entering the words of the one element selected with the caret at their end (「텍스트 편집」,
