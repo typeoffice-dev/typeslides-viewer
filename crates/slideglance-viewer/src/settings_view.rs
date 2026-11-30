@@ -29,7 +29,7 @@ use crate::settings::{OpenView, OpenZoom, Settings};
 
 /// A value of the 「보기」 section the user changed.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ViewIntent {
+pub(crate) enum ViewIntent {
     OpenView(OpenView),
     OpenZoom(OpenZoom),
     ShowNotes(bool),
