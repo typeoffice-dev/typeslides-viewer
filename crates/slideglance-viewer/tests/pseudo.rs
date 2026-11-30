@@ -17,6 +17,7 @@ use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::{View, Viewer, keys};
 use typecore_l10n::{Args, Language, Message};
 use typecore_session::Session;

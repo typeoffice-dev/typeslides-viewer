@@ -31,6 +31,7 @@ use slideglance_font::AppFonts;
 use slideglance_panels::tokens::slides::{
     LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
 };
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::dispatch::DispatchCore;

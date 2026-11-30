@@ -12,6 +12,7 @@ use typecore_apphost::identity::AppIdentity;
 
 use crate::App;
 use crate::Viewer;
+use crate::settings::SettingsCore;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::font_fetch::FontOrigin;
 

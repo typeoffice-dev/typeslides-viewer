@@ -11,6 +11,7 @@ use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::{ExportDefaults, ExportHost, Viewer};
 use typecore_l10n::Language;
 use typecore_session::Session;

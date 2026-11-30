@@ -455,6 +455,7 @@ mod tests {
     use typecore_l10n::Language;
 
     use super::*;
+    use crate::AppCore;
     use crate::app_data::{AppData, VIEWER};
 
     /// Every presentation package kind opens as a PPTX file, by its extension in any case: a

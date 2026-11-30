@@ -24,6 +24,7 @@ use egui::{
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{

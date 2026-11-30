@@ -41,6 +41,7 @@ use slideglance_viewer::keys::VIEWER_MENU_FAILED;
 use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::recent::RecentEntry;
 use slideglance_viewer::settings::Settings;
+use slideglance_viewer::settings::SettingsCore;
 use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
 use typecore_app::font_store::FontStore;

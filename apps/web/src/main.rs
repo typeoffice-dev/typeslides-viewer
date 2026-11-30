@@ -62,6 +62,7 @@ mod web {
     };
     use slideglance_viewer::recent::RecentKind;
     use slideglance_viewer::refusal::RefusalCore;
+    use slideglance_viewer::settings::SettingsCore;
     use slideglance_viewer::web_media::WebMedia;
     use slideglance_viewer::web_page::fonts::Fonts;
     use slideglance_viewer::web_page::input::{

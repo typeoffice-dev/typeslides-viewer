@@ -4,6 +4,7 @@
 //! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
+use slideglance_viewer::AppCore;
 use slideglance_viewer::app_data::VIEWER;
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};

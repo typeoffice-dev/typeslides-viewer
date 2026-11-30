@@ -6,6 +6,7 @@
 mod common;
 
 use slideglance_doc::ENTRY;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::refusal::RefusalCore;
 use typecore_l10n::Language;

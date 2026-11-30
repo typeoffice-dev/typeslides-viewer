@@ -24,6 +24,7 @@ use egui::Shape;
 use egui::{FullOutput, Key, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::keys::{
     VIEWER_FONTS_UNREAD_NOT_ENABLED, VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE,
     VIEWER_STATUS_FONTS_SUBSTITUTED,

@@ -22,6 +22,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::commands::{Command, Need, commands};
 use slideglance_viewer::dispatch::DispatchCore;

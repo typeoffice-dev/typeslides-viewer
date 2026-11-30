@@ -24,6 +24,7 @@ use egui::{
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::{
     COMMANDS, Command, MENU_BAR, Need, Notation, PRESENTER_TOP, STATUS_BAR, Slot, TOOLBAR,
     TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,

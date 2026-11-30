@@ -10,6 +10,7 @@ use std::sync::Arc;
 use egui::{Pos2, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_panels::widgets::PresenterLayout;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;

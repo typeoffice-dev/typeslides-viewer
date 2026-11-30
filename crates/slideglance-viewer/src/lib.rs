@@ -196,7 +196,7 @@ use crate::hosts::SlidesDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 
-use crate::settings::{AppSettings, OpenView, OpenZoom, Section};
+use crate::settings::{AppSettings, OpenView, OpenZoom, Section, Settings};
 use crate::shell::TitleView;
 use slideglance_registry::kinds::SLIDE;
 use typecore_registry::part::PartChanges;
@@ -579,6 +579,24 @@ impl AppHooks for Viewer {
 
     fn document_opened(&mut self) {
         self.show_opened();
+    }
+
+    fn drawn_language_changed(&mut self) {
+        self.slides
+            .deck_view
+            .canvas
+            .invalidate(&PartChanges::everything());
+        self.forget_ahead();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.share_build();
+    }
+
+    fn load_settings(&mut self) {
+        self.slides.settings = self.data_loaded::<Settings>();
+    }
+
+    fn motion_changed(&mut self) {
+        self.show_motion();
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1034,30 +1052,6 @@ impl Viewer {
     pub fn hosted_fonts_changed(&mut self, families: Option<BTreeSet<String>>) {
         self.app.installed_changed = Some(families);
         self.faces_arrived();
-    }
-
-    /// Shows every text in `language` from the next frame: the text the next frame lays out
-    /// is read from the other language's bundle (parsed the first time it is used). The
-    /// session is not called and nothing is built. When the language the renderer draws its
-    /// own text in changes (a chart's display-unit name), the canvas drops the slides it
-    /// keeps, since it keys them by deck and slide, and draws the ones shown again.
-    pub fn set_language(&mut self, language: Language) {
-        self.app.l10n.set_language(language);
-        let drawn = render_language(language);
-        if self
-            .app
-            .shown
-            .as_mut()
-            .is_some_and(|shown| shown.set_ui_language(drawn))
-        {
-            self.slides
-                .deck_view
-                .canvas
-                .invalidate(&PartChanges::everything());
-            self.forget_ahead();
-            #[cfg(not(target_arch = "wasm32"))]
-            self.share_build();
-        }
     }
 
     /// The view.
@@ -1667,6 +1661,24 @@ pub trait AppCore: AppHooks {
             self.app_mut().thread = None;
         }
         self.document_opened();
+    }
+
+    /// Shows every text in `language` from the next frame: the text the next frame lays out
+    /// is read from the other language's bundle (parsed the first time it is used). The
+    /// session is not called and nothing is built. When the language the renderer draws its
+    /// own text in changes (a chart's display-unit name), the canvas drops the slides it
+    /// keeps, since it keys them by deck and slide, and draws the ones shown again.
+    fn set_language(&mut self, language: Language) {
+        self.app_mut().l10n.set_language(language);
+        let drawn = render_language(language);
+        if self
+            .app_mut()
+            .shown
+            .as_mut()
+            .is_some_and(|shown| shown.set_ui_language(drawn))
+        {
+            self.drawn_language_changed();
+        }
     }
 }
 

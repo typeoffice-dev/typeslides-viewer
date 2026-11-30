@@ -31,6 +31,7 @@ use egui::{
 };
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
 use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{

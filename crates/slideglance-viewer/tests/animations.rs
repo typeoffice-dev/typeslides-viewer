@@ -13,6 +13,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
 use slideglance_session::SlidesSession;
+use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::dispatch::DispatchCore;
