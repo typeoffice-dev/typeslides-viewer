@@ -21,18 +21,12 @@
 
 #[cfg(target_os = "macos")]
 mod menu;
-// One of the two modules of the workspace that may use `unsafe`: it receives macOS's
-// open-documents events and nothing else (see its documentation).
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-mod open_documents;
-// The other: it installs the event monitor that reads macOS's click counts and nothing else.
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-mod click_counts;
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
+
+#[cfg(target_os = "macos")]
+use typecore_desktop::{click_counts, dialog_language, open_documents};
 
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::opening::OpeningCore;
@@ -141,25 +135,15 @@ impl App for Windows {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-mod colour;
-#[cfg(target_os = "macos")]
-mod dialog_language;
-#[cfg(not(target_arch = "wasm32"))]
 mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod displays;
-#[cfg(not(target_arch = "wasm32"))]
-mod editor;
-#[cfg(not(target_arch = "wasm32"))]
-mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod media;
-#[cfg(not(target_arch = "wasm32"))]
-mod motion;
 
 /// The about data the build generated: the version, the commit and the open-source list.
 #[cfg(not(target_arch = "wasm32"))]
@@ -181,25 +165,43 @@ mod desktop {
     #[cfg(target_os = "macos")]
     use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 
-    #[cfg(target_os = "macos")]
-    use crate::dialog_language;
     use slideglance_viewer::APP_ICON_PNG;
+    use slideglance_viewer::LinkHost;
     use slideglance_viewer::VIEWER;
     use slideglance_viewer::font_fetch::FONT_USER_AGENT;
+    use std::io;
+    use std::path::Path;
     use typecore_app::app_log::AppLog;
     use typecore_app::font_fetch::HttpTransport;
     use typecore_app::font_store::FontStore;
     use typecore_app::window_place::{WindowPlaces, read_places};
     use typecore_apphost::app_data::AppData;
+    #[cfg(target_os = "macos")]
+    use typecore_desktop::dialog_language;
+    use typecore_desktop::editor::Editor;
+    use typecore_desktop::export::open_file;
 
     use crate::about::ABOUT;
     use crate::displays::Displays;
-    use crate::export::Host;
     use crate::fonts::desktop_fonts;
     use crate::media::Media;
+    use typecore_desktop::export::Host;
 
     /// The window's inner size when no place is kept for it.
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
+
+    /// The bundle name of the viewer's editor app.
+    const EDITOR_APP: &str = "SlideGlance Editor.app";
+
+    /// What opens a file or presentation a show's link names, once the person confirmed it: the
+    /// app the system gives its kind.
+    struct Links;
+
+    impl LinkHost for Links {
+        fn open(&self, file: &Path) -> io::Result<()> {
+            open_file(file)
+        }
+    }
 
     /// The window places the app data keeps, read as the defaults when they do not read: no bar
     /// tells it, the reason goes to the log ([`read_places`]).
@@ -277,8 +279,8 @@ mod desktop {
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
-        viewer.set_editor_host(Arc::new(crate::editor::Editor));
-        viewer.set_link_host(Arc::new(Host));
+        viewer.set_editor_host(Arc::new(Editor::new(EDITOR_APP)));
+        viewer.set_link_host(Arc::new(Links));
         viewer.set_display_host(Arc::new(Displays));
         viewer.set_media_host(Arc::new(Media::new()));
         viewer.answer_open();

@@ -1,18 +1,17 @@
-//! The system's part of the viewer's PDF export on the desktop: showing the file in the file
-//! manager and opening it in the PDF app. The save dialog is the window's file dialog host's
-//! (`dialogs.rs`). A file or presentation a show's link names, once the person confirmed it,
-//! opens the same way, in the app the system gives its kind.
+//! The system's part of an app's export on the desktop: showing the file in the file manager and
+//! opening it in the app the system gives its kind ([`open_file`], which also opens a file a
+//! document's link names once the person confirmed it). The save dialog is the window's file
+//! dialog host's.
 
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use slideglance_viewer::LinkHost;
 use typecore_app::export::ExportHost;
 
-/// The system's part of the export. The name and the folder a new export starts from are
-/// the viewer's, read from the presentation it opened.
+/// The system's part of the export. The name and the folder a new export starts from are the
+/// app's, read from the document it opened.
 pub struct Host;
 
 impl ExportHost for Host {
@@ -25,10 +24,13 @@ impl ExportHost for Host {
     }
 }
 
-impl LinkHost for Host {
-    fn open(&self, file: &Path) -> io::Result<()> {
-        run(&open_invocation(Platform::current(), file)?)
-    }
+/// Opens `file` in the app the system gives its kind, as an export opens its PDF.
+///
+/// # Errors
+///
+/// The error of the program that was to open it.
+pub fn open_file(file: &Path) -> io::Result<()> {
+    run(&open_invocation(Platform::current(), file)?)
 }
 
 /// The systems the file is shown and opened on, each with its own program.

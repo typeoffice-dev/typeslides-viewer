@@ -22,6 +22,7 @@ neutral = [
     "typecore-canvas",
     "typecore-commands",
     "typecore-compose",
+    "typecore-desktop",
     "typecore-doc",
     "typecore-embed",
     "typecore-l10n",
