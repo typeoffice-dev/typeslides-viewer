@@ -515,6 +515,12 @@ impl DerefMut for Viewer {
     }
 }
 
+/// The presentation's bars, by the number the app's bar source carries: hidden slides, slides
+/// left out, and ink.
+const HIDE_BAR: u8 = 0;
+const SKIPPED_BAR: u8 = 1;
+const INK_BAR: u8 = 2;
+
 impl AppHooks for Viewer {
     type Command = ViewerCommand;
     type Row = ViewerRow;
@@ -670,9 +676,9 @@ impl AppHooks for Viewer {
 
     fn product_bars(&self, bars: &mut Vec<(Source, Bar<BarCommand>)>) {
         for (source, bar) in [
-            (Source::Hidden, &self.slides.hide_bar),
-            (Source::Skipped, &self.slides.skipped_bar),
-            (Source::Ink, &self.slides.ink_bar),
+            (Source::Product(HIDE_BAR), &self.slides.hide_bar),
+            (Source::Product(SKIPPED_BAR), &self.slides.skipped_bar),
+            (Source::Product(INK_BAR), &self.slides.ink_bar),
         ] {
             if let Some((kind, message)) = bar {
                 bars.push((source, Bar::new(*kind, message.clone()).closable()));
@@ -682,9 +688,9 @@ impl AppHooks for Viewer {
 
     fn product_bar_closed(&mut self, source: Source) {
         match source {
-            Source::Hidden => self.slides.hide_bar = None,
-            Source::Skipped => self.slides.skipped_bar = None,
-            Source::Ink => self.slides.ink_bar = None,
+            Source::Product(HIDE_BAR) => self.slides.hide_bar = None,
+            Source::Product(SKIPPED_BAR) => self.slides.skipped_bar = None,
+            Source::Product(INK_BAR) => self.slides.ink_bar = None,
             _ => {}
         }
     }

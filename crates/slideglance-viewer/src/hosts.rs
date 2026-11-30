@@ -173,9 +173,8 @@ pub enum Source {
     Unsaved,
     Fallen,
     Locator,
-    Hidden,
-    Skipped,
-    Ink,
+    /// A bar of the product's own, by the number the product gives it.
+    Product(u8),
     Opened,
     Fonts,
     SlowOrigin,
@@ -468,7 +467,7 @@ pub trait HostsCore: AppHooks {
             (Source::Unsaved, BarOutcome::Closed) => self.app_mut().data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.app_mut().data_notices.close_fallen(),
             (Source::Locator, BarOutcome::Closed) => self.app_mut().locator_bar = None,
-            (Source::Hidden | Source::Skipped | Source::Ink, BarOutcome::Closed) => {
+            (Source::Product(_), BarOutcome::Closed) => {
                 self.product_bar_closed(source);
             }
             (Source::Opened, BarOutcome::Closed) => self.app_mut().open_notice = None,
