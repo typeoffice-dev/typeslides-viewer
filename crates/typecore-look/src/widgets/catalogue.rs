@@ -201,6 +201,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "vwSetGroup (parts/70-viewer.js, .vw-sg, .vw-sg h4)",
     },
     CatalogueEntry {
+        widget: "AppearanceGroup",
+        parts: &[],
+        mockup: "vwSetGroup with vwSetCheck (parts/70-viewer.js, vwSetGeneral's 「개인 설정」 › 「어둡게 모드 끄기」)",
+    },
+    CatalogueEntry {
         widget: "SideMenu",
         parts: &["SideMenuEntry", "SideMenuAnswer"],
         mockup: "vwSettings's .bs-menu (template.html .bs-menu, .bs-menu span, span.on, hr)",
