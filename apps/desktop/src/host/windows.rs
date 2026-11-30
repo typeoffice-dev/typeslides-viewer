@@ -25,6 +25,7 @@ use typecore_commands::CoreCommand;
 use typecore_desktop::dialogs::Answered;
 
 use super::{Asked, Host, MenuSlot, Seams};
+use crate::seams;
 
 /// How many times a window is opened and closed.
 const K: usize = 6;
@@ -37,10 +38,11 @@ fn bare_viewer(fonts: Option<Arc<AppFonts>>, _store: Option<FontStore>) -> Viewe
     viewer
 }
 
-fn seams() -> Seams {
+fn seams() -> Seams<Viewer> {
     Seams {
         menu: |_, _| MenuSlot::default(),
-        viewer: bare_viewer,
+        app: bare_viewer,
+        ..seams::system()
     }
 }
 
@@ -77,7 +79,7 @@ fn deck_in(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// A host over its first window and the app font set `fonts`.
-fn host_over(ctx: &Context, fonts: &Arc<AppFonts>) -> Host {
+fn host_over(ctx: &Context, fonts: &Arc<AppFonts>) -> Host<Viewer> {
     Host::with_seams(
         ctx,
         bare_viewer(Some(Arc::clone(fonts)), None),
@@ -88,13 +90,13 @@ fn host_over(ctx: &Context, fonts: &Arc<AppFonts>) -> Host {
 }
 
 /// Frames the windows' viewers until every presentation they were asked to open has opened.
-fn until_open(host: &mut Host, ctx: &Context) {
+fn until_open(host: &mut Host<Viewer>, ctx: &Context) {
     let end = Instant::now() + Duration::from_secs(120);
-    while host.windows.iter().any(|w| w.viewer.opening_pending()) {
+    while host.windows.iter().any(|w| w.app.opening_pending()) {
         assert!(Instant::now() < end, "a presentation never opened");
         sleep(Duration::from_millis(5));
         for window in &mut host.windows {
-            window.viewer.logic(ctx);
+            window.app.logic(ctx);
         }
     }
 }
@@ -138,7 +140,7 @@ fn closing_a_window_lets_go_of_its_viewer_and_its_session() {
         .windows
         .iter()
         .skip(1)
-        .map(|w| w.viewer.document_path())
+        .map(|w| w.app.document_path())
         .collect();
     assert!(
         shown.iter().all(Option::is_some),
@@ -204,7 +206,7 @@ fn the_open_windows_after_a_close_and_a_reopen_are_the_ones_left_and_the_new_one
     let mut host = host_over(&ctx, &fonts);
     host.open(&ctx, ViewportId::ROOT, &deck, true);
     until_open(&mut host, &ctx);
-    let ids = |host: &Host| host.shown().map(|w| w.id).collect::<Vec<_>>();
+    let ids = |host: &Host<Viewer>| host.shown().map(|w| w.id).collect::<Vec<_>>();
     let before = ids(&host);
     assert_eq!(before.len(), 2);
 
@@ -228,7 +230,7 @@ fn the_open_windows_after_a_close_and_a_reopen_are_the_ones_left_and_the_new_one
 
 /// A host over a first window whose app data is the folder `data` (the recent list and the
 /// settings the windows share).
-fn host_with_data(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path) -> Host {
+fn host_with_data(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path) -> Host<Viewer> {
     let mut first = bare_viewer(Some(Arc::clone(fonts)), None);
     first.set_app_data(AppData::new(VIEWER, data.to_path_buf()));
     Host::with_seams(
@@ -241,11 +243,16 @@ fn host_with_data(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path) -> Host {
 }
 
 /// Closes the last window of a host whose first window shows `deck`.
-fn host_without_a_window(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path, deck: &Path) -> Host {
+fn host_without_a_window(
+    ctx: &Context,
+    fonts: &Arc<AppFonts>,
+    data: &Path,
+    deck: &Path,
+) -> Host<Viewer> {
     let mut host = host_with_data(ctx, fonts, data);
     host.open_given(ctx, deck);
     until_open(&mut host, ctx);
-    assert!(host.windows[0].viewer.shows_document());
+    assert!(host.windows[0].app.shows_document());
     host.close(ctx, 0);
     host
 }
@@ -264,11 +271,11 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
     assert!(!host.root_shown, "no window is shown");
     assert!(host.shown().next().is_none());
     assert_eq!(host.windows.len(), 1, "the host and its list stay");
-    assert!(!host.windows[0].viewer.shows_document());
-    let start = host.viewer();
+    assert!(!host.windows[0].app.shows_document());
+    let start = host.new_app();
     for spec in commands() {
         assert_eq!(
-            host.windows[0].viewer.enabled(spec.command),
+            host.windows[0].app.enabled(spec.command),
             start.enabled(spec.command),
             "{:?} is enabled as the start page enables it",
             spec.command
@@ -283,9 +290,7 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
     assert_eq!(host.front, ViewportId::ROOT);
 
     host.close(&ctx, 0);
-    host.windows[0]
-        .viewer
-        .set_app_data(AppData::new(VIEWER, data));
+    host.windows[0].app.set_app_data(AppData::new(VIEWER, data));
     host.windows[0].asked.push(Asked::Recent(0));
     host.hidden_root(&ctx);
     until_open(&mut host, &ctx);
@@ -294,7 +299,7 @@ fn closing_the_last_window_keeps_the_app_running_with_the_start_pages_commands()
         "a recent entry opens in a window it brings back"
     );
     assert_eq!(host.windows.len(), 1);
-    assert_eq!(host.windows[0].viewer.document_path(), Some(deck));
+    assert_eq!(host.windows[0].app.document_path(), Some(deck));
 }
 
 /// A press on the Dock icon with no window shown opens the start page's window, and with a
@@ -309,7 +314,7 @@ fn the_dock_icon_opens_the_start_page_only_when_no_window_is_shown() {
     let mut host = host_without_a_window(&ctx, &fonts, &dir.path().join("app-data"), &deck);
     host.reopen(&ctx);
     assert!(host.root_shown);
-    assert!(!host.windows[0].viewer.shows_document(), "the start page");
+    assert!(!host.windows[0].app.shows_document(), "the start page");
     host.reopen(&ctx);
     assert_eq!(
         host.shown().count(),
@@ -335,7 +340,7 @@ fn the_paths_on_the_command_line_open_in_the_order_given() {
         host.open_given(&ctx, deck);
         until_open(&mut host, &ctx);
     }
-    let shown: Vec<_> = host.shown().map(|w| w.viewer.document_path()).collect();
+    let shown: Vec<_> = host.shown().map(|w| w.app.document_path()).collect();
     assert_eq!(
         shown,
         decks.iter().cloned().map(Some).collect::<Vec<_>>(),
@@ -346,7 +351,7 @@ fn the_paths_on_the_command_line_open_in_the_order_given() {
     host.open_given(&ctx, &nothing);
     assert_eq!(host.windows.len(), 3, "no window opens for it");
     assert!(
-        host.windows[0].viewer.open_refusal().is_some(),
+        host.windows[0].app.open_refusal().is_some(),
         "the window that opened it tells it"
     );
 }
@@ -366,13 +371,13 @@ fn a_dialog_answered_after_its_window_closed_opens_nothing() {
     host.close(&ctx, 1);
     host.answer(&ctx, asker, Answered::Open(Some(other.clone())));
     assert_eq!(host.windows.len(), count - 1, "the answer opened no window");
-    assert!(host.windows.iter().all(|w| !w.viewer.opening_pending()));
+    assert!(host.windows.iter().all(|w| !w.app.opening_pending()));
 
     host.answer(&ctx, ViewportId::ROOT, Answered::Open(Some(other.clone())));
     until_open(&mut host, &ctx);
     assert!(
         host.shown()
-            .any(|w| w.viewer.document_path() == Some(other.clone())),
+            .any(|w| w.app.document_path() == Some(other.clone())),
         "an answer for a window still open is taken"
     );
 }
@@ -395,7 +400,7 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
         until_open(&mut host, &ctx);
     }
     assert_eq!(host.windows.len(), 3);
-    let last = host.windows[0].viewer.recent().entries()[0].path.clone();
+    let last = host.windows[0].app.recent().entries()[0].path.clone();
     host.exit();
     drop(host);
 
@@ -420,6 +425,6 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
             1,
             "one window, not the three of before"
         );
-        assert_eq!(again.windows[0].viewer.document_path(), shows);
+        assert_eq!(again.windows[0].app.document_path(), shows);
     }
 }
