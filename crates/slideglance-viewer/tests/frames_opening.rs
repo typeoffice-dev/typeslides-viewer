@@ -291,8 +291,11 @@ fn not_a_presentation() {
     )));
     assert!(h.state().viewer.presentation().is_some());
     assert!(matches!(
-        h.state().viewer.open_refusal(),
-        Some(OpenRefusal::Product(SlidesRefusal::NotAPresentation { .. }))
+        h.state()
+            .viewer
+            .open_refusal()
+            .and_then(OpenRefusal::product::<SlidesRefusal>),
+        Some(SlidesRefusal::NotAPresentation { .. })
     ));
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_not_a_presentation");
@@ -324,10 +327,11 @@ fn not_a_presentation_folder() {
         "frame-not-a-presentation-folder",
     )));
     assert!(matches!(
-        h.state().viewer.open_refusal(),
-        Some(OpenRefusal::Product(
-            SlidesRefusal::NotAPresentationFolder { .. }
-        ))
+        h.state()
+            .viewer
+            .open_refusal()
+            .and_then(OpenRefusal::product::<SlidesRefusal>),
+        Some(SlidesRefusal::NotAPresentationFolder { .. })
     ));
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_not_a_presentation_folder");
@@ -337,8 +341,11 @@ fn not_a_presentation_folder() {
 fn pptx_unreadable() {
     let mut h = harness(pptx_unreadable_state(&scratch("frame-pptx-unreadable")));
     assert!(matches!(
-        h.state().viewer.open_refusal(),
-        Some(OpenRefusal::Product(SlidesRefusal::UnreadablePptx { .. }))
+        h.state()
+            .viewer
+            .open_refusal()
+            .and_then(OpenRefusal::product::<SlidesRefusal>),
+        Some(SlidesRefusal::UnreadablePptx { .. })
     ));
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_pptx_unreadable");

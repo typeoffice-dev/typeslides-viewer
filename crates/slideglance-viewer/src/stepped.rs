@@ -137,7 +137,7 @@ impl Viewer {
             }
             Err(e) => match open.locked {
                 Some((from, unlocking)) => self.refuse_package(&e, from, unlocking),
-                None => self.refuse(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
+                None => self.refuse(OpenRefusal::from(SlidesRefusal::UnreadablePptx {
                     reason: reason::doc_error(&e),
                 })),
             },

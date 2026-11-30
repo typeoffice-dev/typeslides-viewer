@@ -59,7 +59,7 @@ use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::dispatch::DispatchCore;
 use crate::fonts_ui::FontsUiCore;
-use crate::refusal::{OpenRefusal, SlidesRefusal};
+use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
 use slideglance_panels::SlidesShownOf;
 use typecore_commands::CoreCommand;
@@ -840,13 +840,7 @@ impl Viewer {
 /// The refusal as a host reads it.
 fn refusal_of(refusal: &OpenRefusal) -> Refused {
     let (code, name) = match refusal {
-        OpenRefusal::Product(SlidesRefusal::NotAPresentationFolder { name }) => {
-            ("not-a-presentation-folder", Some(name.clone()))
-        }
-        OpenRefusal::Product(SlidesRefusal::UnreadablePptx { .. }) => ("unreadable-pptx", None),
-        OpenRefusal::Product(SlidesRefusal::NotAPresentation { name }) => {
-            ("not-a-presentation", Some(name.clone()))
-        }
+        OpenRefusal::Product(product) => product.code(),
         OpenRefusal::NotFound { name, .. } => ("not-found", Some(name.clone())),
         OpenRefusal::UnreadableFolder { name } => ("unreadable-folder", Some(name.clone())),
         OpenRefusal::WrongPassword { name } => ("wrong-password", Some(name.clone())),

@@ -166,7 +166,7 @@ pub(crate) trait UnlockingCore: AppHooks {
         }
         let Some(question) = question else {
             self.app_mut()
-                .refuse(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
+                .refuse(OpenRefusal::from(SlidesRefusal::UnreadablePptx {
                     reason: reason::doc_error(error),
                 }));
             return;
