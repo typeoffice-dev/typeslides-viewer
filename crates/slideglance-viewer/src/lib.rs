@@ -111,6 +111,7 @@ mod settings_view;
 pub mod shell;
 mod shortcuts;
 mod show_host;
+mod slides;
 mod sorter;
 mod stepped;
 pub mod texts;
@@ -228,7 +229,7 @@ pub use dispatch::{OpenRequest, Page};
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
     ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, LocationRequest,
-    PdfSnapshot, SlideFault,
+    SlideFault,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use export_ui::ExportBarAction;
@@ -236,6 +237,8 @@ pub use find::{Hit, HitPlace};
 pub use font_report::{FontReport, UnreadFont};
 pub use hosts::{BarCommand, StatusPopover};
 pub use l10n::RESOURCES;
+#[cfg(not(target_arch = "wasm32"))]
+pub use slides::export::PdfSnapshot;
 
 /// The keys of the texts the viewer shows: its own, and the shared panels' sentences of why a
 /// presentation could not be read, of the dialogs a link pressed in a show opens and of the

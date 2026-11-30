@@ -14,7 +14,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::App;
-use crate::Viewer;
 use crate::hooks::AppHooks;
 use crate::opening::OpeningCore;
 use crate::refusal::OpenRefusal;
@@ -47,7 +46,7 @@ pub(crate) struct Windows {
     answered: bool,
     /// How many windows the app has open.
     count: usize,
-    requests: Vec<WindowRequest>,
+    pub(crate) requests: Vec<WindowRequest>,
     /// The slide the next presentation opened shows first, in place of the first.
     start_slide: Option<usize>,
 }
@@ -56,21 +55,6 @@ impl Windows {
     /// The slide the presentation being opened shows first, taken once.
     pub(crate) fn take_start_slide(&mut self) -> Option<usize> {
         self.start_slide.take()
-    }
-}
-
-impl Viewer {
-    /// 「새 창」: asks the window host for a second window on the presentation shown, on the
-    /// slide shown. Nothing when no presentation opened from a path is shown.
-    pub(crate) fn request_new_window(&mut self) {
-        let Some((path, _)) = self.opened() else {
-            return;
-        };
-        let request = WindowRequest::NewWindow {
-            path: path.to_path_buf(),
-            slide: self.slides.deck_view.slide,
-        };
-        self.app.windows.requests.push(request);
     }
 }
 
