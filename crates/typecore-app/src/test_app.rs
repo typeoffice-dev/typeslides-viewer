@@ -1,16 +1,42 @@
-//! An app over a product made for the app's own tests: every sentence of the product is one key,
-//! and the product opens no document.
+//! A product made for the app's own tests: every sentence of the product is one key, it has no
+//! commands of its own, and it opens no document.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::any::Any;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use egui::{Context, Event, Ui};
+use slideglance_font::AppFonts;
+use typecore_apphost::appearance::Appearance;
 use typecore_apphost::identity::AppIdentity;
-use typecore_doc::DocError;
+use typecore_apphost::recent::RecentKind;
+use typecore_canvas::Zoom;
+use typecore_commands::{Command, CommandSpec};
+use typecore_doc::{DocError, Files};
 use typecore_l10n::{FALLBACK, Localizer, Message};
+use typecore_look::form::StatusBarSize;
+use typecore_look::widgets::Bar;
+use typecore_package::deferred::PackageOrigin;
+use typecore_package::{ReadLimits, Unlocking};
 use typecore_panels::shown::Shown;
+use typecore_panels::unlocking::UnlockingTexts;
+use typecore_registry::BuildProgress;
 use typecore_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
-use typecore_session::SessionError;
-use typecore_session::Snapshot;
+use typecore_session::{Opener, SessionError};
+use typecore_session::{Session, Snapshot};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::export_ui::ExportBarAction;
+use crate::hooks::AppHooks;
+use crate::hosts::{BarCommand, Source};
 use crate::keys::VIEWER_SETTINGS_BACK;
+use crate::refusal::{DocumentBuild, OpenRefusal};
+use crate::settings::{AppSettings, Motion, PdfFolder, Section, Startup};
+use crate::settings_ui::Intent;
+use crate::shell::TitleView;
 use crate::texts::AppTexts;
 use crate::{App, AppProduct};
 
@@ -133,4 +159,255 @@ pub(crate) fn test_app() -> App {
             ],
         ),
     })
+}
+
+/// The settings of the tests' product: every value its default.
+struct TestSettings;
+
+impl AppSettings for TestSettings {
+    fn appearance(&self) -> Appearance {
+        Appearance::default()
+    }
+    fn startup(&self) -> Startup {
+        Startup::default()
+    }
+    fn recent_count(&self) -> usize {
+        0
+    }
+    fn pdf_folder(&self) -> PdfFolder {
+        PdfFolder::default()
+    }
+    fn pdf_open(&self) -> bool {
+        false
+    }
+    fn motion(&self) -> Motion {
+        Motion::default()
+    }
+    fn installed_fonts(&self) -> bool {
+        false
+    }
+    fn auto_apply(&self) -> bool {
+        false
+    }
+    fn status_bar(&self) -> StatusBarSize {
+        StatusBarSize::default()
+    }
+    fn announce(&self) -> bool {
+        false
+    }
+    fn focus_always(&self) -> bool {
+        false
+    }
+}
+
+/// The tests' product as the app's code sees it: it has no commands, no document and no view
+/// of its own, so the app's own code runs alone. What only a document reaches is unreachable.
+pub(crate) struct TestProduct {
+    app: App,
+}
+
+/// The tests' product over [`test_app`].
+pub(crate) fn test_product() -> TestProduct {
+    TestProduct { app: test_app() }
+}
+
+/// What the tests' product never reaches: it opens no document and runs no command of its own.
+const NO_DOCUMENT: &str = "the tests' product opens no document";
+
+impl AppHooks for TestProduct {
+    type Command = ();
+    type Row = ();
+
+    fn app(&self) -> &App {
+        &self.app
+    }
+    fn app_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
+    fn app_settings(&self) -> &dyn AppSettings {
+        &TestSettings
+    }
+    fn command_rows(&self) -> &'static [CommandSpec<Command<()>, ()>] {
+        &[]
+    }
+    fn command_spec(&self, _: Command<()>) -> &'static CommandSpec<Command<()>, ()> {
+        unreachable!("the tests' product has no command rows")
+    }
+    fn command_enabled(&self, _: Command<()>, _: bool) -> bool {
+        false
+    }
+    fn runs_over_pages(&self, _: Command<()>) -> bool {
+        false
+    }
+    fn shows_without_frame(&self) -> bool {
+        false
+    }
+    fn export_waits_for_host(&mut self) -> bool {
+        false
+    }
+    fn password_asked(&mut self) {}
+    fn frame_runs(&self, _: Command<()>) -> bool {
+        false
+    }
+    fn command_checked(&self, _: Command<()>) -> bool {
+        false
+    }
+    fn trigger_pressed(&self) -> bool {
+        false
+    }
+    fn interrupt(&mut self, _: &Context, _: Command<()>) -> bool {
+        false
+    }
+    fn waits_for_fonts(&self, _: Command<()>) -> bool {
+        false
+    }
+    fn fonts_waited_for(&self, _: &mut dyn FnMut(usize, &[String])) {}
+    fn fonts_arrived(&mut self) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn path_target(&self, _: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn path_opener(
+        &self,
+        _: PathBuf,
+        _: RecentKind,
+        _: Option<Unlocking>,
+        _: Option<Arc<AppFonts>>,
+    ) -> Opener {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn unlocking_texts(&self) -> &'static UnlockingTexts {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn opens_file(&self, _: &str) -> bool {
+        false
+    }
+    fn is_document_files(&self, _: &Files) -> bool {
+        false
+    }
+    fn file_kind(&self) -> RecentKind {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn folder_kind(&self) -> RecentKind {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn not_a_document(&self, _: String, _: bool) -> OpenRefusal {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn package_session(
+        &self,
+        _: PackageOrigin,
+        _: ReadLimits,
+        _: &Unlocking,
+        _: Option<Arc<AppFonts>>,
+        _: Option<&str>,
+    ) -> Result<Session, DocError> {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn package_build(
+        &self,
+        _: PackageOrigin,
+        _: ReadLimits,
+        _: Unlocking,
+        _: Option<Arc<AppFonts>>,
+        _: Option<Arc<BuildProgress>>,
+        _: Option<usize>,
+    ) -> DocumentBuild {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn files_session(&self, _: Files, _: Option<Arc<AppFonts>>) -> Session {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn files_build(
+        &self,
+        _: Files,
+        _: Option<Arc<AppFonts>>,
+        _: Option<Arc<BuildProgress>>,
+        _: Option<usize>,
+    ) -> DocumentBuild {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn document_opened(&mut self) {}
+    fn set_drawn_language(&mut self, _: UiLanguage) {}
+    fn load_settings(&mut self) {}
+    fn motion_changed(&mut self) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn before_rebuild(&mut self) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn document_rebuilt(&mut self, _: bool) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn product_event(&mut self, _: Box<dyn Any + Send>) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn holds_outside_changes(&self) -> bool {
+        false
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn linked_refused(&mut self, _: String, _: &DocError) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_linked(&mut self, _: PathBuf, _: Option<u32>, _: Unlocking) {}
+    fn run_command(&mut self, _: &Context, _: Command<()>) -> bool {
+        false
+    }
+    fn full_screen(&self) -> bool {
+        false
+    }
+    fn escape_closes_popups(&self) -> bool {
+        false
+    }
+    fn keys_first(&mut self, _: &Context, _: &[Event], _: bool) -> Vec<usize> {
+        Vec::new()
+    }
+    fn settings_sections(&self) -> &'static [Section] {
+        &[Section::General, Section::About]
+    }
+    fn product_settings_rows(&self, _: &mut Ui, _: Section, _: &mut Vec<Intent>) {}
+    fn apply_settings_intent(&mut self, _: Intent) {}
+    #[cfg(not(target_arch = "wasm32"))]
+    fn export_bar_action(&mut self, _: ExportBarAction, _: &Context) {}
+    fn product_bars(&self, _: &mut Vec<(Source, Bar<BarCommand>)>) {}
+    fn product_bar_closed(&mut self, _: Source) {}
+    fn show_product_dialogs(&mut self, _: &Context) {}
+    fn show_document(&mut self, _: &mut Ui) {}
+    fn show_without_frame(&mut self, _: &mut Ui) {}
+    fn end_document_frame(&mut self, _: &Context) {}
+    fn show_product_download(&mut self, _: &Context) {}
+    fn place_product_windows(&mut self, _: &Ui) {}
+    fn refresh_font_report(&mut self) {}
+    fn frame_tick(&mut self, _: &Context) {}
+    fn name_built_package(&mut self, _: &mut Session, _: &str) {}
+    fn show_page(&mut self, _: usize) {}
+    fn page_count(&self) -> usize {
+        0
+    }
+    fn unreadable_document(&self, _: &DocError) -> OpenRefusal {
+        unreachable!("{NO_DOCUMENT}")
+    }
+    fn page_still_drawing(&self) -> bool {
+        false
+    }
+    fn pages_jumped(&mut self, _: bool) {}
+    fn build_completed(&mut self) {}
+    fn find_asked(&mut self) {}
+    fn fitted_scale(&self) -> Option<f32> {
+        None
+    }
+    fn show_shortcuts(&mut self, _: &mut Ui) -> bool {
+        false
+    }
+    fn step_document(&mut self, _: &Context) {}
+    fn follow_product(&mut self, _: &Context) {}
+    fn document_zoom(&self) -> Zoom {
+        Zoom::Fit
+    }
+    fn zoom_document(&mut self, _: Zoom) {}
+    fn title_view(&self) -> TitleView {
+        TitleView::Document
+    }
+    fn name_on_top(&self) -> Option<String> {
+        None
+    }
+    fn key_gives(&self, _: Command<()>) -> bool {
+        false
+    }
 }
