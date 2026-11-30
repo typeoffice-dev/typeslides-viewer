@@ -7,7 +7,7 @@ use slideglance_viewer::frameless::{EffectInfo, EffectsEnd, EffectsError};
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
 use super::View;
-use crate::protocol::convert::{error, set_property as set};
+use typecore_embed::convert::{error, set_property as set};
 
 fn failed(error_of: &EffectsError) -> JsValue {
     error(error_of.code(), &error_of.message())

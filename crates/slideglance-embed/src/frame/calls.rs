@@ -6,7 +6,7 @@ use std::sync::Arc;
 use slideglance_viewer::web_media::WebMedia;
 use wasm_bindgen::prelude::JsValue;
 
-use crate::protocol::calls::{ProductCall, Settle};
+use typecore_embed::calls::{ProductCall, Settle};
 
 /// A call of the presentation's own, waiting for the next frame.
 pub(super) enum SlidesCall {

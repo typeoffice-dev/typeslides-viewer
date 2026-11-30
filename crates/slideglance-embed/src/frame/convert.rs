@@ -8,7 +8,7 @@ use slideglance_viewer::frameless::{
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 
-use crate::protocol::convert::{error, optional, set_property, strings};
+use typecore_embed::convert::{error, optional, set_property, strings};
 
 /// What `goTo(n, { drawn: true })` and `prepare(n)` resolve with: `{ slide }`.
 pub(super) fn drawn_slide(slide: usize) -> JsValue {

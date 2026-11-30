@@ -5,7 +5,7 @@ use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
 use super::View;
-use crate::protocol::convert::error;
+use typecore_embed::convert::error;
 
 #[wasm_bindgen]
 impl View {

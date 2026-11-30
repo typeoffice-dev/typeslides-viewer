@@ -7,8 +7,8 @@ use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
 use super::View;
 use super::calls::SlidesCall;
-use crate::protocol::calls::Call;
-use crate::protocol::convert::error;
+use typecore_embed::calls::Call;
+use typecore_embed::convert::error;
 
 #[wasm_bindgen]
 impl View {
