@@ -1,8 +1,6 @@
 # The status bar's segments: the indicators, shown only while they hold.
 
 viewer-status-building = 슬라이드를 만드는 중 · { $number }/{ $count }
-viewer-status-editing = { $name }에서 고치는 중
-viewer-status-editor-name = 편집기
 viewer-status-exporting = PDF로 내보내는 중 · { $number }/{ $count }
 viewer-status-importing = PPTX를 가져오는 중
 viewer-status-running = 프레젠테이션을 읽는 중

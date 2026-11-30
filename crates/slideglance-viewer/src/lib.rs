@@ -51,7 +51,6 @@
 extern crate self as slideglance_viewer;
 mod animations;
 pub mod app_data;
-pub mod build_state;
 pub mod changed;
 mod clip;
 pub mod commands;
@@ -374,6 +373,10 @@ const SKIPPED_BAR: u8 = 1;
 const INK_BAR: u8 = 2;
 /// The bar that says where a pasted location leads.
 const LOCATOR_BAR: u8 = 3;
+
+/// The program file name the SlideGlance editor writes into the lock file it holds: the status
+/// bar calls it 「편집기」 in the UI language.
+pub const EDITOR_PROGRAM: &str = "slideglance";
 
 /// The presentation's keys of the app's sentences.
 pub static SLIDES_TEXTS: AppTexts = AppTexts {
