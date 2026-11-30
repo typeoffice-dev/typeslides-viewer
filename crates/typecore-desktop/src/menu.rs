@@ -49,12 +49,12 @@ enum Item {
 }
 
 /// The prefix of the identifiers of the recent submenu's rows, which end in the entry's index; no
-/// command's identifier starts with it.
-pub const RECENT_ID: &str = "open-recent:";
+/// command's identifier holds its `:`.
+const RECENT_ID: &str = "open-recent:";
 
 /// The prefix of the identifiers of the window list's rows, which end in the window's place in
-/// the list; no command's identifier starts with it.
-pub const WINDOW_ID: &str = "window:";
+/// the list; no command's identifier holds its `:`.
+const WINDOW_ID: &str = "window:";
 
 /// A choice made on the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

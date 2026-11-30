@@ -128,9 +128,11 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use typecore_app::keys::VIEWER_OPEN_DIALOG_TITLE;
 
-    /// The message a product shows when the set reads none of its faces; any key does.
-    const INSTALLED_ONLY: Key = VIEWER_FONTS_UNREAD;
+    /// The message a product shows when the set reads none of its faces: a key no other answer
+    /// of `desktop_fonts` gives.
+    const INSTALLED_ONLY: Key = VIEWER_OPEN_DIALOG_TITLE;
 
     /// A folder of its own for one test, removed after.
     struct Folder(PathBuf);
