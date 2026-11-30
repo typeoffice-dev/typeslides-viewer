@@ -158,7 +158,6 @@ use typecore_app::form::FormState;
 use typecore_app::jobs::wake_window;
 use typecore_canvas::CanvasError;
 use typecore_canvas::Zoom;
-#[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::DocError;
 use typecore_doc::FolderFace;
 use typecore_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
@@ -166,7 +165,6 @@ use typecore_look::Look;
 use typecore_look::gesture::{DoublePressReader, SwipeReader};
 use typecore_look::wheel::WheelPager;
 use typecore_look::widgets::{Bar, MessageKind, focus_ring};
-#[cfg(not(target_arch = "wasm32"))]
 use typecore_package::Unlocking;
 use typecore_panels::comments::CommentsPane;
 use typecore_panels::shown::Shown;
@@ -198,8 +196,16 @@ use crate::hosts::HostsCore;
 use crate::hosts::SlidesDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
+use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
+use slideglance_doc::ENTRY;
+use slideglance_session::{FOLDER, PPTX, SlidesSession};
+use typecore_apphost::recent::RecentKind;
+use typecore_doc::Files;
+use typecore_package::ReadLimits;
+use typecore_package::deferred::PackageOrigin;
+use typecore_registry::BuildProgress;
 
 use crate::hosts::Source;
 use crate::settings::{AppSettings, OpenView, OpenZoom, Section, Settings};
@@ -588,6 +594,63 @@ impl AppHooks for Viewer {
 
     fn fonts_arrived(&mut self) {
         self.faces_arrived();
+    }
+
+    fn opens_file(&self, name: &str) -> bool {
+        refusal::is_pptx(name)
+    }
+
+    fn is_document_files(&self, files: &Files) -> bool {
+        files.contains_key(ENTRY)
+    }
+
+    fn file_kind(&self) -> RecentKind {
+        PPTX
+    }
+
+    fn folder_kind(&self) -> RecentKind {
+        FOLDER
+    }
+
+    fn not_a_document(&self, name: String, folder: bool) -> OpenRefusal {
+        Viewer::not_a_presentation(name, folder)
+    }
+
+    fn package_session(
+        &self,
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: &Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+    ) -> Result<Session, DocError> {
+        Viewer::pptx_session(origin, limits, unlocking, fonts, name)
+    }
+
+    fn package_build(
+        &self,
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        first: Option<Arc<BuildProgress>>,
+        start: Option<usize>,
+    ) -> DocumentBuild {
+        Viewer::pptx_build(origin, limits, unlocking, fonts, first, start)
+    }
+
+    fn files_session(&self, files: Files, fonts: Option<Arc<AppFonts>>) -> Session {
+        Session::view_files(files, ENTRY, fonts)
+    }
+
+    fn files_build(
+        &self,
+        files: Files,
+        fonts: Option<Arc<AppFonts>>,
+        first: Option<Arc<BuildProgress>>,
+        start: Option<usize>,
+    ) -> DocumentBuild {
+        Viewer::folder_build(files, fonts, first, start)
     }
 
     fn document_opened(&mut self) {

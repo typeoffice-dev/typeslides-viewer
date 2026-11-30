@@ -10,15 +10,22 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::any::Any;
 
+use std::sync::Arc;
+
 use egui::{Context, Event, Ui};
+use slideglance_font::AppFonts;
+use typecore_apphost::recent::RecentKind;
 use typecore_commands::{Command, CommandSpec};
-#[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::DocError;
-#[cfg(not(target_arch = "wasm32"))]
-use typecore_package::Unlocking;
+use typecore_doc::Files;
+use typecore_package::deferred::PackageOrigin;
+use typecore_package::{ReadLimits, Unlocking};
+use typecore_registry::BuildProgress;
+use typecore_session::Session;
 
 use crate::App;
 use crate::hosts::{BarCommand, Source};
+use crate::refusal::{DocumentBuild, OpenRefusal};
 use crate::settings::AppSettings;
 use crate::settings::Section;
 use crate::settings_ui::Intent;
@@ -80,6 +87,56 @@ pub trait AppHooks {
 
     /// Builds again after font groups arrived.
     fn fonts_arrived(&mut self);
+
+    /// Whether a file named `name` is a document the product opens.
+    fn opens_file(&self, name: &str) -> bool;
+
+    /// Whether `files` make a document of the product's (a document folder).
+    fn is_document_files(&self, files: &Files) -> bool;
+
+    /// The recent kind of a document opened from a file.
+    fn file_kind(&self) -> RecentKind;
+
+    /// The recent kind of a document opened from a folder.
+    fn folder_kind(&self) -> RecentKind;
+
+    /// The refusal of `name`, which is no document of the product's (a folder when `folder`).
+    fn not_a_document(&self, name: String, folder: bool) -> OpenRefusal;
+
+    /// The session of the package `origin`, named `name` when it has one.
+    fn package_session(
+        &self,
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: &Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+    ) -> Result<Session, DocError>;
+
+    /// The build of the package `origin` a step at a time, from the page `start` first when one
+    /// is given.
+    fn package_build(
+        &self,
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        first: Option<Arc<BuildProgress>>,
+        start: Option<usize>,
+    ) -> DocumentBuild;
+
+    /// The session of the document folder `files`.
+    fn files_session(&self, files: Files, fonts: Option<Arc<AppFonts>>) -> Session;
+
+    /// The build of the document folder `files` a step at a time, from the page `start` first
+    /// when one is given.
+    fn files_build(
+        &self,
+        files: Files,
+        fonts: Option<Arc<AppFonts>>,
+        first: Option<Arc<BuildProgress>>,
+        start: Option<usize>,
+    ) -> DocumentBuild;
 
     /// Shows the document just opened in place of what was shown.
     fn document_opened(&mut self);

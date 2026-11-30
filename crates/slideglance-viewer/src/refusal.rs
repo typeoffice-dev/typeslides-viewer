@@ -12,7 +12,7 @@
 //! Bound: one refusal, the last, until its bar is closed or a presentation opens.
 
 use slideglance_session::SlidesSession;
-use slideglance_session::{FOLDER, PPTX, PPTX_EXTENSIONS, pdf_file_name};
+use slideglance_session::{PPTX_EXTENSIONS, pdf_file_name};
 use std::any::Any;
 use std::fmt::Debug;
 use std::future::Future;
@@ -40,7 +40,7 @@ use crate::recent::{RecentKind, presentation_name, shown_name};
 use crate::stepped::Opened;
 use crate::unlocking::LockedFrom;
 use crate::unlocking::UnlockingCore;
-use crate::{READ_LIMITS, keys};
+use crate::{READ_LIMITS, Viewer, keys};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +115,77 @@ pub enum SlidesRefusal {
     UnreadablePptx { reason: Message },
     /// A file that is neither a presentation folder nor a PPTX file.
     NotAPresentation { name: String },
+}
+
+/// The build of a document that runs a step at a time: its session, and the rest of its build
+/// when a page was shown first.
+pub type DocumentBuild = Pin<Box<dyn Future<Output = Result<Opened, DocError>>>>;
+
+/// How the presentation makes its session from a package or files.
+impl Viewer {
+    /// The session of the PPTX package `origin`, named `name` when it has one.
+    pub(crate) fn pptx_session(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: &Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+    ) -> Result<Session, DocError> {
+        let mut session = Session::view_pptx_unlocked(origin, &limits, unlocking, fonts, None)?;
+        if let Some(name) = name {
+            session.name_package(name);
+        }
+        Ok(session)
+    }
+
+    /// The build of the PPTX package `origin` a step at a time, from the slide `start` first
+    /// when one is given.
+    pub(crate) fn pptx_build(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        first: Option<Arc<BuildProgress>>,
+        start: Option<usize>,
+    ) -> DocumentBuild {
+        match start {
+            Some(start) => Box::pin(Session::view_pptx_preview_unlocked(
+                origin, limits, unlocking, fonts, first, start,
+            )),
+            None => {
+                let build =
+                    Session::view_pptx_stepping_unlocked(origin, limits, unlocking, fonts, first);
+                Box::pin(async move { build.await.map(|session| (session, None)) })
+            }
+        }
+    }
+
+    /// The build of the presentation folder `files` a step at a time, from the slide `start`
+    /// first when one is given.
+    pub(crate) fn folder_build(
+        files: Files,
+        fonts: Option<Arc<AppFonts>>,
+        first: Option<Arc<BuildProgress>>,
+        start: Option<usize>,
+    ) -> DocumentBuild {
+        match start {
+            Some(start) => Box::pin(async move {
+                Ok(Session::view_files_preview(files, ENTRY, fonts, first, start).await)
+            }),
+            None => Box::pin(async move {
+                let session = Session::view_files_stepping(files, ENTRY, fonts, first).await;
+                Ok((session, None))
+            }),
+        }
+    }
+
+    /// The refusal of `name`, which is not a presentation (a folder when `folder`).
+    pub(crate) fn not_a_presentation(name: String, folder: bool) -> OpenRefusal {
+        OpenRefusal::from(match folder {
+            true => SlidesRefusal::NotAPresentationFolder { name },
+            false => SlidesRefusal::NotAPresentation { name },
+        })
+    }
 }
 
 impl ProductRefusal for SlidesRefusal {
@@ -272,7 +343,7 @@ pub fn is_pptx_extension(extension: &str) -> bool {
 }
 
 /// Whether a file named `name` is a PPTX package, by its extension.
-fn is_pptx(name: &str) -> bool {
+pub(crate) fn is_pptx(name: &str) -> bool {
     name.rsplit_once('.')
         .is_some_and(|(_, extension)| is_pptx_extension(extension))
 }
@@ -504,27 +575,8 @@ pub trait RefusalCore: AppHooks {
         if cfg!(target_arch = "wasm32") || start.is_some() {
             let progress = Arc::new(BuildProgress::default());
             let first = Some(Arc::clone(&progress));
-            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
-                Some(start) => Box::pin(Session::view_pptx_preview_unlocked(
-                    origin,
-                    *limits,
-                    unlocking.clone(),
-                    fonts,
-                    first,
-                    start,
-                )),
-                None => {
-                    let build = Session::view_pptx_stepping_unlocked(
-                        origin,
-                        *limits,
-                        unlocking.clone(),
-                        fonts,
-                        first,
-                    );
-                    Box::pin(async move { build.await.map(|session| (session, None)) })
-                }
-            };
-            let chosen = (name.unwrap_or_default().to_string(), PPTX);
+            let build = self.package_build(origin, *limits, unlocking.clone(), fonts, first, start);
+            let chosen = (name.unwrap_or_default().to_string(), self.file_kind());
             self.app_mut().start_stepped(
                 build,
                 start.unwrap_or(0),
@@ -535,11 +587,8 @@ pub trait RefusalCore: AppHooks {
             );
             return true;
         }
-        match Session::view_pptx_unlocked(origin, limits, &unlocking, fonts, None) {
-            Ok(mut session) => {
-                if let Some(name) = name {
-                    session.name_package(name);
-                }
+        match self.package_session(origin, *limits, &unlocking, fonts, name) {
+            Ok(session) => {
                 self.open(session);
                 self.app_mut()
                     .tell_if_repaired(&unlocking, name.unwrap_or_default().to_string());
@@ -571,11 +620,9 @@ pub trait RefusalCore: AppHooks {
         fonts: Option<Arc<AppFonts>>,
         start: Option<usize>,
     ) -> bool {
-        if !is_pptx(name) {
-            self.app_mut()
-                .refuse(OpenRefusal::from(SlidesRefusal::NotAPresentation {
-                    name: shown_name(name),
-                }));
+        if !self.opens_file(name) {
+            let refusal = self.not_a_document(shown_name(name), false);
+            self.app_mut().refuse(refusal);
             return false;
         }
         let file = Path::new(name)
@@ -589,7 +636,8 @@ pub trait RefusalCore: AppHooks {
             start,
         );
         if opened {
-            self.app_mut().named = Some(presentation_name(Path::new(name), PPTX));
+            let kind = self.file_kind();
+            self.app_mut().named = Some(presentation_name(Path::new(name), kind));
         }
         opened
     }
@@ -611,11 +659,9 @@ pub trait RefusalCore: AppHooks {
         start: Option<usize>,
     ) -> bool {
         self.app_mut().forget_locked();
-        if !files.contains_key(ENTRY) {
-            self.app_mut()
-                .refuse(OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
-                    name: shown_name(name),
-                }));
+        if !self.is_document_files(&files) {
+            let refusal = self.not_a_document(shown_name(name), true);
+            self.app_mut().refuse(refusal);
             return false;
         }
         // The browser runs the first build between its frames, and a presentation opened with
@@ -623,22 +669,16 @@ pub trait RefusalCore: AppHooks {
         if cfg!(target_arch = "wasm32") || start.is_some() {
             let progress = Arc::new(BuildProgress::default());
             let first = Some(Arc::clone(&progress));
-            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
-                Some(start) => Box::pin(async move {
-                    Ok(Session::view_files_preview(files, ENTRY, fonts, first, start).await)
-                }),
-                None => Box::pin(async move {
-                    let session = Session::view_files_stepping(files, ENTRY, fonts, first).await;
-                    Ok((session, None))
-                }),
-            };
-            let chosen = (name.to_string(), FOLDER);
+            let build = self.files_build(files, fonts, first, start);
+            let chosen = (name.to_string(), self.folder_kind());
             self.app_mut()
                 .start_stepped(build, start.unwrap_or(0), progress, chosen, None, None);
             return true;
         }
-        self.open(Session::view_files(files, ENTRY, fonts));
-        self.app_mut().named = Some(presentation_name(Path::new(name), FOLDER));
+        let session = self.files_session(files, fonts);
+        self.open(session);
+        let kind = self.folder_kind();
+        self.app_mut().named = Some(presentation_name(Path::new(name), kind));
         true
     }
 }
@@ -649,6 +689,7 @@ impl<H: AppHooks + ?Sized> RefusalCore for H {}
 mod tests {
     use super::*;
     use crate::Viewer;
+    use slideglance_session::{FOLDER, PPTX};
 
     fn building(phase: BuildPhase, done: usize, total: usize) -> Option<BuildState> {
         Some(BuildState::Building { phase, done, total })
