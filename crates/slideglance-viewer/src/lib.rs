@@ -835,7 +835,8 @@ impl AppHooks for Viewer {
     }
 
     fn refresh_font_report(&mut self) {
-        self.app.font_report.refresh(
+        font_report::refresh_font_report(
+            &mut self.app.font_report,
             self.app.shown.as_ref(),
             self.slides.deck_view.canvas.cache(),
         );
