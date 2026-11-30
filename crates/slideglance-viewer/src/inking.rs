@@ -96,7 +96,12 @@ impl Viewer {
         };
         let result = session.set_slide_ink(asked.slide, &asked.edits);
         if result.is_ok() {
-            crate::take_shown(&mut self.app.shown, session, self.app.l10n.language());
+            crate::take_shown(
+                &mut self.app.shown,
+                session,
+                self.app.l10n.language(),
+                self.app.new_shown,
+            );
             self.rebuilt(true);
         }
         self.ink_answered(result);

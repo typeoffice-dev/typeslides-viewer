@@ -356,7 +356,7 @@ impl App {
         let list = &self.opening.list;
         self.opening
             .rows
-            .get_or_insert_with(|| rows(list, shown, ENTRY))
+            .get_or_insert_with(|| rows(list, shown, self.document_entry))
     }
 
     /// Writes the start page's rows in the UI language as of `now`, the local time, unless

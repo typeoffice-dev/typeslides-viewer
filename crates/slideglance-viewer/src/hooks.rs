@@ -34,6 +34,7 @@ use crate::settings_ui::Intent;
 use crate::shell::TitleView;
 use typecore_canvas::Zoom;
 use typecore_look::widgets::Bar;
+use typecore_panels::unlocking::UnlockingTexts;
 
 /// The product's side of the app.
 pub trait AppHooks {
@@ -104,6 +105,9 @@ pub trait AppHooks {
         unlocking: Option<Unlocking>,
         fonts: Option<Arc<AppFonts>>,
     ) -> Opener;
+
+    /// The product's words in the password, integrity and repair questions.
+    fn unlocking_texts(&self) -> &'static UnlockingTexts;
 
     /// Whether a file named `name` is a document the product opens.
     fn opens_file(&self, name: &str) -> bool;

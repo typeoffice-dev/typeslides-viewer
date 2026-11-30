@@ -38,7 +38,6 @@ use std::sync::Arc;
 
 use egui::Context;
 use slideglance_font::AppFonts;
-use slideglance_panels::unlocking::UNLOCKING_TEXTS;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::PPTX;
 use typecore_doc::DocError;
@@ -284,6 +283,7 @@ pub(crate) trait UnlockingCore: AppHooks {
     }
 
     fn show_password_dialog(&mut self, ctx: &Context) {
+        let texts = self.unlocking_texts();
         let app = self.app_mut();
         let (look, l10n) = (&app.look, &app.l10n);
         let outcome = app.hosts.dialogs.show(
@@ -292,7 +292,7 @@ pub(crate) trait UnlockingCore: AppHooks {
             |_| password_spec(l10n),
             |dialog, ui| {
                 if let ViewerDialog::Password(form) = dialog {
-                    password_body(ui, look, l10n, &UNLOCKING_TEXTS, form);
+                    password_body(ui, look, l10n, texts, form);
                 }
             },
         );
@@ -349,15 +349,16 @@ pub(crate) trait UnlockingCore: AppHooks {
     }
 
     fn show_repair_dialog(&mut self, ctx: &Context) {
+        let texts = self.unlocking_texts();
         let app = self.app_mut();
         let (look, l10n) = (&app.look, &app.l10n);
         let outcome = app.hosts.dialogs.show(
             ctx,
             look,
-            |_| repair_spec(l10n, &UNLOCKING_TEXTS),
+            |_| repair_spec(l10n, texts),
             |dialog, ui| {
                 if let ViewerDialog::Repair(name) = dialog {
-                    repair_body(ui, l10n, &UNLOCKING_TEXTS, name);
+                    repair_body(ui, l10n, texts, name);
                 }
             },
         );
