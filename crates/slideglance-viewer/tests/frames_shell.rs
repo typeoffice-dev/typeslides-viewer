@@ -22,8 +22,8 @@ mod pseudo;
 mod support;
 
 use slideglance_panels::keys::VIEWER_NOTES_PANE_NAME;
-use slideglance_panels::keys::VIEWER_STATUS_LANGUAGE;
 use std::path::Path;
+use typecore_panels::keys::VIEWER_STATUS_LANGUAGE;
 
 use egui::{
     Event, Key, Modifiers, PointerButton, Rect, Role, Theme, ViewportCommand, ViewportId, pos2,

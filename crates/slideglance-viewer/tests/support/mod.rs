@@ -4,7 +4,6 @@
 //! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
-use slideglance_panels::keys::VIEWER_ZOOM_SLIDER;
 use slideglance_viewer::app_data::VIEWER;
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
@@ -13,6 +12,7 @@ use std::process::Command as Process;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
+use typecore_panels::keys::VIEWER_ZOOM_SLIDER;
 
 pub mod board;
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]

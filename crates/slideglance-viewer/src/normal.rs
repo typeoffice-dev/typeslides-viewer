@@ -66,12 +66,12 @@ use crate::{THUMBNAIL_WIDTH, View, Viewer};
 use slideglance_panels::SlidesShownOf;
 use slideglance_panels::keys::VIEWER_SLIDES_FAILED_TITLE;
 use slideglance_panels::{
-    LIST_GAP, Panel, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell, ZoomCell,
-    ZoomStep, list_leading, slide_list, status_bar,
+    LIST_GAP, Panel, SlideListAnswer, SlideListOptions, list_leading, slide_list, status_bar,
 };
 use typecore_commands::CoreCommand;
 use typecore_panels::PanelEnv;
 use typecore_panels::shown::Shown;
+use typecore_panels::status::{StatusAnswer, StatusCell, ZoomCell, ZoomStep};
 
 /// What a cell the viewer draws on the status bar answers.
 enum StatusPress {
