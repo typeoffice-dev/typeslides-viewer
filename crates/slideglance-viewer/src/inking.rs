@@ -742,6 +742,7 @@ impl Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusal::RefusalCore;
 
     #[test]
     fn a_dropped_signature_is_told_on_a_warning_bar_for_ink_too() {

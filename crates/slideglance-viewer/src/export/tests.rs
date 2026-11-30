@@ -23,6 +23,7 @@ use super::{
     ExportCause, ExportStage, Failed, Finished, Form, LeftOut, LeftOutKind, Run, SlideFault, Stage,
     cause_text, create_new, create_part, left_out, write_whole,
 };
+use crate::AppCore;
 use crate::commands::Command;
 use crate::dispatch::DispatchCore;
 use crate::hosts::{ExportDialog, ViewerDialog};

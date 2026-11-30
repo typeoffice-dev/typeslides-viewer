@@ -11,6 +11,7 @@ use slideglance_pptx::Written;
 use slideglance_session::SlidesError;
 use slideglance_viewer::commands::{Command, Slot, TOOLBAR_PHONE};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
+use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{PptxExportError, Viewer, pptx_download_notice, resources};
 use typecore_commands::CoreCommand;
 use typecore_commands::Input;

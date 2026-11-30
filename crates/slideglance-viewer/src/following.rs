@@ -36,6 +36,7 @@ use typecore_session::{Event, OpenError, SessionThread};
 use crate::App;
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
+use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 

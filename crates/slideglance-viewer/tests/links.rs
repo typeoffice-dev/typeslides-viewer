@@ -17,6 +17,7 @@ use slideglance_doc::{ENTRY, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
 use slideglance_viewer::frameless::FrameEvent;
+use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::Session;

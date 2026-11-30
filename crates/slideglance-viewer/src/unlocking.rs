@@ -56,18 +56,16 @@ use typecore_panels::unlocking::{
 use crate::App;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::hosts::SlidesDialog;
+use crate::hooks::AppHooks;
 use crate::hosts::ViewerDialog;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::links::LinkDialog;
+use crate::reason;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::recent::presentation_name;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
+use crate::refusal::RefusalCore;
 use crate::refusal::{OpenRefusal, SlidesRefusal};
-use crate::{Viewer, reason};
 
 /// Where a package waiting for its password is read from, so it can be opened again.
 #[derive(Clone, Debug)]
@@ -94,227 +92,6 @@ pub(crate) enum LockedFrom {
 /// A package that waits for its password, or for the answer to its integrity or repair
 /// question.
 pub(crate) type Locked = Waiting<LockedFrom>;
-
-impl Viewer {
-    /// Answers the open of the package `from` that `unlocking` did not open with `error`: asks
-    /// for the password, says that the one given was wrong, asks whether to open a package whose
-    /// integrity check fails, or refuses the package with the sentence of its failure. What was
-    /// shown stays shown.
-    pub(crate) fn refuse_package(
-        &mut self,
-        error: &DocError,
-        from: LockedFrom,
-        unlocking: Unlocking,
-    ) {
-        self.app.reading = None;
-        let name = locked_name(&from);
-        let question = error.question();
-        // A linked presentation that cannot be read is told by a link dialog over the show; the
-        // presentation shown is not touched. A wrong password is such a failure there.
-        #[cfg(not(target_arch = "wasm32"))]
-        if matches!(from, LockedFrom::Linked { .. })
-            && !matches!(
-                question,
-                Some(Question::Password | Question::Unverified | Question::Repair)
-            )
-        {
-            self.open_slides_dialog(SlidesDialog::Link(LinkDialog::Unreadable {
-                name,
-                reason: Some(reason::doc_error(error)),
-            }));
-            return;
-        }
-        let Some(question) = question else {
-            self.refuse(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
-                reason: reason::doc_error(error),
-            }));
-            return;
-        };
-        self.app.locked = Some(Locked::new(from, name.clone(), question, unlocking));
-        match question {
-            Question::Password => {
-                self.app.frame.password_tries = 0;
-                self.app
-                    .hosts
-                    .dialogs
-                    .open(ViewerDialog::Password(PasswordForm::new(name)));
-            }
-            Question::WrongPassword => self.refuse(OpenRefusal::WrongPassword { name }),
-            Question::Unverified => self.app.hosts.dialogs.open(ViewerDialog::Unverified(name)),
-            Question::Repair => self.app.hosts.dialogs.open(ViewerDialog::Repair(name)),
-        }
-    }
-
-    /// Asks the integrity question again of the PPTX file viewed when the import after a change
-    /// on disk was refused for it: the answer given before was for the bytes the file had then.
-    /// What is shown stays shown until 「예」 opens the file again. The question waits while
-    /// another open or dialog is up.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn ask_integrity_again(&mut self) {
-        use slideglance_doc::DeckError;
-        use slideglance_pptx::PptxError;
-        use typecore_package::CryptoError;
-
-        if self.app.reading.is_some() || self.app.hosts.dialogs.current().is_some() {
-            return;
-        }
-        let Some((path, unlocking)) = self.app.integrity_again.take() else {
-            return;
-        };
-        let error = DocError::from(DeckError::Read(PptxError::Encryption(
-            CryptoError::Integrity,
-        )));
-        let from = LockedFrom::Path { path, kind: PPTX };
-        self.refuse_package(&error, from, unlocking);
-    }
-
-    /// Opens the package waiting for its password again with what `answer` gives it, and the
-    /// text a repair writes in the UI language.
-    fn unlock_with(&mut self, answer: Answer) {
-        let Some(locked) = self.app.locked.take() else {
-            return;
-        };
-        let (from, unlocking) = locked.answered(answer, self.language());
-        match from {
-            #[cfg(not(target_arch = "wasm32"))]
-            LockedFrom::Path { path, kind } => {
-                let target = OpenTarget::PptxUnlocked(path.clone(), READ_LIMITS, unlocking);
-                if !self.start_open(target, path.clone(), kind) {
-                    // As `open_path` answers a thread that did not start.
-                    self.refuse(OpenRefusal::UnreadableFolder {
-                        name: presentation_name(&path, kind),
-                    });
-                }
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            LockedFrom::Linked { path, slide } => {
-                let slide = u32::try_from(slide).ok().map(|s| s.saturating_add(1));
-                self.open_linked_show(path, slide, unlocking);
-            }
-            LockedFrom::Memory {
-                origin,
-                limits,
-                fonts,
-                package,
-                start,
-            } => {
-                let opened = self.open_pptx_unlocked(
-                    origin,
-                    &limits,
-                    fonts,
-                    package.as_deref(),
-                    start,
-                    unlocking,
-                );
-                if opened && let Some(file) = &package {
-                    self.app.named = Some(presentation_name(Path::new(file), PPTX));
-                }
-            }
-        }
-    }
-
-    /// Draws the 「열기 암호」 dialog or the integrity question while one is open, and acts on
-    /// the answer.
-    pub(crate) fn show_unlocking_dialogs(&mut self, ctx: &Context) {
-        match self.app.hosts.dialogs.current() {
-            Some(ViewerDialog::Password(_)) => self.show_password_dialog(ctx),
-            Some(ViewerDialog::Unverified(_)) => self.show_unverified_dialog(ctx),
-            Some(ViewerDialog::Repair(_)) => self.show_repair_dialog(ctx),
-            _ => {}
-        }
-    }
-
-    fn show_password_dialog(&mut self, ctx: &Context) {
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        let outcome = self.app.hosts.dialogs.show(
-            ctx,
-            look,
-            |_| password_spec(l10n),
-            |dialog, ui| {
-                if let ViewerDialog::Password(form) = dialog {
-                    password_body(ui, look, l10n, &UNLOCKING_TEXTS, form);
-                }
-            },
-        );
-        let password = match outcome {
-            Some(DialogOutcome::Pressed(ViewerDialog::Password(form), 1)) => Some(form.password),
-            Some(_) => None,
-            None => match self.app.hosts.dialogs.current() {
-                Some(ViewerDialog::Password(form)) if form.submitted() => {
-                    let password = form.password.clone();
-                    self.app.hosts.dialogs.close();
-                    Some(password)
-                }
-                _ => return,
-            },
-        };
-        self.answer_password(password);
-    }
-
-    /// Acts on the answer to the 「열기 암호」 question: the password typed opens the package
-    /// again, `None` (「취소」 or Esc) keeps what was shown.
-    pub(crate) fn answer_password(&mut self, password: Option<String>) {
-        match password {
-            Some(password) => self.unlock_with(Answer::Password(password)),
-            None => {
-                self.app.frame.password_tries = 0;
-                self.app.locked = None;
-            }
-        }
-    }
-
-    fn show_unverified_dialog(&mut self, ctx: &Context) {
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        let outcome = self.app.hosts.dialogs.show(
-            ctx,
-            look,
-            |_| unverified_spec(l10n),
-            |_, ui| unverified_body(ui, l10n),
-        );
-        match outcome {
-            Some(DialogOutcome::Pressed(_, 1)) => self.answer_unverified(true),
-            Some(_) => self.answer_unverified(false),
-            None => {}
-        }
-    }
-
-    /// Acts on the answer to the integrity question: `true` (「예」) opens the package with the
-    /// check waived, `false` keeps what was shown.
-    pub(crate) fn answer_unverified(&mut self, open: bool) {
-        match open {
-            true => self.unlock_with(Answer::OpenUnverified),
-            false => self.app.locked = None,
-        }
-    }
-
-    fn show_repair_dialog(&mut self, ctx: &Context) {
-        let (look, l10n) = (&self.app.look, &self.app.l10n);
-        let outcome = self.app.hosts.dialogs.show(
-            ctx,
-            look,
-            |_| repair_spec(l10n, &UNLOCKING_TEXTS),
-            |dialog, ui| {
-                if let ViewerDialog::Repair(name) = dialog {
-                    repair_body(ui, l10n, &UNLOCKING_TEXTS, name);
-                }
-            },
-        );
-        match outcome {
-            Some(DialogOutcome::Pressed(_, 1)) => self.answer_repair(true),
-            Some(_) => self.answer_repair(false),
-            None => {}
-        }
-    }
-
-    /// Acts on the answer to the repair question: `true` (「복구」) opens the package repaired,
-    /// `false` keeps what was shown.
-    pub(crate) fn answer_repair(&mut self, repair: bool) {
-        match repair {
-            true => self.unlock_with(Answer::Repair),
-            false => self.app.locked = None,
-        }
-    }
-}
 
 impl App {
     /// Forgets the package waiting for its password and closes its dialog: another presentation
@@ -364,3 +141,238 @@ pub(crate) fn path_name(path: &Path) -> String {
         None => presentation_name(path, PPTX),
     }
 }
+
+/// The app's code of this module, written over what the product hands it ([`AppHooks`]).
+pub(crate) trait UnlockingCore: AppHooks {
+    /// Answers the open of the package `from` that `unlocking` did not open with `error`: asks
+    /// for the password, says that the one given was wrong, asks whether to open a package whose
+    /// integrity check fails, or refuses the package with the sentence of its failure. What was
+    /// shown stays shown.
+    fn refuse_package(&mut self, error: &DocError, from: LockedFrom, unlocking: Unlocking) {
+        self.app_mut().reading = None;
+        let name = locked_name(&from);
+        let question = error.question();
+        // A linked presentation that cannot be read is told by a link dialog over the show; the
+        // presentation shown is not touched. A wrong password is such a failure there.
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(from, LockedFrom::Linked { .. })
+            && !matches!(
+                question,
+                Some(Question::Password | Question::Unverified | Question::Repair)
+            )
+        {
+            self.linked_refused(name, error);
+            return;
+        }
+        let Some(question) = question else {
+            self.app_mut()
+                .refuse(OpenRefusal::Product(SlidesRefusal::UnreadablePptx {
+                    reason: reason::doc_error(error),
+                }));
+            return;
+        };
+        self.ask_question(from, name, question, unlocking);
+    }
+
+    /// Asks `question` of the package `from` named `name`, which waits with `unlocking` for the
+    /// answer, or refuses it when the password given was wrong.
+    fn ask_question(
+        &mut self,
+        from: LockedFrom,
+        name: String,
+        question: Question,
+        unlocking: Unlocking,
+    ) {
+        self.app_mut().locked = Some(Locked::new(from, name.clone(), question, unlocking));
+        match question {
+            Question::Password => {
+                self.app_mut().frame.password_tries = 0;
+                self.app_mut()
+                    .hosts
+                    .dialogs
+                    .open(ViewerDialog::Password(PasswordForm::new(name)));
+            }
+            Question::WrongPassword => self.app_mut().refuse(OpenRefusal::WrongPassword { name }),
+            Question::Unverified => self
+                .app_mut()
+                .hosts
+                .dialogs
+                .open(ViewerDialog::Unverified(name)),
+            Question::Repair => self
+                .app_mut()
+                .hosts
+                .dialogs
+                .open(ViewerDialog::Repair(name)),
+        }
+    }
+
+    /// Asks the integrity question again of the PPTX file viewed when the import after a change
+    /// on disk was refused for it: the answer given before was for the bytes the file had then.
+    /// What is shown stays shown until 「예」 opens the file again. The question waits while
+    /// another open or dialog is up.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn ask_integrity_again(&mut self) {
+        if self.app_mut().reading.is_some() || self.app_mut().hosts.dialogs.current().is_some() {
+            return;
+        }
+        let Some((path, unlocking)) = self.app_mut().integrity_again.take() else {
+            return;
+        };
+        self.app_mut().reading = None;
+        let from = LockedFrom::Path { path, kind: PPTX };
+        let name = locked_name(&from);
+        self.ask_question(from, name, Question::Unverified, unlocking);
+    }
+
+    /// Opens the package waiting for its password again with what `answer` gives it, and the
+    /// text a repair writes in the UI language.
+    fn unlock_with(&mut self, answer: Answer) {
+        let Some(locked) = self.app_mut().locked.take() else {
+            return;
+        };
+        let (from, unlocking) = locked.answered(answer, self.app_mut().language());
+        match from {
+            #[cfg(not(target_arch = "wasm32"))]
+            LockedFrom::Path { path, kind } => {
+                let target = OpenTarget::PptxUnlocked(path.clone(), READ_LIMITS, unlocking);
+                if !self.app_mut().start_open(target, path.clone(), kind) {
+                    // As `open_path` answers a thread that did not start.
+                    self.app_mut().refuse(OpenRefusal::UnreadableFolder {
+                        name: presentation_name(&path, kind),
+                    });
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            LockedFrom::Linked { path, slide } => {
+                let slide = u32::try_from(slide).ok().map(|s| s.saturating_add(1));
+                self.open_linked(path, slide, unlocking);
+            }
+            LockedFrom::Memory {
+                origin,
+                limits,
+                fonts,
+                package,
+                start,
+            } => {
+                let opened = self.open_pptx_unlocked(
+                    origin,
+                    &limits,
+                    fonts,
+                    package.as_deref(),
+                    start,
+                    unlocking,
+                );
+                if opened && let Some(file) = &package {
+                    self.app_mut().named = Some(presentation_name(Path::new(file), PPTX));
+                }
+            }
+        }
+    }
+
+    /// Draws the 「열기 암호」 dialog or the integrity question while one is open, and acts on
+    /// the answer.
+    fn show_unlocking_dialogs(&mut self, ctx: &Context) {
+        match self.app_mut().hosts.dialogs.current() {
+            Some(ViewerDialog::Password(_)) => self.show_password_dialog(ctx),
+            Some(ViewerDialog::Unverified(_)) => self.show_unverified_dialog(ctx),
+            Some(ViewerDialog::Repair(_)) => self.show_repair_dialog(ctx),
+            _ => {}
+        }
+    }
+
+    fn show_password_dialog(&mut self, ctx: &Context) {
+        let app = self.app_mut();
+        let (look, l10n) = (&app.look, &app.l10n);
+        let outcome = app.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| password_spec(l10n),
+            |dialog, ui| {
+                if let ViewerDialog::Password(form) = dialog {
+                    password_body(ui, look, l10n, &UNLOCKING_TEXTS, form);
+                }
+            },
+        );
+        let password = match outcome {
+            Some(DialogOutcome::Pressed(ViewerDialog::Password(form), 1)) => Some(form.password),
+            Some(_) => None,
+            None => match self.app_mut().hosts.dialogs.current() {
+                Some(ViewerDialog::Password(form)) if form.submitted() => {
+                    let password = form.password.clone();
+                    self.app_mut().hosts.dialogs.close();
+                    Some(password)
+                }
+                _ => return,
+            },
+        };
+        self.answer_password(password);
+    }
+
+    /// Acts on the answer to the 「열기 암호」 question: the password typed opens the package
+    /// again, `None` (「취소」 or Esc) keeps what was shown.
+    fn answer_password(&mut self, password: Option<String>) {
+        match password {
+            Some(password) => self.unlock_with(Answer::Password(password)),
+            None => {
+                self.app_mut().frame.password_tries = 0;
+                self.app_mut().locked = None;
+            }
+        }
+    }
+
+    fn show_unverified_dialog(&mut self, ctx: &Context) {
+        let app = self.app_mut();
+        let (look, l10n) = (&app.look, &app.l10n);
+        let outcome = app.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| unverified_spec(l10n),
+            |_, ui| unverified_body(ui, l10n),
+        );
+        match outcome {
+            Some(DialogOutcome::Pressed(_, 1)) => self.answer_unverified(true),
+            Some(_) => self.answer_unverified(false),
+            None => {}
+        }
+    }
+
+    /// Acts on the answer to the integrity question: `true` (「예」) opens the package with the
+    /// check waived, `false` keeps what was shown.
+    fn answer_unverified(&mut self, open: bool) {
+        match open {
+            true => self.unlock_with(Answer::OpenUnverified),
+            false => self.app_mut().locked = None,
+        }
+    }
+
+    fn show_repair_dialog(&mut self, ctx: &Context) {
+        let app = self.app_mut();
+        let (look, l10n) = (&app.look, &app.l10n);
+        let outcome = app.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| repair_spec(l10n, &UNLOCKING_TEXTS),
+            |dialog, ui| {
+                if let ViewerDialog::Repair(name) = dialog {
+                    repair_body(ui, l10n, &UNLOCKING_TEXTS, name);
+                }
+            },
+        );
+        match outcome {
+            Some(DialogOutcome::Pressed(_, 1)) => self.answer_repair(true),
+            Some(_) => self.answer_repair(false),
+            None => {}
+        }
+    }
+
+    /// Acts on the answer to the repair question: `true` (「복구」) opens the package repaired,
+    /// `false` keeps what was shown.
+    fn answer_repair(&mut self, repair: bool) {
+        match repair {
+            true => self.unlock_with(Answer::Repair),
+            false => self.app_mut().locked = None,
+        }
+    }
+}
+
+impl<H: AppHooks + ?Sized> UnlockingCore for H {}

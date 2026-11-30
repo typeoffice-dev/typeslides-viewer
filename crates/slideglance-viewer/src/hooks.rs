@@ -4,8 +4,15 @@
 //! [`AppHooks`], so the product's app calls it as its own and it reaches the product only
 //! through these calls.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
+
 use egui::{Context, Event};
 use typecore_commands::{Command, CommandSpec};
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_doc::DocError;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_package::Unlocking;
 
 use crate::App;
 use crate::settings::AppSettings;
@@ -64,6 +71,18 @@ pub trait AppHooks {
 
     /// Builds again after font groups arrived.
     fn fonts_arrived(&mut self);
+
+    /// Shows the document just opened in place of what was shown.
+    fn document_opened(&mut self);
+
+    /// Tells that a document the product opened from its own (a linked document) cannot be
+    /// read, over what is shown, which stays.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn linked_refused(&mut self, name: String, error: &DocError);
+
+    /// Opens the product's linked document at `path` once its question was answered.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_linked(&mut self, path: PathBuf, slide: Option<u32>, unlocking: Unlocking);
 
     /// Runs `command`, which the app does not run itself, and says whether it ran.
     fn run_command(&mut self, ctx: &Context, command: Command<Self::Command>) -> bool;
