@@ -10,6 +10,10 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The product made for tests (`test_app`), for the tests of the crates that host the app.
+test-support = []
+
 [dependencies]
 typecore-commands.workspace = true
 typecore-session.workspace = true

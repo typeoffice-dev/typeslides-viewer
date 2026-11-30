@@ -912,6 +912,4 @@ impl<P: DesktopProduct> Host<P> {
 }
 
 #[cfg(test)]
-mod test_product;
-#[cfg(test)]
 mod tests;
