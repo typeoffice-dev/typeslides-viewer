@@ -257,19 +257,27 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
         .collect();
     let ctx = context();
     let fonts = app_fonts();
+    // A first run opens alpha; the next opens bravo, then charlie and alpha in windows of
+    // their own, and quits with three windows.
     let mut host = host_with_data(&ctx, &fonts, &data);
     host.open_given(&ctx, &decks[0]);
     until_listed(&mut host, &ctx, &data, &decks[0]);
-    for deck in &decks[1..] {
-        host.open_given(&ctx, deck);
-    }
+    host.exit();
+    drop(host);
+    let mut host = host_with_data(&ctx, &fonts, &data);
+    host.open_given(&ctx, &decks[1]);
+    until_listed(&mut host, &ctx, &data, &decks[1]);
+    host.open_given(&ctx, &decks[2]);
+    host.open_given(&ctx, &decks[0]);
     assert_eq!(others(&frame(&mut host, &ctx, false)), 2);
     host.exit();
     drop(host);
-    let last = recent(&data)[0].clone();
-    let last_name = last.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(recent(&data)[..2], [decks[1].clone(), decks[0].clone()]);
 
-    for (startup, shows_last) in [(Startup::StartPage, false), (Startup::LastDocument, true)] {
+    for (startup, shows) in [
+        (Startup::StartPage, None),
+        (Startup::LastDocument, Some("bravo-deck")),
+    ] {
         TITLES.with(|titles| titles.borrow_mut().clear());
         let mut first = bare_viewer(Some(Arc::clone(&fonts)), None);
         first.set_app_data(AppData::new(VIEWER, data.clone()));
@@ -292,11 +300,13 @@ fn the_app_started_again_opens_one_window_as_the_start_up_setting_says() {
         );
         let opened = titles();
         assert_eq!(opened.len(), 1);
-        assert_eq!(
-            opened[0].contains(&last_name),
-            shows_last,
-            "{startup:?}: {opened:?}"
-        );
+        for name in ["alpha-deck", "bravo-deck", "charlie-deck"] {
+            assert_eq!(
+                opened[0].contains(name),
+                shows == Some(name),
+                "{startup:?}: {opened:?}"
+            );
+        }
     }
 }
 
