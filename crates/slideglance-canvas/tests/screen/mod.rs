@@ -7,14 +7,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{Vec2, vec2};
+use egui::{Event, Id, ImeEvent, Vec2, vec2};
 use egui_kittest::Harness;
 use image::RgbaImage;
 use slideglance_canvas::{Canvas, CanvasState, DeckFonts, SlideDrawer, slide_layout};
 use slideglance_doc::{DeckModel, ENTRY, read_folder};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::SlidesSession;
-use typecore_canvas::{EditState, Mode, SlideLayout, Zoom};
+use typecore_canvas::{EditState, Mode, SlideLayout, Words, Zoom};
 use typecore_doc::Files;
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;
@@ -50,6 +50,9 @@ pub struct Screen {
     pub canvas: CanvasState,
     pub layout: Option<SlideLayout>,
     pub index: usize,
+    /// The canvas's widget, given the keyboard each frame as a host gives it to the words
+    /// edited, so an input method's composition stands rather than being ended.
+    pub canvas_id: Option<Id>,
 }
 
 impl Screen {
@@ -82,6 +85,7 @@ pub fn screen(session: Session, index: usize, zoom: Zoom, pan: Vec2) -> Harness<
         canvas,
         layout,
         index,
+        canvas_id: None,
     };
     Harness::builder()
         .with_size(vec2(1280.0, 720.0))
@@ -95,11 +99,33 @@ pub fn screen(session: Session, index: usize, zoom: Zoom, pan: Vec2) -> Harness<
                 if let Some(layout) = &s.layout {
                     canvas = canvas.layout(layout);
                 }
+                if let Some(id) = s.canvas_id {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
                 let out = canvas.show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);
+                s.canvas_id = Some(out.response.id);
             },
             state,
         )
+}
+
+/// Enters `words` (their caret and selection, no composition) with the canvas holding the
+/// keyboard, as a press on them does.
+pub fn enter(h: &mut Harness<'static, Screen>, words: Words) {
+    h.run();
+    h.state_mut().canvas.edit.editing = Some(words);
+    h.run();
+}
+
+/// What an input method sends while composing `text`: its preedit, drawn by the canvas over the
+/// words entered.
+pub fn preedit(h: &mut Harness<'static, Screen>, text: &str) {
+    h.event(Event::Ime(ImeEvent::Preedit {
+        text: text.into(),
+        active_range_chars: None,
+    }));
+    h.run();
 }
 
 /// How far a box rastered apart may stand from the same pixels of the whole picture, in levels
