@@ -2807,6 +2807,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("color_picker_snapshot", color_picker_snapshot),
         ("settings_rows_snapshot", settings_rows_snapshot),
         ("setting_groups_snapshot", setting_groups_snapshot),
+        ("appearance_group_snapshot", appearance_group_snapshot),
         (
             "settings_checkbox_rows_snapshot",
             settings_checkbox_rows_snapshot,
