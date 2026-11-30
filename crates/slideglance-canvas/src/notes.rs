@@ -60,6 +60,9 @@ struct Picture {
     key: String,
     width: u64,
     scale: u64,
+    /// How the notes were set, so a pane set otherwise (another ink after a theme change) is
+    /// rasterised again.
+    pane: NotesPaneOptions,
     texture: TextureHandle,
     size: [usize; 2],
 }
@@ -153,6 +156,7 @@ impl NotesCache {
             && p.key == slide.key
             && p.width == width
             && p.scale == scale_bits
+            && p.pane == *pane
             && self
                 .drawn
                 .get(&slide.key)
@@ -177,6 +181,7 @@ impl NotesCache {
             key: slide.key.clone(),
             width,
             scale: scale_bits,
+            pane: pane.clone(),
             texture,
             size,
         });
