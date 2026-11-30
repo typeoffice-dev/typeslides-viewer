@@ -302,7 +302,7 @@ impl Viewer {
             }),
             show: self.show_state(),
             show_hidden: self.slides.settings.show_hidden,
-            drawing: self.app.frame.drawing,
+            drawing: self.slides.frameless.drawing,
             problems: self.app.shown.as_ref().map_or(0, |s| s.errors().len()),
             ink: self.ink_state(),
             dirty: self.package_changed(),
@@ -362,7 +362,7 @@ impl Viewer {
         Some(ShowState {
             slide,
             step,
-            steps: self.app.frame.steps,
+            steps: self.slides.frameless.steps,
             transition,
             screen: tools.and_then(|t| t.blank).map(|b| match b {
                 Blank::Black => ShowScreen::Black,
@@ -372,7 +372,7 @@ impl Viewer {
             grid: tools.is_some_and(|t| t.grid),
             zoomed: tools.is_some_and(|t| t.zoom.is_some()),
             digits: tools.map_or_else(String::new, |t| t.digits.text().to_owned()),
-            idle: self.app.frame.idle,
+            idle: self.slides.frameless.idle,
             media,
         })
     }

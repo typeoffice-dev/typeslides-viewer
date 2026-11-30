@@ -153,8 +153,8 @@ impl Viewer {
 
     /// Ends the play, and tells a host why when the viewer is frameless.
     pub(crate) fn end_preview(&mut self, reason: EffectsEnd) {
-        if self.slides.animations.preview.take().is_some() && self.app.frame.on {
-            self.app.frame.push(FrameEvent::EffectsEnded(reason));
+        if self.slides.animations.preview.take().is_some() && self.slides.frameless.on {
+            self.slides.frameless.push(FrameEvent::EffectsEnded(reason));
         }
     }
 

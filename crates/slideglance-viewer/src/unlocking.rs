@@ -182,7 +182,7 @@ pub(crate) trait UnlockingCore: AppHooks {
         self.app_mut().locked = Some(Locked::new(from, name.clone(), question, unlocking));
         match question {
             Question::Password => {
-                self.app_mut().frame.password_tries = 0;
+                self.password_asked();
                 self.app_mut()
                     .hosts
                     .dialogs
@@ -317,7 +317,7 @@ pub(crate) trait UnlockingCore: AppHooks {
         match password {
             Some(password) => self.unlock_with(Answer::Password(password)),
             None => {
-                self.app_mut().frame.password_tries = 0;
+                self.password_asked();
                 self.app_mut().locked = None;
             }
         }

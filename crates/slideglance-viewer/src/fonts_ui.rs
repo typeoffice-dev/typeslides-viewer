@@ -647,8 +647,8 @@ pub trait FontsUiCore: AppHooks {
     /// Goes on with the PDF export that waited for the font groups: the command runs, or in a
     /// frameless viewer the host is told it may export ([`App::take_pdf_ready`]).
     fn after_pdf(&mut self, ctx: &Context) {
-        match self.app_mut().frame.on {
-            true => self.app_mut().frame.pdf_ready = true,
+        match self.export_waits_for_host() {
+            true => {}
             false => {
                 self.run(ctx, SharedCommand::Core(CoreCommand::ExportPdf));
             }

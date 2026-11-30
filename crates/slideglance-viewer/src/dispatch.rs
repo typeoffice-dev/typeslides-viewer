@@ -466,7 +466,7 @@ pub trait DispatchCore: AppHooks {
     fn enabled_with(&self, command: SharedCommand<Self::Command>, trigger: bool) -> bool {
         let app = self.app();
         if app.completing.is_some()
-            || (app.frame.on && self.frame_runs(command))
+            || self.frame_runs(command)
             || !self.command_spec(command).on_this_platform()
             || (app.page.is_some() && !self.runs_over_pages(command))
         {

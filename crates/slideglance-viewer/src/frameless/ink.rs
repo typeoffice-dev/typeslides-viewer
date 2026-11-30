@@ -173,7 +173,7 @@ impl Viewer {
     /// Tells a frameless viewer's host the strokes of the slide `key` (deck index `slide`) from
     /// the `before`th on: the ones a gesture just finished.
     pub(crate) fn tell_strokes(&mut self, slide: usize, key: &str, before: usize) {
-        if !self.app.frame.on {
+        if !self.slides.frameless.on {
             return;
         }
         let Some(tools) = self.tools() else {
@@ -185,7 +185,7 @@ impl Viewer {
             .filter_map(|s| self.stroke_info(slide, s))
             .collect();
         for info in infos {
-            self.app.frame.push(FrameEvent::Ink(info));
+            self.slides.frameless.push(FrameEvent::Ink(info));
         }
     }
 

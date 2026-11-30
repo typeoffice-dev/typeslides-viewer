@@ -76,7 +76,7 @@ impl Viewer {
         ) {
             return;
         }
-        if self.app.frame.on {
+        if self.slides.frameless.on {
             self.link_to_host(ctx, link);
             return;
         }
@@ -97,7 +97,7 @@ impl Viewer {
             Follow::Web(address) => {
                 // With links "open" the embed opens a web address itself, as the framed viewer
                 // does; the host is told either way.
-                if self.app.frame.links_open {
+                if self.slides.frameless.links_open {
                     open_web(ctx, &address);
                 }
                 LinkEvent {
@@ -137,7 +137,7 @@ impl Viewer {
                 },
             },
         };
-        self.app.frame.push(FrameEvent::Link(event));
+        self.slides.frameless.push(FrameEvent::Link(event));
     }
 
     /// Moves the show as `jump` asks, through the show's playback, which keeps its route.
