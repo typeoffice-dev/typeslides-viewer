@@ -10,7 +10,12 @@ impl Viewer {
     /// The keys of the slides that carry 「방금 바뀜」 now.
     #[must_use]
     pub fn just_changed(&self) -> Vec<String> {
-        self.deck_view.changed.keys().map(str::to_owned).collect()
+        self.slides
+            .deck_view
+            .changed
+            .keys()
+            .map(str::to_owned)
+            .collect()
     }
 
     /// After a build from outside that changed `changes` (not every slide): marks them
@@ -24,13 +29,15 @@ impl Viewer {
             return;
         };
         if self.settings.mark_changed {
-            self.deck_view
-                .changed
-                .mark(SLIDE, deck.slides.iter().map(|s| s.key.as_str()), changes);
+            self.slides.deck_view.changed.mark(
+                SLIDE,
+                deck.slides.iter().map(|s| s.key.as_str()),
+                changes,
+            );
         }
         let shown_changed = deck
             .slides
-            .get(self.deck_view.slide)
+            .get(self.slides.deck_view.slide)
             .is_some_and(|s| changes.contains(SLIDE, &s.key));
         if self.settings.follow_changes
             && !self.view.is_show()

@@ -119,7 +119,8 @@ impl Viewer {
             return Err(ThumbnailError::Busy);
         }
         let token = self.frame.thumbnails.next;
-        self.deck_view
+        self.slides
+            .deck_view
             .canvas
             .cache_mut()
             .want_pixels(&deck, index, width, priority, token)
@@ -137,7 +138,11 @@ impl Viewer {
         if self.frame.thumbnails.waiting.remove(&token).is_none() {
             return false;
         }
-        self.deck_view.canvas.cache_mut().cancel_pixels(token);
+        self.slides
+            .deck_view
+            .canvas
+            .cache_mut()
+            .cancel_pixels(token);
         self.frame
             .thumbnails
             .ready
@@ -162,7 +167,7 @@ impl Viewer {
         let Some(deck) = self.deck_arc() else {
             return;
         };
-        for (token, answer) in self.deck_view.canvas.cache_mut().take_pixels() {
+        for (token, answer) in self.slides.deck_view.canvas.cache_mut().take_pixels() {
             let Some(index) = self.frame.thumbnails.waiting.remove(&token) else {
                 continue;
             };
@@ -186,7 +191,11 @@ impl Viewer {
     pub(crate) fn supersede_thumbnails(&mut self) {
         let waiting = std::mem::take(&mut self.frame.thumbnails.waiting);
         for token in waiting.into_keys() {
-            self.deck_view.canvas.cache_mut().cancel_pixels(token);
+            self.slides
+                .deck_view
+                .canvas
+                .cache_mut()
+                .cancel_pixels(token);
             self.frame
                 .thumbnails
                 .ready

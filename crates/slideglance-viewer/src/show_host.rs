@@ -362,9 +362,9 @@ impl Viewer {
             l10n: &self.l10n,
             font_downloads: &self.font_downloads,
             fonts_problem: self.fonts_problem.as_ref(),
-            slide_problem: &mut self.slide_problem,
-            skipped_seen: &mut self.skipped_seen,
-            skipped_bar: &mut self.skipped_bar,
+            slide_problem: &mut self.slides.slide_problem,
+            skipped_seen: &mut self.slides.skipped_seen,
+            skipped_bar: &mut self.slides.skipped_bar,
             #[cfg(not(target_arch = "wasm32"))]
             opened,
         }
@@ -435,10 +435,10 @@ impl Viewer {
             reduced_motion: self.reduced_motion(),
             frameless: self.frame.on,
             keep_pointer: self.frame.keep_pointer,
-            keeps_ink: self.ink_target == InkTarget::Deck,
-            ahead: self.ahead,
+            keeps_ink: self.slides.ink_target == InkTarget::Deck,
+            ahead: self.slides.ahead,
             title_bar,
-            window: self.screen,
+            window: self.slides.screen,
             menu: self.menu_kind(),
         }
     }
@@ -501,16 +501,16 @@ impl Viewer {
         };
         // A linked show on top is the one played: its presentation, show and canvas stand in
         // for the presentation shown, whose ink and drawing tools it does not reach.
-        let linked = !self.linked.is_empty();
+        let linked = !self.slides.linked.is_empty();
         let mut opts = self.show_options();
         opts.keeps_ink &= !linked;
         let mut prefs = self.show_prefs();
-        let mut picks = std::mem::take(&mut self.ink.picks);
+        let mut picks = std::mem::take(&mut self.slides.ink.picks);
         #[cfg(not(target_arch = "wasm32"))]
         let opened = self.presentation_on_screen();
-        let media = self.media_host.clone();
+        let media = self.slides.media_host.clone();
         // A linked show's players are told apart from those of the shows under it.
-        let depth = self.linked.depth();
+        let depth = self.slides.linked.depth();
         let linked_media = media
             .as_deref()
             .filter(|_| linked)
@@ -521,8 +521,8 @@ impl Viewer {
                 canvas,
                 slide,
                 ..
-            } = &mut self.deck_view;
-            let parts = match self.linked.top_mut() {
+            } = &mut self.slides.deck_view;
+            let parts = match self.slides.linked.top_mut() {
                 Some(top) => top.parts(),
                 None => ShowParts {
                     shown: self.shown.as_ref(),
@@ -537,9 +537,9 @@ impl Viewer {
                 l10n: &self.l10n,
                 font_downloads: &self.font_downloads,
                 fonts_problem: self.fonts_problem.as_ref(),
-                slide_problem: &mut self.slide_problem,
-                skipped_seen: &mut self.skipped_seen,
-                skipped_bar: &mut self.skipped_bar,
+                slide_problem: &mut self.slides.slide_problem,
+                skipped_seen: &mut self.slides.skipped_seen,
+                skipped_bar: &mut self.slides.skipped_bar,
                 #[cfg(not(target_arch = "wasm32"))]
                 opened,
             };
@@ -555,15 +555,15 @@ impl Viewer {
                 prefs: &mut prefs,
                 opts: &opts,
                 rows: &rows,
-                normal: (!linked).then_some(&mut self.drawing.ink),
+                normal: (!linked).then_some(&mut self.slides.drawing.ink),
                 picks: &mut picks,
                 saved: match linked {
                     true => None,
-                    false => Some(&mut self.ink),
+                    false => Some(&mut self.slides.ink),
                 },
-                pointer: &mut self.pointer,
-                pen_pressure: self.pen_pressure,
-                replay: &mut self.replay,
+                pointer: &mut self.slides.pointer,
+                pen_pressure: self.slides.pen_pressure,
+                replay: &mut self.slides.replay,
                 media: match &linked_media {
                     Some(host) => Some(host as &dyn MediaHost),
                     None => media.as_deref(),
@@ -574,7 +574,7 @@ impl Viewer {
             let out = f(&mut cx);
             (out, cx.answers)
         };
-        self.ink.picks = picks;
+        self.slides.ink.picks = picks;
         self.keep_show_prefs(prefs);
         self.apply_show_answers(ctx, answers, linked);
         out
@@ -645,7 +645,7 @@ impl Viewer {
     /// The linked show on top ended: it is taken off, and the show under it plays again where
     /// it stood.
     fn linked_ended(&mut self) {
-        if self.linked_folder.holds() {
+        if self.slides.linked_folder.holds() {
             self.linked_folder_ended();
         } else {
             #[cfg(not(target_arch = "wasm32"))]
@@ -657,11 +657,11 @@ impl Viewer {
     /// presentation is shown.
     pub(crate) fn forget_linked(&mut self) {
         self.forget_linked_folder();
-        self.linked.clear();
+        self.slides.linked.clear();
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.forget_linked_shows();
-            self.mount_table.forget();
+            self.slides.mount_table.forget();
         }
     }
 
@@ -669,29 +669,29 @@ impl Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub fn mount_table_read(&self) -> bool {
-        self.mount_table.read()
+        self.slides.mount_table.read()
     }
 
     /// The show on screen: the linked show on top, or the presentation's own.
     pub(crate) fn show_on_screen(&self) -> Option<&ShowState> {
-        match self.linked.top() {
+        match self.slides.linked.top() {
             Some(top) => top.show(),
-            None => self.deck_view.show.as_ref(),
+            None => self.slides.deck_view.show.as_ref(),
         }
     }
 
     /// The show on screen, to change.
     pub(crate) fn show_on_screen_mut(&mut self) -> Option<&mut ShowState> {
-        match self.linked.top_mut() {
+        match self.slides.linked.top_mut() {
             Some(top) => top.show_mut(),
-            None => self.deck_view.show.as_mut(),
+            None => self.slides.deck_view.show.as_mut(),
         }
     }
 
     /// The deck of the show on screen: the linked presentation on top, or the presentation
     /// shown.
     pub(crate) fn deck_on_screen(&self) -> Option<&Deck> {
-        match self.linked.top() {
+        match self.slides.linked.top() {
             Some(top) => top.shown().built().map(|b| b.deck.as_ref()),
             None => self.deck(),
         }
@@ -700,20 +700,20 @@ impl Viewer {
     /// The name of the linked presentation whose show is on top, while one is.
     #[must_use]
     pub fn linked_name(&self) -> Option<String> {
-        self.linked.top().map(|top| top.name().to_owned())
+        self.slides.linked.top().map(|top| top.name().to_owned())
     }
 
     /// How many linked shows stand over the show of the presentation shown.
     #[must_use]
     pub fn linked_depth(&self) -> usize {
-        self.linked.depth()
+        self.slides.linked.depth()
     }
 
     /// The slide the linked show on top stands on, or comes into; `None` on its end screen or
     /// with no linked show.
     #[must_use]
     pub fn linked_showing(&self) -> Option<usize> {
-        self.linked.top()?.show()?.slide()
+        self.slides.linked.top()?.show()?.slide()
     }
 
     /// Writes an edit of the presentation's saved ink the show made.
@@ -792,7 +792,7 @@ impl Viewer {
     pub(crate) fn show_start(&self) -> ShowStart {
         ShowStart {
             displays: self.displays(),
-            time_of_day: (self.time_of_day)(),
+            time_of_day: (self.slides.time_of_day)(),
         }
     }
 
@@ -852,7 +852,8 @@ impl Viewer {
                 continue;
             };
             // One edit per slide: its highlighter's part and its pen's.
-            self.ink
+            self.slides
+                .ink
                 .add_parts(slide, kept_parts(&strokes, height, rgb_of));
         }
     }
@@ -911,7 +912,11 @@ impl Viewer {
     #[must_use]
     pub fn notes(&self) -> Option<String> {
         let deck = self.deck()?;
-        let notes = deck.slides.get(self.deck_view.slide)?.notes.as_ref()?;
+        let notes = deck
+            .slides
+            .get(self.slides.deck_view.slide)?
+            .notes
+            .as_ref()?;
         slideglance_render::notes_text(&notes.notes)
     }
 
@@ -923,7 +928,7 @@ impl Viewer {
     /// Sets how much a still frame of the show draws ahead: a host whose frames share one thread
     /// with the drawing keeps it to rasters it can make within a frame.
     pub fn set_ahead(&mut self, ahead: AheadLimits) {
-        self.ahead = ahead;
+        self.slides.ahead = ahead;
     }
 
     /// The displays the show stands on, when it stands on two.
@@ -968,7 +973,7 @@ impl Viewer {
 
     /// Sets what plays the show's video and sound.
     pub fn set_media_host(&mut self, host: Arc<dyn MediaHost>) {
-        self.media_host = Some(host);
+        self.slides.media_host = Some(host);
     }
 
     /// The view of a show in progress: the frame's input moves it, the commands that gives run,
@@ -1021,7 +1026,7 @@ impl Viewer {
 
     /// Moves a show to this frame's input time, before the frame's keys move it.
     pub(crate) fn show_tick(&mut self, ctx: &Context) {
-        if self.deck_view.show.is_some() {
+        if self.slides.deck_view.show.is_some() {
             self.with_show(None, |cx| cx.show_tick(ctx));
         }
     }
@@ -1135,7 +1140,7 @@ impl Viewer {
         let (Some(tools), Some(key)) = (self.tools(), self.shown_key()) else {
             return false;
         };
-        tools.ink.has(&key) || (self.view == View::Normal && self.ink.holds_ink())
+        tools.ink.has(&key) || (self.view == View::Normal && self.slides.ink.holds_ink())
     }
 
     /// Whether the slide the window or the show stands on holds ink to replay, and a view that
@@ -1146,7 +1151,7 @@ impl Viewer {
         };
         let slide = match self.view {
             View::Show => self.showing(),
-            View::Normal => Some(self.deck_view.slide),
+            View::Normal => Some(self.slides.deck_view.slide),
             _ => None,
         };
         slide.is_some_and(|i| slide_has_ink(deck, i))

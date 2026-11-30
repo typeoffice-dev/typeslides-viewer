@@ -34,19 +34,20 @@ use typecore_commands::CoreCommand;
 impl Viewer {
     /// Whether one element of the slide shown is selected.
     pub(crate) fn has_selection(&self) -> bool {
-        self.deck_view.canvas.edit.selected_one().is_some()
+        self.slides.deck_view.canvas.edit.selected_one().is_some()
     }
 
     /// The words selected on the slide shown, read off the drawing the canvas keeps.
     fn selected_words(&self) -> Option<String> {
         let deck = self.deck()?;
-        let slide = deck.slides.get(self.deck_view.slide)?;
+        let slide = deck.slides.get(self.slides.deck_view.slide)?;
         let drawn = self
+            .slides
             .deck_view
             .canvas
             .cache()
-            .kept(&slide.key, self.deck_view.slide)?;
-        self.deck_view.canvas.edit.selected_text(drawn)
+            .kept(&slide.key, self.slides.deck_view.slide)?;
+        self.slides.deck_view.canvas.edit.selected_text(drawn)
     }
 
     /// The origin locators of the presentation shown are written against.
@@ -71,7 +72,8 @@ impl Viewer {
         let deck = self.deck()?;
         let sites = self.shown.as_ref()?.sites()?;
         let origin = self.origin()?;
-        locate_in(deck, sites, self.deck_view.slide, location, &origin).map(|l| l.to_string())
+        locate_in(deck, sites, self.slides.deck_view.slide, location, &origin)
+            .map(|l| l.to_string())
     }
 
     /// What `command`, one of the copy commands, puts on the clipboard; `None` when it has
@@ -80,15 +82,15 @@ impl Viewer {
         if command == Command::Product(ViewerCommand::CopySlideLocation) {
             return self.located(&[]);
         }
-        let key = self.deck_view.canvas.edit.selected_one()?;
+        let key = self.slides.deck_view.canvas.edit.selected_one()?;
         let deck = self.deck()?;
-        let location = key_location(deck, self.deck_view.slide, key.as_str())?;
+        let location = key_location(deck, self.slides.deck_view.slide, key.as_str())?;
         match command {
             Command::Core(CoreCommand::Copy) => self
                 .selected_words()
-                .or_else(|| element_text(deck, self.deck_view.slide, &location)),
+                .or_else(|| element_text(deck, self.slides.deck_view.slide, &location)),
             Command::Product(ViewerCommand::CopyText) => {
-                element_text(deck, self.deck_view.slide, &location)
+                element_text(deck, self.slides.deck_view.slide, &location)
             }
             Command::Product(ViewerCommand::CopyLocation) => self.located(&location),
             _ => None,
@@ -98,7 +100,7 @@ impl Viewer {
     /// Runs a copy command: its text on the clipboard, and whether there was one.
     pub(crate) fn copy(&mut self, ctx: &Context, command: Command) -> bool {
         // Picked ink goes on the window's ink clipboard (viewer.md 「잉크 편집」).
-        if command == Command::Core(CoreCommand::Copy) && !self.ink.picks.picked.is_empty() {
+        if command == Command::Core(CoreCommand::Copy) && !self.slides.ink.picks.picked.is_empty() {
             return self.copy_picked_ink(ctx);
         }
         match self.copied(command) {
@@ -114,7 +116,7 @@ impl Viewer {
     /// `detail` on the web), which tells the canvas a double or triple click by the events'
     /// own times ([`slideglance_canvas::CanvasState::press_counts`]).
     pub fn press_counts(&mut self, counts: impl IntoIterator<Item = u32>) {
-        self.deck_view.canvas.press_counts(counts);
+        self.slides.deck_view.canvas.press_counts(counts);
     }
 
     /// Runs 「붙여 넣은 위치로 이동」 with the text the platform's paste brought: a locator
@@ -151,11 +153,11 @@ impl Viewer {
             }
         };
         self.go_to(resolved.slide);
-        self.deck_view.canvas.edit.clear();
+        self.slides.deck_view.canvas.edit.clear();
         if let Some((location, _)) = &resolved.element {
             let path: Vec<String> = location.iter().map(usize::to_string).collect();
             if let Ok(key) = NodeKey::new(format!("{slide_key}/{}", path.join("."))) {
-                self.deck_view.canvas.edit.selected = vec![key];
+                self.slides.deck_view.canvas.edit.selected = vec![key];
             }
         }
         self.locator_bar = (resolved.same_content == Some(false)).then(|| {
@@ -172,13 +174,20 @@ impl Viewer {
 
     /// Drops the selection when the slide shown is no longer the one it was made on.
     pub(crate) fn keep_selection_on(&mut self, slide_key: &str) {
-        let on = self.deck_view.canvas.edit.selected.first().is_none_or(|k| {
-            k.as_str()
-                .strip_prefix(slide_key)
-                .is_some_and(|rest| rest.starts_with('/'))
-        });
+        let on = self
+            .slides
+            .deck_view
+            .canvas
+            .edit
+            .selected
+            .first()
+            .is_none_or(|k| {
+                k.as_str()
+                    .strip_prefix(slide_key)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            });
         if !on {
-            self.deck_view.canvas.edit.clear();
+            self.slides.deck_view.canvas.edit.clear();
         }
     }
 }

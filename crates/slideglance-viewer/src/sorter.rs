@@ -58,7 +58,7 @@ impl Viewer {
         if ui.ctx().memory(|m| m.focused().is_some()) {
             return;
         }
-        let columns = self.deck_view.sorter.columns.max(1);
+        let columns = self.slides.deck_view.sorter.columns.max(1);
         let (right, left, down, up, open) = ui.input(|i| {
             (
                 i.key_pressed(Key::ArrowRight),
@@ -69,13 +69,13 @@ impl Viewer {
             )
         });
         if right {
-            self.go_to(self.deck_view.slide + 1);
+            self.go_to(self.slides.deck_view.slide + 1);
         } else if left {
-            self.go_to(self.deck_view.slide.saturating_sub(1));
+            self.go_to(self.slides.deck_view.slide.saturating_sub(1));
         } else if down {
-            self.go_to(self.deck_view.slide + columns);
-        } else if up && self.deck_view.slide >= columns {
-            self.go_to(self.deck_view.slide - columns);
+            self.go_to(self.slides.deck_view.slide + columns);
+        } else if up && self.slides.deck_view.slide >= columns {
+            self.go_to(self.slides.deck_view.slide - columns);
         } else if open {
             self.run(ui.ctx(), Command::Product(ViewerCommand::Normal));
         }
@@ -91,7 +91,7 @@ impl Viewer {
             return;
         };
         let deck = &built.deck;
-        self.deck_view.drew(Panel::Sorter, session);
+        self.slides.deck_view.drew(Panel::Sorter, session);
         if deck.slides.is_empty() {
             let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
                 .icon(&self.look, Icon::SlideText)
@@ -99,11 +99,11 @@ impl Viewer {
             ui.add(empty);
             return;
         }
-        let (width, slide_height) = self.deck_view.canvas.cache().size_ahead(deck, 0);
+        let (width, slide_height) = self.slides.deck_view.canvas.cache().size_ahead(deck, 0);
         let height = thumbnail_height(SORTER_WIDTH, width, slide_height);
         let size = vec2(SORTER_WIDTH, height);
         let (columns, space) = sorter_row(ui.available_width());
-        self.deck_view.sorter.columns = columns;
+        self.slides.deck_view.sorter.columns = columns;
         // Each section starts a row of its own; its rows keep the grid's columns.
         let runs = Arc::clone(session.runs());
         // The slides of each list row, counted across the sections as the list counts its rows.
@@ -117,15 +117,19 @@ impl Viewer {
             })
             .collect();
         let scale = f64::from(SORTER_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
-        let sections = list_sections(&runs, &self.deck_view.folded, |run| {
+        let sections = list_sections(&runs, &self.slides.deck_view.folded, |run| {
             run.len.div_ceil(columns)
         });
         let copy = self.enabled(Command::Product(ViewerCommand::CopySlideLocation));
         let downloads = &self.font_downloads;
         let waits = |groups: &[String]| downloads.waits_for_user(groups);
         let form = self.form();
-        let (canvas, l10n, chosen) = (&mut self.deck_view.canvas, &self.l10n, self.deck_view.slide);
-        let (look, chosen_set) = (&self.look, &self.deck_view.picked);
+        let (canvas, l10n, chosen) = (
+            &mut self.slides.deck_view.canvas,
+            &self.l10n,
+            self.slides.deck_view.slide,
+        );
+        let (look, chosen_set) = (&self.look, &self.slides.deck_view.picked);
         let notation = Notation::of(ui.ctx());
         let menu_l10n = &self.l10n;
         let menu_rows =
@@ -143,7 +147,7 @@ impl Viewer {
         let list = SectionedList::new(look, "sorter", &sections, height + SORTER_ROW_GAP)
             .top(top)
             .header_gap(SORTER_TOP - SECTION_INSET - SECTION_HEIGHT)
-            .from_top(self.deck_view.sorter.motion.take_top());
+            .from_top(self.slides.deck_view.sorter.motion.take_top());
         let response = list.show(ui, |ui, row| {
             let Some(slides) = row_slides.get(row.index).cloned() else {
                 return;
@@ -203,13 +207,13 @@ impl Viewer {
         });
         // The rows a screenful past each end are drawn next, slide by slide.
         let ctx = ui.ctx().clone();
-        for row in self.deck_view.sorter.motion.ahead(
+        for row in self.slides.deck_view.sorter.motion.ahead(
             &response.shown,
             response.screenful,
             row_slides.len(),
         ) {
             for index in row_slides[row].clone() {
-                let _ = self.deck_view.canvas.cache_mut().picture_ahead(
+                let _ = self.slides.deck_view.canvas.cache_mut().picture_ahead(
                     &ctx,
                     deck,
                     index,
@@ -219,9 +223,9 @@ impl Viewer {
                 );
             }
         }
-        toggle_fold(&mut self.deck_view.folded, &runs, &response);
+        toggle_fold(&mut self.slides.deck_view.folded, &runs, &response);
         if let Some(index) = opened {
-            self.deck_view.picked.clear();
+            self.slides.deck_view.picked.clear();
             self.go_to(index);
             self.run(ui.ctx(), Command::Product(ViewerCommand::Normal));
         } else if let Some((index, modifiers)) = picked {

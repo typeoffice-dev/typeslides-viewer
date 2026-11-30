@@ -52,7 +52,7 @@ impl Viewer {
     /// Whether a presentation is being read for a link pressed in the show.
     #[must_use]
     pub fn linked_reading(&self) -> bool {
-        self.linked_sessions.reading()
+        self.slides.linked_sessions.reading()
     }
 
     /// Starts reading the presentation at `path`, checked and confirmed, to play it as a show
@@ -64,7 +64,7 @@ impl Viewer {
         slide: Option<u32>,
         unlocking: Unlocking,
     ) {
-        if self.linked_sessions.reading() {
+        if self.slides.linked_sessions.reading() {
             return;
         }
         // A presentation already playing is not opened again: a link to the one on top takes its
@@ -75,7 +75,7 @@ impl Viewer {
             .opened()
             .filter(|(_, kind)| *kind == PPTX)
             .map(|(p, _)| p.to_path_buf());
-        match self.linked_sessions.playing(&path, root.as_deref()) {
+        match self.slides.linked_sessions.playing(&path, root.as_deref()) {
             Some(true) => {
                 self.step_to_end(false);
                 return;
@@ -83,7 +83,7 @@ impl Viewer {
             Some(false) => return,
             None => {}
         }
-        if !self.linked.can_open() {
+        if !self.slides.linked.can_open() {
             self.hosts
                 .dialogs
                 .open(ViewerDialog::Link(LinkDialog::Depth));
@@ -91,7 +91,7 @@ impl Viewer {
         }
         let fonts = self.opening.fonts.clone();
         let slide = slide.map_or(0, |s| s.saturating_sub(1) as usize);
-        let started = self.linked_sessions.start(
+        let started = self.slides.linked_sessions.start(
             path.clone(),
             slide,
             (READ_LIMITS, unlocking),
@@ -111,7 +111,11 @@ impl Viewer {
     /// Takes what the reader reported: the presentation being read opens as a show of its own on
     /// top of the show, or is answered.
     pub(crate) fn follow_linked(&mut self, ctx: &Context) {
-        let Some(read) = self.linked_sessions.poll(|| Arc::new(wake_window(ctx))) else {
+        let Some(read) = self
+            .slides
+            .linked_sessions
+            .poll(|| Arc::new(wake_window(ctx)))
+        else {
             return;
         };
         match read {
@@ -121,11 +125,12 @@ impl Viewer {
                 slide,
             } => {
                 let shown = Shown::new(*snapshot, render_language(self.l10n.language()));
-                let linked = LinkedShow::new(shown, path_name(&path), slide, self.images.clone());
+                let linked =
+                    LinkedShow::new(shown, path_name(&path), slide, self.slides.images.clone());
                 // The show on screen stops where it stands under the linked one.
                 self.with_show(None, |cx| cx.cover_show());
-                if self.linked.push(linked).is_err() {
-                    self.linked_sessions.pop();
+                if self.slides.linked.push(linked).is_err() {
+                    self.slides.linked_sessions.pop();
                     self.hosts
                         .dialogs
                         .open(ViewerDialog::Link(LinkDialog::Depth));
@@ -134,7 +139,7 @@ impl Viewer {
                 self.start_linked_show();
                 // A presentation whose first build made no deck has no show to play: it is
                 // taken off at once and told.
-                if !self.linked.top().is_some_and(LinkedShow::running) {
+                if !self.slides.linked.top().is_some_and(LinkedShow::running) {
                     let name = self.linked_name().unwrap_or_default();
                     self.linked_show_ended();
                     self.hosts
@@ -176,21 +181,21 @@ impl Viewer {
     /// The linked show on top ended: it is taken off and its session let go, and the show under
     /// it is played again where it stood.
     pub(crate) fn linked_show_ended(&mut self) {
-        self.linked.pop();
-        self.linked_sessions.pop();
+        self.slides.linked.pop();
+        self.slides.linked_sessions.pop();
     }
 
     /// Lets every linked show and the presentation being read go: the show of the presentation
     /// shown ended, or another presentation is shown.
     pub(crate) fn forget_linked_shows(&mut self) {
-        self.linked.clear();
-        self.linked_sessions.clear();
+        self.slides.linked.clear();
+        self.slides.linked_sessions.clear();
     }
 
     /// The file of the presentation whose show is on screen, and its kind: the linked
     /// presentation on top, or the presentation shown. Its media and captions are read beside it.
     pub(crate) fn presentation_on_screen(&self) -> Option<(PathBuf, RecentKind)> {
-        match self.linked_sessions.top_path() {
+        match self.slides.linked_sessions.top_path() {
             Some(path) => Some((path.to_path_buf(), PPTX)),
             None => self.opened().map(|(p, k)| (p.to_path_buf(), k)),
         }
@@ -199,7 +204,7 @@ impl Viewer {
     /// The folder a link in the show on screen is read in: the linked presentation's on top, or
     /// the presentation shown's.
     pub(crate) fn link_base(&self) -> Option<PathBuf> {
-        match self.linked_sessions.top_path() {
+        match self.slides.linked_sessions.top_path() {
             Some(path) => path.parent().map(Path::to_path_buf),
             None => link_folder(self.opened()),
         }

@@ -303,8 +303,6 @@ pub struct Viewer {
     /// Whether the pending open's thread asks for frames.
     #[cfg(not(target_arch = "wasm32"))]
     pending_waking: bool,
-    /// The view state the panels share: the slide shown and the window's canvas.
-    deck_view: DeckView,
     /// Whether a text field had the keyboard in the last frame: its own ⌘C copies then, so the
     /// menu's 「복사」 is off and leaves the key to it.
     typing: bool,
@@ -315,35 +313,9 @@ pub struct Viewer {
     locator_bar: Option<(MessageKind, Message)>,
     /// What opening the presentation shown tells: that it was repaired as it opened.
     open_notice: Option<(MessageKind, Message)>,
-    /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
-    /// is closed or the next one answers.
-    hide_bar: Option<(MessageKind, Message)>,
-    /// The bar that says a show left an element out of a slide, once for each slide and cause,
-    /// until it is closed or the presentation is built again.
-    skipped_bar: Option<(MessageKind, Message)>,
     /// What came of the last PDF the web page handed to the browser's downloads, on the
     /// message bar until it is closed or the next export answers ([`Viewer::tell_download`]).
     download_bar: Option<(MessageKind, Message)>,
-    /// Whether the bar said once that hidden slides of this presentation live in memory only.
-    memory_told: bool,
-    /// The ink picked, the window's ink edits and their undo and redo
-    /// ([`crate::ink_edit::InkEditor`]).
-    ink: ink_edit::InkEditor,
-    /// The normal view's drawing tools and the strokes drawn in it ([`crate::draw`]).
-    drawing: draw::Drawing,
-    /// What came of the last ink edit, on the message bar until it is closed or the next one
-    /// answers.
-    ink_bar: Option<(MessageKind, Message)>,
-    /// The replay of a slide's ink under way (viewer.md 「잉크 재생」).
-    replay: Option<Replay>,
-    /// Whether the bar said once that this presentation's ink lives in memory only.
-    ink_memory_told: bool,
-    /// Where the strokes drawn go: into the presentation, or to the host of a frameless viewer.
-    ink_target: frameless::InkTarget,
-    /// The pressure of the pen touching the page, where the page tells it ([`Viewer::set_pen`]).
-    pen_pressure: Option<f32>,
-    /// The press of the drawing tool in use, as the frames' events tell it.
-    pointer: PointerPath,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -364,20 +336,12 @@ pub struct Viewer {
     /// the next build's are compared with ([`Viewer::rebuilt`]).
     folder_seen: Vec<FolderFace>,
     view: View,
-    /// The index and key of the slide shown when the last drain began, so a build that drops
-    /// that slide can show the one before it.
-    slide_seen: Option<(usize, String)>,
-    /// How much a still frame of the show draws ahead.
-    ahead: AheadLimits,
     /// The finger a swipe on the normal view's slide is read from.
     slide_swipes: SwipeReader,
     /// The double presses on the slide area (「창에 맞춤」).
     double_presses: DoublePressReader,
     /// The scrolling over the normal view's slide that turns it.
     slide_wheel: WheelPager,
-    pdf: Option<Result<PdfOutput, PdfExportError>>,
-    /// The package the last 「Export as PPTX」 made, until the app takes it.
-    pptx: Option<Result<Written, PptxExportError>>,
     /// The file name typed in the download dialog, which the app saves the PDF under.
     download_name: Option<String>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
@@ -403,11 +367,6 @@ pub struct Viewer {
     /// The name of the presentation shown when it was opened from memory, by the name of the
     /// file or folder it was read from.
     named: Option<String>,
-    /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
-    slide_problem: Option<(usize, Message)>,
-    /// What a played position left out, by slide and cause, once each: the record behind the
-    /// status line's note of a slide drawn without an element ([`Viewer::skipped_causes`]).
-    skipped_seen: BTreeSet<(String, String)>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// Why app fonts could not be fetched, until the bar that says so is closed or its
@@ -435,15 +394,6 @@ pub struct Viewer {
     slow_origin: bool,
     /// The UI language and its parsed text.
     l10n: Localizer,
-    /// Where the viewer last put the window: in its place, on the whole screen or on a display.
-    screen: presenter::WindowScreen,
-    /// How the system's displays are read ([`Viewer::set_display_host`]).
-    display_host: Option<Arc<dyn presenter::DisplayHost>>,
-    /// The displays read as a show starts, kept until that show's screens are decided.
-    /// What plays the show's video and sound ([`Viewer::set_media_host`]).
-    media_host: Option<Arc<dyn media::MediaHost>>,
-    /// How the time of day is read when a show starts ([`Viewer::set_time_of_day`]).
-    time_of_day: fn() -> Option<u32>,
     /// Whether the window last reported that it takes the whole screen.
     fullscreen_seen: Option<bool>,
     /// The page drawn over the view.
@@ -471,21 +421,6 @@ pub struct Viewer {
     hosts: hosts::Hosts,
     /// What 「글꼴 대체 n」 and its popover show, folded again when a build or a drawing moves it.
     font_report: FontReport,
-    /// The links of the slide a show shows, and the link pressed this frame.
-    #[cfg(not(target_arch = "wasm32"))]
-    link_host: Option<Arc<dyn links::LinkHost>>,
-    /// The presentations links opened in the show, each played as a show of its own over it
-    /// ([`linked_show`]).
-    linked: LinkedShows,
-    /// The session of each linked show and the presentation being read for a link.
-    #[cfg(not(target_arch = "wasm32"))]
-    linked_sessions: linked_show::LinkedSessions,
-    /// The system's table of mounts, read once a show and kept until it ends.
-    #[cfg(not(target_arch = "wasm32"))]
-    mount_table: links::MountTable,
-    /// The session of each linked show of a presentation given as files, and the build under
-    /// way ([`linked_folder`]).
-    linked_folder: LinkedFolder<Message>,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// The settings in force.
@@ -533,14 +468,87 @@ pub struct Viewer {
     /// What the viewer knows of its app's windows and asked of them.
     #[cfg(not(target_arch = "wasm32"))]
     windows: windows::Windows,
-    /// The decoded pictures this window shares with the app's other windows, kept for the
-    /// canvas each presentation opened starts again with.
-    images: Option<Arc<ImageCache>>,
-    animations: animations::AnimationDisplay,
     /// What the viewer keeps when it runs without its frame ([`frameless`]).
     frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     theme: Theme,
+    /// What the window keeps of the presentation's own views ([`SlidesPart`]).
+    pub(crate) slides: SlidesPart,
+}
+
+/// What the window keeps of the presentation's own views: the slide panels' state, the ink and
+/// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
+/// the PDF and PPTX exports, and the bars that tell of them.
+pub(crate) struct SlidesPart {
+    /// The view state the panels share: the slide shown and the window's canvas.
+    pub(crate) deck_view: DeckView,
+    /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
+    /// is closed or the next one answers.
+    pub(crate) hide_bar: Option<(MessageKind, Message)>,
+    /// The bar that says a show left an element out of a slide, once for each slide and cause,
+    /// until it is closed or the presentation is built again.
+    pub(crate) skipped_bar: Option<(MessageKind, Message)>,
+    /// Whether the bar said once that hidden slides of this presentation live in memory only.
+    pub(crate) memory_told: bool,
+    /// The ink picked, the window's ink edits and their undo and redo
+    /// ([`crate::ink_edit::InkEditor`]).
+    pub(crate) ink: ink_edit::InkEditor,
+    /// The normal view's drawing tools and the strokes drawn in it ([`crate::draw`]).
+    pub(crate) drawing: draw::Drawing,
+    /// What came of the last ink edit, on the message bar until it is closed or the next one
+    /// answers.
+    pub(crate) ink_bar: Option<(MessageKind, Message)>,
+    /// The replay of a slide's ink under way (viewer.md 「잉크 재생」).
+    pub(crate) replay: Option<Replay>,
+    /// Whether the bar said once that this presentation's ink lives in memory only.
+    pub(crate) ink_memory_told: bool,
+    /// Where the strokes drawn go: into the presentation, or to the host of a frameless viewer.
+    pub(crate) ink_target: frameless::InkTarget,
+    /// The pressure of the pen touching the page, where the page tells it ([`Viewer::set_pen`]).
+    pub(crate) pen_pressure: Option<f32>,
+    /// The press of the drawing tool in use, as the frames' events tell it.
+    pub(crate) pointer: PointerPath,
+    /// The index and key of the slide shown when the last drain began, so a build that drops
+    /// that slide can show the one before it.
+    pub(crate) slide_seen: Option<(usize, String)>,
+    /// How much a still frame of the show draws ahead.
+    pub(crate) ahead: AheadLimits,
+    pub(crate) pdf: Option<Result<PdfOutput, PdfExportError>>,
+    /// The package the last 「Export as PPTX」 made, until the app takes it.
+    pub(crate) pptx: Option<Result<Written, PptxExportError>>,
+    /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
+    pub(crate) slide_problem: Option<(usize, Message)>,
+    /// What a played position left out, by slide and cause, once each: the record behind the
+    /// status line's note of a slide drawn without an element ([`Viewer::skipped_causes`]).
+    pub(crate) skipped_seen: BTreeSet<(String, String)>,
+    /// Where the viewer last put the window: in its place, on the whole screen or on a display.
+    pub(crate) screen: presenter::WindowScreen,
+    /// How the system's displays are read ([`Viewer::set_display_host`]).
+    pub(crate) display_host: Option<Arc<dyn presenter::DisplayHost>>,
+    /// The displays read as a show starts, kept until that show's screens are decided.
+    /// What plays the show's video and sound ([`Viewer::set_media_host`]).
+    pub(crate) media_host: Option<Arc<dyn media::MediaHost>>,
+    /// How the time of day is read when a show starts ([`Viewer::set_time_of_day`]).
+    pub(crate) time_of_day: fn() -> Option<u32>,
+    /// The links of the slide a show shows, and the link pressed this frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) link_host: Option<Arc<dyn links::LinkHost>>,
+    /// The presentations links opened in the show, each played as a show of its own over it
+    /// ([`linked_show`]).
+    pub(crate) linked: LinkedShows,
+    /// The session of each linked show and the presentation being read for a link.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) linked_sessions: linked_show::LinkedSessions,
+    /// The system's table of mounts, read once a show and kept until it ends.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) mount_table: links::MountTable,
+    /// The session of each linked show of a presentation given as files, and the build under
+    /// way ([`linked_folder`]).
+    pub(crate) linked_folder: LinkedFolder<Message>,
+    /// The decoded pictures this window shares with the app's other windows, kept for the
+    /// canvas each presentation opened starts again with.
+    pub(crate) images: Option<Arc<ImageCache>>,
+    pub(crate) animations: animations::AnimationDisplay,
 }
 
 impl Default for Viewer {
@@ -556,23 +564,11 @@ impl Default for Viewer {
             pending: None,
             #[cfg(not(target_arch = "wasm32"))]
             pending_waking: false,
-            deck_view: DeckView::default(),
             typing: false,
             pasted: None,
             locator_bar: None,
             open_notice: None,
-            hide_bar: None,
-            skipped_bar: None,
-            ink: ink_edit::InkEditor::default(),
-            drawing: draw::Drawing::default(),
-            ink_bar: None,
-            replay: None,
-            ink_memory_told: false,
-            ink_target: frameless::InkTarget::default(),
-            pen_pressure: None,
-            pointer: PointerPath::default(),
             download_bar: None,
-            memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
             own_build: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -582,13 +578,9 @@ impl Default for Viewer {
             installed_changed: None,
             folder_seen: Vec::new(),
             view: View::Normal,
-            slide_seen: None,
-            ahead: slideglance_panels::show::AHEAD,
             slide_swipes: SwipeReader::default(),
             double_presses: DoublePressReader::default(),
             slide_wheel: WheelPager::default(),
-            pdf: None,
-            pptx: None,
             download_name: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
@@ -601,8 +593,6 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             integrity_again: None,
             named: None,
-            slide_problem: None,
-            skipped_seen: BTreeSet::new(),
             notice: None,
             fonts_problem: None,
             font_downloads: FontDownloads::default(),
@@ -614,10 +604,6 @@ impl Default for Viewer {
             fonts_retry: false,
             slow_origin: false,
             l10n: Localizer::new(FALLBACK, &resources()),
-            screen: presenter::WindowScreen::Window,
-            display_host: None,
-            media_host: None,
-            time_of_day: slideglance_panels::show::platform::system_time_of_day,
             fullscreen_seen: None,
             page: None,
             find_focus: false,
@@ -630,14 +616,6 @@ impl Default for Viewer {
             title_bar: None,
             hosts: hosts::Hosts::default(),
             font_report: FontReport::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            link_host: None,
-            linked: LinkedShows::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            linked_sessions: linked_show::LinkedSessions::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            mount_table: links::MountTable::default(),
-            linked_folder: LinkedFolder::default(),
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
@@ -664,10 +642,42 @@ impl Default for Viewer {
             opening: opening::Opening::new(),
             #[cfg(not(target_arch = "wasm32"))]
             windows: windows::Windows::default(),
-            images: None,
-            animations: animations::AnimationDisplay::default(),
             frame: frameless::Frame::default(),
             theme: Theme::Light,
+            slides: SlidesPart {
+                deck_view: DeckView::default(),
+                hide_bar: None,
+                skipped_bar: None,
+                ink: ink_edit::InkEditor::default(),
+                drawing: draw::Drawing::default(),
+                ink_bar: None,
+                replay: None,
+                ink_memory_told: false,
+                ink_target: frameless::InkTarget::default(),
+                pen_pressure: None,
+                pointer: PointerPath::default(),
+                memory_told: false,
+                slide_seen: None,
+                ahead: slideglance_panels::show::AHEAD,
+                pdf: None,
+                pptx: None,
+                slide_problem: None,
+                skipped_seen: BTreeSet::new(),
+                screen: presenter::WindowScreen::Window,
+                display_host: None,
+                media_host: None,
+                time_of_day: slideglance_panels::show::platform::system_time_of_day,
+                #[cfg(not(target_arch = "wasm32"))]
+                link_host: None,
+                linked: LinkedShows::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                linked_sessions: linked_show::LinkedSessions::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                mount_table: links::MountTable::default(),
+                linked_folder: LinkedFolder::default(),
+                images: None,
+                animations: animations::AnimationDisplay::default(),
+            },
         }
     }
 }
@@ -696,8 +706,11 @@ impl Viewer {
     /// place of a cache of this window's own: the canvas of every presentation this window
     /// opens draws through it.
     pub fn share_images(&mut self, images: Arc<ImageCache>) {
-        self.deck_view.canvas.share_images(Arc::clone(&images));
-        self.images = Some(images);
+        self.slides
+            .deck_view
+            .canvas
+            .share_images(Arc::clone(&images));
+        self.slides.images = Some(images);
     }
 
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
@@ -723,15 +736,15 @@ impl Viewer {
         self.locator_bar = None;
         self.open_notice = None;
         self.font_downloads.later = false;
-        self.deck_view.picked.clear();
-        self.hide_bar = None;
-        self.skipped_bar = None;
-        self.memory_told = false;
-        self.ink.reset();
+        self.slides.deck_view.picked.clear();
+        self.slides.hide_bar = None;
+        self.slides.skipped_bar = None;
+        self.slides.memory_told = false;
+        self.slides.ink.reset();
         self.draw_off();
-        self.drawing = draw::Drawing::default();
-        self.ink_bar = None;
-        self.ink_memory_told = false;
+        self.slides.drawing = draw::Drawing::default();
+        self.slides.ink_bar = None;
+        self.slides.ink_memory_told = false;
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.waking = false;
@@ -745,38 +758,41 @@ impl Viewer {
         let started: Option<usize> = None;
         #[cfg_attr(target_arch = "wasm32", allow(clippy::unnecessary_literal_unwrap))]
         {
-            self.deck_view.slide = started.unwrap_or(0);
+            self.slides.deck_view.slide = started.unwrap_or(0);
         }
-        self.deck_view.folded.clear();
-        self.deck_view.list.motion.start_from_top();
-        self.deck_view.sorter.motion.start_from_top();
+        self.slides.deck_view.folded.clear();
+        self.slides.deck_view.list.motion.start_from_top();
+        self.slides.deck_view.sorter.motion.start_from_top();
         self.view = match (started, self.settings.open_view) {
             (Some(_), _) => View::Normal,
             (None, OpenView::Sorter) => View::Sorter,
             (None, OpenView::Last) if self.settings.last_view == OpenView::Sorter => View::Sorter,
             (None, OpenView::Normal | OpenView::Last) => View::Normal,
         };
-        self.deck_view.show = None;
+        self.slides.deck_view.show = None;
         self.forget_linked();
-        self.deck_view.find.forget_hits();
-        self.deck_view.changed.clear();
-        self.deck_view.notes.open = self.settings.show_notes;
-        self.deck_view.comments = CommentsPane::default();
+        self.slides.deck_view.find.forget_hits();
+        self.slides.deck_view.changed.clear();
+        self.slides.deck_view.notes.open = self.settings.show_notes;
+        self.slides.deck_view.comments = CommentsPane::default();
         self.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
         // ones before, [`Viewer::open_path`]): a path that is none named after it on the
         // command line, which stays told over it.
         self.reading = None;
         self.named = None;
-        self.slide_problem = None;
+        self.slides.slide_problem = None;
         self.notice = None;
         self.fitted = None;
-        self.deck_view.canvas = CanvasState::default();
+        self.slides.deck_view.canvas = CanvasState::default();
         if let (OpenZoom::Last, Some(scale)) = (self.settings.open_zoom, self.settings.last_zoom) {
-            self.deck_view.canvas.zoom = Zoom::Scale(scale);
+            self.slides.deck_view.canvas.zoom = Zoom::Scale(scale);
         }
-        if let Some(images) = &self.images {
-            self.deck_view.canvas.share_images(Arc::clone(images));
+        if let Some(images) = &self.slides.images {
+            self.slides
+                .deck_view
+                .canvas
+                .share_images(Arc::clone(images));
         }
         // A session handed over comes from no path; [`Viewer::open_path`] names its own after.
         #[cfg(not(target_arch = "wasm32"))]
@@ -785,12 +801,12 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt(false);
-        self.deck_view.comments.open =
-            self.settings.open_comments && !self.deck_view.comments.threads.is_empty();
+        self.slides.deck_view.comments.open =
+            self.settings.open_comments && !self.slides.deck_view.comments.threads.is_empty();
         // A host of a frameless viewer decides the tags itself and keeps its choice across
         // presentations.
         if !self.frame.on {
-            self.animations.open = self.settings.open_animations;
+            self.slides.animations.open = self.settings.open_animations;
         }
         self.frame.opened += 1;
         self.frame.forget_effects();
@@ -822,7 +838,7 @@ impl Viewer {
         }
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
-        self.deck_view.canvas.cache_mut().retry_failed();
+        self.slides.deck_view.canvas.cache_mut().retry_failed();
         self.forget_ahead();
         self.rebuilt(true);
     }
@@ -924,7 +940,10 @@ impl Viewer {
             .as_mut()
             .is_some_and(|shown| shown.set_ui_language(drawn))
         {
-            self.deck_view.canvas.invalidate(&PartChanges::everything());
+            self.slides
+                .deck_view
+                .canvas
+                .invalidate(&PartChanges::everything());
             self.forget_ahead();
             #[cfg(not(target_arch = "wasm32"))]
             self.share_build();
@@ -985,7 +1004,7 @@ impl Viewer {
     /// showed while it shows its end.
     #[must_use]
     pub fn slide(&self) -> usize {
-        self.deck_view.slide
+        self.slides.deck_view.slide
     }
 
     /// The generation of the build shown, counted from the presentation's opening, and the
@@ -994,19 +1013,22 @@ impl Viewer {
     #[must_use]
     pub fn generations(&self) -> Option<(u64, &BTreeMap<Panel, u64>)> {
         let shown = self.shown.as_ref()?;
-        Some((shown.generation(), self.deck_view.drawn()))
+        Some((shown.generation(), self.slides.deck_view.drawn()))
     }
 
     /// The canvas's state.
     #[must_use]
     pub fn canvas(&self) -> &CanvasState {
-        &self.deck_view.canvas
+        &self.slides.deck_view.canvas
     }
 
     /// The hits of the last search and the one shown.
     #[must_use]
     pub fn hits(&self) -> (&[Hit], Option<usize>) {
-        (self.deck_view.find.hits(), self.deck_view.find.hit)
+        (
+            self.slides.deck_view.find.hits(),
+            self.slides.deck_view.find.hit,
+        )
     }
 
     /// Where the last frame drew a field that takes text (the find field), in points: what a
@@ -1047,7 +1069,7 @@ impl Viewer {
     /// is built again.
     #[must_use]
     pub fn slide_problem(&self) -> Option<&Message> {
-        self.slide_problem.as_ref().map(|(_, m)| m)
+        self.slides.slide_problem.as_ref().map(|(_, m)| m)
     }
 
     /// Notes how drawing the slide `index` went: a failure is told in the status line, and a
@@ -1074,7 +1096,7 @@ impl Viewer {
     /// The slides and causes a played position left an element out for, each once, in order.
     #[must_use]
     pub fn skipped_causes(&self) -> Vec<(String, String)> {
-        self.skipped_seen.iter().cloned().collect()
+        self.slides.skipped_seen.iter().cloned().collect()
     }
 
     fn deck(&self) -> Option<&Deck> {
@@ -1101,15 +1123,15 @@ impl Viewer {
     /// of the deck can show the slide before it.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn remember_slide(&mut self) {
-        self.slide_seen = self
+        self.slides.slide_seen = self
             .deck()
-            .and_then(|deck| deck.slides.get(self.deck_view.slide))
-            .map(|slide| (self.deck_view.slide, slide.key.clone()));
+            .and_then(|deck| deck.slides.get(self.slides.deck_view.slide))
+            .map(|slide| (self.slides.deck_view.slide, slide.key.clone()));
     }
 
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
-        self.deck_view.go_to(self.shown.as_ref(), index);
+        self.slides.deck_view.go_to(self.shown.as_ref(), index);
         self.mark_hits();
     }
 
@@ -1203,7 +1225,7 @@ impl Viewer {
                 .collect()
         });
         self.frame.changed.note(changes.all, &changed);
-        self.ink.forget_changed(changes.all, &changed);
+        self.slides.ink.forget_changed(changes.all, &changed);
         // The slides the show skips are read again for the slides the build changed.
         if let Some(built) = session.built() {
             let skipped = |i: usize| !shown_in_show(&built.deck, i);
@@ -1219,15 +1241,15 @@ impl Viewer {
             }
         }
         // The slides are drawn again from this build, and say again what they cannot draw.
-        self.slide_problem = None;
-        self.skipped_seen.clear();
-        if self.animations.rebuilt() && self.frame.on {
+        self.slides.slide_problem = None;
+        self.slides.skipped_seen.clear();
+        if self.slides.animations.rebuilt() && self.frame.on {
             self.frame.push(frameless::FrameEvent::EffectsEnded(
                 frameless::EffectsEnd::Rebuilt,
             ));
         }
-        self.skipped_bar = None;
-        let rebuilt = self.deck_view.rebuilt(session, &changes);
+        self.slides.skipped_bar = None;
+        let rebuilt = self.slides.deck_view.rebuilt(session, &changes);
         let changed = rebuilt.changed;
         // A font file that arrived under the deck folder's `fonts/` since the build before, or
         // left it, is a font change like an installed one: the slides whose text named one of
@@ -1247,7 +1269,7 @@ impl Viewer {
         // The font change is dropped whatever the build changed.
         #[cfg(not(target_arch = "wasm32"))]
         if self.drop_installed_change() | changed
-            || self.deck_view.canvas.cache().source().is_none()
+            || self.slides.deck_view.canvas.cache().source().is_none()
         {
             self.share_build();
         }
@@ -1256,13 +1278,13 @@ impl Viewer {
         let deck = self.deck_arc();
         self.searched(rebuilt.failures);
         // The slide shown taken out of the deck: the slide before it is shown.
-        if let (Some((index, key)), Some(deck)) = (self.slide_seen.take(), &deck)
-            && self.deck_view.slide == index
+        if let (Some((index, key)), Some(deck)) = (self.slides.slide_seen.take(), &deck)
+            && self.slides.deck_view.slide == index
             && !deck.slides.iter().any(|slide| slide.key == key)
         {
-            self.deck_view.slide = index.saturating_sub(1);
+            self.slides.deck_view.slide = index.saturating_sub(1);
         }
-        self.go_to(self.deck_view.slide);
+        self.go_to(self.slides.deck_view.slide);
         if changed {
             // What this window did itself (ink, slides hidden, a variant, faces that arrived) is
             // no change from outside: it is neither marked 「방금 바뀜」 nor followed.
@@ -1272,7 +1294,7 @@ impl Viewer {
             // The show read the timing of the slides the build changed again (`DeckView::rebuilt`)
             // and stands on its slide.
             if let Some(i) = self.showing() {
-                self.deck_view.slide = i;
+                self.slides.deck_view.slide = i;
             }
         }
     }
@@ -1286,11 +1308,13 @@ impl Viewer {
         };
         match families {
             Some(families) => self
+                .slides
                 .deck_view
                 .canvas
                 .cache_mut()
                 .invalidate_installed(&families),
             None => self
+                .slides
                 .deck_view
                 .canvas
                 .cache_mut()
@@ -1302,7 +1326,7 @@ impl Viewer {
     /// Gives the canvas's drawing threads the build shown ([`DeckView::share_build`]).
     #[cfg(not(target_arch = "wasm32"))]
     fn share_build(&mut self) {
-        self.deck_view.share_build(self.shown.as_ref());
+        self.slides.deck_view.share_build(self.shown.as_ref());
     }
 
     /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
@@ -1357,7 +1381,7 @@ impl Viewer {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
         self.font_report
-            .refresh(self.shown.as_ref(), self.deck_view.canvas.cache());
+            .refresh(self.shown.as_ref(), self.slides.deck_view.canvas.cache());
         // A show moves to this frame's time before the frame's keys move it on.
         self.show_tick(ui.ctx());
         self.pump_ink();
@@ -1373,7 +1397,7 @@ impl Viewer {
             return;
         };
         let urgent = !self.frame.preparing.is_empty();
-        if self.deck_view.end_frame(ctx, shown, urgent) {
+        if self.slides.deck_view.end_frame(ctx, shown, urgent) {
             self.collect_thumbnails();
         }
     }
@@ -1406,7 +1430,7 @@ impl Viewer {
     /// The scale the normal view shows its slide at, which the zoom control names as a
     /// percentage; `None` before a fitted slide was first drawn.
     fn zoom_scale(&self) -> Option<f32> {
-        match self.deck_view.canvas.zoom {
+        match self.slides.deck_view.canvas.zoom {
             Zoom::Fit => self.fitted,
             Zoom::Scale(s) => Some(s),
         }

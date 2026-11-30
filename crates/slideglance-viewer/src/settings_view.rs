@@ -177,7 +177,7 @@ impl Viewer {
     pub(crate) fn apply_view_intent(&mut self, intent: ViewIntent) {
         self.change_settings(|s| intent.apply(s));
         if intent == ViewIntent::MarkChanged(false) {
-            self.deck_view.changed.clear();
+            self.slides.deck_view.changed.clear();
         }
     }
 }

@@ -17,18 +17,19 @@ use crate::show_host::slot_of;
 impl Viewer {
     /// Tells the viewer how to read the system's displays.
     pub fn set_display_host(&mut self, host: Arc<dyn DisplayHost>) {
-        self.display_host = Some(host);
+        self.slides.display_host = Some(host);
     }
 
     /// Sets how the viewer reads the time of day, in seconds since midnight, when a show
     /// starts: the system's clock in its time zone unless set.
     pub fn set_time_of_day(&mut self, read: fn() -> Option<u32>) {
-        self.time_of_day = read;
+        self.slides.time_of_day = read;
     }
 
     /// The displays connected now; none without a host.
     pub(crate) fn displays(&self) -> Vec<DisplayInfo> {
-        self.display_host
+        self.slides
+            .display_host
             .as_ref()
             .map(|h| h.displays())
             .unwrap_or_default()
@@ -51,10 +52,10 @@ impl Viewer {
     /// Puts the window where [`Viewer::window_screen`] says, when that changed.
     pub(crate) fn place_window(&mut self, ui: &Ui) {
         let screen = self.window_screen();
-        if screen == self.screen {
+        if screen == self.slides.screen {
             return;
         }
-        self.screen = screen;
+        self.slides.screen = screen;
         let command = match screen {
             WindowScreen::Window => ViewportCommand::Fullscreen(false),
             WindowScreen::Full => ViewportCommand::Fullscreen(true),

@@ -12,7 +12,7 @@ impl Viewer {
     /// Whether the notes pane is open.
     #[must_use]
     pub fn notes_open(&self) -> bool {
-        self.deck_view.notes.open
+        self.slides.deck_view.notes.open
     }
 
     /// The notes pane at the bottom of the normal view's body, when open and a slide is shown:
@@ -28,7 +28,7 @@ impl Viewer {
             form: self.window_form.form(),
             waits: &self.font_downloads,
         };
-        let answer = notes_pane(layout, shown, &mut self.deck_view, &env, fixed);
+        let answer = notes_pane(layout, shown, &mut self.slides.deck_view, &env, fixed);
         self.notes_answered(answer);
     }
 
@@ -43,7 +43,7 @@ impl Viewer {
             form: self.window_form.form(),
             waits: &self.font_downloads,
         };
-        let answer = notes_body(ui, shown, &mut self.deck_view, &env);
+        let answer = notes_body(ui, shown, &mut self.slides.deck_view, &env);
         self.notes_answered(answer);
     }
 

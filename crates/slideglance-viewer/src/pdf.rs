@@ -259,6 +259,6 @@ impl Viewer {
     /// The export the viewer's 「Export PDF」 made, once; the app saves it where it saves
     /// files and reports where with [`Viewer::notify`].
     pub fn take_pdf(&mut self) -> Option<Result<PdfOutput, PdfExportError>> {
-        self.pdf.take()
+        self.slides.pdf.take()
     }
 }

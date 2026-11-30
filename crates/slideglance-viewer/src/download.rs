@@ -97,7 +97,7 @@ impl Viewer {
             && let Some(name) = form.file_name()
         {
             self.download_name = Some(name);
-            self.pdf = Some(self.export_pdf(form.hidden));
+            self.slides.pdf = Some(self.export_pdf(form.hidden));
         }
     }
 

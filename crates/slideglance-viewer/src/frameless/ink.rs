@@ -165,8 +165,8 @@ impl Viewer {
             hold_to_straighten: !tools.ink.hold_not_straightened,
             snap_to_text: !tools.not_laid_on_words,
             touch: self.settings.touch_draw,
-            target: self.ink_target,
-            selection: self.ink.picks.picked.len(),
+            target: self.slides.ink_target,
+            selection: self.slides.ink.picks.picked.len(),
         })
     }
 
@@ -196,7 +196,7 @@ impl Viewer {
     ///
     /// [`track_pen`]: crate::web_page::input::track_pen
     pub fn set_pen(&mut self, pressure: Option<f32>) {
-        self.pen_pressure = pressure.filter(|p| p.is_finite());
+        self.slides.pen_pressure = pressure.filter(|p| p.is_finite());
     }
 
     /// The strokes the normal view holds for the host on the slide `slide` (`inkTarget` `host`),
@@ -210,7 +210,8 @@ impl Viewer {
         else {
             return Vec::new();
         };
-        self.drawing
+        self.slides
+            .drawing
             .ink
             .tools
             .ink
@@ -235,10 +236,10 @@ impl Viewer {
             .iter()
             .filter_map(|s| stroke_of(s, height))
             .collect();
-        self.drawing.ink.tools.ink.load(&key, made);
+        self.slides.drawing.ink.tools.ink.load(&key, made);
         // What is loaded is not asked of the presentation.
-        let held = self.drawing.ink.tools.ink.strokes(&key).len();
-        self.drawing.sent.insert(key, held);
+        let held = self.slides.drawing.ink.tools.ink.strokes(&key).len();
+        self.slides.drawing.sent.insert(key, held);
         true
     }
 
@@ -348,7 +349,7 @@ impl Viewer {
     /// highlighter for the highlighter and of the pen for every other tool.
     pub(crate) fn apply_ink_options(&mut self, options: &InkOptions) {
         if let Some(target) = options.target {
-            self.ink_target = target;
+            self.slides.ink_target = target;
         }
         if let Some(size) = options.eraser_size {
             self.settings.eraser_size = size;

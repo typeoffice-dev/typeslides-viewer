@@ -62,6 +62,7 @@ impl Viewer {
     #[must_use]
     pub fn enabled(&self, command: Command) -> bool {
         let trigger = self
+            .slides
             .deck_view
             .show
             .as_ref()
@@ -84,7 +85,7 @@ impl Viewer {
         let needed = match when.needs {
             Need::Nothing => true,
             Need::Slides => self.slide_count() > 0,
-            Need::Hits => !self.deck_view.find.hits().is_empty(),
+            Need::Hits => !self.slides.deck_view.find.hits().is_empty(),
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
             Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {
@@ -97,12 +98,12 @@ impl Viewer {
             Need::Selection => {
                 (self.has_selection()
                     || (command == Command::Core(CoreCommand::Copy)
-                        && !self.ink.picks.picked.is_empty()))
+                        && !self.slides.ink.picks.picked.is_empty()))
                     && !(command == Command::Core(CoreCommand::Copy) && self.typing)
             }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
-            Need::Comments => !self.deck_view.comments.threads.is_empty(),
+            Need::Comments => !self.slides.deck_view.comments.threads.is_empty(),
             Need::Drawer => {
                 self.slide_count() > 0 && Placement::of(self.form()).list == ListPlace::Drawer
             }
@@ -117,15 +118,15 @@ impl Viewer {
             }
             Need::Ink => self.has_ink(),
             Need::Media => self.has_media(),
-            Need::InkPicked => !self.ink.picks.picked.is_empty(),
+            Need::InkPicked => !self.slides.ink.picks.picked.is_empty(),
             Need::InkUndo => {
-                self.ink.can_undo() || self.holds_strokes().is_some_and(|t| t.ink.can_undo())
+                self.slides.ink.can_undo() || self.holds_strokes().is_some_and(|t| t.ink.can_undo())
             }
-            Need::InkClip => !self.ink.clipboard.is_empty(),
+            Need::InkClip => !self.slides.ink.clipboard.is_empty(),
             Need::Ruler => self.show_ink().is_some_and(|t| t.ruler.is_some()),
             Need::InkReplay => self.can_replay_ink(),
             Need::InkRedo => {
-                self.ink.can_redo() || self.holds_strokes().is_some_and(|t| t.ink.can_redo())
+                self.slides.ink.can_redo() || self.holds_strokes().is_some_and(|t| t.ink.can_redo())
             }
             Need::Absent => false,
         };
@@ -215,10 +216,11 @@ impl Viewer {
             }
             Command::Product(ViewerCommand::SlideList) => self.drawer_open,
             Command::Product(ViewerCommand::Comments) => {
-                self.deck_view.comments.open && !self.deck_view.comments.threads.is_empty()
+                self.slides.deck_view.comments.open
+                    && !self.slides.deck_view.comments.threads.is_empty()
             }
             Command::Product(ViewerCommand::Animations) => {
-                self.view == View::Normal && self.animations.open
+                self.view == View::Normal && self.slides.animations.open
             }
             Command::Product(ViewerCommand::Pen)
             | Command::Product(ViewerCommand::Highlighter)
@@ -245,10 +247,10 @@ impl Viewer {
                 self.view == View::Normal && self.bar_open(Bar::View)
             }
             Command::Product(ViewerCommand::Draw) => {
-                self.view == View::Normal && self.drawing.ink.tools.tool != Tool::Arrow
+                self.view == View::Normal && self.slides.drawing.ink.tools.tool != Tool::Arrow
             }
             Command::Product(ViewerCommand::PartEraser) => match self.view {
-                View::Normal if !self.bar_open(Bar::Ink) => self.ink.erasing,
+                View::Normal if !self.bar_open(Bar::Ink) => self.slides.ink.erasing,
                 _ => self.tool_on(command),
             },
             _ => false,
@@ -316,8 +318,8 @@ impl Viewer {
             return false;
         }
         // A replay under way ends with the next thing asked of the window, which is not done.
-        if self.replay.is_some() && command != Command::Product(ViewerCommand::InkReplay) {
-            self.replay = None;
+        if self.slides.replay.is_some() && command != Command::Product(ViewerCommand::InkReplay) {
+            self.slides.replay = None;
             ctx.request_repaint();
             return true;
         }
@@ -372,19 +374,21 @@ impl Viewer {
             Command::Product(ViewerCommand::Sorter) => self.set_view(View::Sorter),
             Command::Product(ViewerCommand::Reading) => self.set_view(View::Reading),
             Command::Core(CoreCommand::ZoomIn) | Command::Core(CoreCommand::ZoomOut) => {
-                self.deck_view.canvas.zoom = Zoom::step(
+                self.slides.deck_view.canvas.zoom = Zoom::step(
                     self.shown_scale(),
                     command == Command::Core(CoreCommand::ZoomIn),
                 );
                 self.remember_zoom();
             }
             Command::Core(CoreCommand::ZoomFit) => {
-                self.deck_view.canvas.zoom = Zoom::Fit;
+                self.slides.deck_view.canvas.zoom = Zoom::Fit;
                 self.remember_zoom();
             }
-            Command::Product(ViewerCommand::NextSlide) => self.go_to(self.deck_view.slide + 1),
+            Command::Product(ViewerCommand::NextSlide) => {
+                self.go_to(self.slides.deck_view.slide + 1)
+            }
             Command::Product(ViewerCommand::PreviousSlide) => {
-                self.go_to(self.deck_view.slide.saturating_sub(1))
+                self.go_to(self.slides.deck_view.slide.saturating_sub(1))
             }
             Command::Product(ViewerCommand::FirstSlide)
             | Command::Product(ViewerCommand::LastSlide) => {
@@ -451,10 +455,10 @@ impl Viewer {
             Command::Product(ViewerCommand::Notes) => self.toggle_notes(),
             Command::Product(ViewerCommand::SlideList) => self.drawer_open = !self.drawer_open,
             Command::Product(ViewerCommand::Comments) => {
-                self.deck_view.comments.open = !self.deck_view.comments.open
+                self.slides.deck_view.comments.open = !self.slides.deck_view.comments.open
             }
             Command::Product(ViewerCommand::Animations) => {
-                self.animations.open = !self.animations.open
+                self.slides.animations.open = !self.slides.animations.open
             }
             Command::Product(ViewerCommand::GoToNumber)
             | Command::Product(ViewerCommand::AllSlides)
@@ -495,7 +499,7 @@ impl Viewer {
             Command::Product(ViewerCommand::ToolsBar) => self.toggle_bar(Bar::Controls),
             Command::Product(ViewerCommand::PartEraser) => match self.view {
                 View::Normal if self.bar_open(Bar::Ink) => return self.run_draw_tool(command),
-                View::Normal => self.ink.erasing = !self.ink.erasing,
+                View::Normal => self.slides.ink.erasing = !self.slides.ink.erasing,
                 _ => return self.run_show_tool(command),
             },
             Command::Product(ViewerCommand::DeleteInk) => return self.delete_picked_ink(),
@@ -520,7 +524,7 @@ impl Viewer {
     /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
     /// the last frame; 100 % before the slide was first drawn fitted.
     pub(crate) fn shown_scale(&self) -> f32 {
-        match self.deck_view.canvas.zoom {
+        match self.slides.deck_view.canvas.zoom {
             Zoom::Scale(scale) => scale,
             Zoom::Fit => self.fitted.unwrap_or(1.0),
         }
@@ -671,7 +675,7 @@ impl Viewer {
         if !self.enabled(Command::Core(CoreCommand::ZoomIn)) {
             return false;
         }
-        self.deck_view.canvas.zoom = Zoom::Scale(scale);
+        self.slides.deck_view.canvas.zoom = Zoom::Scale(scale);
         self.remember_zoom();
         true
     }
@@ -680,7 +684,7 @@ impl Viewer {
     /// Shows the slide of the normal view at `scale` (screen points per slide pixel, kept within
     /// the zoom steps' ends), or fitted to the area for `None`; what the zoom commands set.
     pub fn set_zoom(&mut self, scale: Option<f32>) {
-        self.deck_view.canvas.zoom = match scale {
+        self.slides.deck_view.canvas.zoom = match scale {
             Some(scale) if scale.is_finite() => {
                 let (first, last) = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
                 Zoom::Scale(scale.clamp(first, last))
@@ -691,7 +695,7 @@ impl Viewer {
     }
 
     fn remember_zoom(&mut self) {
-        let last = match self.deck_view.canvas.zoom {
+        let last = match self.slides.deck_view.canvas.zoom {
             Zoom::Scale(scale) => Some(scale),
             Zoom::Fit => None,
         };

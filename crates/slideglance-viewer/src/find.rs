@@ -15,41 +15,41 @@ impl Viewer {
     /// Finds `query` on every slide and in every slide's notes and shows the first hit at or
     /// after the slide shown.
     pub fn search(&mut self, query: &str) {
-        let failures = self.deck_view.search(self.shown.as_ref(), query);
+        let failures = self.slides.deck_view.search(self.shown.as_ref(), query);
         self.searched(failures);
     }
 
     /// Tells the last slide a search could not draw, and marks the hits.
     pub(crate) fn searched(&mut self, failures: Vec<SearchFailure>) {
         if let Some((slide, e)) = failures.last() {
-            self.slide_problem = Some((*slide, slide_failed(*slide, e)));
+            self.slides.slide_problem = Some((*slide, slide_failed(*slide, e)));
         }
         self.mark_hits();
     }
 
     /// Shows the next hit, or the previous one.
     pub fn next_hit(&mut self, forward: bool) {
-        self.deck_view.next_hit(forward);
+        self.slides.deck_view.next_hit(forward);
         self.mark_hits();
     }
 
     /// Shows the hit `i`: its slide, and the notes pane when the hit is in the notes.
     pub(crate) fn show_hit(&mut self, i: usize) {
-        self.deck_view.show_hit(i);
+        self.slides.deck_view.show_hit(i);
         self.mark_hits();
     }
 
     /// Closes the find: the text, the hits and their marks go.
     pub fn close_find(&mut self) {
         self.find_bar = false;
-        self.deck_view.close_find();
+        self.slides.deck_view.close_find();
         self.mark_hits();
     }
 
     /// Marks on the canvas the hits on the slide shown, the current one outlined, and the
     /// element a comment points at; a show marks none.
     pub(crate) fn mark_hits(&mut self) {
-        self.deck_view.mark(self.theme, self.view.is_show());
+        self.slides.deck_view.mark(self.theme, self.view.is_show());
     }
 
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.
@@ -79,7 +79,9 @@ impl Viewer {
             form: self.window_form.form(),
             waits: &self.font_downloads,
         };
-        if let Some(FindAnswer::ShowHit(i)) = find_results(ui, &mut self.deck_view, &env, place) {
+        if let Some(FindAnswer::ShowHit(i)) =
+            find_results(ui, &mut self.slides.deck_view, &env, place)
+        {
             self.show_hit(i);
         }
     }

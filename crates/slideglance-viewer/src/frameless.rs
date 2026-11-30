@@ -664,7 +664,7 @@ impl Viewer {
             .notes()
             .map(|text| text.lines().map(str::to_owned).collect())
             .unwrap_or_default();
-        let show = self.deck_view.show.as_ref()?;
+        let show = self.slides.deck_view.show.as_ref()?;
         Some(PresenterData {
             slide,
             step,
@@ -712,7 +712,7 @@ impl Viewer {
 
     /// How many steps the slide the show stands on has; 0 with no show or on its end screen.
     fn show_steps(&mut self) -> usize {
-        let (Some(session), Some(show)) = (&self.shown, &mut self.deck_view.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.slides.deck_view.show) else {
             return 0;
         };
         let Some(built) = session.built() else {
@@ -809,8 +809,8 @@ impl Viewer {
     /// for, so a frame with the selection at rest compares two short lists.
     fn note_effect_selection(&mut self) {
         let seen = (
-            self.deck_view.slide,
-            self.deck_view.canvas.edit.selected.clone(),
+            self.slides.deck_view.slide,
+            self.slides.deck_view.canvas.edit.selected.clone(),
         );
         if self.frame.effect_seen.as_ref() == Some(&seen) {
             return;
@@ -823,7 +823,7 @@ impl Viewer {
         }
         self.frame.effect_told = shape.clone();
         self.frame.push(FrameEvent::EffectSelected {
-            slide: self.deck_view.slide,
+            slide: self.slides.deck_view.slide,
             index: now.map(|(index, _)| index),
             shape,
         });
@@ -918,7 +918,7 @@ impl Viewer {
         self.want_slide(index);
         let deck = self.deck_arc().ok_or(PrepareError::NoDeck)?;
         let scale = self.frame.shown_scale.ok_or(PrepareError::NotReady)?;
-        let ahead = self.deck_view.canvas.cache_mut().picture_ahead(
+        let ahead = self.slides.deck_view.canvas.cache_mut().picture_ahead(
             ctx,
             &deck,
             index,
