@@ -655,7 +655,7 @@ impl AppHooks for Viewer {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn path_target(&self, path: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
-        opening::presentation_target(path)
+        slides::opening::presentation_target(path)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -666,7 +666,7 @@ impl AppHooks for Viewer {
         unlocking: Option<Unlocking>,
         fonts: Option<Arc<AppFonts>>,
     ) -> Opener {
-        opening::presentation_opener(path, kind, unlocking, fonts)
+        slides::opening::presentation_opener(path, kind, unlocking, fonts)
     }
 
     fn unlocking_texts(&self) -> &'static UnlockingTexts {

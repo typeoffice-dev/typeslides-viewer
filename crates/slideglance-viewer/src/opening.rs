@@ -24,29 +24,23 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use icu_calendar::{Date, Iso};
-use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_pptx::PptxError;
-use slideglance_session::{FOLDER, PPTX};
 use typecore_l10n::{Args, DateTime, ScreenText};
 use typecore_look::widgets::{RecentEntry as StartEntry, RecentKind as StartKind};
 // The session crate names what a thread opens `Opening`, as this module names its own state.
-use slideglance_session::Opening as OpenTarget;
 use typecore_package::Unlocking;
-use typecore_session::Opener;
 
 use crate::App;
 use crate::hooks::AppHooks;
 use crate::keys;
 use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
-    presentation_name, rows, shown,
+    presentation_name, rows,
 };
-use crate::refusal::{OpenRefusal, SlidesRefusal, is_pptx_extension};
+use crate::refusal::OpenRefusal;
 use crate::settings::Startup;
 use crate::shell::TitleView;
 use crate::windows::WindowsCore;
-use crate::{READ_LIMITS, reason};
 
 /// The start page's rows written in one language on one day.
 struct Written {
@@ -54,95 +48,7 @@ struct Written {
     revision: u64,
     /// The local day they were written on, which a date relative to today depends on.
     today: Option<Date<Iso>>,
-    entries: Vec<StartEntry>,
-}
-
-/// What a chosen path opens.
-#[derive(Debug, PartialEq, Eq)]
-enum Target {
-    Folder(PathBuf),
-    Pptx(PathBuf),
-}
-
-/// The presentation folder or PPTX file at `path`, with its recent kind, or why it is
-/// neither.
-pub(crate) fn presentation_target(path: &Path) -> Result<(PathBuf, RecentKind), OpenRefusal> {
-    target(path).map(|target| match target {
-        Target::Folder(root) => (root, FOLDER),
-        Target::Pptx(file) => (file, PPTX),
-    })
-}
-
-/// What opens the presentation at `path` of `kind` on the session's thread: a folder, a PPTX
-/// file, or one answered with `unlocking`.
-pub(crate) fn presentation_opener(
-    path: PathBuf,
-    kind: RecentKind,
-    unlocking: Option<Unlocking>,
-    fonts: Option<Arc<AppFonts>>,
-) -> Opener {
-    let opening = match (kind.folder, unlocking) {
-        (true, _) => OpenTarget::Folder(path),
-        (false, Some(unlocking)) => OpenTarget::PptxUnlocked(path, READ_LIMITS, unlocking),
-        (false, None) => OpenTarget::Pptx(path, READ_LIMITS),
-    };
-    opening.opener(fonts)
-}
-
-/// What `path` opens, or why it opens nothing. A deck module chosen on its own (the open
-/// dialog of a desktop that picks files or folders, not both) opens its folder.
-fn target(path: &Path) -> Result<Target, OpenRefusal> {
-    let pptx = path
-        .extension()
-        .is_some_and(|e| is_pptx_extension(&e.to_string_lossy()));
-    let meta = match std::fs::metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let kind = if pptx { PPTX } else { FOLDER };
-            return Err(OpenRefusal::NotFound {
-                name: presentation_name(path, kind),
-                kind,
-                listed: false,
-            });
-        }
-        Err(e) if pptx => {
-            return Err(OpenRefusal::from(SlidesRefusal::UnreadablePptx {
-                reason: reason::pptx_error(&PptxError::Io(e)),
-            }));
-        }
-        Err(_) => {
-            return Err(OpenRefusal::UnreadableFolder {
-                name: presentation_name(path, FOLDER),
-            });
-        }
-    };
-    if meta.is_dir() {
-        let name = || presentation_name(path, FOLDER);
-        // A folder that cannot be read is told as such, not as a folder without the module.
-        return match std::fs::metadata(path.join(ENTRY)) {
-            Ok(entry) if entry.is_file() => Ok(Target::Folder(path.to_path_buf())),
-            Ok(_) => Err(OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
-                name: name(),
-            })),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(OpenRefusal::from(SlidesRefusal::NotAPresentationFolder {
-                    name: name(),
-                }))
-            }
-            Err(_) => Err(OpenRefusal::UnreadableFolder { name: name() }),
-        };
-    }
-    if pptx {
-        return Ok(Target::Pptx(path.to_path_buf()));
-    }
-    if path.file_name().is_some_and(|n| n == ENTRY)
-        && let Some(folder) = path.parent()
-    {
-        return Ok(Target::Folder(folder.to_path_buf()));
-    }
-    Err(OpenRefusal::from(SlidesRefusal::NotAPresentation {
-        name: path.file_name().map_or_else(String::new, shown),
-    }))
+    pub(crate) entries: Vec<StartEntry>,
 }
 
 /// The desktop viewer's opening state: the app font set every presentation is opened with,
@@ -179,6 +85,19 @@ impl Opening {
 
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait OpeningCore: AppHooks {
+    /// Whether `path` is not a document the product opens: then the window answers with the
+    /// refusal 「열기」 gives and keeps what it shows. The window host asks it of the window a
+    /// document was chosen in before it opens a new window for it.
+    fn refuse_unopenable(&mut self, path: &Path) -> bool {
+        match self.path_target(path) {
+            Ok(_) => false,
+            Err(refusal) => {
+                self.app_mut().refuse(refusal);
+                true
+            }
+        }
+    }
+
     /// Opens the presentation the settings ask for at start-up: the one opened last when
     /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
     /// no presentation to open.
@@ -379,19 +298,6 @@ impl App {
             .map(|(path, kind)| presentation_name(path, kind))
     }
 
-    /// Whether `path` is neither a presentation folder nor a PPTX file: then the window answers
-    /// with the refusal 「열기」 gives and keeps what it shows. The window host asks it of the
-    /// window a presentation was chosen in before it opens a new window for it.
-    pub fn refuse_unopenable(&mut self, path: &Path) -> bool {
-        match target(path) {
-            Ok(_) => false,
-            Err(refusal) => {
-                self.refuse(refusal);
-                true
-            }
-        }
-    }
-
     /// Lists the presentation just opened from `opened` (`kind`) first among the recent
     /// presentations and names it as the one shown.
     pub(crate) fn opened_from(&mut self, opened: PathBuf, kind: RecentKind) {
@@ -406,7 +312,7 @@ impl App {
         self.opening.opened = Some((opened, kind));
     }
 
-    fn remember(&mut self, entry: RecentEntry) {
+    pub(crate) fn remember(&mut self, entry: RecentEntry) {
         self.change_recent(|list| list.record(entry));
     }
 
@@ -434,128 +340,5 @@ impl App {
                 self.opening.list = list;
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::Viewer;
-    use crate::recent::local_date_time;
-    use std::thread::sleep;
-    use std::time::Duration;
-
-    use egui::Context;
-    use typecore_l10n::Language;
-
-    use super::*;
-    use crate::AppCore;
-    use crate::app_data::{AppData, VIEWER};
-
-    /// Every presentation package kind opens as a PPTX file, by its extension in any case: a
-    /// presentation, a slide show and a template, with or without macros; another file is
-    /// none, and one that is gone is told by its kind.
-    #[test]
-    fn every_presentation_package_kind_is_a_pptx_file() {
-        let dir = std::env::temp_dir().join(format!("sg-viewer-kinds-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for extension in [
-            "pptx", "PPTM", "ppsx", "ppsm", "Potx", "potm", "ppt", "PPS", "Pot",
-        ] {
-            let file = dir.join(format!("deck.{extension}"));
-            std::fs::write(&file, b"package").unwrap();
-            assert_eq!(target(&file), Ok(Target::Pptx(file.clone())), "{extension}");
-            let gone = dir.join(format!("gone.{extension}"));
-            assert!(
-                matches!(target(&gone), Err(OpenRefusal::NotFound { kind: PPTX, .. })),
-                "{extension}"
-            );
-        }
-        let other = dir.join("deck.docx");
-        std::fs::write(&other, b"document").unwrap();
-        assert!(matches!(
-            target(&other)
-                .err()
-                .as_ref()
-                .and_then(OpenRefusal::product::<SlidesRefusal>),
-            Some(SlidesRefusal::NotAPresentation { .. })
-        ));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// A presentation changed today is dated 「오늘」 with its time, relative to the local day the
-    /// rows are written on.
-    #[test]
-    fn the_recent_rows_are_dated_relative_to_today() {
-        let dir = std::env::temp_dir().join(format!("slideglance-rows-{}", std::process::id()));
-        let deck = dir.join("분기 보고");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-        for (path, bytes) in slideglance_doc::read_folder(&source).unwrap() {
-            let file = deck.join(&path);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, bytes).unwrap();
-        }
-        let mut v = Viewer::default();
-        v.set_language(Language::Korean);
-        v.set_app_data(AppData::new(VIEWER, dir.join("app-data")));
-        v.open_path(&deck);
-        let ctx = Context::default();
-        while v.opening_pending() {
-            sleep(Duration::from_millis(5));
-            v.logic(&ctx);
-        }
-        v.write_rows(local_date_time(SystemTime::now()));
-        let written = v.app.opening.written.as_ref().unwrap();
-        let date = written.entries[0].modified.as_ref().unwrap();
-        assert!(date.as_str().starts_with("오늘 "), "{}", date.as_str());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The start page draws the rows of the list and the count as they are now, even when the
-    /// menu bar read the rows again first: a shown count lowered and an entry dropped are seen
-    /// on the next frame.
-    #[test]
-    fn the_start_page_redraws_its_rows_when_another_reader_read_them_first() {
-        let dir =
-            std::env::temp_dir().join(format!("slideglance-rows-read-{}", std::process::id()));
-        let decks: Vec<PathBuf> = ["하나", "둘", "셋"].iter().map(|n| dir.join(n)).collect();
-        for deck in &decks {
-            std::fs::create_dir_all(deck).unwrap();
-        }
-        let mut v = Viewer::default();
-        v.set_language(Language::Korean);
-        v.set_app_data(AppData::new(VIEWER, dir.join("app-data")));
-        for (i, deck) in decks.iter().enumerate() {
-            v.remember(RecentEntry {
-                path: deck.clone(),
-                kind: FOLDER,
-                opened: 100 + i as u64,
-            });
-        }
-        let now = local_date_time(SystemTime::now());
-        v.write_rows(now);
-        let drawn = |v: &Viewer| v.app.opening.written.as_ref().unwrap().entries.len();
-        assert_eq!(drawn(&v), 3);
-        v.set_recent_shown(2);
-        v.recent_rows();
-        v.write_rows(now);
-        assert_eq!(drawn(&v), 2, "the lowered count is drawn");
-        v.forget_recent(&decks[2]);
-        v.recent_rows();
-        v.write_rows(now);
-        let names: Vec<&str> = v
-            .app
-            .opening
-            .written
-            .as_ref()
-            .unwrap()
-            .entries
-            .iter()
-            .map(|e| e.name.as_str())
-            .collect();
-        assert!(
-            !names.contains(&"셋"),
-            "the dropped entry is not drawn: {names:?}"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
