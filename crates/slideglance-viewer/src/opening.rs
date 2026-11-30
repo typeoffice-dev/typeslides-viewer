@@ -23,39 +23,30 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use egui::Ui;
 use icu_calendar::{Date, Iso};
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_panels::start_texts;
 use slideglance_pptx::PptxError;
 use slideglance_session::{FOLDER, PPTX};
 use typecore_l10n::{Args, DateTime, ScreenText};
-use typecore_look::widgets::{
-    RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
-};
+use typecore_look::widgets::{RecentEntry as StartEntry, RecentKind as StartKind};
 // The session crate names what a thread opens `Opening`, as this module names its own state.
 use slideglance_session::Opening as OpenTarget;
 use typecore_package::Unlocking;
 use typecore_session::Opener;
 
 use crate::App;
-use crate::commands::Command;
-use crate::commands::{ViewerCommand, ViewerCommands};
-use crate::dispatch::DispatchCore;
 use crate::hooks::AppHooks;
-use crate::hosts::HostsCore;
 use crate::keys;
 use crate::recent::{
     self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
-    local_date_time, presentation_name, rows, shown,
+    presentation_name, rows, shown,
 };
 use crate::refusal::{OpenRefusal, SlidesRefusal, is_pptx_extension};
 use crate::settings::Startup;
 use crate::shell::TitleView;
 use crate::windows::WindowsCore;
-use crate::{READ_LIMITS, Viewer, reason};
-use typecore_commands::CoreCommand;
+use crate::{READ_LIMITS, reason};
 
 /// The start page's rows written in one language on one day.
 struct Written {
@@ -186,48 +177,6 @@ impl Opening {
     }
 }
 
-impl Viewer {
-    /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
-    /// what its user asked: 「찾아보기…」 asks for the open dialog, a row opens its entry.
-    pub(crate) fn start_page(&mut self, ui: &mut Ui) {
-        let now = local_date_time(SystemTime::now());
-        self.write_rows(now);
-        self.show_bar_in_flow(ui);
-        let entries = self
-            .app
-            .opening
-            .written
-            .as_ref()
-            .map_or(&[][..], |written| written.entries.as_slice());
-        let texts = start_texts(&self.app.l10n);
-        let mut page = StartPage::new(&self.app.look, &self.app.l10n, entries, &texts);
-        // 「새 창에서 열기」 is a row's shortcut menu where the app opens windows.
-        if self.enabled(Command::Product(ViewerCommand::OpenInNewWindow)) {
-            page = page.row_menu(
-                self.app.l10n.text(
-                    Command::Product(ViewerCommand::OpenInNewWindow)
-                        .spec()
-                        .label,
-                ),
-            );
-        }
-        match page.show(ui) {
-            Some(StartAction::Browse) => {
-                let ctx = ui.ctx().clone();
-                self.run(&ctx, Command::Core(CoreCommand::Open));
-            }
-            Some(StartAction::Open(index)) => self.open_recent(index),
-            Some(StartAction::RowMenu(index))
-                if self.enabled(Command::Product(ViewerCommand::OpenInNewWindow)) =>
-            {
-                self.open_recent_in_new_window(index);
-            }
-            // The viewer's page has no new presentation row.
-            Some(StartAction::RowMenu(_) | StartAction::New) | None => {}
-        }
-    }
-}
-
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub trait OpeningCore: AppHooks {
     /// Opens the presentation the settings ask for at start-up: the one opened last when
@@ -317,6 +266,17 @@ pub trait OpeningCore: AppHooks {
 impl<H: AppHooks + ?Sized> OpeningCore for H {}
 
 impl App {
+    /// The start page's rows, written for today in the language shown; empty before the first
+    /// write.
+    pub(crate) fn start_entries(&self) -> &[StartEntry] {
+        self.opening
+            .written
+            .as_ref()
+            .map_or(&[][..], |written| written.entries.as_slice())
+    }
+}
+
+impl App {
     /// Opens every presentation from now on with the app font set `fonts`.
     pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
         self.installed_seen = fonts
@@ -362,7 +322,7 @@ impl App {
 
     /// Writes the start page's rows in the UI language as of `now`, the local time, unless
     /// they were written for the same rows, language and day.
-    fn write_rows(&mut self, now: Option<DateTime>) {
+    pub(crate) fn write_rows(&mut self, now: Option<DateTime>) {
         let revision = self.l10n.revision();
         let today = now.map(|at| at.date);
         let current = self.opening.rows.is_some()
@@ -479,6 +439,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use crate::Viewer;
+    use crate::recent::local_date_time;
     use std::thread::sleep;
     use std::time::Duration;
 

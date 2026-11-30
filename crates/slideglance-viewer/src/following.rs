@@ -25,7 +25,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Context;
-use slideglance_session::SlidesEvent;
 use typecore_l10n::{Args, Message};
 use typecore_package::Unlocking;
 use typecore_session::SourceState;
@@ -39,7 +38,7 @@ use crate::unlocking::UnlockingCore;
 use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
 
-use crate::{Viewer, reason};
+use crate::reason;
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
@@ -76,34 +75,6 @@ pub struct Refresh {
     pub waiting: bool,
     /// When the last change was taken and shown, while the header says so.
     pub updated: Option<Instant>,
-}
-
-impl Viewer {
-    /// Takes what the presentation's own jobs reported: hidden slides and ink this window asked
-    /// for, whose builds are its own, and a file to ask the integrity question of again.
-    pub(crate) fn slides_answered(&mut self, event: SlidesEvent) {
-        match event {
-            SlidesEvent::Hidden { result, .. } => {
-                self.app.own_build = result.is_ok();
-                self.hidden_answered(result);
-            }
-            SlidesEvent::Ink { result, .. } => {
-                self.app.own_build = result.is_ok();
-                self.ink_answered(result);
-            }
-            // The build that follows has the ink gone: this window's own, not a change from
-            // outside.
-            SlidesEvent::InkUnsaved { reason, .. } => {
-                self.app.own_build = true;
-                self.ink_unsaved(&reason);
-            }
-            SlidesEvent::InkSignatureDropped => self.ink_signature_dropped(),
-            // The answer to the integrity question was for other bytes: asked again.
-            SlidesEvent::Unverified { file, unlocking } => {
-                self.app.integrity_again = Some((file, unlocking));
-            }
-        }
-    }
 }
 
 impl App {

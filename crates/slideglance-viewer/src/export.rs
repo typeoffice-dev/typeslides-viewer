@@ -23,22 +23,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui::Context;
-use slideglance_canvas::DeckFonts;
-use slideglance_model::deck::Deck;
-use slideglance_panels::SlidesShownOf;
-use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
-use slideglance_session::{PDF_EXTENSION, pdf_file_name};
+use slideglance_session::PDF_EXTENSION;
 use typecore_l10n::{Args, Localizer, Message, ScreenText};
-use typecore_panels::shown::Shown;
 
 use crate::App;
-use crate::Viewer;
 use crate::hooks::AppHooks;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::keys;
-use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
-use typecore_app::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
+use typecore_app::jobs::{self, JobEnd, JobId, JobRunner};
 
 use crate::recent::shown_name;
 
@@ -289,125 +282,6 @@ pub(crate) struct Failed {
     pub cause: ExportCause,
 }
 
-/// The presentation as it stands and what draws it, to export from any thread: the build's
-/// deck and the faces its words are drawn in, both shared with the window, so taking it
-/// copies nothing and an edit made meanwhile leaves it as it was.
-pub struct PdfSnapshot {
-    deck: Arc<Deck>,
-    fonts: DeckFonts,
-    hidden: bool,
-    /// What a page says in place of a slide waiting for a font group not fetched.
-    notices: Notices,
-}
-
-impl PdfSnapshot {
-    /// How many pages the export has.
-    #[must_use]
-    pub fn page_count(&self) -> usize {
-        exported_slides(&self.deck, self.hidden).len()
-    }
-
-    /// The slides drawn into a PDF document, in deck order; the export of
-    /// [`Viewer::export_pdf`] over the copy.
-    ///
-    /// # Errors
-    ///
-    /// [`PdfExportError`] when the deck's faces cannot be read, a slide cannot be drawn, or
-    /// the pages cannot be written.
-    pub fn export(&self) -> Result<PdfOutput, PdfExportError> {
-        self.export_with(&mut |_| true)
-    }
-
-    /// [`PdfSnapshot::export`], told after each slide drawn how many are drawn; `step`
-    /// answers whether to go on, and an export it stops is [`PdfExportError::Cancelled`].
-    ///
-    /// # Errors
-    ///
-    /// As [`PdfSnapshot::export`], and [`PdfExportError::Cancelled`].
-    pub fn export_with(
-        &self,
-        step: &mut dyn FnMut(usize) -> bool,
-    ) -> Result<PdfOutput, PdfExportError> {
-        let slides = exported_slides(&self.deck, self.hidden);
-        build_pdf(
-            &self.deck,
-            &self.fonts.options(),
-            &slides,
-            &self.notices,
-            step,
-        )
-    }
-
-    /// The slide a page of the document is, from 0.
-    fn slide_of_page(&self, page: usize) -> Option<usize> {
-        exported_slides(&self.deck, self.hidden)
-            .get(page.checked_sub(1)?)
-            .copied()
-    }
-
-    /// The failure bar's cause for an export error.
-    fn cause_of(&self, error: &PdfExportError) -> ExportCause {
-        let at = |page: usize, fault: SlideFault| match self.slide_of_page(page) {
-            Some(slide) => ExportCause::Slide {
-                number: slide + 1,
-                fault,
-            },
-            None => ExportCause::Document,
-        };
-        match error {
-            PdfExportError::NotBuilt => ExportCause::NotBuilt,
-            PdfExportError::Fonts(_) => ExportCause::Fonts,
-            PdfExportError::Render { slide, .. } => ExportCause::Slide {
-                number: slide + 1,
-                fault: SlideFault::Content,
-            },
-            PdfExportError::Pdf(PdfError::NoPages) => ExportCause::NoSlides,
-            PdfExportError::Pdf(PdfError::Invalid { page, .. }) => at(*page, SlideFault::Content),
-            PdfExportError::Pdf(PdfError::NoFace { page, .. }) => at(*page, SlideFault::Face),
-            PdfExportError::Pdf(PdfError::Image { page, .. }) => at(*page, SlideFault::Picture),
-            PdfExportError::Pdf(PdfError::Raster { page, .. }) => at(*page, SlideFault::Effect),
-            PdfExportError::Pdf(PdfError::UnsafeLink { page, .. }) => at(*page, SlideFault::Link),
-            PdfExportError::Cancelled => ExportCause::Document,
-        }
-    }
-}
-
-impl Viewer {
-    /// Opens the export dialog; the one-step export without a host
-    /// ([`Viewer::take_pdf`]). Nothing happens while an export runs, while no slide exists,
-    /// or in a show view.
-    pub fn begin_pdf_export(&mut self) {
-        if !self.pdf_export_available() || self.slides.view.is_show() {
-            return;
-        }
-        let Some(host) = self.app.export.host.clone() else {
-            self.begin_download();
-            return;
-        };
-        if self.app.hosts.dialogs.current().is_some() {
-            return;
-        }
-        let defaults = match (self.opened(), self.presentation_name()) {
-            (Some((path, _)), Some(deck_name)) => ExportDefaults {
-                deck_name,
-                folder: path.parent().map(Path::to_path_buf),
-            },
-            _ => host.defaults(),
-        };
-        self.app.export.stage = Stage::Idle;
-        let folder = self.export_start_folder(defaults.folder);
-        self.app
-            .hosts
-            .dialogs
-            .open(ViewerDialog::Export(ExportDialog::Form(Form {
-                name: pdf_file_name(&defaults.deck_name),
-                folder,
-                hidden: self.slides.settings.pdf_hidden,
-                replace: false,
-            })));
-    }
-}
-
 /// The app's code of this module, written over what the product hands it ([`AppHooks`]).
 pub(crate) trait ExportCore: AppHooks {
     /// The folder the export dialog's location starts as: what the settings ask for (the
@@ -624,206 +498,7 @@ impl App {
     }
 }
 
-impl Viewer {
-    /// Whether a PDF export can start: a slide exists and none runs.
-    #[must_use]
-    pub fn pdf_export_available(&self) -> bool {
-        self.slide_count() > 0 && !matches!(self.app.export.stage, Stage::Running(_))
-    }
-
-    /// How many slides the dialog's check box would add, and how many pages the export has
-    /// with and without them: `(hidden, shown)`.
-    pub(crate) fn export_counts(&self) -> (usize, usize) {
-        self.slide_counts()
-    }
-}
-
-impl Viewer {
-    /// A copy of the presentation as it stands to export from another thread: the slides it
-    /// does not hide, and the hidden ones too when `hidden`.
-    ///
-    /// # Errors
-    ///
-    /// [`PdfExportError::NotBuilt`] when no presentation has built, and
-    /// [`PdfExportError::Fonts`] when its faces could not be read.
-    pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
-        let session = self.app.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
-        let built = session.built().ok_or(PdfExportError::NotBuilt)?;
-        let fonts = match self.app.shown.as_ref().and_then(Shown::deck_fonts) {
-            Some(Ok(fonts)) => fonts.clone(),
-            Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
-            None => return Err(PdfExportError::NotBuilt),
-        };
-        Ok(PdfSnapshot {
-            notices: Notices::of(&self.app.l10n, built.deck.slides.len()),
-            deck: Arc::clone(&built.deck),
-            fonts,
-            hidden,
-        })
-    }
-
-    /// Starts the export of `form`, or asks first when its file exists and the user has not
-    /// agreed to replace it.
-    pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
-        let Some(target) = form.target() else {
-            self.app
-                .hosts
-                .dialogs
-                .open(ViewerDialog::Export(ExportDialog::Form(form)));
-            return;
-        };
-        if !form.replace && target.exists() {
-            self.app
-                .hosts
-                .dialogs
-                .open(ViewerDialog::Export(ExportDialog::Overwrite(form)));
-            return;
-        }
-        let snapshot = match self.pdf_snapshot(form.hidden) {
-            Ok(snapshot) => snapshot,
-            Err(e) => {
-                let cause = match e {
-                    PdfExportError::Fonts(_) => ExportCause::Fonts,
-                    _ => ExportCause::NotBuilt,
-                };
-                self.app.export.stage = Stage::Failed(Failed { form, cause });
-                return;
-            }
-        };
-        let total = snapshot.page_count();
-        let replace = form.replace;
-        let started = self.app.export.jobs.start(
-            jobs::waker(ctx),
-            "slideglance-pdf-export",
-            total,
-            move |control| run(&snapshot, &target, replace, control),
-        );
-        match started {
-            Ok(job) => self.app.export.stage = Stage::Running(Run { form, total, job }),
-            Err(_) => {
-                self.app.export.stage = Stage::Failed(Failed {
-                    form,
-                    cause: ExportCause::Unstarted,
-                });
-            }
-        }
-    }
-}
-
-/// The export thread's work: draws the snapshot and writes the file; the answer is what the
-/// document left out.
-fn run(
-    snapshot: &PdfSnapshot,
-    target: &Path,
-    replace: bool,
-    control: &JobControl,
-) -> Result<Vec<LeftOut>, ExportCause> {
-    let output = snapshot
-        .export_with(&mut |drawn| control.step(drawn))
-        .map_err(|e| snapshot.cause_of(&e))?;
-    if control.cancelled() {
-        return Err(ExportCause::Interrupted);
-    }
-    write_whole(target, &output.pdf, replace)?;
-    Ok(left_out(&output.undrawn))
-}
-
-/// What the document left out, by kind in the order of [`LeftOutKind`], each with its pages.
-fn left_out(undrawn: &[Undrawn]) -> Vec<LeftOut> {
-    [
-        (UndrawnKind::Text, LeftOutKind::Text),
-        (UndrawnKind::SvgPicture, LeftOutKind::SvgPicture),
-    ]
-    .into_iter()
-    .filter_map(|(drawn_kind, kind)| {
-        let mut pages: Vec<usize> = undrawn
-            .iter()
-            .filter(|u| u.kind == drawn_kind)
-            .map(|u| u.page)
-            .collect();
-        pages.sort_unstable();
-        pages.dedup();
-        (!pages.is_empty()).then_some(LeftOut { kind, pages })
-    })
-    .collect()
-}
-
-/// Gives the part files of this process their own names.
-static PARTS: AtomicUsize = AtomicUsize::new(0);
-
-/// How many names a part file is tried under before the write fails.
-const PART_ATTEMPTS: usize = 8;
-
-/// Creates the file `path` and no other: an existing file or a symlink (even a dangling one) at
-/// `path` is refused, never written through.
-fn create_new(path: &Path) -> io::Result<fs::File> {
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-}
-
-/// Creates a part file beside `target` under a name of its own.
-fn create_part(target: &Path) -> Result<(fs::File, PathBuf), ExportCause> {
-    let Some(name) = target.file_name() else {
-        return Err(ExportCause::WriteFailed);
-    };
-    for _ in 0..PART_ATTEMPTS {
-        let mut part_name = std::ffi::OsString::from(".");
-        part_name.push(name);
-        part_name.push(format!(
-            ".{}-{}.part",
-            std::process::id(),
-            PARTS.fetch_add(1, Ordering::Relaxed)
-        ));
-        let part = target.with_file_name(part_name);
-        match create_new(&part) {
-            Ok(file) => return Ok((file, part)),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(cause_of_io(&e)),
-        }
-    }
-    Err(ExportCause::WriteFailed)
-}
-
-/// Puts `part` at `target`: over what is there when `replace`, otherwise only when nothing is
-/// there. The no-clobber placement is a hard link, which the system refuses when `target`
-/// exists; a file system without hard links gets a check and a rename.
-fn place(part: &Path, target: &Path, replace: bool) -> Result<(), ExportCause> {
-    if replace {
-        return fs::rename(part, target).map_err(|e| cause_of_io(&e));
-    }
-    match fs::hard_link(part, target) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ExportCause::Appeared),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(cause_of_io(&e)),
-        Err(_) if target.exists() => Err(ExportCause::Appeared),
-        Err(_) => fs::rename(part, target).map_err(|e| cause_of_io(&e)),
-    }
-}
-
-/// Writes `bytes` to `target` whole or not at all: to a new file of its own beside it, then
-/// placed at `target`, so a failure leaves no half-written PDF and no file of that name that
-/// was not there; and nothing already at the part's path is written through.
-fn write_whole(target: &Path, bytes: &[u8], replace: bool) -> Result<(), ExportCause> {
-    let (mut file, part) = create_part(target)?;
-    let placed = file
-        .write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|e| cause_of_io(&e))
-        .and_then(|()| {
-            drop(file);
-            place(&part, target, replace)
-        });
-    // The part file is ours alone; once placed by rename it is gone already, and a hard link
-    // leaves it as a second name.
-    if placed.is_err() || !replace {
-        let _ = fs::remove_file(&part);
-    }
-    placed
-}
-
-fn cause_of_io(error: &io::Error) -> ExportCause {
+pub(crate) fn cause_of_io(error: &io::Error) -> ExportCause {
     match error.kind() {
         io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
             ExportCause::WriteDenied
@@ -882,6 +557,81 @@ pub(crate) fn cause_text(l10n: &Localizer, cause: &ExportCause) -> ScreenText {
         ExportCause::Unstarted => l10n.text(keys::VIEWER_PDF_CAUSE_UNSTARTED),
         ExportCause::Interrupted => l10n.text(keys::VIEWER_PDF_CAUSE_INTERRUPTED),
     }
+}
+
+/// Writes `bytes` to `target` whole or not at all: to a new file of its own beside it, then
+/// placed at `target`, so a failure leaves no half-written PDF and no file of that name that
+/// was not there; and nothing already at the part's path is written through.
+pub(crate) fn write_whole(target: &Path, bytes: &[u8], replace: bool) -> Result<(), ExportCause> {
+    let (mut file, part) = create_part(target)?;
+    let placed = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| cause_of_io(&e))
+        .and_then(|()| {
+            drop(file);
+            place(&part, target, replace)
+        });
+    // The part file is ours alone; once placed by rename it is gone already, and a hard link
+    // leaves it as a second name.
+    if placed.is_err() || !replace {
+        let _ = fs::remove_file(&part);
+    }
+    placed
+}
+
+/// Creates a part file beside `target` under a name of its own.
+fn create_part(target: &Path) -> Result<(fs::File, PathBuf), ExportCause> {
+    let Some(name) = target.file_name() else {
+        return Err(ExportCause::WriteFailed);
+    };
+    for _ in 0..PART_ATTEMPTS {
+        let mut part_name = std::ffi::OsString::from(".");
+        part_name.push(name);
+        part_name.push(format!(
+            ".{}-{}.part",
+            std::process::id(),
+            PARTS.fetch_add(1, Ordering::Relaxed)
+        ));
+        let part = target.with_file_name(part_name);
+        match create_new(&part) {
+            Ok(file) => return Ok((file, part)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(cause_of_io(&e)),
+        }
+    }
+    Err(ExportCause::WriteFailed)
+}
+
+/// Puts `part` at `target`: over what is there when `replace`, otherwise only when nothing is
+/// there. The no-clobber placement is a hard link, which the system refuses when `target`
+/// exists; a file system without hard links gets a check and a rename.
+fn place(part: &Path, target: &Path, replace: bool) -> Result<(), ExportCause> {
+    if replace {
+        return fs::rename(part, target).map_err(|e| cause_of_io(&e));
+    }
+    match fs::hard_link(part, target) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ExportCause::Appeared),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(cause_of_io(&e)),
+        Err(_) if target.exists() => Err(ExportCause::Appeared),
+        Err(_) => fs::rename(part, target).map_err(|e| cause_of_io(&e)),
+    }
+}
+
+/// Gives the part files of this process their own names.
+static PARTS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many names a part file is tried under before the write fails.
+const PART_ATTEMPTS: usize = 8;
+
+/// Creates the file `path` and no other: an existing file or a symlink (even a dangling one) at
+/// `path` is refused, never written through.
+fn create_new(path: &Path) -> io::Result<fs::File> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
 }
 
 #[cfg(test)]
