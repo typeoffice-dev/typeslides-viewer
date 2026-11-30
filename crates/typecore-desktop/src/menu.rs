@@ -49,12 +49,9 @@ impl From<muda::Error> for MenuError {
 
 impl<C: Copy + Eq + 'static> MenuTable<C> {
     /// Checks that every row of the bar that shows a shortcut can carry it as the menu's key
-    /// equivalent, as `app` names the rows' commands: what building the bar asks first.
-    ///
-    /// # Errors
-    ///
-    /// The first command whose shortcut no menu can carry.
-    pub fn check<H: AppHooks<Command = C>>(&self, app: &H) -> Result<(), MenuError> {
+    /// equivalent, as `app` names the rows' commands: what building the bar asks first; the
+    /// first command whose shortcut no menu can carry is the error.
+    fn check<H: AppHooks<Command = C>>(&self, app: &H) -> Result<(), MenuError> {
         fn check_rows<H: AppHooks>(
             app: &H,
             rows: &'static [MenuRow<Command<H::Command>>],
