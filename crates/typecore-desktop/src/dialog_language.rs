@@ -1,7 +1,7 @@
 //! The system's dialogs (open, save, alerts) in the UI language the user chose.
 //!
 //! AppKit draws its panels in the first of the app's `AppleLanguages` that the bundle lists
-//! (`CFBundleLocalizations`). The viewer writes the chosen language there, in the app's own
+//! (`CFBundleLocalizations`). The app writes the chosen language there, in the app's own
 //! defaults domain, before AppKit first reads it at start-up, and removes it when the user
 //! follows the system language. AppKit reads the value once per launch, so a language chosen
 //! while the app runs reaches the system's dialogs at the next launch.

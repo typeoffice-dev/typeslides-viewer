@@ -3,7 +3,7 @@
 //! winit drops. A local event monitor (`addLocalMonitorForEventsMatchingMask:handler:`) sees
 //! each left mouse-down before the window does, queues its count with its time and hands the
 //! event on unchanged; the window in front takes the queue each frame ([`take`]) and gives it to
-//! its viewer (`Viewer::press_counts`), so a double click selects its word however late its
+//! its app, so a double click selects its word however late its
 //! frame is drawn (viewer.md 「텍스트 선택과 복사」).
 //!
 //! This module and the open-documents module are the only code of the workspace with `unsafe`:

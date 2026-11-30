@@ -1,6 +1,5 @@
-//! The window's pixels are sRGB: the slides' colours and the look's tokens are sRGB values, so
-//! the windows are tagged sRGB and the system converts what they show to the display, as it
-//! converts PowerPoint's window.
+//! The window's pixels are sRGB: the documents' colours and the look's tokens are sRGB values, so
+//! the windows are tagged sRGB and the system converts what they show to the display.
 //!
 //! - macOS: each window's colour space (`NSWindow.colorSpace`) is sRGB. Untagged, the values
 //!   eframe's wgpu surface draws reach the display unconverted (sRGB 3080D0 read through the
