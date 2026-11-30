@@ -478,9 +478,11 @@ impl<P: DesktopProduct> Host<P> {
             self.front = id;
             // The window in front receives the presses: it takes their system click counts.
             #[cfg(target_os = "macos")]
-            P::press_counts(&mut self.windows[at].app, crate::click_counts::take());
-            let exact = P::follows_pointer_path(&self.windows[at].app);
-            crate::click_counts::follow_pointer_path(exact);
+            {
+                P::press_counts(&mut self.windows[at].app, crate::click_counts::take());
+                let exact = P::follows_pointer_path(&self.windows[at].app);
+                crate::click_counts::follow_pointer_path(exact);
+            }
         }
         self.follow_font_setting(&ctx, at);
         self.follow_fonts(&ctx);
