@@ -4,10 +4,11 @@ use crate::Viewer;
 use crate::components::SettingGroup;
 use crate::keys::{VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION};
 use crate::settings::{PDF_SECTION, SHOW_SECTION, Section, VIEW_SECTION};
+use crate::settings_show::ShowIntent;
 use crate::settings_ui::Intent;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings_ui::SettingsUiCore;
-use crate::settings_ui::SlidesIntent;
+use crate::settings_view::ViewIntent;
 use egui::Ui;
 use typecore_look::widgets::SettingRow;
 
@@ -90,4 +91,15 @@ impl Viewer {
 /// The presentation's `intent` as the settings page carries it.
 fn slides_intent(intent: SlidesIntent) -> Intent {
     Intent::Product(Box::new(intent))
+}
+
+/// What the user did on the presentation's own settings rows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SlidesIntent {
+    /// Changed 「숨긴 슬라이드 포함」 of the PDF export.
+    PdfHidden(bool),
+    /// Changed a value of the 「슬라이드 쇼」 section.
+    Show(ShowIntent),
+    /// Changed a value of the 「보기」 section.
+    View(ViewIntent),
 }

@@ -11,9 +11,18 @@ use crate::{View, Viewer};
 use egui::{Context, Event, Ui};
 use slideglance_panels::show::Bar;
 use slideglance_panels::show::strokes::Tool;
+use slideglance_panels::tokens::slides::FIT_MARGIN;
 use typecore_canvas::Zoom;
 use typecore_commands::CoreCommand;
 use typecore_l10n::Key as TextKey;
+
+/// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
+/// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
+pub(crate) const SHOW_ONLY_KEYS: [Command; 3] = [
+    Command::Product(ViewerCommand::Pen),
+    Command::Product(ViewerCommand::PenOff),
+    Command::Product(ViewerCommand::ClearInk),
+];
 
 impl Viewer {
     /// The keys the presentation reads before the command table: a show's digits, blank
@@ -62,7 +71,8 @@ impl Viewer {
             Need::HiddenSlide => self.targets_hold(true),
             Need::Comments => !self.slides.deck_view.comments.threads.is_empty(),
             Need::Drawer => {
-                self.slide_count() > 0 && Placement::of(self.form()).list == ListPlace::Drawer
+                self.slide_count() > 0
+                    && Placement::of(self.form(), FIT_MARGIN).list == ListPlace::Drawer
             }
             Need::Presenter => self.presenter_need(command),
             Need::Drawable => {
@@ -413,5 +423,21 @@ impl Viewer {
         self.slides.find_focus = true;
         // The phone opens its find bar in the toolbar's place (read where the form is).
         self.slides.find_bar = true;
+    }
+
+    /// Whether a need of the window commands is met; the web viewer opens no windows.
+    pub(crate) fn window_need(&self, need: Need) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return match need {
+            Need::NewWindow => self.app.can_open_new_window(),
+            Need::OtherWindow => self.app.has_other_window(),
+            Need::RecentWindow => self.app.can_open_recent_in_new_window(),
+            _ => false,
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = need;
+            false
+        }
     }
 }

@@ -30,8 +30,6 @@ use typecore_look::{Icon, Look};
 
 use crate::App;
 use crate::about::{APP_NAME, License, REPOSITORY};
-use crate::commands::Command;
-use crate::commands::ViewerCommands;
 use crate::components::{
     AboutCard, AppearanceGroup, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
 };
@@ -47,22 +45,10 @@ use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
 use crate::settings_fonts::FontIntent;
-use crate::settings_show::ShowIntent;
-use crate::settings_view::ViewIntent;
 use crate::shell::ShellCore;
 use crate::{BarCommand, Page};
+use typecore_commands::Command as SharedCommand;
 use typecore_commands::CoreCommand;
-
-/// What the user did on the presentation's own settings rows.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum SlidesIntent {
-    /// Changed 「숨긴 슬라이드 포함」 of the PDF export.
-    PdfHidden(bool),
-    /// Changed a value of the 「슬라이드 쇼」 section.
-    Show(ShowIntent),
-    /// Changed a value of the 「보기」 section.
-    View(ViewIntent),
-}
 
 /// What the user did on a page of the settings.
 #[derive(Debug)]
@@ -383,7 +369,10 @@ pub(crate) trait SettingsUiCore: AppHooks {
                         if narrow {
                             let crumb = Crumb::new(
                                 look,
-                                l10n.text(Command::Core(CoreCommand::Options).spec().label),
+                                l10n.text(
+                                    self.command_spec(SharedCommand::Core(CoreCommand::Options))
+                                        .label,
+                                ),
                                 l10n.text(section.label()),
                             );
                             if crumb.show(ui) {

@@ -29,7 +29,6 @@ use crate::keys::{
 use crate::normal::ListPlace;
 use crate::normal::NotesPlace;
 use crate::normal::Placement;
-use crate::normal::Pressed;
 use crate::reason;
 use crate::refusal::ReadingBar;
 use crate::shell::ShellCore;
@@ -41,6 +40,7 @@ use slideglance_panels::SlidesShownOf;
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use slideglance_panels::keys::VIEWER_SLIDES_FAILED_TITLE;
 use slideglance_panels::show::replayed_deck;
+use slideglance_panels::tokens::slides::FIT_MARGIN;
 use slideglance_panels::tokens::slides::SLIDE_SHADOW;
 use slideglance_panels::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use slideglance_panels::{
@@ -99,7 +99,7 @@ impl Viewer {
         {
             self.close_find();
         }
-        let place = self.app.placement(self.slides.find_bar);
+        let place = self.app.placement(self.slides.find_bar, FIT_MARGIN);
         if place.list == ListPlace::Side {
             layout.pane(Edge::Left, SLIDE_LIST_WIDTH, Surface::Panel, |ui| {
                 self.slide_list(ui, false)
@@ -190,7 +190,7 @@ impl Viewer {
         self.variant_bar(ctx, layout);
         // A phone held landscape has no room for the status bar: its position and 「노트」
         // stand in the toolbar (viewer.md 「휴대폰 등급」).
-        if !self.app.placement(self.slides.find_bar).status {
+        if !self.app.placement(self.slides.find_bar, FIT_MARGIN).status {
             return;
         }
         let env = PanelEnv {
@@ -753,7 +753,7 @@ impl Viewer {
         .label(label.as_str())
         .reading(self.slides.settings.announce)
         .without_zoom_keys()
-        .fit_margin(self.app.placement(self.slides.find_bar).margin)
+        .fit_margin(self.app.placement(self.slides.find_bar, FIT_MARGIN).margin)
         .shadow(SLIDE_SHADOW)
         .touch_pan()
         .ahead();
@@ -1019,4 +1019,11 @@ enum StatusPress {
 /// The size of the space `layout` lays out.
 fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
     layout.available_size()
+}
+
+/// What a toolbar button means: a command of the table, or the phone find bar's 「닫기」.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pressed {
+    Command(Command),
+    CloseFind,
 }
