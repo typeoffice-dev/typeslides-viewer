@@ -186,7 +186,7 @@ use typecore_session::{Session, Snapshot};
 use crate::commands::{
     COMMANDS, Command, ViewerCommand, ViewerCommandSpec, ViewerCommands, ViewerRow,
 };
-use crate::dispatch::{DispatchCore, SHOW_ONLY_KEYS};
+use crate::dispatch::DispatchCore;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export::ExportCore;
 #[cfg(not(target_arch = "wasm32"))]
@@ -207,6 +207,7 @@ use crate::opening::OpeningCore;
 use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
+use crate::slides::dispatch::SHOW_ONLY_KEYS;
 use crate::stepped::SteppedCore;
 use crate::texts::AppTexts;
 use slideglance_doc::ENTRY;

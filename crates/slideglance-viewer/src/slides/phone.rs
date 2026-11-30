@@ -3,13 +3,14 @@
 use crate::Viewer;
 use crate::normal::{NotesPlace, Placement};
 use egui::{Context, Id};
+use slideglance_panels::tokens::slides::FIT_MARGIN;
 use typecore_look::widgets::{Drawer, Sheet};
 
 impl Viewer {
     /// Whether the notes are open where this form shows them: the sheet on a phone held
     /// landscape, the pane elsewhere.
     pub(crate) fn notes_open_here(&self) -> bool {
-        match Placement::of(self.form()).notes {
+        match Placement::of(self.form(), FIT_MARGIN).notes {
             NotesPlace::Sheet => self.slides.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
                 self.slides.deck_view.notes.open
@@ -19,7 +20,7 @@ impl Viewer {
 
     /// 「노트」: opens or closes the notes where this form shows them.
     pub(crate) fn toggle_notes(&mut self) {
-        match Placement::of(self.form()).notes {
+        match Placement::of(self.form(), FIT_MARGIN).notes {
             NotesPlace::Sheet => self.slides.notes_sheet_open = !self.slides.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
                 self.slides.deck_view.notes.open = !self.slides.deck_view.notes.open;

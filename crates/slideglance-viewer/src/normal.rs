@@ -4,7 +4,6 @@
 use crate::App;
 
 use egui::{Response, Ui};
-use slideglance_panels::tokens::slides::FIT_MARGIN;
 use typecore_l10n::Args;
 use typecore_look::Icon;
 use typecore_look::form::Form;
@@ -12,16 +11,8 @@ use typecore_look::palette::colors_of;
 use typecore_look::tokens::touch;
 use typecore_look::widgets::{Notice, Report, StatusSegment, StatusState, report_frame};
 
-use crate::commands::Command;
 use crate::hosts::StatusPopover;
 use crate::keys;
-
-/// What a toolbar button means: a command of the table, or the phone find bar's 「닫기」.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pressed {
-    Command(Command),
-    CloseFind,
-}
 
 /// Where the slide list stands (viewer.md 「너비 등급과 터치 배치」 슬라이드 목록).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,8 +56,8 @@ impl Placement {
     /// The layout of the form `form`, with the phone's find bar open when `finding`: the strip,
     /// the notes and the status bar fold away and the results stand under the slide
     /// (viewer.md 「휴대폰 등급」 찾기).
-    pub(crate) fn with_find(form: Form, finding: bool) -> Placement {
-        let place = Placement::of(form);
+    pub(crate) fn with_find(form: Form, finding: bool, fit_margin: f32) -> Placement {
+        let place = Placement::of(form, fit_margin);
         match form.phone && finding {
             true => Placement {
                 list: ListPlace::Folded,
@@ -78,19 +69,19 @@ impl Placement {
         }
     }
 
-    pub(crate) fn of(form: Form) -> Placement {
+    pub(crate) fn of(form: Form, fit_margin: f32) -> Placement {
         // A pointer window keeps the list at its left and the notes pane under the slide.
         if !form.touch() {
             return Placement {
                 list: ListPlace::Side,
                 notes: NotesPlace::Pane,
                 status: true,
-                margin: FIT_MARGIN,
+                margin: fit_margin,
             };
         }
         let margin = match form.phone {
             true => touch::PHONE_SLIDE_MARGIN,
-            false => FIT_MARGIN,
+            false => fit_margin,
         };
         if form.phone && !form.portrait() {
             return Placement {
@@ -121,8 +112,9 @@ impl App {
     /// The normal view's layout in this window's form.
     /// `find_bar` says the product's find bar is open, which the phone shows in the toolbar's
     /// place.
-    pub(crate) fn placement(&self, find_bar: bool) -> Placement {
-        let mut place = Placement::with_find(self.form(), find_bar);
+    /// `fit_margin` is the margin the product keeps around the page fitted to its area.
+    pub(crate) fn placement(&self, find_bar: bool, fit_margin: f32) -> Placement {
+        let mut place = Placement::with_find(self.form(), find_bar, fit_margin);
         // The on-screen keyboard shortens the window below the layout viewport: the notes
         // fold until it goes down (viewer.md 「너비 등급과 터치 배치」 발표자 노트 창).
         if self.keyboard_up() && matches!(place.notes, NotesPlace::Pane | NotesPlace::Rest) {

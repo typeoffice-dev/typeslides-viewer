@@ -10,8 +10,6 @@ use egui::{Context, Event, Key, Modifiers, Popup, Rect, Ui, ViewportCommand};
 use typecore_canvas::{ZOOM_STEPS, Zoom};
 
 use crate::App;
-use crate::commands::ViewerCommand;
-use crate::commands::{Command, Need};
 use crate::fonts_ui::FontsUiCore;
 use crate::hooks::AppHooks;
 #[cfg(not(target_arch = "wasm32"))]
@@ -21,14 +19,6 @@ use crate::settings::Section;
 use typecore_commands::Command as SharedCommand;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input};
-
-/// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
-/// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
-pub(crate) const SHOW_ONLY_KEYS: [Command; 3] = [
-    Command::Product(ViewerCommand::Pen),
-    Command::Product(ViewerCommand::PenOff),
-    Command::Product(ViewerCommand::ClearInk),
-];
 
 /// An information page drawn over the whole window in place of the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,22 +337,6 @@ impl App {
 }
 
 impl App {
-    /// Whether a need of the window commands is met; the web viewer opens no windows.
-    pub(crate) fn window_need(&self, need: Need) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        return match need {
-            Need::NewWindow => self.can_open_new_window(),
-            Need::OtherWindow => self.has_other_window(),
-            Need::RecentWindow => self.can_open_recent_in_new_window(),
-            _ => false,
-        };
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = need;
-            false
-        }
-    }
-
     /// Whether the recent list holds an entry; the web viewer keeps none.
     pub(crate) fn has_recent(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
