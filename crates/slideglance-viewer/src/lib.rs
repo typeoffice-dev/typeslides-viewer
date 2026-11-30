@@ -332,12 +332,8 @@ pub struct Viewer {
     /// the next build's are compared with ([`Viewer::rebuilt`]).
     folder_seen: Vec<FolderFace>,
     view: View,
-    /// The finger a swipe on the normal view's slide is read from.
-    slide_swipes: SwipeReader,
     /// The double presses on the slide area (「창에 맞춤」).
     double_presses: DoublePressReader,
-    /// The scrolling over the normal view's slide that turns it.
-    slide_wheel: WheelPager,
     /// The file name typed in the download dialog, which the app saves the PDF under.
     download_name: Option<String>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
@@ -419,8 +415,6 @@ pub struct Viewer {
     font_report: FontReport,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
-    /// The settings in force.
-    settings: settings::Settings,
     /// The display language the user chose.
     language_choice: settings::DisplayLanguage,
     /// Whether the bar says that the system's dialogs take a language chosen while the app
@@ -435,9 +429,6 @@ pub struct Viewer {
     /// The window's form: the input kind, the sizes it is read from, and the form this frame
     /// ([`Viewer::form`]).
     window_form: FormState,
-    /// Whether the phone's slide list drawer and notes sheet are open.
-    drawer_open: bool,
-    notes_sheet_open: bool,
     /// Whether the phone's find bar stands in the toolbar's place.
     find_bar: bool,
     /// Whether the narrow layout's settings show their menu page rather than a section's.
@@ -476,6 +467,15 @@ pub struct Viewer {
 /// the pen, the show's screen, its media and its links, the linked shows, the animation pane,
 /// the PDF and PPTX exports, and the bars that tell of them.
 pub(crate) struct SlidesPart {
+    /// The finger a swipe on the normal view's slide is read from.
+    pub(crate) slide_swipes: SwipeReader,
+    /// The scrolling over the normal view's slide that turns it.
+    pub(crate) slide_wheel: WheelPager,
+    /// The settings in force.
+    pub(crate) settings: settings::Settings,
+    /// Whether the phone's slide list drawer and notes sheet are open.
+    pub(crate) drawer_open: bool,
+    pub(crate) notes_sheet_open: bool,
     /// The presentation's dialog while the dialog host shows [`hosts::ViewerDialog::Product`].
     pub(crate) dialog: Option<hosts::SlidesDialog>,
     /// The view state the panels share: the slide shown and the window's canvas.
@@ -576,9 +576,7 @@ impl Default for Viewer {
             installed_changed: None,
             folder_seen: Vec::new(),
             view: View::Normal,
-            slide_swipes: SwipeReader::default(),
             double_presses: DoublePressReader::default(),
-            slide_wheel: WheelPager::default(),
             download_name: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
@@ -615,7 +613,6 @@ impl Default for Viewer {
             hosts: hosts::Hosts::default(),
             font_report: FontReport::default(),
             app_data: None,
-            settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
             #[cfg(target_os = "macos")]
             restart_notice: false,
@@ -623,8 +620,6 @@ impl Default for Viewer {
             system_motion: None,
             pointer_device: true,
             window_form: FormState::default(),
-            drawer_open: false,
-            notes_sheet_open: false,
             find_bar: false,
             settings_menu_page: false,
 
@@ -643,6 +638,11 @@ impl Default for Viewer {
             frame: frameless::Frame::default(),
             theme: Theme::Light,
             slides: SlidesPart {
+                slide_swipes: SwipeReader::default(),
+                slide_wheel: WheelPager::default(),
+                settings: settings::Settings::default(),
+                drawer_open: false,
+                notes_sheet_open: false,
                 dialog: None,
                 deck_view: DeckView::default(),
                 hide_bar: None,
@@ -762,17 +762,19 @@ impl Viewer {
         self.slides.deck_view.folded.clear();
         self.slides.deck_view.list.motion.start_from_top();
         self.slides.deck_view.sorter.motion.start_from_top();
-        self.view = match (started, self.settings.open_view) {
+        self.view = match (started, self.slides.settings.open_view) {
             (Some(_), _) => View::Normal,
             (None, OpenView::Sorter) => View::Sorter,
-            (None, OpenView::Last) if self.settings.last_view == OpenView::Sorter => View::Sorter,
+            (None, OpenView::Last) if self.slides.settings.last_view == OpenView::Sorter => {
+                View::Sorter
+            }
             (None, OpenView::Normal | OpenView::Last) => View::Normal,
         };
         self.slides.deck_view.show = None;
         self.forget_linked();
         self.slides.deck_view.find.forget_hits();
         self.slides.deck_view.changed.clear();
-        self.slides.deck_view.notes.open = self.settings.show_notes;
+        self.slides.deck_view.notes.open = self.slides.settings.show_notes;
         self.slides.deck_view.comments = CommentsPane::default();
         self.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
@@ -784,7 +786,10 @@ impl Viewer {
         self.notice = None;
         self.fitted = None;
         self.slides.deck_view.canvas = CanvasState::default();
-        if let (OpenZoom::Last, Some(scale)) = (self.settings.open_zoom, self.settings.last_zoom) {
+        if let (OpenZoom::Last, Some(scale)) = (
+            self.slides.settings.open_zoom,
+            self.slides.settings.last_zoom,
+        ) {
             self.slides.deck_view.canvas.zoom = Zoom::Scale(scale);
         }
         if let Some(images) = &self.slides.images {
@@ -800,12 +805,12 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt(false);
-        self.slides.deck_view.comments.open =
-            self.settings.open_comments && !self.slides.deck_view.comments.threads.is_empty();
+        self.slides.deck_view.comments.open = self.slides.settings.open_comments
+            && !self.slides.deck_view.comments.threads.is_empty();
         // A host of a frameless viewer decides the tags itself and keeps its choice across
         // presentations.
         if !self.frame.on {
-            self.slides.animations.open = self.settings.open_animations;
+            self.slides.animations.open = self.slides.settings.open_animations;
         }
         self.frame.opened += 1;
         self.frame.forget_effects();
@@ -1355,7 +1360,7 @@ impl Viewer {
         self.draw_ahead(ui.ctx());
         self.show_dialogs(ui.ctx());
         self.show_download_dialog(ui.ctx());
-        focus_ring(ui.ctx(), self.settings.focus_always);
+        focus_ring(ui.ctx(), self.slides.settings.focus_always);
         self.place_window(ui);
         // The system shows the window's frames composed into its move to or from the whole
         // screen, and may show a frame drawn during it unfinished; once the window reports
@@ -1374,7 +1379,7 @@ impl Viewer {
         self.read_form(ui.ctx());
         // The theme the settings choose; the system's is followed by egui frame by frame. A
         // switch repaints the chrome in the other palette and rebuilds nothing.
-        apply_theme(ui.ctx(), self.settings.appearance.dark());
+        apply_theme(ui.ctx(), self.slides.settings.appearance.dark());
         self.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);

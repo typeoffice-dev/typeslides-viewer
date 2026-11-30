@@ -328,7 +328,7 @@ impl Viewer {
         if self.slides.pen_pressure.is_some() {
             self.slides.drawing.pen_touch = true;
         }
-        let allowed = !touching || self.settings.touch_draw || self.slides.drawing.pen_touch;
+        let allowed = !touching || self.slides.settings.touch_draw || self.slides.drawing.pen_touch;
         // Two fingers on the slide are the zoom's and the move's: the stroke they interrupt
         // is dropped, never saved.
         if ui.input(|i| i.multi_touch().is_some()) {

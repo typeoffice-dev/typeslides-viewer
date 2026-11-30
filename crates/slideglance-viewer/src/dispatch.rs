@@ -210,11 +210,11 @@ impl Viewer {
             Command::Product(ViewerCommand::Normal) => self.view == View::Normal,
             Command::Product(ViewerCommand::Sorter) => self.view == View::Sorter,
             Command::Product(ViewerCommand::Reading) => self.view == View::Reading,
-            Command::Product(ViewerCommand::ShowHidden) => self.settings.show_hidden,
+            Command::Product(ViewerCommand::ShowHidden) => self.slides.settings.show_hidden,
             Command::Product(ViewerCommand::Notes) => {
                 self.view == View::Normal && self.notes_open_here()
             }
-            Command::Product(ViewerCommand::SlideList) => self.drawer_open,
+            Command::Product(ViewerCommand::SlideList) => self.slides.drawer_open,
             Command::Product(ViewerCommand::Comments) => {
                 self.slides.deck_view.comments.open
                     && !self.slides.deck_view.comments.threads.is_empty()
@@ -420,7 +420,7 @@ impl Viewer {
             Command::Product(ViewerCommand::HideSlide) => self.set_slides_hidden(true),
             Command::Product(ViewerCommand::UnhideSlide) => self.set_slides_hidden(false),
             Command::Product(ViewerCommand::ShowHidden) => {
-                let shown = !self.settings.show_hidden;
+                let shown = !self.slides.settings.show_hidden;
                 self.change_settings(|s| s.show_hidden = shown);
             }
             Command::Core(CoreCommand::Copy)
@@ -453,7 +453,9 @@ impl Viewer {
             | Command::Core(CoreCommand::NewWindow)
             | Command::Core(CoreCommand::NextWindow) => return false,
             Command::Product(ViewerCommand::Notes) => self.toggle_notes(),
-            Command::Product(ViewerCommand::SlideList) => self.drawer_open = !self.drawer_open,
+            Command::Product(ViewerCommand::SlideList) => {
+                self.slides.drawer_open = !self.slides.drawer_open
+            }
             Command::Product(ViewerCommand::Comments) => {
                 self.slides.deck_view.comments.open = !self.slides.deck_view.comments.open
             }
@@ -699,7 +701,7 @@ impl Viewer {
             Zoom::Scale(scale) => Some(scale),
             Zoom::Fit => None,
         };
-        if self.settings.last_zoom != last {
+        if self.slides.settings.last_zoom != last {
             self.change_settings(|s| s.last_zoom = last);
         }
     }
@@ -712,7 +714,7 @@ impl Viewer {
             View::Sorter => OpenView::Sorter,
             View::Reading | View::Show | View::Presenter => return,
         };
-        if self.settings.last_view != last {
+        if self.slides.settings.last_view != last {
             self.change_settings(|s| s.last_view = last);
         }
     }

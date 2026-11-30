@@ -475,7 +475,7 @@ impl Viewer {
             .open(ViewerDialog::Export(ExportDialog::Form(Form {
                 name: pdf_file_name(&defaults.deck_name),
                 folder,
-                hidden: self.settings.pdf_hidden,
+                hidden: self.slides.settings.pdf_hidden,
                 replace: false,
             })));
     }
@@ -485,7 +485,7 @@ impl Viewer {
     /// own folder is in), the folder `beside` names when the setting's folder is not known.
     fn export_start_folder(&self, beside: Option<PathBuf>) -> Option<PathBuf> {
         let last = self.export.last_folder.clone();
-        match self.settings.pdf_folder {
+        match self.slides.settings.pdf_folder {
             PdfFolder::Last => last.or(beside),
             PdfFolder::Documents => dirs::document_dir().or(last).or(beside),
             PdfFolder::Beside => beside.or(last),
@@ -622,7 +622,7 @@ impl Viewer {
             })
             .unwrap_or_default();
         self.export.last_folder = form.folder.clone();
-        if self.settings.pdf_open {
+        if self.slides.settings.pdf_open {
             self.open_export(&path, &file);
         }
         Stage::Saved(Finished {

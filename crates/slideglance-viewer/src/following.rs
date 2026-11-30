@@ -94,7 +94,7 @@ impl Viewer {
             Some(RefreshReason::Pptx)
         } else if matches!(self.view, View::Show | View::Presenter) {
             Some(RefreshReason::Show)
-        } else if !self.settings.auto_apply {
+        } else if !self.slides.settings.auto_apply {
             Some(RefreshReason::Manual)
         } else {
             None

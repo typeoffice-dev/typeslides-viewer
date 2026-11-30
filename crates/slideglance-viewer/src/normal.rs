@@ -1037,7 +1037,7 @@ impl Viewer {
         )
         .mode(Mode::Read)
         .label(label.as_str())
-        .reading(self.settings.announce)
+        .reading(self.slides.settings.announce)
         .without_zoom_keys()
         .fit_margin(self.placement().margin)
         .shadow(SLIDE_SHADOW)
@@ -1187,10 +1187,11 @@ impl Viewer {
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
         // larger than its space the finger scrolls it instead.
         let screen = out.response.rect;
-        let swiped = ui.input(|i| self.slide_swipes.read(&i.events, screen));
+        let swiped = ui.input(|i| self.slides.slide_swipes.read(&i.events, screen));
         // A finger that draws (a drawing tool on, 「터치로 그리기」 on or a pen at work) neither
         // turns the slide nor fits it: its drag is a stroke.
-        let by_touch = self.draws() && (self.settings.touch_draw || self.drawing_pen_touch());
+        let by_touch =
+            self.draws() && (self.slides.settings.touch_draw || self.drawing_pen_touch());
         if let Some(swipe) = swiped.filter(|_| out.fits && !by_touch) {
             self.swiped(ui.ctx(), swipe);
         }
@@ -1201,7 +1202,9 @@ impl Viewer {
         let over = out.response.contains_pointer();
         let turns = ui.input(|i| {
             if over && out.fits {
-                self.slide_wheel.read(&i.events, i.time, Pages::Normal)
+                self.slides
+                    .slide_wheel
+                    .read(&i.events, i.time, Pages::Normal)
             } else {
                 Vec::new()
             }

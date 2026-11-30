@@ -17,7 +17,7 @@ impl Viewer {
     /// landscape, the pane elsewhere.
     pub(crate) fn notes_open_here(&self) -> bool {
         match Placement::of(self.form()).notes {
-            NotesPlace::Sheet => self.notes_sheet_open,
+            NotesPlace::Sheet => self.slides.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
                 self.slides.deck_view.notes.open
             }
@@ -27,7 +27,7 @@ impl Viewer {
     /// 「노트」: opens or closes the notes where this form shows them.
     pub(crate) fn toggle_notes(&mut self) {
         match Placement::of(self.form()).notes {
-            NotesPlace::Sheet => self.notes_sheet_open = !self.notes_sheet_open,
+            NotesPlace::Sheet => self.slides.notes_sheet_open = !self.slides.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
                 self.slides.deck_view.notes.open = !self.slides.deck_view.notes.open;
             }
@@ -36,27 +36,27 @@ impl Viewer {
 
     /// The slide list drawer while it is open, over the window's whole height.
     pub(crate) fn list_drawer(&mut self, ctx: &Context) {
-        if !self.drawer_open {
+        if !self.slides.drawer_open {
             return;
         }
         let before = self.slides.deck_view.slide;
         let id = Id::unique("slideglance-viewer drawer");
         let answer = Drawer::new(id).show(ctx, |ui| self.slide_list(ui, false));
         if answer.closed || self.slides.deck_view.slide != before {
-            self.drawer_open = false;
+            self.slides.drawer_open = false;
         }
     }
 
     /// The notes sheet while it is open.
     pub(crate) fn notes_sheet(&mut self, ctx: &Context) {
-        if !self.notes_sheet_open {
+        if !self.slides.notes_sheet_open {
             return;
         }
         let height = ctx.content_rect().height() * SHEET_SHARE;
         let id = Id::unique("slideglance-viewer notes sheet");
         let answer = Sheet::new(id, height).show(ctx, |ui| self.notes_body(ui));
         if answer.closed {
-            self.notes_sheet_open = false;
+            self.slides.notes_sheet_open = false;
         }
     }
 }

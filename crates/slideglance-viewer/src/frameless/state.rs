@@ -300,7 +300,7 @@ impl Viewer {
                 index: self.slides.deck_view.find.hit,
             }),
             show: self.show_state(),
-            show_hidden: self.settings.show_hidden,
+            show_hidden: self.slides.settings.show_hidden,
             drawing: self.frame.drawing,
             problems: self.shown.as_ref().map_or(0, |s| s.errors().len()),
             ink: self.ink_state(),
