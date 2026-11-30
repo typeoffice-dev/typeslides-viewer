@@ -6535,10 +6535,13 @@ name = "typecore-panels"
 version = "0.1.0-preview.23"
 dependencies = [
  "egui",
+ "egui_kittest",
  "jiff",
  "libc",
  "rustix 1.1.5",
+ "slideglance-draw",
  "slideglance-font",
+ "typecore-canvas",
  "typecore-doc",
  "typecore-l10n",
  "typecore-l10n-build",
