@@ -9,8 +9,8 @@ mod support;
 use std::fs;
 use std::path::Path;
 
+use slideglance_viewer::VIEWER;
 use slideglance_viewer::app_data::AppData;
-use slideglance_viewer::app_data::VIEWER;
 use typecore_app::app_log::{AppLog, LOG_FILES_KEPT, log_file};
 use typecore_app::window_place::{WindowPlaces, WindowTracker};
 

@@ -176,7 +176,8 @@ mod tests {
 
     use super::*;
     use crate::AppCore;
-    use crate::app_data::{AppData, VIEWER};
+    use crate::VIEWER;
+    use crate::app_data::AppData;
 
     /// Every presentation package kind opens as a PPTX file, by its extension in any case: a
     /// presentation, a slide show and a template, with or without macros; another file is

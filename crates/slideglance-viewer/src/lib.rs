@@ -211,7 +211,9 @@ use crate::stepped::SteppedCore;
 use crate::texts::AppTexts;
 use slideglance_doc::ENTRY;
 use slideglance_panels::unlocking::UNLOCKING_TEXTS;
+use slideglance_session::SLIDEGLANCE;
 use slideglance_session::{FOLDER, PPTX, SlidesSession};
+use typecore_apphost::identity::AppIdentity;
 use typecore_apphost::recent::RecentKind;
 use typecore_doc::Files;
 use typecore_package::ReadLimits;
@@ -516,6 +518,40 @@ impl Deref for Viewer {
 impl DerefMut for Viewer {
     fn deref_mut(&mut self) -> &mut App {
         &mut self.app
+    }
+}
+
+/// The viewer's identity: the product's ([`SLIDEGLANCE`]) under the viewer's name and bundle
+/// identifier, as its bundle's `Info.plist` names it.
+pub const VIEWER: AppIdentity = AppIdentity {
+    name: "SlideGlance Viewer",
+    bundle_id: "dev.slideglance.viewer",
+    log_stem: "viewer",
+    window_document: "viewer-window.json",
+    ..SLIDEGLANCE
+};
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod identity_tests {
+    use super::VIEWER;
+
+    /// The name and bundle identifier the viewer's bundle is written with are its identity's.
+    #[test]
+    fn the_bundle_names_the_viewer_as_its_identity_does() {
+        let plist = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../apps/desktop/packaging/Info.plist.in"),
+        )
+        .unwrap();
+        for (key, value) in [
+            ("CFBundleIdentifier", VIEWER.bundle_id),
+            ("CFBundleName", VIEWER.name),
+        ] {
+            assert!(
+                plist.contains(&format!("<key>{key}</key><string>{value}</string>")),
+                "{key}"
+            );
+        }
     }
 }
 
