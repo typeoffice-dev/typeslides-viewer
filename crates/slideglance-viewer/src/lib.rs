@@ -199,8 +199,6 @@ use crate::form::FormCore;
 use crate::hooks::AppHooks;
 use crate::hosts::HostsCore;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::hosts::SlidesDialog;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::opening::OpeningCore;
@@ -208,6 +206,8 @@ use crate::refusal::DocumentBuild;
 use crate::settings_ui::SettingsUiCore;
 use crate::shortcuts::ShortcutsCore;
 use crate::slides::dispatch::SHOW_ONLY_KEYS;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::slides::hosts::SlidesDialog;
 use crate::stepped::SteppedCore;
 use crate::texts::AppTexts;
 use slideglance_doc::ENTRY;
@@ -970,6 +970,10 @@ impl AppHooks for Viewer {
         self.slides.frameless.completed = true;
     }
 
+    fn show_shortcuts(&mut self, ui: &mut Ui) -> bool {
+        self.shortcut_sheet(ui)
+    }
+
     fn find_asked(&mut self) {
         self.open_find();
     }
@@ -1052,7 +1056,7 @@ pub(crate) struct SlidesPart {
     pub(crate) drawer_open: bool,
     pub(crate) notes_sheet_open: bool,
     /// The presentation's dialog while the dialog host shows [`hosts::ViewerDialog::Product`].
-    pub(crate) dialog: Option<hosts::SlidesDialog>,
+    pub(crate) dialog: Option<slides::hosts::SlidesDialog>,
     /// The view state the panels share: the slide shown and the window's canvas.
     pub(crate) deck_view: DeckView,
     /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it

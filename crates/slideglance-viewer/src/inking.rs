@@ -28,7 +28,6 @@ use typecore_session::SessionError;
 
 use crate::components::InkPick;
 use crate::frameless::{FrameEvent, InkTarget};
-use crate::hosts::SlidesDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, erase_segments, erase_traces,
     recoloured, rewidthed,
@@ -36,6 +35,7 @@ use crate::ink_edit::{
 use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SIGNATURE_DROPPED,
 };
+use crate::slides::hosts::SlidesDialog;
 use crate::{Viewer, reason};
 use slideglance_panels::show::Picked;
 pub(crate) use slideglance_panels::show::ink::geometry::slide_height_emu;

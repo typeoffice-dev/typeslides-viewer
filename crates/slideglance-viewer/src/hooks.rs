@@ -297,6 +297,10 @@ pub trait AppHooks {
     /// was first drawn fitted.
     fn fitted_scale(&self) -> Option<f32>;
 
+    /// Draws the product's sheet of keyboard shortcuts in `ui`; answers whether it asked to go
+    /// back to the view it covers.
+    fn show_shortcuts(&mut self, ui: &mut Ui) -> bool;
+
     /// Takes the steps of an open that builds the document's pages one at a time.
     fn step_document(&mut self, ctx: &Context);
 

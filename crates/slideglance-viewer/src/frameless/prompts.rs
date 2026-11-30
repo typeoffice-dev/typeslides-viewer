@@ -11,7 +11,8 @@ use crate::Viewer;
 use crate::dispatch::DispatchCore;
 use crate::fonts_ui::FontChoice;
 use crate::fonts_ui::FontsUiCore;
-use crate::hosts::{SlidesDialog, ViewerDialog};
+use crate::hosts::ViewerDialog;
+use crate::slides::hosts::SlidesDialog;
 use crate::unlocking::UnlockingCore;
 
 /// Which question the viewer asks.

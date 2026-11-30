@@ -7,7 +7,7 @@ use crate::export::{Form, Stage};
 use crate::export_ui::ExportBarAction;
 use crate::export_ui::folder_name;
 use crate::fonts_ui::fonts_spec;
-use crate::hosts::{ExportDialog, SlidesDialog, ViewerDialog, failure_body, failure_spec};
+use crate::hosts::{ExportDialog, ViewerDialog, failure_body, failure_spec};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT,
     VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT,
@@ -15,6 +15,7 @@ use crate::keys::{
     VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
 use crate::links::{link_body_ui, link_spec};
+use crate::slides::hosts::SlidesDialog;
 use crate::variants::combination_name;
 use egui::{Context, Ui, Widget};
 use slideglance_panels::show::{keep_ink_body, keep_ink_spec};

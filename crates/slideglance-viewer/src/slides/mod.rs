@@ -21,6 +21,7 @@ pub(crate) mod settings;
 pub(crate) mod settings_ui;
 pub(crate) mod settings_view;
 pub(crate) mod shell;
+pub(crate) mod shortcuts;
 pub(crate) mod stepped;
 pub(crate) mod variants;
 #[cfg(not(target_arch = "wasm32"))]

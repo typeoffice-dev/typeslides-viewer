@@ -1,8 +1,9 @@
 //! The presentation's part of `hosts`.
 
 use crate::Viewer;
-use crate::hosts::SlidesDialog;
 use crate::hosts::ViewerDialog;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::links::LinkDialog;
 
 impl Viewer {
     /// Opens the presentation's dialog `dialog` in place of the one open.
@@ -18,4 +19,16 @@ impl Viewer {
             _ => None,
         }
     }
+}
+
+/// The dialogs of the presentation's own: what the core dialog host shows while
+/// [`ViewerDialog::Product`] is open.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SlidesDialog {
+    /// A link pressed in a show ([`crate::links`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    Link(LinkDialog),
+    /// The question when a show that drew ink ends: keep it in the presentation
+    /// ([`crate::inking`]).
+    KeepInk,
 }
