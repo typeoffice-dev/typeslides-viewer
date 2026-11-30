@@ -12,8 +12,6 @@ viewer-web-file-only-hint = Choosing a PPTX file, or dropping one on this page, 
 viewer-web-phone-hint = Choosing a PPTX file reads it in this browser only. The file is not uploaded anywhere.
 viewer-web-fonts-progress = Downloading the app fonts from { $place } · { $number }/{ $count }
 viewer-web-fonts-failed-message = The app fonts could not be downloaded from { $place }. { $reason }
-viewer-web-fonts-failed-title = The presentation cannot be drawn without fonts
-    .hint = Check the network connection and try again.
 viewer-web-retry = Try Again
 viewer-web-slow-origin = At this address the browser runs the viewer slowly, so opening a presentation can take minutes. Open it at an HTTPS address.
 
@@ -28,3 +26,5 @@ viewer-web-loading-bar = Viewer download
 viewer-web-startup-failed-title = This browser could not start SlideGlance Viewer
     .hint = Open it in Safari on iPadOS 16.4 or later, or in a current Chrome, Edge or Firefox.
 viewer-web-startup-failed-reason = Reason
+viewer-web-fonts-failed-title = The presentation cannot be drawn without fonts
+    .hint = Check the network connection and try again.

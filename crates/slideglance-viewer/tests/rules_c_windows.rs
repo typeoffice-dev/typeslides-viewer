@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, ViewportId, ViewportInfo, pos2, vec2};
 use slideglance_font::InstalledFonts;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{IMAGE_BUDGET, ImageCache, View, Viewer};
 use support::live::{Live, add_picture, replace_in, write_picture};
 use support::{deck_in, fonts_with, scratch};
+use typecore_app::AppCore;
+use typecore_app::opening::OpeningCore;
 
 /// One frame of the window `id` of the app's one context.
 fn frame_of(ctx: &Context, id: ViewportId, v: &mut Viewer) {

@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 use egui::Rect;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

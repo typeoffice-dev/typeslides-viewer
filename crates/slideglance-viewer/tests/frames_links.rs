@@ -25,13 +25,13 @@ use std::time::{Duration, Instant};
 use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use support::board::{Options, window};
 use support::link_deck::link_package;
 use support::{Framed, common, framed, scratch, settle, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::RefusalCore;
 use typecore_l10n::Language;
 use typecore_package::deferred::PackageOrigin;
 

@@ -11,6 +11,18 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+typecore-commands.workspace = true
+typecore-session.workspace = true
+typecore-canvas.workspace = true
+typecore-model.workspace = true
+typecore-package.workspace = true
+typecore-doc.workspace = true
+typecore-registry.workspace = true
+typecore-render.workspace = true
+typecore-l10n = { workspace = true, features = ["egui"] }
+serde_json.workspace = true
+icu_calendar.workspace = true
+libm.workspace = true
 egui.workspace = true
 log.workspace = true
 serde.workspace = true
@@ -22,5 +34,13 @@ typecore-panels.workspace = true
 url.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rfd.workspace = true
+dirs.workspace = true
 flexi_logger.workspace = true
 ureq.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time.workspace = true
+
+[build-dependencies]
+typecore-l10n-build.workspace = true

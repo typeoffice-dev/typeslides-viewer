@@ -13,14 +13,14 @@ use egui::{Pos2, Rect, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::InstalledFonts;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::build_state::writer_message;
-use slideglance_viewer::keys::{
-    VIEWER_PDF_DONE, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
-};
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, fonts_with, framed, hold_lock, installed_in, scratch, settle, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::keys::{
+    VIEWER_PDF_DONE, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
+};
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

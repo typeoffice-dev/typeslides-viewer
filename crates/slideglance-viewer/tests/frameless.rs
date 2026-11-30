@@ -14,19 +14,19 @@ use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::ViewerCommand;
 use slideglance_viewer::commands::ViewerCommands;
 use slideglance_viewer::commands::{Command, commands};
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, ShowEnd, ShowScreen,
     is_frame_command,
 };
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, encrypted_pptx_in, framed, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::RefusalCore;
 use typecore_l10n::Language;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);

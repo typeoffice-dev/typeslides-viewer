@@ -32,7 +32,7 @@ use typecore_panels::link_target::{confirmed_of, lexical_of};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::link_folder;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::recent::RecentKind;
+use typecore_apphost::recent::RecentKind;
 
 /// Why a media source is not played.
 #[derive(Clone, Debug, PartialEq, Eq)]

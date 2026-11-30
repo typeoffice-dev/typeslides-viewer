@@ -15,10 +15,10 @@ use egui_kittest::kittest::Queryable;
 use image::RgbaImage;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);

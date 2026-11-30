@@ -32,17 +32,20 @@ use slideglance_panels::keys::{
     VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
 };
 use slideglance_panels::widgets::PresenterLayout;
+use slideglance_viewer::View;
+use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_NEXT, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_RESUME_TIMER,
 };
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
+use slideglance_viewer::resources;
 use slideglance_viewer::settings::ShowDisplay;
-use slideglance_viewer::{Page, View, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, deck_in, framed_stepping, scratch, settle, viewer_in};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

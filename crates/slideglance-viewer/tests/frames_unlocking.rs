@@ -29,15 +29,17 @@ use egui::accesskit::Role;
 use egui::{Key, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::refusal::RefusalCore;
-use slideglance_viewer::{OpenRefusal, READ_LIMITS, Viewer};
+use slideglance_viewer::READ_LIMITS;
+use slideglance_viewer::Viewer;
 use support::{
     Framed, deck_in, encrypted, encrypted_pptx_in, framed, pptx_in, scratch, unverified,
     unverified_pptx_in, viewer_in,
 };
+use typecore_app::AppCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::OpenRefusal;
+use typecore_app::refusal::RefusalCore;
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use typecore_look::tokens::{dialog, text};

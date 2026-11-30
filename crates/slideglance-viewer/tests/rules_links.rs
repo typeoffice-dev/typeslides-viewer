@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{LinkHost, View};
 use support::link_deck::link_package;
 use support::{Framed, framed, scratch, settle, viewer_in};
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 
 /// What the system was asked to open.

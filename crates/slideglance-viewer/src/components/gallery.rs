@@ -14,8 +14,9 @@ use typecore_look::Look;
 use typecore_look::palette::colors;
 use typecore_look::widgets::Surface;
 
-use super::{CATALOGUE, SheetGroup, SheetRow, ShortcutSheet, SlideScrollBars, test_app_fonts};
+use super::{CATALOGUE, SheetGroup, SheetRow, ShortcutSheet, test_app_fonts};
 use crate::resources;
+use typecore_app::components::scroll_bars::SlideScrollBars;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
@@ -130,7 +131,11 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
             "the gallery names {name}, which no snapshot wrote"
         );
     }
-    let source = [include_str!("mod.rs"), include_str!("scroll_bars.rs")].concat();
+    let source = [
+        include_str!("mod.rs"),
+        include_str!("../../../typecore-app/src/components/scroll_bars.rs"),
+    ]
+    .concat();
     let defined: Vec<&str> = source
         .lines()
         .filter_map(|l| {

@@ -4,13 +4,13 @@
 mod support;
 
 use egui::Context;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::draw::opened;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 
 fn run(v: &mut Viewer, command: Command) -> bool {
@@ -372,6 +372,7 @@ fn edits_keep_the_time_a_stroke_was_drawn_at() {
 }
 
 use egui::accesskit::Role;
+use slideglance_viewer::settings::EraserSize;
 
 /// The slide area of the window with the pen on, by the name it carries (the tool and how many
 /// strokes the slide holds).
@@ -516,7 +517,6 @@ fn eraser_frame(
 /// reaches, wider for a larger eraser, whether the slide holds ink or not.
 #[test]
 fn the_part_eraser_shows_a_circle_of_its_reach_around_the_pointer() {
-    use slideglance_viewer::settings::EraserSize;
     let (small, at, slide) = eraser_frame("rules-a-eraser-small", EraserSize::Small);
     let (large, _, _) = eraser_frame("rules-a-eraser-large", EraserSize::Large);
     // The two frames differ by the two rings only: the larger ring's box is the whole difference.

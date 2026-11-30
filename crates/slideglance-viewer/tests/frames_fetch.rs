@@ -30,22 +30,26 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
-use slideglance_viewer::AppCore;
+use slideglance_viewer::View;
+use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::fonts_ui::FontsUiCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::keys::{
-    VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
-    VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD, VIEWER_FONTS_MISSING_TITLE,
-};
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::refusal::RefusalCore;
-use slideglance_viewer::settings::Section;
-use slideglance_viewer::{Page, View, Viewer, resources};
+use slideglance_viewer::keys::VIEWER_FONTS_MISSING_TITLE;
+use slideglance_viewer::resources;
 use support::{common, scratch, touch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
 use typecore_app::font_fetch::{FetchFailure, FontTransport};
+use typecore_app::fonts_ui::FontsUiCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::keys::{
+    VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
+    VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD,
+};
+use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::RefusalCore;
+use typecore_app::settings::Section;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

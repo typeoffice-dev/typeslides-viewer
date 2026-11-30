@@ -12,8 +12,12 @@ use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::{ExportCause, ExportStage, LocationRequest, PdfExportError, Viewer};
+use slideglance_viewer::PdfExportError;
+use slideglance_viewer::Viewer;
+use typecore_app::AppCore;
+use typecore_app::export::ExportCause;
+use typecore_app::export::ExportStage;
+use typecore_app::export::LocationRequest;
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Session;
 

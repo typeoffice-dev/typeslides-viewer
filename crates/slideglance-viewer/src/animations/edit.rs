@@ -13,7 +13,8 @@ use slideglance_panels::widgets::{EffectDetail, SIDES};
 use slideglance_panels::{EffectTarget, effect_edit_names, effect_presets_named, effect_target};
 use typecore_l10n::ScreenText;
 
-use crate::components::{EditPane, PaneEdit};
+use crate::components::EditPane;
+use crate::components::PaneEdit;
 use crate::{View, Viewer};
 
 impl Viewer {

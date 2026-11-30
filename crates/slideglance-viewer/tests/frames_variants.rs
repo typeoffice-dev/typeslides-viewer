@@ -21,14 +21,14 @@ use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{Axis, VariantSelection};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::keys::VIEWER_REFRESH_UPDATED;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{Viewer, resources};
 use support::export::RecordingHost;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::keys::VIEWER_REFRESH_UPDATED;
+use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
 

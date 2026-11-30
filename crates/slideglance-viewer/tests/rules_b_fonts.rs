@@ -13,16 +13,19 @@ use std::time::{Duration, Instant};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::{AppFonts, app_font_files, app_font_groups};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::SLIDES_TEXTS;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::fonts_ui::FontsUiCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::settings::Section;
-use slideglance_viewer::{FontReport, UnreadFont, resources};
-use slideglance_viewer::{Page, Viewer};
+use slideglance_viewer::Viewer;
+use slideglance_viewer::resources;
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
 use typecore_app::font_fetch::{FetchFailure, FontTransport};
+use typecore_app::font_report::FontReport;
+use typecore_app::font_report::UnreadFont;
+use typecore_app::fonts_ui::FontsUiCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::settings::Section;
 use typecore_commands::CoreCommand;
 use typecore_doc::UnreadReason;
 use typecore_l10n::{Language, Localizer};
@@ -209,14 +212,16 @@ fn the_unread_fonts_are_listed_with_the_six_reasons_viewer_md_words() {
         (UnreadReason::NotEnabled, "NotEnabled"),
         (UnreadReason::Bare, "Bare"),
     ];
-    let mut report = FontReport::default();
-    report.unread = reasons
-        .iter()
-        .map(|(reason, name)| UnreadFont {
-            name: (*name).to_owned(),
-            reason: *reason,
-        })
-        .collect();
+    let report = FontReport {
+        unread: reasons
+            .iter()
+            .map(|(reason, name)| UnreadFont {
+                name: (*name).to_owned(),
+                reason: *reason,
+            })
+            .collect(),
+        ..FontReport::default()
+    };
     let l10n = Localizer::new(Language::Korean, &resources());
     let sections = report.sections(&l10n, &SLIDES_TEXTS);
     assert_eq!(sections.len(), 1, "only the unread fonts have rows");

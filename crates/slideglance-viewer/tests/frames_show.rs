@@ -25,13 +25,13 @@ use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
 use support::show::{FRAME_SCREEN, key, long_show, point, press, run, show, viewer};
 use support::{Framed, settle};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 

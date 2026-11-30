@@ -1,31 +1,14 @@
 # Settings: the sections, and each row's name with its description. A change applies at once.
 
 viewer-settings-title = Settings
-viewer-settings-back = Back
-viewer-settings-sections = Settings sections
-viewer-settings-section-general = General
 viewer-settings-section-view = View
 viewer-settings-section-show = Slide Show
-viewer-settings-section-fonts = Fonts
 viewer-settings-section-pdf = PDF Export
-viewer-settings-section-accessibility = Accessibility
-viewer-settings-section-about = About
 
 ## General
-viewer-settings-group-language = Language
-viewer-settings-group-start = Start
-viewer-settings-language = Display language
-    .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
-viewer-settings-language-restart = The open and save dialogs use the new language after the app restarts.
-viewer-settings-language-system = Use system language ({ $name })
-viewer-settings-startup = On startup
-viewer-settings-startup-start-page = Show the start page
 viewer-settings-startup-last = Open the last presentation
 viewer-settings-recent-count = Recent presentations
     .description = The number of recent presentations the start page shows.
-viewer-settings-recent-clear = Clear List
-viewer-settings-auto-apply = Reload automatically when the file changes
-    .description = Shows the file again as soon as it changes. When off, click Reload.
 
 ## View
 viewer-settings-group-on-open = When opening a presentation
@@ -83,45 +66,22 @@ viewer-settings-show-hidden = Show hidden slides
     .description = A slide show plays hidden slides too, in their places. It can also be changed from the menu during a show.
 
 ## Fonts
-viewer-settings-installed-fonts = Use fonts installed on this computer
-    .description = After the embedded fonts and the presentation's fonts folder, and before the app's fonts, the fonts installed on this computer are used. On another computer the same presentation may be laid out differently.
-viewer-settings-font-source = Download source
-    .lock = Font sets that are not included in the app are downloaded from { $place }.
-    .mirror = Font sets that are not included in the app are downloaded from { $place }, the mirror your organization named in the app data.
-    .page = The app fonts and the font sets that are not included in the app are downloaded from { $place }.
-viewer-settings-font-addresses = Download addresses
-    .description = { $addresses }
-viewer-settings-downloaded-fonts = Downloaded fonts
-viewer-settings-downloaded-fonts-size = { $size } MB
-viewer-settings-downloaded-fonts-where = { $size } MB · { $folder }
-viewer-settings-fetch-all = Download all
-    .description = Downloads every font the app does not include. Download them before presenting somewhere without an internet connection.
-viewer-settings-reveal = Show in Finder
-viewer-settings-delete-fonts = Delete Downloaded Fonts
-viewer-settings-download-all = Download All ({ $size } MB)
 
 ## PDF export
-viewer-settings-pdf-folder = Save location
-    .description = The folder the Export to PDF dialog opens first.
-viewer-settings-pdf-folder-last = Last used folder
-viewer-settings-pdf-folder-documents = Documents folder
 viewer-settings-pdf-folder-beside = Beside the presentation folder
 viewer-settings-pdf-hidden = Include hidden slides
     .description = The starting value of the Export to PDF dialog.
-viewer-settings-pdf-open = Open the file after exporting
 
 ## Accessibility
 viewer-settings-a11y-announce = Tell screen readers the slide content
     .description = Tells each slide's words and alternative text in reading order.
-viewer-settings-a11y-motion = Animations and transitions
-    .description = When reduced, animations end in their last state and the next slide appears without a transition.
-viewer-settings-a11y-motion-play = Play
-viewer-settings-a11y-motion-reduce = Reduce
-viewer-settings-a11y-motion-system = Follow the system setting
-viewer-settings-a11y-focus = Always show keyboard focus
-    .description = Draws the focus ring on the chosen button or field after a mouse press too.
 
 ## When the saved settings cannot be used
-viewer-settings-reset-message = The saved settings could not be read, so the default settings are used.
-viewer-settings-reset-version-message = The saved settings are from another version, so the default settings are used.
-viewer-settings-unsaved-message = The settings could not be saved. Changes are lost when you close this window.
+viewer-settings-language = Display language
+    .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
+viewer-settings-installed-fonts = Use fonts installed on this computer
+    .description = After the embedded fonts and the presentation's fonts folder, and before the app's fonts, the fonts installed on this computer are used. On another computer the same presentation may be laid out differently.
+viewer-settings-fetch-all = Download all
+    .description = Downloads every font the app does not include. Download them before presenting somewhere without an internet connection.
+viewer-settings-a11y-motion = Animations and transitions
+    .description = When reduced, animations end in their last state and the next slide appears without a transition.

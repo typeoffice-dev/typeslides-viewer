@@ -24,19 +24,23 @@ use egui::{
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
+use slideglance_viewer::View;
+use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::{
     COMMANDS, Command, MENU_BAR, Need, Notation, PRESENTER_TOP, STATUS_BAR, Slot, TOOLBAR,
     TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for, shortcut_text,
     system_label,
 };
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommandSpec, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::refusal::RefusalCore;
-use slideglance_viewer::settings::Section;
-use slideglance_viewer::windows::WindowRequest;
-use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};
+use slideglance_viewer::resources;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
+use typecore_app::export::ExportStage;
+use typecore_app::hosts::HostsCore;
+use typecore_app::refusal::RefusalCore;
+use typecore_app::settings::Section;
+use typecore_app::windows::WindowRequest;
 use typecore_canvas::Zoom;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input, MenuRow};
@@ -1187,25 +1191,35 @@ fn the_zoom_keys_are_the_tables_alone() {
 /// The viewer's sources and the desktop app's, read for what their entry points call.
 const SOURCES: &[(&str, &str)] = &[
     ("lib.rs", include_str!("../src/lib.rs")),
+    ("app/lib.rs", include_str!("../../typecore-app/src/lib.rs")),
     ("web/main.rs", include_str!("../../../apps/web/src/main.rs")),
     ("commands.rs", include_str!("../src/commands.rs")),
+    (
+        "app/dispatch.rs",
+        include_str!("../../typecore-app/src/dispatch.rs"),
+    ),
     ("dispatch.rs", include_str!("../src/dispatch.rs")),
     (
-        "slides/dispatch.rs",
-        include_str!("../src/slides/dispatch.rs"),
+        "app/gestures.rs",
+        include_str!("../../typecore-app/src/gestures.rs"),
     ),
     ("gestures.rs", include_str!("../src/gestures.rs")),
     (
-        "slides/gestures.rs",
-        include_str!("../src/slides/gestures.rs"),
+        "app/export.rs",
+        include_str!("../../typecore-app/src/export.rs"),
     ),
     ("export.rs", include_str!("../src/export.rs")),
-    ("slides/export.rs", include_str!("../src/slides/export.rs")),
+    (
+        "app/normal.rs",
+        include_str!("../../typecore-app/src/normal.rs"),
+    ),
     ("normal.rs", include_str!("../src/normal.rs")),
-    ("slides/normal.rs", include_str!("../src/slides/normal.rs")),
     ("hiding.rs", include_str!("../src/hiding.rs")),
     ("pdf.rs", include_str!("../src/pdf.rs")),
-    ("shortcuts.rs", include_str!("../src/shortcuts.rs")),
+    (
+        "app/shortcuts.rs",
+        include_str!("../../typecore-app/src/shortcuts.rs"),
+    ),
     ("show_host.rs", include_str!("../src/show_host.rs")),
     (
         "panels show/view.rs",
@@ -1239,14 +1253,14 @@ const SOURCES: &[(&str, &str)] = &[
 ];
 
 /// The files of `Viewer::run`: the app's dispatch and the presentation's commands it runs.
-const DISPATCH: &[&str] = &["dispatch.rs", "slides/dispatch.rs"];
+const DISPATCH: &[&str] = &["app/dispatch.rs", "dispatch.rs"];
 
 /// What `Viewer::run` does for a command, as the code that does it is written, and the files
 /// besides `dispatch.rs` that may write it, each for a reason that is no command.
 const ACTIONS: &[(&str, &[(&str, &str)])] = &[
     (
         ".begin_download(",
-        &[("slides/export.rs", "an export with no app to save it")],
+        &[("export.rs", "an export with no app to save it")],
     ),
     (".next_hit(", &[]),
     ("find_focus = true", &[]),
@@ -1381,16 +1395,13 @@ fn every_entry_point_runs_a_command_through_dispatch() {
 
     // The places a command is pressed or typed hand it to Viewer::run.
     for (file, entry) in [
-        ("dispatch.rs", "self.run(&ctx, command)"),
+        ("app/dispatch.rs", "self.run(&ctx, command)"),
         ("show_host.rs", "self.run(ctx, command)"),
-        ("slides/normal.rs", "Some(Pressed::Command(command)) => {"),
-        ("slides/normal.rs", "StatusPress::Command(command) => {"),
-        ("slides/normal.rs", "self.run(ctx, command)"),
-        ("slides/normal.rs", "self.swiped(ui.ctx(), swipe)"),
-        (
-            "slides/gestures.rs",
-            "Some(command) => self.run(ctx, command)",
-        ),
+        ("normal.rs", "Some(Pressed::Command(command)) => {"),
+        ("normal.rs", "StatusPress::Command(command) => {"),
+        ("normal.rs", "self.run(ctx, command)"),
+        ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
+        ("gestures.rs", "Some(command) => self.run(ctx, command)"),
         (
             "sorter.rs",
             "self.run(ui.ctx(), Command::Product(ViewerCommand::Normal))",

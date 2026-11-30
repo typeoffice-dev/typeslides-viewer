@@ -8,8 +8,8 @@ mod support;
 use egui::{Rect, pos2, vec2};
 use slideglance_viewer::Viewer;
 use slideglance_viewer::frameless::{Thumbnail, ThumbnailError};
-use slideglance_viewer::opening::OpeningCore;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 
 type Answers = Vec<(u64, Result<Thumbnail, ThumbnailError>)>;

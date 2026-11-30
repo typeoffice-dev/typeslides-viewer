@@ -28,17 +28,17 @@ use egui::{Event, Key, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_panels::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::refusal::RefusalCore;
 use slideglance_viewer::{SLIDE_STROKES, View, Viewer, resources};
 use support::draw::{WINDOW, drawing, opened, red_in, run, traces, until};
 use support::pointer::{button, drag, line};
 use support::{Framed, framed, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::RefusalCore;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 

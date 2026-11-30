@@ -9,21 +9,22 @@ use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_RULER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PEN,
     VIEWER_SIGNATURE_DROPPED,
 };
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::{Page, resources};
+use slideglance_viewer::resources;
 use support::draw::{WINDOW, drawing, run, traces, until};
 use support::pointer::{button, drag, line};
 use support::show::viewer;
 use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::widgets::MessageKind;
 
@@ -181,9 +182,9 @@ fn a_stroke_starts_on_the_slide_and_a_press_beside_it_draws_nothing() {
 #[test]
 fn a_page_over_the_window_leaves_the_tool_on_and_takes_no_stroke() {
     let (mut h, _, slide) = drawing("rules-draw-page");
-    h.state_mut().viewer.open_page(Page::Settings(
-        slideglance_viewer::settings::Section::General,
-    ));
+    h.state_mut()
+        .viewer
+        .open_page(Page::Settings(typecore_app::settings::Section::General));
     h.run();
     assert!(
         viewer(&h).checked(Command::Product(ViewerCommand::Pen)),

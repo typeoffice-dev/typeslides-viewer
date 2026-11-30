@@ -14,15 +14,15 @@ use egui::{
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_model::schema::p;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer};
 use support::draw::{WINDOW, drawing, opened, run, traces, until};
 use support::pointer::{button, drag, line};
 use support::{Framed, KITTEST_MARGIN, framed};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 
 /// The presentation's first slide in a window, nothing drawn yet.

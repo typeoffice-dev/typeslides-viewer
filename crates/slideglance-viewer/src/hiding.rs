@@ -26,9 +26,9 @@ use typecore_session::SessionError;
 
 use crate::commands::{Command, Notation, SLIDE_LIST_MENU, left_out_of_menus, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
-use crate::dispatch::DispatchCore;
 use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use crate::{Viewer, reason, shown_in_show};
+use typecore_app::dispatch::DispatchCore;
 
 /// Whether one of `targets` is hidden (`hidden`) or played by the show.
 fn holds(deck: &Deck, targets: &BTreeSet<usize>, hidden: bool) -> bool {

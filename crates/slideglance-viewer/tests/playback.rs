@@ -27,17 +27,18 @@ use slideglance_panels::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
-use slideglance_viewer::hosts::HostsCore;
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
-use slideglance_viewer::settings::SettingsCore;
-use slideglance_viewer::settings::{Motion, ToolsBar};
+use slideglance_viewer::settings::ToolsBar;
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
 use support::motion::{
     ADVANCE_MS, FADE_MS, MANY, MORPH_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS,
 };
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
+use typecore_app::AppCore;
+use typecore_app::hosts::HostsCore;
+use typecore_app::settings::Motion;
+use typecore_app::settings::SettingsCore;
 use typecore_l10n::Language;
 use typecore_look::pace::FALLBACK_INTERVAL;
 use typecore_package::deferred::PackageOrigin;

@@ -31,12 +31,15 @@ use slideglance_font::AppFonts;
 use slideglance_panels::tokens::slides::{
     LIST_FIRST, LIST_HEADER_GAP, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
 };
-use slideglance_viewer::AppCore;
+use slideglance_viewer::View;
+use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
-use slideglance_viewer::{Page, View, Viewer, resources};
+use slideglance_viewer::resources;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
 use typecore_doc::Files;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::tokens::CONTENT_WIDTH;

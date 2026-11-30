@@ -31,16 +31,17 @@ use egui::{
 };
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
-    VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
+    VIEWER_WINDOW_TITLE,
 };
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::keys::VIEWER_TITLE_READ_ONLY;
+use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::palette::{DARK, LIGHT};

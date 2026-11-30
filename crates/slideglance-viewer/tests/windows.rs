@@ -13,14 +13,14 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::windows::WindowRequest;
 use support::{deck_in, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::windows::WindowRequest;
 use typecore_commands::CoreCommand;
 
 /// How long a test waits for a thread before it calls the change lost.

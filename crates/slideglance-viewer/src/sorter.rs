@@ -27,14 +27,16 @@ use typecore_panels::shown::Shown;
 
 use crate::commands::ViewerCommand;
 use crate::commands::{Command, Notation};
-use crate::components::{NumberPlace, SlideTile, thumbnail_height};
-use crate::dispatch::DispatchCore;
+use crate::components::NumberPlace;
+use crate::components::SlideTile;
+use crate::components::thumbnail_height;
 use crate::hiding::slide_menu_rows;
-use crate::hosts::HostsCore;
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
 use crate::{Viewer, shown_in_show};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::hosts::HostsCore;
 
 impl Viewer {
     /// The slide sorter.

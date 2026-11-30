@@ -18,14 +18,14 @@ use slideglance_panels::keys::{
     VIEWER_ANIMATIONS_TIMING,
 };
 use slideglance_session::SlidesSession;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{EffectDetail, Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
 

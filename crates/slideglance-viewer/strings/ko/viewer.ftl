@@ -34,12 +34,6 @@ viewer-fetching-faces = 프레젠테이션이 요청한 글꼴을 { $place }에�
 viewer-fonts-unfetched = 앱 글꼴 일부를 { $place }에서 받지 못했습니다. 받지 못한 파일: { $files }
 
 ## Changes made to the open presentation from outside
-viewer-refresh-changed = 파일이 수정되었습니다.
-viewer-refresh-reload = 새로 고침
-viewer-refresh-updated = 파일이 수정되어 최신 내용으로 다시 표시했습니다.
-viewer-refresh-failed = 수정된 파일을 열 수 없어 이전 내용을 표시합니다.
-viewer-refresh-details = 자세히
-viewer-refresh-details-ok = 확인
 viewer-locator-invalid = 붙여 넣은 텍스트는 슬라이드나 요소의 위치가 아닙니다.
 viewer-locator-not-found = 붙여 넣은 위치에 맞는 슬라이드나 요소가 이 프레젠테이션에 없습니다.
 viewer-locator-changed = 위치를 복사한 뒤 슬라이드 { $number }의 내용이 바뀌었습니다.

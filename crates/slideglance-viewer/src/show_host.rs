@@ -33,19 +33,19 @@ use typecore_look::widgets::MessageKind;
 
 use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};
 use crate::commands::{ViewerCommand, ViewerCommands};
-use crate::dispatch::DispatchCore;
 use crate::font_fetch::FontDownloads;
 use crate::frameless::{DrawnAt, FrameEvent, InkTarget, ShowClick, ShowEnd};
 use crate::keys::{
     VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_PARTIAL,
     VIEWER_WINDOW_TITLE,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use crate::recent::RecentKind;
-use crate::settings::SettingsCore;
-use crate::shell::ShellCore;
 use crate::{Viewer, reason};
 use slideglance_panels::SlidesShownOf;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::settings::SettingsCore;
+use typecore_app::shell::ShellCore;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_apphost::recent::RecentKind;
 use typecore_commands::CoreCommand;
 use typecore_commands::Input;
 
@@ -318,11 +318,11 @@ impl ShowHost for ShowRecords<'_> {
     }
 
     fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
-        crate::fonts_ui::asks_for_fonts(self.font_downloads, error)
+        typecore_app::fonts_ui::asks_for_fonts(self.font_downloads, error)
     }
 
     fn waiting_card(&mut self, ui: &mut Ui, rect: Rect, slide: usize, groups: &[String]) {
-        let _ = crate::fonts_ui::waiting_card(
+        let _ = typecore_app::fonts_ui::waiting_card(
             ui,
             (self.look, self.l10n, &crate::SLIDES_TEXTS),
             (self.font_downloads, self.fonts_problem),

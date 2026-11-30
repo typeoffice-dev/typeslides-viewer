@@ -13,14 +13,14 @@ use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use image::RgbaImage;
 use slideglance_doc::read_folder;
-use slideglance_viewer::AppCore;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent};
-use slideglance_viewer::refusal::RefusalCore;
 use support::{Framed, common, framed, pptx_in, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::refusal::RefusalCore;
 use typecore_l10n::Language;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);

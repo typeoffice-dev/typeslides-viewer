@@ -499,8 +499,8 @@ mod tests {
     use super::*;
     use crate::ink_edit::SLIDE_STROKES;
     use crate::keys::VIEWER_INK_FULL;
-    use crate::refusal::RefusalCore;
     use slideglance_panels::show::strokes::{InkColor, Nib, Width};
+    use typecore_app::refusal::RefusalCore;
     use typecore_l10n::Message;
     use typecore_look::widgets::MessageKind;
 

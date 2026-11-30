@@ -9,13 +9,13 @@ mod support;
 use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::VIEWER;
 use slideglance_viewer::Viewer;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
 use support::{pptx_in, scratch, viewer_in};
+use typecore_app::AppCore;
 use typecore_app::app_log::{AppLog, log_file};
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
 
 fn frame(ctx: &Context, v: &mut Viewer) {
     let input = RawInput {

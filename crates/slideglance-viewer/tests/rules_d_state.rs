@@ -15,10 +15,10 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::{DeckModel, DeckOrigin, locate, locator_work};
 use slideglance_viewer::View;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use support::Framed;
 use support::live::{Live, frame_with};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_canvas::Zoom;
 use typecore_l10n::Language;
 

@@ -62,20 +62,20 @@ use egui::{
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_viewer::AppCore;
-use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::{View, Viewer, resources};
 use support::touch::{finger, tap};
 use support::{
     Framed, KITTEST_MARGIN, deck_in, framed, framed_stepping, scratch, settle, viewer_in,
 };
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer, Message};
+use typecore_look::about::AboutInfo;
 use typecore_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 
 /// The page sizes of the frames, in points: the tablet held landscape and upright and half of a

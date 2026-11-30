@@ -13,8 +13,8 @@ use typecore_model::ink::InkEffect;
 use super::InkState;
 use crate::commands::Command;
 use crate::commands::ViewerCommand;
-use crate::dispatch::DispatchCore;
 use crate::{View, Viewer};
+use typecore_app::dispatch::DispatchCore;
 
 /// How the slide area shows the deck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -53,14 +53,14 @@ use typecore_render::RenderError;
 
 pub(crate) use state::Skipped;
 
-use crate::AppCore;
 use crate::commands::{Command, Group, commands};
 use crate::commands::{ViewerCommand, ViewerCommands};
-use crate::dispatch::DispatchCore;
-use crate::fonts_ui::FontsUiCore;
-use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
 use slideglance_panels::SlidesShownOf;
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::fonts_ui::FontsUiCore;
+use typecore_app::refusal::OpenRefusal;
 use typecore_commands::CoreCommand;
 use typecore_commands::{Chord, Input};
 

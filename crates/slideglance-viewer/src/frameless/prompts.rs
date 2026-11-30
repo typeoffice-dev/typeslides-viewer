@@ -8,12 +8,12 @@ use egui::Context;
 use super::CallError;
 use super::args::CallArgs;
 use crate::Viewer;
-use crate::dispatch::DispatchCore;
-use crate::fonts_ui::FontChoice;
-use crate::fonts_ui::FontsUiCore;
-use crate::hosts::ViewerDialog;
-use crate::slides::hosts::SlidesDialog;
-use crate::unlocking::UnlockingCore;
+use crate::hosts::SlidesDialog;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::fonts_ui::FontChoice;
+use typecore_app::fonts_ui::FontsUiCore;
+use typecore_app::hosts::ViewerDialog;
+use typecore_app::unlocking::UnlockingCore;
 
 /// Which question the viewer asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

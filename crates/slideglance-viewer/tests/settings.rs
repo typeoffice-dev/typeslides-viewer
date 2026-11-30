@@ -9,18 +9,26 @@ mod support;
 use std::path::Path;
 
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, Theme, pos2, vec2};
-use slideglance_viewer::AppCore;
-use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
+use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::hosts::HostsCore;
-use slideglance_viewer::opening::OpeningCore;
-use slideglance_viewer::settings::SettingsCore;
-use slideglance_viewer::settings::{Appearance, PdfFolder, Section, Settings, Startup};
-use slideglance_viewer::{Page, Viewer};
+use slideglance_viewer::settings::Settings;
 use support::{deck_in, scratch, viewer_in};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::Page;
+use typecore_app::hosts::HostsCore;
+use typecore_app::opening::OpeningCore;
+use typecore_app::settings::PdfFolder;
+use typecore_app::settings::Section;
+use typecore_app::settings::SettingsCore;
+use typecore_app::settings::Startup;
+use typecore_apphost::appearance::Appearance;
 use typecore_commands::CoreCommand;
 use typecore_l10n::Language;
+use typecore_look::about::AboutInfo;
+use typecore_look::about::License;
+use typecore_look::about::Use;
+use typecore_look::about::UsedBy;
 use typecore_look::widgets::MessageKind;
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -202,7 +210,7 @@ fn an_app_that_gave_no_system_languages_keeps_the_language_it_set() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_language_chosen_while_running_says_the_dialogs_follow_at_the_next_launch() {
-    use slideglance_viewer::keys::VIEWER_SETTINGS_LANGUAGE_RESTART;
+    use typecore_app::keys::VIEWER_SETTINGS_LANGUAGE_RESTART;
     use typecore_look::widgets::BarOutcome;
 
     let mut v = Viewer::default();

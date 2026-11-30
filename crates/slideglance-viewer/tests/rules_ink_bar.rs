@@ -9,13 +9,14 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::{ViewerCommand, ViewerCommands};
-use slideglance_viewer::dispatch::DispatchCore;
-use slideglance_viewer::opening::OpeningCore;
 use slideglance_viewer::resources;
-use slideglance_viewer::settings::{InkColour, PenWidth};
+use slideglance_viewer::settings::InkColour;
+use slideglance_viewer::settings::PenWidth;
 use support::pointer::{drag, line};
 use support::show::{FRAME_SCREEN, point, run, show, viewer};
 use support::{Framed, KITTEST_MARGIN};
+use typecore_app::dispatch::DispatchCore;
+use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Language, Localizer};
 
 fn name_of(command: Command) -> String {

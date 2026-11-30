@@ -36,9 +36,22 @@ use egui::Context;
 
 use crate::font_store::FontStore;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
+use crate::jobs;
+use crate::keys::{
+    VIEWER_REASON_DOWNLOAD, VIEWER_REASON_DOWNLOAD_CORRUPT, VIEWER_REASON_DOWNLOAD_MISSING,
+    VIEWER_REASON_WRITE,
+};
 use typecore_apphost::app_data::Document;
 use typecore_apphost::identity::AppIdentity;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_apphost::jobs::JobControl;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_apphost::jobs::JobEnd;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_apphost::jobs::JobId;
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_apphost::jobs::JobRunner;
+use typecore_l10n::Message;
 
 /// Why a group could not be fetched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -799,3 +812,14 @@ fn fetch_group(
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+
+/// The reason the failure bar gives (viewer.md 「글꼴」 글꼴을 받지 못함).
+#[must_use]
+pub fn fetch_reason(failure: FetchFailure) -> Message {
+    Message::from(match failure {
+        FetchFailure::Missing => VIEWER_REASON_DOWNLOAD_MISSING,
+        FetchFailure::Network => VIEWER_REASON_DOWNLOAD,
+        FetchFailure::Corrupt => VIEWER_REASON_DOWNLOAD_CORRUPT,
+        FetchFailure::Write => VIEWER_REASON_WRITE,
+    })
+}

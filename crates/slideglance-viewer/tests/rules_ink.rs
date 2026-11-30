@@ -4,15 +4,15 @@
 mod support;
 
 use egui::{Key, vec2};
-use slideglance_viewer::AppCore;
 use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::commands::ViewerCommand;
-use slideglance_viewer::dispatch::DispatchCore;
 use support::draw::{WINDOW, drawing, run, traces, until};
 use support::framed;
 use support::pointer::{drag, line};
 use support::show::{key, viewer};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_l10n::Language;
 
 /// Picked ink is the window's for as long as it stands on the slide: going to another slide

@@ -37,14 +37,18 @@ use typecore_package::Unlocking;
 use typecore_panels::shown::Shown;
 use typecore_session::OpenError;
 
+use crate::hosts::SlidesDialog;
 use crate::links::{LinkDialog, link_folder};
-use crate::recent::RecentKind;
-use crate::slides::hosts::SlidesDialog;
-use crate::unlocking::UnlockingCore;
-use crate::unlocking::{LockedFrom, path_name};
 use typecore_app::jobs::wake_window;
+use typecore_app::unlocking::LockedFrom;
+use typecore_app::unlocking::UnlockingCore;
+use typecore_app::unlocking::path_name;
+use typecore_apphost::recent::RecentKind;
 
-use crate::{READ_LIMITS, Viewer, reason, render_language};
+use crate::READ_LIMITS;
+use crate::Viewer;
+use crate::reason;
+use typecore_app::render_language;
 
 /// The viewer's reader of linked presentations.
 pub(crate) type LinkedSessions = LinkedReader<Message>;

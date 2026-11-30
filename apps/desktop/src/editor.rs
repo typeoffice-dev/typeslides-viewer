@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use slideglance_viewer::editor::EditorHost;
+use typecore_app::editor::EditorHost;
 
 /// The editor app's bundle name.
 const EDITOR_APP: &str = "SlideGlance Editor.app";
