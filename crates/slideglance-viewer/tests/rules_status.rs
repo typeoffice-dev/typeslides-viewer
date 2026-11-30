@@ -13,13 +13,14 @@ use egui::{Pos2, Rect, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::InstalledFonts;
-use slideglance_viewer::build_state::writer_message;
+use slideglance_viewer::EDITOR_PROGRAM;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, fonts_with, framed, hold_lock, installed_in, scratch, settle, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::keys::{
     VIEWER_PDF_DONE, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
+use typecore_app::normal::writer_message;
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -102,7 +103,9 @@ fn the_indicators_stand_in_the_tables_order_and_only_while_they_hold() {
         .to_owned();
     let writing = {
         let holder = h.state().viewer.writer().expect("a writer holds the lock");
-        l10n.message(&writer_message(holder)).as_str().to_owned()
+        l10n.message(&writer_message(holder, EDITOR_PROGRAM))
+            .as_str()
+            .to_owned()
     };
     let substituted = l10n
         .text_with(

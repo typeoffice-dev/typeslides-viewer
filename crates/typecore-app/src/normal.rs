@@ -4,7 +4,7 @@
 use crate::App;
 
 use egui::{Response, Ui};
-use typecore_l10n::Args;
+use typecore_l10n::{Args, Message};
 use typecore_look::Icon;
 use typecore_look::form::Form;
 use typecore_look::palette::colors_of;
@@ -13,6 +13,8 @@ use typecore_look::widgets::{Notice, Report, StatusSegment, StatusState, report_
 
 use crate::hosts::StatusPopover;
 use crate::keys;
+use crate::keys::{VIEWER_STATUS_EDITING, VIEWER_STATUS_EDITOR_NAME};
+use typecore_session::Holder;
 
 /// Where the page list stands (viewer.md 「너비 등급과 터치 배치」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,4 +250,16 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         Notice::new(self.l10n.text(texts.no_document_title)).icon(&self.look, Icon::FolderOpen)
     }
+}
+
+/// What the status bar says of `holder`, the program writing the document: 「편집기에서 고치는
+/// 중」 for the product's editor, whose lock files name it `editor_program`, else the program
+/// as its lock file names it.
+#[must_use]
+pub fn writer_message(holder: &Holder, editor_program: &str) -> Message {
+    let args = match holder.program == editor_program {
+        true => Args::new().message("name", Message::from(VIEWER_STATUS_EDITOR_NAME)),
+        false => Args::new().text("name", &holder.program),
+    };
+    Message::new(VIEWER_STATUS_EDITING, args)
 }

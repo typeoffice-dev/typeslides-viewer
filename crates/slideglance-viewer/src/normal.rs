@@ -1,6 +1,6 @@
 //! The presentation's part of `normal`.
 
-use crate::build_state::writer_message;
+use crate::EDITOR_PROGRAM;
 use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE, left_out_of_menus, pinned, shortcut_text,
@@ -51,6 +51,7 @@ use typecore_app::hosts::HostsCore;
 use typecore_app::normal::ListPlace;
 use typecore_app::normal::NotesPlace;
 use typecore_app::normal::Placement;
+use typecore_app::normal::writer_message;
 use typecore_app::refusal::ReadingBar;
 use typecore_app::shell::ShellCore;
 use typecore_canvas::CanvasError;
@@ -487,7 +488,10 @@ impl Viewer {
         cells.push(StatusCell::Errors);
         cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
             if let Some(writer) = self.app.shown().and_then(Shown::writer) {
-                let text = self.app.l10n().message(&writer_message(writer));
+                let text = self
+                    .app
+                    .l10n()
+                    .message(&writer_message(writer, EDITOR_PROGRAM));
                 ui.add(
                     self.indicator(StatusSegment::indicator(self.app.look(), Icon::Edit, text))
                         .state(StatusState::Accent),
