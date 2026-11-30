@@ -11,6 +11,7 @@
 
 pub mod build_errors;
 pub mod changed;
+pub mod comments;
 mod env;
 pub mod find;
 pub mod link_target;

@@ -19,12 +19,13 @@ use slideglance_canvas::CanvasState;
 use typecore_registry::part::PartChanges;
 
 use crate::SlidesShownOf;
-use crate::comments::CommentsPane;
+use crate::comments::DeckComments;
 use crate::find::Find;
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
 use crate::show::ShowState;
 use typecore_panels::changed::ChangedMarks;
+use typecore_panels::comments::{CommentSource, CommentsPane};
 use typecore_panels::find::SearchFailure;
 use typecore_panels::shown::Shown;
 
@@ -108,7 +109,9 @@ impl DeckView {
                 self.slide = i;
             }
         }
-        self.comments.rebuilt(deck, changes);
+        let comments = deck.map(DeckComments);
+        self.comments
+            .rebuilt(comments.as_ref().map(|c| c as &dyn CommentSource), changes);
         let failures = match changed {
             true => self.search_again(Some(shown), changes),
             false => Vec::new(),

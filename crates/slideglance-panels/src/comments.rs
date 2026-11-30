@@ -1,20 +1,18 @@
-//! The comments pane (viewer.md 「메모 창」, D5, 「공용 패널」): the deck's comment threads in slide
-//! order, read only, with their authors, dates, anchored elements, text and replies. A thread pressed shows
-//! its slide and outlines the element it points at for a moment. The threads are read from the
-//! deck's modern comments (`p188`, with their replies and status) and its legacy comments, which
-//! a TSX deck and an imported PPTX alike carry.
+//! The comments of a presentation (viewer.md 「메모 창」, D5, 「공용 패널」): the deck's comment
+//! threads in slide order, read from its modern comments (`p188`, with their replies and status)
+//! and its legacy comments, which a TSX deck and an imported PPTX alike carry; the element a
+//! thread points at; and the comments pane over the shared panels' pane
+//! ([`typecore_panels::comments`]), with the slide places of its cards. A thread pressed shows its
+//! slide and outlines the element it points at for a moment.
 //!
 //! What one edit does through the pane: the build that carries it reads again only the threads of
-//! the slides it changed ([`CommentsPane::rebuilt`] through [`DeckView::rebuilt`]); the other
+//! the slides it changed (`CommentsPane::rebuilt` through [`DeckView::rebuilt`]); the other
 //! slides' threads are kept and renumbered.
 //!
 //! Bound: one thread for each comment of the build shown, read again when a build changes the
 //! slides holding them; the outline is one box, released when its time passes.
 
-use std::collections::BTreeMap;
-use std::mem;
 use std::sync::Arc;
-use std::time::Duration;
 
 use egui::{Context, Theme, Ui};
 use slideglance_canvas::DrawnSlide;
@@ -23,7 +21,7 @@ use slideglance_draw::{NodeKey, Rect};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_model::schema::{p, p188};
 use typecore_canvas::Highlight;
-use typecore_l10n::{Args, DateTime, Localizer, parse_date_time};
+use typecore_l10n::{Args, parse_date_time};
 use typecore_look::tokens::window::COMMENTS_WIDTH;
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 
@@ -33,60 +31,35 @@ use crate::{DeckView, Panel};
 use slideglance_registry::kinds::SLIDE;
 use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
-use typecore_panels::keys::{
-    VIEWER_COMMENTS_AUTHOR_UNKNOWN, VIEWER_COMMENTS_CLOSE, VIEWER_COMMENTS_NEXT,
-    VIEWER_COMMENTS_PANE_NAME, VIEWER_COMMENTS_PREVIOUS, VIEWER_COMMENTS_RESOLVED,
-};
-use typecore_panels::keys::{
-    VIEWER_COMMENTS_CANCEL, VIEWER_COMMENTS_FIELD, VIEWER_COMMENTS_NEW, VIEWER_COMMENTS_POST,
+use typecore_panels::comments::{
+    self, CommentDraft, CommentPlaces, CommentSource, CommentWriter, Note, Thread,
 };
 use typecore_panels::shown::Shown;
-use typecore_panels::widgets::{
-    CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard, element_mark,
-};
-use typecore_registry::part::PartChanges;
-
-/// How long the element a thread points at stays outlined after the thread is pressed, in
-/// seconds of egui's input time.
-pub const FLASH_SECONDS: f64 = 1.5;
-
-/// One comment or reply as the pane shows it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Note {
-    /// Its author's name, `None` when the deck names no author for it.
-    pub author: Option<String>,
-    /// Its author's initials.
-    pub initials: Option<String>,
-    /// When it was written, as the deck writes it.
-    pub date: Option<DateTime>,
-    /// Its text.
-    pub text: String,
-}
-
-/// One comment thread of a slide.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Thread {
-    /// The slide, from 0.
-    pub slide: usize,
-    /// The key of the slide, which a build keeps the thread by.
-    pub key: String,
-    /// The comment opening the thread.
-    pub comment: Note,
-    /// The replies, in the order written.
-    pub replies: Vec<Note>,
-    /// Whether the thread is resolved (or closed): folded and dimmed.
-    pub resolved: bool,
-    /// The `p:cNvPr` id of the element the comment points at, if it points at one.
-    pub element: Option<i64>,
-}
+use typecore_panels::widgets::{CommentsAnswer, element_mark};
+use typecore_registry::part::PartKind;
 
 /// The deck's comment threads, slide by slide, each slide's modern comments before its legacy
 /// ones, each in the order the slide holds them.
 #[must_use]
 pub fn threads(deck: &Deck) -> Vec<Thread> {
-    (0..deck.slides.len())
-        .flat_map(|index| slide_threads(deck, index))
-        .collect()
+    comments::threads(&DeckComments(deck))
+}
+
+/// A deck as the shared pane reads its comment threads: its slides, by their keys.
+pub struct DeckComments<'d>(pub &'d Deck);
+
+impl CommentSource for DeckComments<'_> {
+    fn kind(&self) -> PartKind {
+        SLIDE
+    }
+
+    fn keys(&self) -> Vec<&str> {
+        self.0.slides.iter().map(|s| s.key.as_str()).collect()
+    }
+
+    fn threads_of(&self, page: usize) -> Vec<Thread> {
+        slide_threads(self.0, page)
+    }
 }
 
 /// The comment threads of the slide at `index`, its modern comments before its legacy ones.
@@ -135,7 +108,7 @@ fn modern_thread(deck: &Deck, slide: usize, c: &p188::Comment) -> Thread {
         })
         .collect();
     Thread {
-        slide,
+        page: slide,
         key: deck.slides[slide].key.clone(),
         comment: note(
             c.author_id.as_ref(),
@@ -162,7 +135,7 @@ fn legacy_thread(deck: &Deck, slide: usize, c: &p::Comment) -> Thread {
         .author_id
         .and_then(|id| deck.legacy_authors.iter().find(|a| a.id == Some(id)));
     Thread {
-        slide,
+        page: slide,
         key: deck.slides[slide].key.clone(),
         comment: Note {
             author: author.and_then(|a| a.name.clone()),
@@ -280,97 +253,6 @@ fn find_element(
     None
 }
 
-/// What the comments pane keeps between frames.
-#[derive(Debug, Default)]
-pub struct CommentsPane {
-    /// Whether the pane is open (the status bar's 「메모」 on).
-    pub open: bool,
-    /// The threads of the build shown.
-    pub threads: Vec<Thread>,
-    /// The thread last pressed or stepped to.
-    pub current: Option<usize>,
-    /// The element outlined on its slide, by the slide's key, until this input time.
-    pub flash: Option<(usize, Rect, Option<f64>)>,
-    /// The comment being written, in an app that writes comments.
-    pub draft: Option<CommentDraft>,
-}
-
-/// A comment being written: the slide it goes on, its words so far, and whether its field takes
-/// the keyboard at the next frame.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CommentDraft {
-    pub slide: usize,
-    pub text: String,
-    pub focus: bool,
-}
-
-/// Who writes the comments of an app that writes them: the author a new comment's card names.
-#[derive(Clone, Copy, Debug)]
-pub struct CommentWriter<'a> {
-    pub author: &'a str,
-    pub initials: Option<&'a str>,
-}
-
-impl CommentsPane {
-    /// The box outlined on the slide at `slide`, if any.
-    #[must_use]
-    pub fn flash_on(&self, slide: usize) -> Option<Rect> {
-        self.flash
-            .as_ref()
-            .filter(|(s, _, _)| *s == slide)
-            .map(|(_, r, _)| *r)
-    }
-
-    /// After a build that changed `changes`: the threads of the slides it changed are read again
-    /// from `deck`, the others kept, renumbered to where their slides stand now.
-    pub fn rebuilt(&mut self, deck: Option<&Deck>, changes: &PartChanges) {
-        let Some(deck) = deck else {
-            *self = CommentsPane {
-                open: self.open,
-                draft: self.draft.take(),
-                ..CommentsPane::default()
-            };
-            return;
-        };
-        if changes.all {
-            self.threads = threads(deck);
-        } else if !changes.is_empty() {
-            let mut kept: BTreeMap<String, Vec<Thread>> = BTreeMap::new();
-            for t in mem::take(&mut self.threads) {
-                kept.entry(t.key.clone()).or_default().push(t);
-            }
-            for (index, slide) in deck.slides.iter().enumerate() {
-                match changes.contains(SLIDE, &slide.key) {
-                    true => self.threads.extend(slide_threads(deck, index)),
-                    false => {
-                        self.threads
-                            .extend(kept.remove(&slide.key).into_iter().flatten().map(|mut t| {
-                                t.slide = index;
-                                t
-                            }))
-                    }
-                }
-            }
-        } else {
-            return;
-        }
-        self.current = self.current.filter(|i| *i < self.threads.len());
-        self.flash = None;
-    }
-}
-
-/// The name a note's author is shown by: as the deck writes it, or the line for an author the
-/// deck does not name.
-fn author_name(l10n: &Localizer, note: &Note) -> String {
-    match &note.author {
-        Some(name) => name.clone(),
-        None => l10n
-            .text(VIEWER_COMMENTS_AUTHOR_UNKNOWN)
-            .as_str()
-            .to_owned(),
-    }
-}
-
 /// The comments pane at the right of `layout`, when open and the deck has comments; what was
 /// pressed in it. The app applies the answer: `Close`, `Previous`, `Next` and `Thread` through
 /// the view state ([`DeckView::step_thread`], [`DeckView::show_thread`]).
@@ -410,7 +292,8 @@ pub fn comments_body(
     comments_list(ui, shown, view, env, false, writer)
 }
 
-/// The pane's header (when `header`), its 「이전」 · 「다음」 and the threads' cards.
+/// The pane's header (when `header`), its 「이전」 · 「다음」 and the threads' cards, each placed
+/// on its slide and at the element it points at.
 fn comments_list(
     ui: &mut Ui,
     shown: &Shown,
@@ -421,87 +304,34 @@ fn comments_list(
 ) -> Option<CommentsAnswer> {
     let l10n = env.l10n;
     let deck = shown.built().map(|b| b.deck.as_ref());
-    let cards: Vec<ThreadCard> = view
-        .comments
-        .threads
-        .iter()
-        .map(|t| {
-            let number = t.slide as f64 + 1.0;
-            let element = t.element.and_then(|id| {
-                let slide = deck?.slides.get(t.slide)?;
-                element_key(slide, id).and_then(|(_, name)| name)
-            });
-            let place = match element {
-                Some(name) => l10n.text_with(
-                    VIEWER_SLIDES_LOCATION,
-                    &Args::new().number("number", number).text("name", name),
-                ),
-                None => l10n.text_with(
-                    VIEWER_SLIDES_LOCATION_SLIDE,
-                    &Args::new().number("number", number),
-                ),
-            };
-            let date = |note: &Note| note.date.as_ref().map(|d| l10n.date_time(d));
-            let mut when = date(&t.comment);
-            if t.resolved {
-                when = Some(l10n.text_with(
-                    VIEWER_COMMENTS_RESOLVED,
-                    &Args::new().text(
-                        "date",
-                        when.map(|w| w.as_str().to_owned()).unwrap_or_default(),
-                    ),
-                ));
-            }
-            ThreadCard {
-                author: author_name(l10n, &t.comment),
-                initials: t.comment.initials.clone(),
-                when,
-                place,
-                text: t.comment.text.clone(),
-                replies: t
-                    .replies
-                    .iter()
-                    .map(|r| (author_name(l10n, r), date(r), r.text.clone()))
-                    .collect(),
-                resolved: t.resolved,
-            }
-        })
-        .collect();
-    let current = view.comments.current;
-    let mut list = CommentsList::new(
-        env.look,
-        l10n.text(VIEWER_COMMENTS_PANE_NAME),
-        l10n.text(VIEWER_COMMENTS_CLOSE),
-        [
-            l10n.text(VIEWER_COMMENTS_PREVIOUS),
-            l10n.text(VIEWER_COMMENTS_NEXT),
-        ],
-        &cards,
-        current,
-    );
-    if let Some(writer) = writer {
-        let draft = view.comments.draft.as_mut().map(|d| DraftCard {
-            author: writer.author.to_owned(),
-            initials: writer.initials.map(str::to_owned),
-            place: l10n.text_with(
-                VIEWER_SLIDES_LOCATION_SLIDE,
-                &Args::new().number("number", d.slide as f64 + 1.0),
+    let thread = |t: &Thread| {
+        let number = t.page as f64 + 1.0;
+        let element = t.element.and_then(|id| {
+            let slide = deck?.slides.get(t.page)?;
+            element_key(slide, id).and_then(|(_, name)| name)
+        });
+        match element {
+            Some(name) => l10n.text_with(
+                VIEWER_SLIDES_LOCATION,
+                &Args::new().number("number", number).text("name", name),
             ),
-            text: &mut d.text,
-            field: l10n.text(VIEWER_COMMENTS_FIELD),
-            post: l10n.text(VIEWER_COMMENTS_POST),
-            cancel: l10n.text(VIEWER_COMMENTS_CANCEL),
-            focus: mem::take(&mut d.focus),
-        });
-        list = list.writing(CommentWriting {
-            new_comment: l10n.text(VIEWER_COMMENTS_NEW),
-            draft,
-        });
-    }
-    match header {
-        true => list.show(ui),
-        false => list.headless().show(ui),
-    }
+            None => l10n.text_with(
+                VIEWER_SLIDES_LOCATION_SLIDE,
+                &Args::new().number("number", number),
+            ),
+        }
+    };
+    let page = |slide: usize| {
+        l10n.text_with(
+            VIEWER_SLIDES_LOCATION_SLIDE,
+            &Args::new().number("number", slide as f64 + 1.0),
+        )
+    };
+    let places = CommentPlaces {
+        thread: &thread,
+        page: &page,
+    };
+    comments::comments_list(ui, &mut view.comments, env, header, writer, &places)
 }
 
 impl DeckView {
@@ -509,13 +339,7 @@ impl DeckView {
     /// comment's card at its top, its field taking the keyboard. A comment already being written
     /// keeps its words and moves to `slide`.
     pub fn start_comment(&mut self, slide: usize) {
-        self.comments.open = true;
-        let draft = self
-            .comments
-            .draft
-            .get_or_insert_with(CommentDraft::default);
-        draft.slide = slide;
-        draft.focus = true;
+        self.comments.start(slide);
     }
 
     /// Ends writing the comment (posted or dropped); the words written, if any.
@@ -525,16 +349,9 @@ impl DeckView {
 
     /// Steps to the next thread, or the previous one, and shows it.
     pub fn step_thread(&mut self, shown: &Shown, forward: bool) {
-        let n = self.comments.threads.len();
-        if n == 0 {
-            return;
+        if let Some(i) = self.comments.step(forward) {
+            self.show_thread(shown, i);
         }
-        let i = match (self.comments.current, forward) {
-            (None, _) => 0,
-            (Some(i), true) => (i + 1) % n,
-            (Some(i), false) => (i + n - 1) % n,
-        };
-        self.show_thread(shown, i);
     }
 
     /// Shows the thread `i`: its slide, and the element it points at outlined for a moment.
@@ -543,11 +360,11 @@ impl DeckView {
             return;
         };
         self.comments.current = Some(i);
-        self.slide = thread.slide;
+        self.slide = thread.page;
         self.comments.flash = thread
             .element
-            .and_then(|id| self.element_box(shown, thread.slide, id))
-            .map(|r| (thread.slide, r, None));
+            .and_then(|id| self.element_box(shown, thread.page, id))
+            .map(|r| (thread.page, r, None));
     }
 
     /// The box the element of the slide at `slide` whose `p:cNvPr` id is `id` covers.
@@ -566,17 +383,7 @@ impl DeckView {
     /// passes, asking `ctx` for the frame that does; whether it was let go, which takes its mark
     /// off the slide ([`DeckView::mark`]).
     pub fn follow_flash(&mut self, now: f64, ctx: &Context) -> bool {
-        let Some((_, _, until)) = &mut self.comments.flash else {
-            return false;
-        };
-        let until = *until.get_or_insert(now + FLASH_SECONDS);
-        if now >= until {
-            self.comments.flash = None;
-            true
-        } else {
-            ctx.request_repaint_after(Duration::from_secs_f64(until - now));
-            false
-        }
+        self.comments.follow_flash(now, ctx)
     }
 
     /// Marks on the canvas, in the selection colour of `theme`, the find's hits on the slide
