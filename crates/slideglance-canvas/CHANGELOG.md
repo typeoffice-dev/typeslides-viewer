@@ -59,7 +59,7 @@ breaking change to it. Versions follow the workspace's.
   `SlideCache`.
 - The items every document canvas shares live in the crate `typecore-canvas` and are imported from
   there, not from `slideglance_canvas`: `Surface`, `PageId`, `PageBox`, `Arrangement`, `Zoom`,
-  `ZOOM_STEPS`, `SlideTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,
+  `ZOOM_STEPS`, `PageTransform`, `Highlight`, `HighlightArea`, `MarkSlot`, `OverlayStyle`,
   `HandleShape`, `DragTip`, `TipLabels`, `Handle`, `Side`, `End`, `ROTATION_REACH`, `Drop`, `Mark`,
   `Place`, `LEAVE_REACH`, `SlideLayout`, `Reading`, `CanvasError`, `Pixels`, `PixelsAnswer`, the
   `MAX_PIXEL*` bounds, `Answers`, `Target`, `LINE_REACH` and `hit_rule`. `SlideSurface`,
@@ -77,8 +77,8 @@ breaking change to it. Versions follow the workspace's.
 - `Canvas::new` takes a `SlideSurface` (`SlideSurface::new(&deck)`) in place of the deck: the canvas
   reads the page count and a page's key through `Surface`, and draws the slides of
   `SlideSurface::deck`. `Surface`, `SlideSurface` and `PageId` are new.
-- `SlideTransform::place` and `SlideTransform::clamp_pan` take the pages (`&[PageBox]`) and their
-  `Arrangement` (`Arrangement::Single` for a slide) in place of a size; `SlideTransform::slide_rect`
+- `PageTransform::place` and `PageTransform::clamp_pan` take the pages (`&[PageBox]`) and their
+  `Arrangement` (`Arrangement::Single` for a slide) in place of a size; `PageTransform::slide_rect`
   takes a `PageBox`. `PageBox` converts from `(width, height)`.
 - `CanvasState::invalidate`, `SlideCache::invalidate`, `PlayedCache::invalidate` and
   `NotesCache::invalidate` take the build's `slideglance_registry::part::PartChanges` in place of

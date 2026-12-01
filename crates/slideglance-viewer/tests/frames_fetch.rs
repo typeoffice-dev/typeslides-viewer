@@ -43,8 +43,8 @@ use typecore_app::font_fetch::{FetchFailure, FontTransport};
 use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::hosts::HostsCore;
 use typecore_app::keys::{
-    VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
-    VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD,
+    APP_FONTS_CANCEL, APP_FONTS_CONFIRM_DOWNLOAD_START, APP_FONTS_CONFIRM_START,
+    APP_FONTS_CONFIRM_TITLE, APP_FONTS_DOWNLOAD,
 };
 use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::RefusalCore;
@@ -404,10 +404,7 @@ fn confirm() {
     let mut h = confirm_state(&dir, Language::Korean, WINDOW);
     assert_eq!(h.state().viewer.font_downloads().started(), 0);
     // The bar's 「받기」 and the card's.
-    assert_eq!(
-        h.query_all_by_label(&korean(VIEWER_FONTS_DOWNLOAD)).count(),
-        2
-    );
+    assert_eq!(h.query_all_by_label(&korean(APP_FONTS_DOWNLOAD)).count(), 2);
     h.snapshot("fonts_fetch_confirm");
 }
 
@@ -433,10 +430,10 @@ fn question() {
     let dir = scratch("frame-fetch-question");
     let mut h = question_state(&dir, Language::Korean, WINDOW);
     assert_eq!(h.state().viewer.view(), View::Normal);
-    h.get_by_role_and_label(Role::Dialog, &korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.get_by_role_and_label(Role::Dialog, &korean(APP_FONTS_CONFIRM_TITLE));
     h.snapshot("fonts_fetch_question");
     // 「그대로 시작」 starts the show, the slide that waits standing as a card on its black.
-    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).click();
+    h.get_by_label(&korean(APP_FONTS_CONFIRM_START)).click();
     h.run();
     assert_eq!(h.state().viewer.view(), View::Show);
     // The show starts on the first slide, whose card stands on the show's black.
@@ -497,7 +494,7 @@ fn touch_question((name, _): (&str, (f32, f32))) {
         ),
     };
     let mut h = touch_question_state(&dir, Language::Korean, size);
-    h.get_by_role_and_label(Role::Dialog, &korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.get_by_role_and_label(Role::Dialog, &korean(APP_FONTS_CONFIRM_TITLE));
     // The slides the frame names and the numbers of its list are its example deck's.
     let options = support::board::Options::new().ignore(&[
         "2",
@@ -516,9 +513,9 @@ fn touch_question((name, _): (&str, (f32, f32))) {
     support::board::hold(&mut h, frame, &options);
     h.snapshot(name);
     // The buttons stand one under the next, the primary one on top.
-    let start = h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).rect();
+    let start = h.get_by_label(&korean(APP_FONTS_CONFIRM_START)).rect();
     let fetch = h
-        .get_by_label(&korean(VIEWER_FONTS_CONFIRM_DOWNLOAD_START))
+        .get_by_label(&korean(APP_FONTS_CONFIRM_DOWNLOAD_START))
         .rect();
     assert!(
         fetch.bottom() <= start.top(),
@@ -527,18 +524,18 @@ fn touch_question((name, _): (&str, (f32, f32))) {
     assert_eq!(h.state().viewer.view(), View::Normal);
     // The question closes by its buttons only: a press outside leaves it.
     touch::tap(&mut h, pos2(size.0 / 2.0, 30.0));
-    h.get_by_role_and_label(Role::Dialog, &korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.get_by_role_and_label(Role::Dialog, &korean(APP_FONTS_CONFIRM_TITLE));
 }
 
 #[test]
 fn touch_questions_fit_in_every_language() {
     pseudo::every_language(|language| {
         let title = Localizer::new(language, &resources())
-            .text(VIEWER_FONTS_CONFIRM_TITLE)
+            .text(APP_FONTS_CONFIRM_TITLE)
             .as_str()
             .to_owned();
         let cancel = Localizer::new(language, &resources())
-            .text(VIEWER_FONTS_CANCEL)
+            .text(APP_FONTS_CANCEL)
             .as_str()
             .to_owned();
         for (name, size) in TOUCH_QUESTIONS {

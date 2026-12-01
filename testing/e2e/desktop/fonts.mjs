@@ -75,15 +75,15 @@ export const fontsScenarios = [
       embedUnreadableFace(file, FACE);
       await using(await start(ctx, { args: [file] }), async (app) => {
         await app.until("the PPTX slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
-        const prefix = ctx.t("viewer-status-fonts-substituted", { count: 0 }).replace(/\s*0$/, "");
+        const prefix = ctx.t("app-status-fonts-substituted", { count: 0 }).replace(/\s*0$/, "");
         const indicator = await app.until("「글꼴 대체 n」 in the status bar", () =>
           app.find({ role: "AXButton", contains: prefix }),
         );
         const name = indicator.title || indicator.description;
         ctx.rec.notes.push(`indicator: ${name}`);
         await app.press({ role: "AXButton", name });
-        const reason = ctx.t("viewer-fonts-unread-malformed");
-        const row = ctx.t("viewer-fonts-unread-row", { name: FACE, reason });
+        const reason = ctx.t("app-fonts-unread-malformed");
+        const row = ctx.t("app-fonts-unread-row", { name: FACE, reason });
         await app.until(`the popover's row 「${row}」`, async () => (await app.texts()).some((t) => t.text === row));
         const texts = (await app.texts()).map((t) => t.text);
         for (const heading of [ctx.t("viewer-fonts-substituted-title"), ctx.t("viewer-fonts-unread-title")]) {

@@ -23,7 +23,7 @@ use slideglance_render::boxes::text::SlideText;
 use slideglance_session::SlidesSession;
 use typecore_canvas::{Answers, Target};
 use typecore_canvas::{Dragged, EditState, Editing, Intent, Mode, Overlay, Settled};
-use typecore_canvas::{End, Handle, Side, SlideTransform};
+use typecore_canvas::{End, Handle, PageTransform, Side};
 use typecore_draw::{NodeKey, Point};
 use typecore_model::element::ElementKind;
 use typecore_session::Session;
@@ -40,8 +40,8 @@ fn key(k: &str) -> NodeKey {
     NodeKey::new(k).unwrap()
 }
 
-fn transform() -> SlideTransform {
-    SlideTransform {
+fn transform() -> PageTransform {
+    PageTransform {
         origin: pos2(0.0, 0.0),
         scale: SCALE as f32,
     }

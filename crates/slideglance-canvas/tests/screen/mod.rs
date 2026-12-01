@@ -13,7 +13,7 @@ use image::RgbaImage;
 use slideglance_canvas::{Canvas, CanvasState, DeckFonts, SlideDrawer, slide_layout};
 use slideglance_doc::{DeckModel, ENTRY, read_folder};
 use slideglance_session::SlidesSession;
-use typecore_canvas::{EditState, Mode, SlideLayout, Words, Zoom};
+use typecore_canvas::{EditState, Mode, PageLayout, Words, Zoom};
 use typecore_doc::Files;
 use typecore_font::{AppFonts, DirectorySource};
 use typecore_registry::part::PartChanges;
@@ -48,7 +48,7 @@ pub struct Screen {
     pub session: Session,
     pub fonts: DeckFonts,
     pub canvas: CanvasState,
-    pub layout: Option<SlideLayout>,
+    pub layout: Option<PageLayout>,
     pub index: usize,
     /// The canvas's widget, given the keyboard each frame as a host gives it to the words
     /// edited, so an input method's composition stands rather than being ended.

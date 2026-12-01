@@ -15,7 +15,7 @@
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Canvas`], [`CanvasState`],
 //! [`SlideCache`], [`DrawnSlide`], [`DrawnNotes`], and [`Playing`], with the shared canvas's
 //! `CanvasOutput`, `Mode`, `Highlight`, `HighlightArea`, `Overlay`, `OverlayStyle`,
-//! `HandleShape`, `SlideTransform` and `Zoom` from `typecore_canvas`. Edit mode ends at the
+//! `HandleShape`, `PageTransform` and `Zoom` from `typecore_canvas`. Edit mode ends at the
 //! intents it hands back: turning one into source patches for the session is the host's.
 
 // The drawing threads share a build's deck, and the deck model nests deep enough that the

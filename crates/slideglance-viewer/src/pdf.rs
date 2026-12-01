@@ -21,7 +21,7 @@ use typecore_render::RenderError;
 
 use crate::keys::VIEWER_FONTS_MISSING_TITLE;
 use crate::{Viewer, keys, reason, shown_in_show};
-use typecore_app::keys::VIEWER_PDF_FAILURE;
+use typecore_app::keys::APP_PDF_FAILURE;
 
 /// Why the deck could not be exported.
 #[derive(Debug)]
@@ -231,7 +231,7 @@ impl PdfExportError {
     #[must_use]
     pub fn message(&self) -> Message {
         Message::new(
-            VIEWER_PDF_FAILURE,
+            APP_PDF_FAILURE,
             Args::new().message("reason", self.reason()),
         )
     }

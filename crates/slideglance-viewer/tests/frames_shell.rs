@@ -23,7 +23,7 @@ mod support;
 
 use slideglance_panels::keys::VIEWER_NOTES_PANE_NAME;
 use std::path::Path;
-use typecore_panels::keys::VIEWER_STATUS_LANGUAGE;
+use typecore_panels::keys::PANELS_STATUS_LANGUAGE;
 
 use egui::{
     Event, Key, Modifiers, PointerButton, Rect, Role, Theme, ViewportCommand, ViewportId, pos2,
@@ -40,7 +40,7 @@ use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
-use typecore_app::keys::VIEWER_TITLE_READ_ONLY;
+use typecore_app::keys::APP_TITLE_READ_ONLY;
 use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer};
@@ -592,7 +592,7 @@ fn the_title_bar_names_the_presentation_and_moves_the_window() {
     let title = h.get_by_label("분기 보고");
     assert_eq!(
         title.accesskit_node().description().map(|d| d.to_string()),
-        Some(text(Language::Korean, VIEWER_TITLE_READ_ONLY))
+        Some(text(Language::Korean, APP_TITLE_READ_ONLY))
     );
     let open = text(Language::Korean, VIEWER_COMMAND_OPEN);
     let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, TITLE_BAR_HEIGHT));
@@ -723,7 +723,7 @@ fn the_status_bar_names_the_ui_language_in_itself() {
         let h = harness_in(deck_viewer(&dir), language, WINDOW);
         let name = Localizer::new(language, &resources())
             .text_with(
-                VIEWER_STATUS_LANGUAGE,
+                PANELS_STATUS_LANGUAGE,
                 &Args::new().text("name", language.native_name()),
             )
             .as_str()

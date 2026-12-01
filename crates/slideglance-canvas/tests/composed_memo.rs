@@ -20,7 +20,7 @@ use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::{
-    Answers, Composition, DrawnFor, EditState, PageDrawer, PageDrawing, SlideLayout, Words, Zoom,
+    Answers, Composition, DrawnFor, EditState, PageDrawer, PageDrawing, PageLayout, Words, Zoom,
 };
 use typecore_draw::NodeKey;
 use typecore_font::{AppFonts, ArrivingSource};
@@ -87,7 +87,7 @@ fn asked(options: &RenderOptions<'_>) -> DrawnFor {
 fn composed(
     deck: &Deck,
     index: usize,
-    layout: Option<&SlideLayout>,
+    layout: Option<&PageLayout>,
     options: &RenderOptions<'_>,
     base: &DrawnSlide,
     words: &Words,
@@ -119,7 +119,7 @@ fn composed(
 fn compose_both(
     deck: &Deck,
     index: usize,
-    layout: Option<&SlideLayout>,
+    layout: Option<&PageLayout>,
     (with, without): (&RenderOptions<'_>, &RenderOptions<'_>),
     (base_with, base_without): (&DrawnSlide, &DrawnSlide),
     (key, cell, at): (&NodeKey, Option<(usize, usize)>, TextPos),

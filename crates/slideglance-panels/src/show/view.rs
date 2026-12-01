@@ -1166,7 +1166,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let size = self.canvas.cache().size_ahead(&deck, index);
             let groups = groups.clone();
             self.host
-                .waiting_card(ui, t.slide_rect(size.into()), index, &groups);
+                .waiting_card(ui, t.page_rect(size.into()), index, &groups);
         } else if let (Some(error), Some(t)) = (&out.error, out.transform) {
             let size = self.canvas.cache().size_ahead(&deck, index);
             let title = self.l10n.text_with(
@@ -1178,13 +1178,13 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 self.look,
                 title,
                 reason,
-                t.slide_rect(size.into()),
+                t.page_rect(size.into()),
             ));
         }
         let mut press = pressed_at(ui, &out.response, label.as_str());
         // With a tool on, a press on the slide is the tool's (`super::pen`).
         if main && self.show.is_some() {
-            let slide = out.slide.unwrap_or(place);
+            let slide = out.page.unwrap_or(place);
             self.ink_over(ui, space, fitted, slide);
             if self.tool_takes_presses() {
                 press = None;
@@ -1219,7 +1219,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 .pointer_hover_pos()
                 .filter(|p| out.response.rect.contains(*p));
             let over = pointer.and_then(|p| {
-                let (x, y) = t.to_slide(p);
+                let (x, y) = t.to_page(p);
                 rest.element_at(x, y).cloned()
             });
             let double = ui
@@ -1238,7 +1238,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 .pointer_interact_pos()
                 .filter(|p| out.response.rect.contains(*p))
                 .and_then(|p| {
-                    let (x, y) = t.to_slide(p);
+                    let (x, y) = t.to_page(p);
                     rest.element_at(x, y).cloned()
                 });
             if let (Some(key), Some(show)) = (held, self.show.as_mut())
@@ -1263,7 +1263,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 .pointer_hover_pos()
                 .filter(|p| out.response.rect.contains(*p))
                 .and_then(|p| {
-                    let (x, y) = t.to_slide(p);
+                    let (x, y) = t.to_page(p);
                     self.show.as_mut().and_then(|s| s.links.at(&rest, x, y))
                 }),
             false => None,
@@ -1301,7 +1301,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // The press is sensed over the canvas, so the element under it is read here, off the
         // slide at rest where the canvas placed it.
         let at = press?;
-        let (x, y) = t.to_slide(at);
+        let (x, y) = t.to_page(at);
         Some(rest.element_at(x, y).cloned())
     }
 

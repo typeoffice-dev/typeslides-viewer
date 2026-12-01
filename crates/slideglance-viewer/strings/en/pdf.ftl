@@ -18,8 +18,8 @@ viewer-pdf-hint = { $count ->
 viewer-pdf-cancel = Cancel
 viewer-pdf-variant = Exports the document variant you view ({ $names }).
 viewer-pdf-installed = { $count ->
-        [one] Slide { $slides } was
-       *[other] Slides { $slides } were
+        [one] Slide { $pages } was
+       *[other] Slides { $pages } were
     } laid out with a font installed on this computer ({ $name }). Opened on another computer, the layout may differ.
 viewer-pdf-run = Export
 

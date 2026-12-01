@@ -16,8 +16,8 @@ use egui::{Context, Id, Pos2, Rect, ViewportCommand};
 use slideglance_model::deck::Deck;
 use slideglance_playback::{CaptionTrack, Cues, MediaSource, PlayerCommand, SlideTimeline};
 pub use slideglance_playback::{MediaKind, MediaState, PlayerId};
-use typecore_canvas::SlideTransform;
-use typecore_draw::Rect as SlideRect;
+use typecore_canvas::PageTransform;
+use typecore_draw::Rect as PageRect;
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;
@@ -131,16 +131,12 @@ pub trait MediaHost: Send + Sync {
 /// Where the shape `spid` of a slide drawn through `transform` stands on the screen, from the
 /// box it rests in (`timeline`'s targets).
 #[must_use]
-pub fn shape_rect(
-    timeline: &SlideTimeline,
-    transform: &SlideTransform,
-    spid: &str,
-) -> Option<Rect> {
+pub fn shape_rect(timeline: &SlideTimeline, transform: &PageTransform, spid: &str) -> Option<Rect> {
     let rest = timeline.targets().get(spid)?.rest;
     if rest.w <= 0.0 || rest.h <= 0.0 {
         return None;
     }
-    let r = SlideRect::new(
+    let r = PageRect::new(
         rest.cx - rest.w / 2.0,
         rest.cy - rest.h / 2.0,
         rest.w,

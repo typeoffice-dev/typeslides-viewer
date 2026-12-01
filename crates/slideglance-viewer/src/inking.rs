@@ -19,7 +19,7 @@ use slideglance_session::SlidesSession;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SlidesThread;
 use slideglance_session::{InkSaved, SlidesError};
-use typecore_canvas::SlideTransform;
+use typecore_canvas::PageTransform;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use typecore_model::ink::{InkPoint, InkRasterOp, InkTrace};
@@ -590,7 +590,7 @@ impl Viewer {
     /// drag takes away the part of the strokes it passes over (viewer.md 「잉크 편집」). The
     /// place over the slide takes presses only where they reach ink, so a press elsewhere
     /// selects elements and words as before.
-    pub(crate) fn normal_ink(&mut self, ui: &mut Ui, canvas: &Response, t: SlideTransform) {
+    pub(crate) fn normal_ink(&mut self, ui: &mut Ui, canvas: &Response, t: PageTransform) {
         let Some(deck) = self.deck_arc() else {
             return;
         };

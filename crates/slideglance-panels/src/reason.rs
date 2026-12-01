@@ -15,8 +15,8 @@ use typecore_doc::DocError;
 use typecore_l10n::Message;
 // The shared module holds functions of the same names, which these give the presentation's words.
 use typecore_panels::keys::{
-    VIEWER_REASON_ENCRYPTED, VIEWER_REASON_NEEDS_REPAIR, VIEWER_REASON_READ_FAILED,
-    VIEWER_REASON_UNKNOWN,
+    PANELS_REASON_ENCRYPTED, PANELS_REASON_NEEDS_REPAIR, PANELS_REASON_READ_FAILED,
+    PANELS_REASON_UNKNOWN,
 };
 use typecore_panels::reason as shared;
 use typecore_panels::reason::{ProductReasons, ReasonTexts};
@@ -49,10 +49,10 @@ impl ProductReasons for SlidesReasons {
             Some(DeckError::Disassemble(e)) => disassemble_error(e),
             Some(DeckError::Layout(_)) => Message::from(keys::VIEWER_REASON_LAYOUT),
             // A clipboard package is not read by a show or an open.
-            Some(DeckError::Clip(_)) => Message::from(VIEWER_REASON_UNKNOWN),
+            Some(DeckError::Clip(_)) => Message::from(PANELS_REASON_UNKNOWN),
             Some(DeckError::Merge(e)) => merge_error(e),
             // Every error of a presentation's build is the deck's.
-            None => Message::from(VIEWER_REASON_UNKNOWN),
+            None => Message::from(PANELS_REASON_UNKNOWN),
         }
     }
 }
@@ -101,11 +101,11 @@ pub fn merge_error(error: &MergeError) -> Message {
 pub fn pptx_error(error: &PptxError) -> Message {
     match error {
         PptxError::Zip(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
-        PptxError::Io(_) => Message::from(VIEWER_REASON_READ_FAILED),
-        PptxError::Encrypted => Message::from(VIEWER_REASON_ENCRYPTED),
+        PptxError::Io(_) => Message::from(PANELS_REASON_READ_FAILED),
+        PptxError::Encrypted => Message::from(PANELS_REASON_ENCRYPTED),
         PptxError::Encryption(e) => shared::crypto_error(e),
         PptxError::OldFormat => Message::from(keys::VIEWER_REASON_OLD_FORMAT),
-        PptxError::NeedsRepair(_) => Message::from(VIEWER_REASON_NEEDS_REPAIR),
+        PptxError::NeedsRepair(_) => Message::from(PANELS_REASON_NEEDS_REPAIR),
         PptxError::Limit(limit) => shared::limit_exceeded(limit, &REASON_TEXTS),
     }
 }

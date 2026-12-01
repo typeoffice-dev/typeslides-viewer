@@ -2,8 +2,8 @@
 
 ## A list of slides, in the popovers and the confirmations
 viewer-fonts-slides = { $count ->
-        [one] Slide { $slides }
-       *[other] Slides { $slides }
+        [one] Slide { $pages }
+       *[other] Slides { $pages }
     }
 
 ## Fonts neither the presentation nor the app holds
@@ -23,26 +23,26 @@ viewer-fonts-unread-not-enabled = Not used, because the presentation was saved w
 
 ## Font sets the presentation needs and the app has not downloaded
 viewer-fonts-download-message = { $count ->
-        [one] This presentation's slide { $slides } needs the { $set ->
+        [one] This presentation's slide { $pages } needs the { $set ->
    *[other] { $name }
 } set ({ $size } MB). Downloaded from { $place }.
-       *[other] This presentation's slides { $slides } need the { $set ->
+       *[other] This presentation's slides { $pages } need the { $set ->
    *[other] { $name }
 } set ({ $size } MB). Downloaded from { $place }.
     }
 
 ## Before a show or a PDF starts with sets still missing
 viewer-fonts-confirm-message = { $count ->
-        [one] Slide { $slides } needs the { $set ->
+        [one] Slide { $pages } needs the { $set ->
    *[other] { $name }
 } set ({ $size } MB). Downloaded from { $place }.
-       *[other] Slides { $slides } need the { $set ->
+       *[other] Slides { $pages } need the { $set ->
    *[other] { $name }
 } set ({ $size } MB). Downloaded from { $place }.
     }
 
 ## The list of font sets in Settings
-viewer-fonts-installed-row = { $name } · { $slides }
+viewer-fonts-installed-row = { $name } · { $pages }
 viewer-fonts-missing-title = Slide { $number } was not drawn because its font is missing
     .hint = Slide { $number } is drawn once you download the { $set ->
    *[other] { $name }

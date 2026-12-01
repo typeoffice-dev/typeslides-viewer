@@ -442,7 +442,7 @@ pub(crate) fn draw_slide(
     index: usize,
     options: &RenderOptions<'_>,
 ) -> Result<DrawnSlide, CanvasError> {
-    let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
+    let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
     let options = RenderOptions {
         text_geometry: true,
         ..*options

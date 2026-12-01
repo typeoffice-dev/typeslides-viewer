@@ -85,9 +85,9 @@ export const pdfScenarios = [
         const saved = `${DECK_NAME}.pdf`;
         await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, saved);
         await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });
-        const done = ctx.t("viewer-pdf-done", { file: saved, folder: basename(folder) });
+        const done = ctx.t("app-pdf-done", { file: saved, folder: basename(folder) });
         await app.waitFor({ role: "AXStaticText", value: done }, `「${done}」`, 60000);
-        for (const key of ["viewer-pdf-reveal", "viewer-pdf-open"]) {
+        for (const key of ["app-pdf-reveal", "app-pdf-open"]) {
           await app.waitFor({ role: "AXButton", name: ctx.t(key) }, `the bar's 「${ctx.t(key)}」`);
         }
         const file = join(folder, saved);
@@ -142,9 +142,9 @@ export const pdfScenarios = [
           await openDialog(ctx, app, gives[1][1], gives[1][0]);
           await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, "막힌.pdf");
           await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });
-          const failed = ctx.t("viewer-pdf-failure", { reason: ctx.t("viewer-pdf-cause-write-denied") });
+          const failed = ctx.t("app-pdf-failure", { reason: ctx.t("app-pdf-cause-write-denied") });
           await app.waitFor({ role: "AXStaticText", value: failed }, `「${failed}」`, 60000);
-          await app.waitFor({ role: "AXButton", name: ctx.t("viewer-pdf-retry") });
+          await app.waitFor({ role: "AXButton", name: ctx.t("app-pdf-retry") });
           check(JSON.stringify(readdirSync(folder).sort()) === JSON.stringify(listed), "the failed export left a file");
           await settle();
           shot = await app.capture(join(ctx.evidence, "desktop-pdf-failed.png"));
@@ -157,8 +157,8 @@ export const pdfScenarios = [
         } finally {
           chmodSync(folder, 0o755);
         }
-        await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-retry") });
-        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-pdf-done", { file: "막힌.pdf", folder: basename(folder) }) }, "the bar after 「다시 시도」", 60000);
+        await app.press({ role: "AXButton", name: ctx.t("app-pdf-retry") });
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("app-pdf-done", { file: "막힌.pdf", folder: basename(folder) }) }, "the bar after 「다시 시도」", 60000);
         check(pages(join(folder, "막힌.pdf")) === 4, "「다시 시도」 wrote another PDF than the settings asked");
       });
     },
@@ -181,7 +181,7 @@ export const pdfScenarios = [
         // The view answers while it exports: the next slide.
         await app.key(125);
         await waitPosition(ctx, app, 2, "the next slide during the export");
-        const doneHead = ctx.t("viewer-pdf-done", { file: "feature-deck.pdf", folder: basename(folder) });
+        const doneHead = ctx.t("app-pdf-done", { file: "feature-deck.pdf", folder: basename(folder) });
         await app.waitFor({ role: "AXStaticText", value: doneHead }, "the export's bar", 300000);
         check(readFileSync(join(folder, "feature-deck.pdf")).subarray(0, 5).toString() === "%PDF-", "no PDF saved");
       });
@@ -206,9 +206,9 @@ export const pdfScenarios = [
         await app.press({ role: "AXButton", name: label(ctx, "export-pdf") });
         await app.waitFor({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") });
         await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });
-        const head = ctx.t("viewer-pdf-done-partly", { file: `${DECK_NAME}.pdf`, folder: basename(folder), reason: "" }).trim();
+        const head = ctx.t("app-pdf-done-partly", { file: `${DECK_NAME}.pdf`, folder: basename(folder), reason: "" }).trim();
         const bar = await app.waitFor({ role: "AXStaticText", contains: head }, "the bar of a PDF saved with a part left out", 60000);
-        const outlines = ctx.t("viewer-pdf-left-out-text", { pages: "" }).trim();
+        const outlines = ctx.t("app-pdf-left-out-text", { pages: "" }).trim();
         check(bar.value.includes(outlines), `the bar 「${bar.value}」 does not name the text drawn as outlines`);
         ctx.rec.notes.push(`the bar: 「${bar.value}」`);
         await settle();

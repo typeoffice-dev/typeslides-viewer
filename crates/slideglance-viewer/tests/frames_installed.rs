@@ -27,7 +27,7 @@ use support::{common, fonts_with, installed_in, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::Page;
 use typecore_app::hosts::StatusPopover;
-use typecore_app::keys::{VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_STATUS_FONTS_INSTALLED};
+use typecore_app::keys::{APP_FONTS_INSTALLED_TURN_OFF, APP_STATUS_FONTS_INSTALLED};
 use typecore_app::opening::OpeningCore;
 use typecore_app::settings::Section;
 use typecore_l10n::{Args, Language, Localizer};
@@ -85,7 +85,7 @@ fn harness_in(mut viewer: Viewer, language: Language, size: (f32, f32)) -> Harne
 fn indicator(language: Language, count: usize) -> String {
     Localizer::new(language, &resources())
         .text_with(
-            VIEWER_STATUS_FONTS_INSTALLED,
+            APP_STATUS_FONTS_INSTALLED,
             &Args::new().number("count", count as f64),
         )
         .as_str()
@@ -111,7 +111,7 @@ fn installed() {
     let report = h.state().viewer.font_report().clone();
     assert_eq!(report.installed.len(), 1, "{report:?}");
     assert_eq!(report.installed[0].requested, DECK_FACE);
-    assert!(report.installed[0].slides.contains(&0), "{report:?}");
+    assert!(report.installed[0].pages.contains(&0), "{report:?}");
     // The face installed is the deck's own family: nothing was drawn in another face.
     assert_eq!(report.count(), 0, "{report:?}");
     press(&mut h, &indicator(Language::Korean, 1));
@@ -133,7 +133,7 @@ fn turn_off_opens_the_font_settings() {
     );
     press(&mut h, &indicator(Language::Korean, 1));
     let l10n = Localizer::new(Language::Korean, &resources());
-    h.get_by_label(l10n.text(VIEWER_FONTS_INSTALLED_TURN_OFF).as_str())
+    h.get_by_label(l10n.text(APP_FONTS_INSTALLED_TURN_OFF).as_str())
         .click();
     h.run();
     assert_eq!(h.state().viewer.status_popover(), None);

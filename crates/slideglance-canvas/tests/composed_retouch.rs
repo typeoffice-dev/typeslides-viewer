@@ -16,7 +16,7 @@ use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::{PageDrawing, Retouched, Zoom};
 use typecore_doc::Files;
-use typecore_draw::{Alpha, ImageData, Item, NodeKey, Rect as SlideRect};
+use typecore_draw::{Alpha, ImageData, Item, NodeKey, Rect as PageRect};
 use typecore_image::corrections::{Corrections, correct_file, encode_png};
 use typecore_session::Session;
 
@@ -95,7 +95,7 @@ fn picture_key(drawn: &DrawnSlide) -> NodeKey {
 }
 
 /// The source rectangle of the first picture under the group keyed `key`.
-fn source_of(items: &[Item], key: &str, inside: bool) -> Option<SlideRect> {
+fn source_of(items: &[Item], key: &str, inside: bool) -> Option<PageRect> {
     items.iter().find_map(|item| match item {
         Item::Group(g) => {
             let here = inside || g.key.as_ref().is_some_and(|k| k.as_str() == key);

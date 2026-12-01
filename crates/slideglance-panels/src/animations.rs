@@ -13,7 +13,7 @@ use egui::{Pos2, Rect};
 use slideglance_model::deck::Slide;
 use slideglance_model::effects::{EffectClass, EffectRow, EffectStart, effect_rows};
 use slideglance_registry::effect_presets;
-use typecore_canvas::SlideTransform;
+use typecore_canvas::PageTransform;
 use typecore_draw::NodeKey;
 use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_registry::Source;
@@ -180,7 +180,7 @@ pub fn animation_tags(
     view: &DeckView,
     slide: &Slide,
     effects: &[SlideEffect],
-    t: &SlideTransform,
+    t: &PageTransform,
     l10n: &Localizer,
 ) -> Vec<PlacedTag> {
     let Some(drawn) = view.canvas.cache().kept(&slide.key, view.slide) else {

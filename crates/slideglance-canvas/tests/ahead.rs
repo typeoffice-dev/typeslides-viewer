@@ -68,7 +68,7 @@ fn ahead_harness(mut s: State) -> Harness<'static, (State, Seen)> {
                 seen.drawn_in_frame = s.canvas.cache().work().drawn - before;
                 seen.waiting = out.waiting;
                 let size = s.canvas.cache().size_ahead(deck, s.index);
-                seen.slide = out.transform.map(|t| t.slide_rect(size.into()));
+                seen.slide = out.transform.map(|t| t.page_rect(size.into()));
                 seen.space = Some(out.response.rect);
                 s.canvas.cache_mut().pump(ui.ctx(), deck, &options, true);
             },

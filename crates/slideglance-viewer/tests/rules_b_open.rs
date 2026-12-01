@@ -14,7 +14,7 @@ use slideglance_viewer::Viewer;
 use support::{deck_in, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::hosts::HostsCore;
-use typecore_app::keys::VIEWER_REFRESH_UPDATED;
+use typecore_app::keys::APP_REFRESH_UPDATED;
 use typecore_app::opening::OpeningCore;
 
 fn frame(ctx: &Context, v: &mut Viewer) {
@@ -53,15 +53,14 @@ fn the_notice_of_a_change_taken_stands_three_seconds() {
     std::fs::write(&file, text.replace("Quarterly report", "Annual report")).unwrap();
     frames_until(&ctx, &mut v, |v| v.refresh_updated());
     let bar = v.bar().expect("the information bar");
-    assert_eq!(bar.message.key, VIEWER_REFRESH_UPDATED);
+    assert_eq!(bar.message.key, APP_REFRESH_UPDATED);
     let now = Instant::now();
     v.logic_at(&ctx, now + Duration::from_millis(2500));
     assert!(v.refresh_updated(), "still there before the three seconds");
     v.logic_at(&ctx, now + Duration::from_millis(3500));
     assert!(!v.refresh_updated(), "gone after them");
     assert!(
-        v.bar()
-            .is_none_or(|b| b.message.key != VIEWER_REFRESH_UPDATED),
+        v.bar().is_none_or(|b| b.message.key != APP_REFRESH_UPDATED),
         "and the bar goes with it"
     );
 }
@@ -126,7 +125,7 @@ mod repair {
         let dir = scratch("rules-b-repair-again");
         let (mut h, file) = asked(&dir);
         let before = std::fs::read(&file).unwrap();
-        press(&mut h, keys::VIEWER_REPAIR_CANCEL);
+        press(&mut h, keys::PANELS_REPAIR_CANCEL);
         assert_eq!(
             std::fs::read(&file).unwrap(),
             before,
@@ -134,7 +133,7 @@ mod repair {
         );
         let (mut h, file) = asked(&scratch("rules-b-repair-again-2"));
         let before = std::fs::read(&file).unwrap();
-        press(&mut h, keys::VIEWER_REPAIR_DO);
+        press(&mut h, keys::PANELS_REPAIR_DO);
         assert_eq!(std::fs::read(&file).unwrap(), before, "repaired: unchanged");
         assert_eq!(support::slides(&h.state().viewer), 3);
     }

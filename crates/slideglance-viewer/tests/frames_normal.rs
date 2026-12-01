@@ -16,8 +16,8 @@ mod support;
 
 use slideglance_panels::keys::{VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
 use std::path::Path;
-use typecore_panels::keys::VIEWER_COMMENTS_PANE_NAME;
-use typecore_panels::keys::VIEWER_FIND_RESULTS_NAME;
+use typecore_panels::keys::PANELS_COMMENTS_PANE_NAME;
+use typecore_panels::keys::PANELS_FIND_RESULTS_NAME;
 
 use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
@@ -148,7 +148,7 @@ fn zoomed_slide_has_scroll_bars() {
 #[test]
 fn find_lists_its_results_and_a_row_shows_its_hit() {
     let mut h = frame("normal_find");
-    h.get_by_role_and_label(Role::List, &text(VIEWER_FIND_RESULTS_NAME));
+    h.get_by_role_and_label(Role::List, &text(PANELS_FIND_RESULTS_NAME));
     h.snapshot("normal_find");
     let rows: Vec<String> = h
         .get_all_by_role(Role::ListItem)
@@ -165,7 +165,7 @@ fn find_lists_its_results_and_a_row_shows_its_hit() {
 fn find_without_a_result() {
     let mut h = frame("normal_find_none");
     assert!(h.state().viewer.hits().0.is_empty());
-    assert!(h.query_by_label(&text(VIEWER_FIND_RESULTS_NAME)).is_none());
+    assert!(h.query_by_label(&text(PANELS_FIND_RESULTS_NAME)).is_none());
     h.snapshot("normal_find_none");
 }
 
@@ -173,7 +173,7 @@ fn find_without_a_result() {
 fn comments_pane_shows_the_threads() {
     let mut h = frame("normal_comments");
     assert!(
-        h.query_all_by_label(&text(VIEWER_COMMENTS_PANE_NAME))
+        h.query_all_by_label(&text(PANELS_COMMENTS_PANE_NAME))
             .count()
             >= 2,
         "the pane's title beside the status bar's 「메모」"

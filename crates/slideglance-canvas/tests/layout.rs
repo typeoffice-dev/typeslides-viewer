@@ -22,7 +22,7 @@ use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::Answers;
 use typecore_canvas::{EditState, Flip, Intent, Mode, Overlay};
-use typecore_canvas::{Place, SlideLayout, SlideTransform};
+use typecore_canvas::{PageLayout, PageTransform, Place};
 use typecore_draw::NodeKey;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
@@ -37,10 +37,10 @@ struct State {
     index: usize,
     session: Session,
     fonts: DeckFonts,
-    layout: SlideLayout,
+    layout: PageLayout,
     canvas: CanvasState,
     intents: Vec<Intent>,
-    transform: Option<SlideTransform>,
+    transform: Option<PageTransform>,
     overlay: Overlay,
 }
 

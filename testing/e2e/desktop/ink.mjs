@@ -117,7 +117,7 @@ async function endTheShow(app, prompt, evidence, ctx) {
     } catch (e) {
       // The key is given again only while the show is still up: once the normal view is back, the
       // question was not asked (or was answered by the key), and another Esc cannot bring it.
-      const ended = await app.find({ role: "AXSlider", name: ctx.t("viewer-zoom-slider") });
+      const ended = await app.find({ role: "AXSlider", name: ctx.t("panels-zoom-slider") });
       if (evidence) await app.capture(join(evidence, "no-keep-prompt.png")).catch(() => undefined);
       if (ended) throw new StepError("the show ended without asking whether to keep the ink");
       if (tries >= 4) throw e;
@@ -414,7 +414,7 @@ export const inkScenarios = [
           await openSettings(ctx, app, "viewer-settings-section-show");
           await pick(app, ctx.t("viewer-settings-bar-size"), ctx.t("viewer-settings-bar-size-large"));
           await app.capture(join(evidence, "bar-size-setting.png"));
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           const w = await showFromStart(ctx, app);
           const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
           await stir(app, centre);

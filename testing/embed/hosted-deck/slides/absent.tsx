@@ -1,4 +1,4 @@
-// slideglance: imported
+// typecore: imported
 import { Box, Shape, Slide } from "@slideglance/components";
 
 // One line of text in the family "Nonesuch Display", which only a host's font index may carry.

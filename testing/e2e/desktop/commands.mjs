@@ -9,7 +9,7 @@ import { DECK_NAME, KEY_CODES, check, chords, command, label, menu, position, se
 
 /// What the window shows: the page over the view, else the view.
 async function shown(ctx, app) {
-  if (await app.find({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-general") })) return "settings";
+  if (await app.find({ role: "AXRadioButton", name: ctx.t("app-settings-section-general") })) return "settings";
   if (await app.find({ role: "AXStaticText", value: label(ctx, "shortcuts") })) return "shortcuts";
   if (await app.find({ role: "AXButton", name: ctx.ko.get("viewer-command-shortcuts.tips") })) return "Presenter";
   if (await app.find({ role: "AXButton", name: label(ctx, "end-show") })) return "Reading";
@@ -17,7 +17,7 @@ async function shown(ctx, app) {
   const screens = await app.driver.ask({ op: "screens" });
   const [, , width, height] = w.frame;
   if (screens.screens.some((s) => s.frame[2] === width && s.frame[3] === height)) return "Show";
-  if (await app.find({ role: "AXSlider", name: ctx.t("viewer-zoom-slider") })) return "Normal";
+  if (await app.find({ role: "AXSlider", name: ctx.t("panels-zoom-slider") })) return "Normal";
   if (await app.find({ role: "AXButton", name: label(ctx, "open") })) return "Sorter";
   return "unknown";
 }
@@ -49,7 +49,7 @@ export async function escapeTo(ctx, app, want, what) {
 
 /// The zoom the status bar shows, in percent.
 export async function zoom(ctx, app) {
-  const node = await app.find({ role: "AXSlider", name: ctx.t("viewer-zoom-slider") });
+  const node = await app.find({ role: "AXSlider", name: ctx.t("panels-zoom-slider") });
   return node ? Number(node.value.replace(/[^0-9]/g, "")) : null;
 }
 
@@ -318,13 +318,13 @@ export const commandScenarios = [
         for (const entry of entries(ctx, "settings")) {
           await entry.give(app);
           await waitShown(ctx, app, "settings", `settings after ${entry.how}`);
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           await waitShown(ctx, app, "Normal", "the normal view after 「돌아가기」");
         }
         for (const entry of entries(ctx, "about")) {
           await entry.give(app);
           await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-about-version", {}).split("{")[0] }, `the version after ${entry.how}`);
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           await waitShown(ctx, app, "Normal");
         }
         for (const entry of entries(ctx, "shortcuts")) {
@@ -459,7 +459,7 @@ export const commandScenarios = [
         });
         await app.key(KEY_CODES.Escape);
         await waitShown(ctx, app, "Normal", "the normal view after Esc");
-        const back = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        const back = ctx.t("app-window-title-open", { name: DECK_NAME });
         check((await title(app)) === back, `the window title is ${await title(app)} after Esc, not ${back}`);
       });
     },

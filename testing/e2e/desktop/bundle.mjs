@@ -120,7 +120,7 @@ export const bundleScenarios = [
         ctx.rec.notes.push(`menu bar: ${JSON.stringify(names)}`);
         check(names.includes(BUNDLE_NAME), `the menu bar reads ${JSON.stringify(names)}, no 「${BUNDLE_NAME}」`);
         await menu(running, ctx.t("viewer-command-settings.menu"));
-        await running.waitFor({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-about") }, "the settings page opened by 「설정…」");
+        await running.waitFor({ role: "AXRadioButton", name: ctx.t("app-settings-section-about") }, "the settings page opened by 「설정…」");
         await menu(running, ctx.t("viewer-command-about"));
         const version = await running.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-about-version").split("{")[0] }, "the about page opened by 「정보」");
         check(version.value.includes(workspace), `the about page shows ${version.value}, the workspace is ${workspace}`);

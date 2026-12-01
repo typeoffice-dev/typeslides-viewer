@@ -149,13 +149,13 @@ fn args_for(key: Key, variables: &[String], number: f64) -> Args {
                 args = args.message(name, Message::from(DATE_YESTERDAY));
             }
             Some(Fill::Reason) => {
-                args = args.message(name, Message::from(keys::VIEWER_REASON_UNKNOWN));
+                args = args.message(name, Message::from(keys::PANELS_REASON_UNKNOWN));
             }
             Some(Fill::Place) => {
                 args = args.message(
                     name,
                     Message::new(
-                        Key::message("viewer-fonts-place-address"),
+                        Key::message("app-fonts-place-address"),
                         Args::new().text("address", ADDRESS),
                     ),
                 );
@@ -176,12 +176,12 @@ fn args_for(key: Key, variables: &[String], number: f64) -> Args {
 /// The Noto CJK Japanese Gothic folder as the sentences name its place.
 fn github_place() -> Message {
     Message::new(
-        Key::message("viewer-fonts-place-more"),
+        Key::message("app-fonts-place-more"),
         Args::new()
             .message(
                 "first",
                 Message::new(
-                    Key::message("viewer-fonts-place-github"),
+                    Key::message("app-fonts-place-github"),
                     Args::new()
                         .text("repo", "notofonts/noto-cjk")
                         .text(
@@ -197,12 +197,12 @@ fn github_place() -> Message {
 /// The Noto CJK repository as the sentences name it when the address stands on its own line.
 fn github_repo_place() -> Message {
     Message::new(
-        Key::message("viewer-fonts-place-more"),
+        Key::message("app-fonts-place-more"),
         Args::new()
             .message(
                 "first",
                 Message::new(
-                    Key::message("viewer-fonts-place-repo"),
+                    Key::message("app-fonts-place-repo"),
                     Args::new().text("repo", "notofonts/noto-cjk"),
                 ),
             )
@@ -399,7 +399,7 @@ fn the_particle_checks_refuse_what_they_guard() {
 #[test]
 fn the_korean_messages_read_as_viewer_md_quotes_them() {
     let loc = localizer(Language::Korean);
-    let reason = || Message::from(keys::VIEWER_REASON_UNKNOWN);
+    let reason = || Message::from(keys::PANELS_REASON_UNKNOWN);
     let table: Vec<(Message, &str)> = vec![
         (
             Message::new(
@@ -483,7 +483,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-fonts-downloading-message"),
+                Key::message("app-fonts-downloading-message"),
                 Args::new()
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
@@ -495,7 +495,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-fonts-failed-message"),
+                Key::message("app-fonts-failed-message"),
                 Args::new()
                     .text("name", "중국어 간체 명조")
                     .text("set", "serif-sc")
@@ -503,7 +503,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .message(
                         "place",
                         Message::new(
-                            Key::message("viewer-fonts-place-mirror"),
+                            Key::message("app-fonts-place-mirror"),
                             Args::new().text("address", "https://fonts.example.org/set/"),
                         ),
                     )
@@ -513,13 +513,13 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-fonts-place-page"),
+                Key::message("app-fonts-place-page"),
                 Args::new().text("address", "https://viewer.example.org/fonts/"),
             ),
             "이 페이지의 서버(https://viewer.example.org/fonts/)",
         ),
         (
-            Message::new(Key::message("viewer-fonts-place-page-bare"), Args::new()),
+            Message::new(Key::message("app-fonts-place-page-bare"), Args::new()),
             "이 페이지의 서버",
         ),
         (
@@ -528,7 +528,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                 Args::new().message(
                     "place",
                     Message::new(
-                        Key::message("viewer-fonts-place-page"),
+                        Key::message("app-fonts-place-page"),
                         Args::new().text("address", "https://viewer.example.org/fonts/"),
                     ),
                 ),
@@ -537,11 +537,11 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::attribute("viewer-settings-font-source", "mirror"),
+                Key::attribute("app-settings-font-source", "mirror"),
                 Args::new().message(
                     "place",
                     Message::new(
-                        Key::message("viewer-fonts-place-mirror"),
+                        Key::message("app-fonts-place-mirror"),
                         Args::new().text("address", "https://fonts.example.org/set/"),
                     ),
                 ),
@@ -557,7 +557,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-done"),
+                Key::message("app-pdf-done"),
                 Args::new()
                     .text("file", "분기 보고.pdf")
                     .text("folder", "문서"),
@@ -672,35 +672,35 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-progress"),
+                Key::message("app-pdf-progress"),
                 Args::new().number("done", 2.0).number("total", 4.0),
             ),
             "PDF로 내보내는 중 · 2/4",
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-left-out-text"),
+                Key::message("app-pdf-left-out-text"),
                 Args::new().text("pages", "3쪽 · 5쪽"),
             ),
             "3쪽 · 5쪽의 일부 글자는 윤곽선으로만 그려 PDF에서 선택하거나 찾을 수 없습니다.",
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-left-out-svg"),
+                Key::message("app-pdf-left-out-svg"),
                 Args::new().text("pages", "4쪽"),
             ),
             "4쪽의 SVG 그림은 일부를 그리지 못했습니다.",
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-done-partly"),
+                Key::message("app-pdf-done-partly"),
                 Args::new()
                     .text("file", "분기 보고.pdf")
                     .text("folder", "문서")
                     .message(
                         "reason",
                         Message::new(
-                            Key::message("viewer-pdf-left-out-svg"),
+                            Key::message("app-pdf-left-out-svg"),
                             Args::new().text("pages", "4쪽"),
                         ),
                     ),
@@ -709,34 +709,34 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-page"),
+                Key::message("app-pdf-page"),
                 Args::new().number("number", 3.0),
             ),
             "3쪽",
         ),
         (
             Message::new(
-                Key::message("viewer-pdf-failure"),
+                Key::message("app-pdf-failure"),
                 Args::new().text("reason", "파일을 쓰지 못했습니다."),
             ),
             "PDF를 만들지 못했습니다. 파일을 쓰지 못했습니다.",
         ),
         (
-            Message::new(Key::message("viewer-pdf-reveal"), Args::new()),
+            Message::new(Key::message("app-pdf-reveal"), Args::new()),
             "Finder에서 보기",
         ),
         (
-            Message::new(Key::message("viewer-pdf-open"), Args::new()),
+            Message::new(Key::message("app-pdf-open"), Args::new()),
             "열기",
         ),
         (
-            Message::new(Key::message("viewer-pdf-retry"), Args::new()),
+            Message::new(Key::message("app-pdf-retry"), Args::new()),
             "다시 시도",
         ),
         // 「열기」: the window title and what cannot be opened.
         (
             Message::new(
-                Key::message("viewer-window-title-open"),
+                Key::message("app-window-title-open"),
                 Args::new().text("name", "분기 보고"),
             ),
             "분기 보고 · 읽기 전용",
@@ -750,7 +750,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-open-folder-unreadable"),
+                Key::message("app-open-folder-unreadable"),
                 Args::new().text("name", "분기 보고"),
             ),
             "「분기 보고」 폴더를 읽을 수 없습니다.",
@@ -770,11 +770,11 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
             "「분기 보고」 프레젠테이션을 찾을 수 없어 최근 목록에서 뺐습니다. 옮기거나 삭제했을 수 있습니다.",
         ),
         (
-            Message::new(Key::message("viewer-open-other-folder"), Args::new()),
+            Message::new(Key::message("app-open-other-folder"), Args::new()),
             "다른 폴더 열기…",
         ),
         (
-            Message::new(Key::message("viewer-open-other-file"), Args::new()),
+            Message::new(Key::message("app-open-other-file"), Args::new()),
             "다른 파일 열기…",
         ),
     ];

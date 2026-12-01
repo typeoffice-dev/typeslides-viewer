@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use typecore_app::AppCore;
-use typecore_panels::keys::VIEWER_ZOOM_SLIDER;
+use typecore_panels::keys::PANELS_ZOOM_SLIDER;
 
 pub mod board;
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
@@ -320,7 +320,7 @@ pub fn commented_deck(dir: &Path) -> PathBuf {
     // profile checks.
     std::fs::write(
         root.join("slides/columns-comment.tsx"),
-        "// slideglance: imported\nimport { LegacyComment } from \"@slideglance/components/preserved\";\n\nexport function ColumnsComment() {\n  return (\n    <LegacyComment author=\"박서연\" created=\"2026-09-30T15:00:00.000\" pos={{ x: 10, y: 10 }}>\n      Swap the columns.\n    </LegacyComment>\n  );\n}\n",
+        "// typecore: imported\nimport { LegacyComment } from \"@slideglance/components/preserved\";\n\nexport function ColumnsComment() {\n  return (\n    <LegacyComment author=\"박서연\" created=\"2026-09-30T15:00:00.000\" pos={{ x: 10, y: 10 }}>\n      Swap the columns.\n    </LegacyComment>\n  );\n}\n",
     )
     .unwrap();
     let columns = root.join("slides/columns.tsx");
@@ -628,7 +628,7 @@ pub fn status_right<S>(
             Slot::Zoom if zoom => names.extend(
                 [
                     VIEWER_COMMAND_ZOOM_OUT,
-                    VIEWER_ZOOM_SLIDER,
+                    PANELS_ZOOM_SLIDER,
                     VIEWER_COMMAND_ZOOM_IN,
                     VIEWER_COMMAND_ZOOM_FIT,
                 ]

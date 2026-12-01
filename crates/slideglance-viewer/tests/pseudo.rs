@@ -27,7 +27,7 @@ mod pseudo;
 mod support;
 
 use support::{common, status_bar, status_right};
-use typecore_app::keys::VIEWER_PDF_DONE;
+use typecore_app::keys::APP_PDF_DONE;
 
 /// The windows a screen is drawn in: the largest, a laptop and the smallest the viewer opens.
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
@@ -119,7 +119,7 @@ fn the_reading_view_the_show_and_the_presenter_view_fit() {
 fn the_status_line_fits_with_each_kind_of_message() {
     fits("a notice that names a file and a folder", |v| {
         v.notify(Message::new(
-            VIEWER_PDF_DONE,
+            APP_PDF_DONE,
             Args::new()
                 .text("file", "Quarterly results.pdf")
                 .text("folder", "Documents"),
@@ -128,7 +128,7 @@ fn the_status_line_fits_with_each_kind_of_message() {
     fits("a failure with its reason", |v| {
         v.fail(Message::new(
             keys::VIEWER_OPEN_PPTX,
-            Args::new().message("reason", Message::from(keys::VIEWER_REASON_ENCRYPTED)),
+            Args::new().message("reason", Message::from(keys::PANELS_REASON_ENCRYPTED)),
         ));
     });
 }

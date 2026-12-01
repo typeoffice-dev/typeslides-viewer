@@ -13,12 +13,12 @@ use typecore_draw::NodeKey;
 use typecore_layout::NodeKind;
 use typecore_registry::layout::Element;
 
-use typecore_canvas::place::SlideLayout;
+use typecore_canvas::place::PageLayout;
 
 /// The layout of the slide at `index` of `built`; `None` when the build laid out no such
 /// slide.
 #[must_use]
-pub fn slide_layout(built: &Built, index: usize) -> Option<SlideLayout> {
+pub fn slide_layout(built: &Built, index: usize) -> Option<PageLayout> {
     let part = PartRef::Slide(index);
     let deck_model = DeckModel::of(built);
     let slide = deck_model.deck.slides.get(index)?.key.clone();
@@ -46,5 +46,5 @@ pub fn slide_layout(built: &Built, index: usize) -> Option<SlideLayout> {
         .iter()
         .filter_map(|l| key_at(l))
         .collect();
-    Some(SlideLayout::new(slide, info.laid.clone(), plans, refits))
+    Some(PageLayout::new(slide, info.laid.clone(), plans, refits))
 }

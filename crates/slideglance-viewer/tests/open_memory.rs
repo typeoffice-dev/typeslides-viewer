@@ -30,7 +30,7 @@ use typecore_app::dispatch::DispatchCore;
 use typecore_app::dispatch::OpenRequest;
 use typecore_app::hosts::BarCommand;
 use typecore_app::hosts::HostsCore;
-use typecore_app::keys::{VIEWER_OPEN_OTHER_FILE, VIEWER_OPEN_OTHER_FOLDER};
+use typecore_app::keys::{APP_OPEN_OTHER_FILE, APP_OPEN_OTHER_FOLDER};
 use typecore_app::refusal::OpenAgain;
 use typecore_app::refusal::OpenRefusal;
 use typecore_app::refusal::RefusalCore;
@@ -108,7 +108,7 @@ fn a_pptx_the_import_refuses_gets_the_desktops_bar_and_its_button_asks_for_the_f
     assert_eq!(bar.kind, MessageKind::Error);
     assert_eq!(bar.message, refusal.message(&SLIDES_TEXTS));
     assert!(bar.closable);
-    assert_eq!(bar_button(&v), Some(VIEWER_OPEN_OTHER_FILE));
+    assert_eq!(bar_button(&v), Some(APP_OPEN_OTHER_FILE));
 
     v.bar_pressed(&ctx, BarOutcome::Action(BarCommand::OpenAgain));
     assert_eq!(v.take_open(), Some(OpenRequest::Again(OpenAgain::File)));
@@ -129,7 +129,7 @@ fn a_file_that_is_no_pptx_is_refused_by_its_name() {
             name: "notes.txt".into()
         }))
     );
-    assert_eq!(bar_button(&v), Some(VIEWER_OPEN_OTHER_FILE));
+    assert_eq!(bar_button(&v), Some(APP_OPEN_OTHER_FILE));
 }
 
 /// A folder's files open as a view session when they hold the deck module; a folder without
@@ -148,7 +148,7 @@ fn a_folder_opens_only_with_its_deck_module() {
             name: "사진".into()
         }))
     );
-    assert_eq!(bar_button(&v), Some(VIEWER_OPEN_OTHER_FOLDER));
+    assert_eq!(bar_button(&v), Some(APP_OPEN_OTHER_FOLDER));
     v.bar_pressed(&ctx, BarOutcome::Action(BarCommand::OpenAgain));
     assert_eq!(v.take_open(), Some(OpenRequest::Again(OpenAgain::Folder)));
 

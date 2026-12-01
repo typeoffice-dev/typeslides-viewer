@@ -4,7 +4,7 @@
 # take the vowel form, every other set the consonant form.
 
 ## A list of slides, in the popovers and the confirmations
-viewer-fonts-slides = 슬라이드 { $slides }
+viewer-fonts-slides = 슬라이드 { $pages }
 
 ## Fonts neither the presentation nor the app holds
 viewer-fonts-substituted-title = 프레젠테이션과 앱에 없는 글꼴
@@ -20,7 +20,7 @@ viewer-fonts-unread-not-enabled = 글꼴 포함을 끄고 저장한 프레젠테
 ## Where a font set is downloaded from: a domain only, never the path or the file
 
 ## Font sets the presentation needs and the app has not downloaded
-viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides }{ JOSA($slides, "를") } 그리려면 { $name }({ $size } MB){ $set ->
+viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $pages }{ JOSA($pages, "를") } 그리려면 { $name }({ $size } MB){ $set ->
     [serif-kr] 를
     [serif-jp] 를
     [serif-sc] 를
@@ -29,7 +29,7 @@ viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides
 } 받아야 합니다. { $place }에서 받습니다.
 
 ## Before a show or a PDF starts with sets still missing
-viewer-fonts-confirm-message = 슬라이드 { $slides }{ JOSA($slides, "를") } 그리려면 { $name }({ $size } MB){ $set ->
+viewer-fonts-confirm-message = 슬라이드 { $pages }{ JOSA($pages, "를") } 그리려면 { $name }({ $size } MB){ $set ->
     [serif-kr] 가
     [serif-jp] 가
     [serif-sc] 가
@@ -38,7 +38,7 @@ viewer-fonts-confirm-message = 슬라이드 { $slides }{ JOSA($slides, "를") } 
 } 필요합니다. { $place }에서 받습니다.
 
 ## The list of font sets in Settings
-viewer-fonts-installed-row = { $name } · { $slides }
+viewer-fonts-installed-row = { $name } · { $pages }
 viewer-fonts-missing-title = 글꼴이 없어 슬라이드 { $number }{ JOSA($number, "을") } 그리지 않았습니다
     .hint = { $place }에서 { $name }({ $size } MB){ $set ->
     [serif-kr] 를
