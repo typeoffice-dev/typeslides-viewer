@@ -4,8 +4,12 @@ The deck session (the one owner of an open deck), the canvas that draws a slide 
 mode and in edit mode (no UI around it), and the viewer: the canvas in view mode, wrapped in the
 viewer's UI.
 
-It builds on `slideglance-builder`, pinned to one commit in `Cargo.toml`. Checked out beside it
-under one folder, that folder's `.cargo/config.toml` patches the pin to the sibling checkout.
+It builds on [TypeCORE](https://github.com/typeoffice-dev/typecore), the shared library whose
+crates (`typecore-*`: the look, the canvas, the shared panels, the app layer and the desktop,
+web and embedded shells among them) the viewer's own crates extend, and on `slideglance-builder`,
+each pinned to one commit in `Cargo.toml`. Checked out beside them under one folder, that
+folder's `.cargo/config.toml` patches the pins to the sibling checkouts. The app font set the
+tests measure with is fetched by TypeCORE's `scripts/fetch-fonts.py`.
 
 ## Running the viewer
 
