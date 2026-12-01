@@ -23,7 +23,7 @@ use typecore_session::Session;
 
 mod support;
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 
 use support::export::{RecordingHost, shot, viewer_over, window, window_in_fonts};

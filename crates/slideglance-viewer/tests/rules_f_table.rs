@@ -4,7 +4,7 @@
 //! defined in the viewer's workspace or in the builder it builds against.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../typecore-look/tests/common/viewer_md.rs"]
+#[path = "support/viewer_md.rs"]
 mod viewer_md;
 
 use std::collections::BTreeSet;

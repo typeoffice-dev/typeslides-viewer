@@ -17,65 +17,59 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 slideglance-session = { path = "crates/slideglance-session", version = "0.1.0-preview.23" }
-typecore-session = { path = "crates/typecore-session", version = "0.1.0-preview.23" }
 slideglance-viewer = { path = "crates/slideglance-viewer", version = "0.1.0-preview.23" }
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "0.1.0-preview.23" }
-typecore-canvas = { path = "crates/typecore-canvas", version = "0.1.0-preview.23" }
-typecore-compose = { path = "crates/typecore-compose", version = "0.1.0-preview.23" }
-typecore-commands = { path = "crates/typecore-commands", version = "0.1.0-preview.23" }
-typecore-l10n = { path = "crates/typecore-l10n", version = "0.1.0-preview.23" }
-typecore-l10n-build = { path = "crates/typecore-l10n-build", version = "0.1.0-preview.23" }
-typecore-about-build = { path = "crates/typecore-about-build", version = "0.1.0-preview.23" }
-typecore-look = { path = "crates/typecore-look", version = "0.1.0-preview.23" }
 slideglance-panels = { path = "crates/slideglance-panels", version = "0.1.0-preview.23" }
-typecore-panels = { path = "crates/typecore-panels", version = "0.1.0-preview.23" }
-typecore-app = { path = "crates/typecore-app", version = "0.1.0-preview.23" }
-typecore-desktop = { path = "crates/typecore-desktop", version = "0.1.0-preview.23" }
-typecore-embed = { path = "crates/typecore-embed", version = "0.1.0-preview.23" }
-typecore-web = { path = "crates/typecore-web", version = "0.1.0-preview.23" }
-typecore-apphost = { path = "crates/typecore-apphost", version = "0.1.0-preview.23" }
-# slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
-# .cargo/config.toml patches these to the sibling checkout.
-typecore-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
+# TypeCORE, pinned to one commit. Side by side under one folder, that folder's
+# .cargo/config.toml patches it to the sibling checkout.
+typecore-about-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-app = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-apphost = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-author = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-canvas = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-color = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-commands = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-compose = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-desktop = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-doc = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-draw = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-embed = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-font = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-image = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-l10n = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-l10n-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-lang = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-layout = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-look = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-model = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-package = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-panels = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-pdf = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-raster = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-registry = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-render = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-script = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-session = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-text = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-units = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+typecore-web = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+# slideglance-builder, pinned to one commit, patched the same way.
 slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-lang = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-script = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-image = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-units = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-color = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-package = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-typecore-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 slideglance-lang = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.37"
 eframe = "0.37"
 egui_kittest = "0.37"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-# The icons: read as the builder reads SVG pictures and drawn by the engine its raster backend
-# uses, at the versions and features slideglance-builder pins.
-usvg = { version = "0.48", default-features = false }
-vello_cpu = { version = "0.3", default-features = false, features = ["std", "u8_pipeline"] }
-# Lets the icons pin vello_cpu's scalar level on every target; the feature reaches the copy
-# vello_common uses only at the version it requires (0.7 for vello_cpu 0.3), as in the builder.
-fearless_simd = { version = "0.7", default-features = false, features = ["std", "force_support_fallback"] }
 wasm-bindgen-test = "0.3.79"
-# The look's token test reads `cargo metadata` to find the pinned builder's viewer.md.
+# JSON, and `cargo metadata` read by the tests that read TypeCORE's sources.
 serde_json = "1.0.154"
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
@@ -88,17 +82,8 @@ url = "2.5.8"
 opener = { version = "0.9.0", default-features = false }
 libm = "0.2.16"
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
-fluent-bundle = "0.16.0"
-fluent-syntax = "0.12.0"
-unic-langid = "0.9.6"
-icu_locale = "2.3.1"
-icu_decimal = { version = "2.3.0", features = ["alloc"] }
-icu_provider = { version = "2.3.1", features = ["sync"] }
-icu_datetime = "2.3.0"
 icu_calendar = "2.3.0"
-fixed_decimal = { version = "0.7.2", features = ["ryu"] }
 sys-locale = "0.3.2"
-intl-memoizer = "0.5.3"
 rfd = "0.17.2"
 libc = "0.2.191"
 cpu-time = "1.0.0"
@@ -155,9 +140,9 @@ strip = true
 panic = "abort"
 
 [patch.crates-io]
-emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
-ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
+emf-core = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+kurbo = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
+ttf-parser = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }
 # winit 0.30.13 with the macOS fix that has the input method discard its marked text when IME is
-# disallowed (slideglance-builder vendor/winit); taken from the pinned builder commit.
-winit = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "62dd4527d3f9add698f64caffeec5358735c7d44" }
+# disallowed (TypeCORE's vendor/winit); taken from the pinned TypeCORE commit.
+winit = { git = "https://github.com/typeoffice-dev/typecore", rev = "68d6ffde3ed3ef38c3ea6999b9b4ee6c204d1cd7" }

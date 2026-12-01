@@ -5,7 +5,7 @@
 //! the work one step costs, what the show holds after many rounds, and an edit made while the
 //! show plays.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

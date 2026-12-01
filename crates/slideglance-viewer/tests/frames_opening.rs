@@ -21,7 +21,7 @@
 //! their rows carry no date and the same location on every machine; the date of a real entry
 //! is the system's clock in its time zone (`opening.rs` checks it).
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

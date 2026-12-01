@@ -1,9 +1,9 @@
 # Where each SlideGlance crate this repository holds or names goes when TypeCORE is cut out
-# (slideglance-builder's scripts/crate-boundaries.py checks it). A neutral crate depends on
+# (TypeCORE's scripts/crate-boundaries.py checks it). A neutral crate depends on
 # neutral crates only; a pending crate is TypeCORE's once the product crates its row lists are
 # cut from it.
 public = true
-git_owners = ["SlideGlance"]
+git_owners = ["SlideGlance", "typeoffice-dev"]
 
 neutral = [
     "typecore-color",

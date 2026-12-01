@@ -13,9 +13,9 @@ use typecore_font::{AppFonts, DirectorySource, InstalledFonts};
 use typecore_session::Session;
 
 fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
-        "SLIDEGLANCE_FONTS names the app font set; run slideglance-builder's scripts/fetch-fonts.py",
-    )
+    std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
 }
 
 #[test]

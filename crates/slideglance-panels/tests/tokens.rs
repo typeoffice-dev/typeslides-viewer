@@ -9,9 +9,9 @@
     reason = "the token test reads colours as the look's own token test does"
 )]
 
-#[path = "../../typecore-look/tests/common/tables.rs"]
+#[path = "common/tables.rs"]
 mod tables;
-#[path = "../../typecore-look/tests/common/viewer_md.rs"]
+#[path = "../../slideglance-viewer/tests/support/viewer_md.rs"]
 mod viewer_md;
 
 use egui::Color32;

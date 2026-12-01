@@ -10,7 +10,7 @@
 //!
 //! The presentation is the canvas's test deck with a size and a language axis in its config.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

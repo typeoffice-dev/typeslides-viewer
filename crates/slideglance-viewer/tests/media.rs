@@ -9,7 +9,7 @@
 //! | 「뷰어 · 슬라이드 쇼 · 미디어 일시 중지」 | `media_paused` |
 //! | 「뷰어 · 슬라이드 쇼 · 음소거한 미디어」 | `media_muted` |
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

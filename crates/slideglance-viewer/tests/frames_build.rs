@@ -17,7 +17,7 @@
 //! folder or the file moved away after it opened. The writer's name is read from a lock file
 //! held the way a writer holds it.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

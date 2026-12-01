@@ -22,7 +22,7 @@ use typecore_app::AppCore;
 use typecore_l10n::{Args, Language, Message};
 use typecore_session::Session;
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

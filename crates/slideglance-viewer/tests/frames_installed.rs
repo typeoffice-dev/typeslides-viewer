@@ -9,7 +9,7 @@
 //! The canvas's test deck opens without its `fonts/` folder, its face standing in a folder of
 //! installed fonts the app font set reads (step 3 of the chain).
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

@@ -1,0 +1,25 @@
+# The words the show and presenter widgets' gallery draws.
+w-end-show = 쇼 마침
+w-show-ended = 슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.
+w-media-play = 재생
+w-media-pause = 일시 중지
+w-media-back = 0.25초 뒤로 이동
+w-media-forward = 0.25초 앞으로 이동
+w-media-mute = 음소거
+w-media-unmute = 음소거 해제
+w-media-progress = 재생 위치
+w-previous = 이전
+w-next = 다음
+w-shortcuts = 키보드 바로 가기
+    .tips = 팁
+w-swap-displays = 화면 전환
+w-resume-timer = 타이머 계속
+w-restart-timer = 타이머 다시 시작
+w-paused = 일시 중지됨
+w-pen = 펜
+w-laser = 레이저 포인터
+w-position = 슬라이드 { $number }/{ $count }
+w-notes-larger = 노트 글자 크게
+w-next-heading = 다음 슬라이드
+w-notes-empty = 이 슬라이드에는 발표자 노트가 없습니다.
+w-show-end-label = 슬라이드 쇼 끝

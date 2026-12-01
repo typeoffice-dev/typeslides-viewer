@@ -4,6 +4,8 @@
 //! the text the viewer's localizer gives it, its variables left as `{name}` for the page to fill;
 //! and the page falls back to the localizer's fallback language.
 
+mod typecore;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
@@ -22,7 +24,7 @@ fn page_text() -> Value {
         .arg("-I")
         .arg(root.join("scripts/page-text.py"))
         .arg(root.join("crates/slideglance-viewer/strings"))
-        .arg(root.join("crates/typecore-l10n/src/lib.rs"))
+        .arg(typecore::crate_dir("typecore-l10n").join("src/lib.rs"))
         .args(["viewer-web-loading-", "viewer-web-startup-"])
         .output()
         .expect("python3 runs");

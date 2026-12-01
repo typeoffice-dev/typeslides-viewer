@@ -1,0 +1,25 @@
+# The words the show and presenter widgets' gallery draws.
+w-end-show = End Show
+w-show-ended = End of slide show. Click to exit.
+w-media-play = Play
+w-media-pause = Pause
+w-media-back = Move back 0.25 seconds
+w-media-forward = Move forward 0.25 seconds
+w-media-mute = Mute
+w-media-unmute = Unmute
+w-media-progress = Playback position
+w-previous = Previous
+w-next = Next
+w-shortcuts = Keyboard Shortcuts
+    .tips = Tips
+w-swap-displays = Swap Displays
+w-resume-timer = Resume Timer
+w-restart-timer = Restart Timer
+w-paused = Paused
+w-pen = Pen
+w-laser = Laser Pointer
+w-position = Slide { $number } of { $count }
+w-notes-larger = Make Notes Text Larger
+w-next-heading = Next Slide
+w-notes-empty = This slide has no speaker notes.
+w-show-end-label = End of Slide Show

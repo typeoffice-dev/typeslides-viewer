@@ -48,7 +48,7 @@
 //! | 「뷰어 휴대폰 · 설정 · 정보」 | `phone_settings_about` |
 //! | 「뷰어 휴대폰 · 메시지 막대」 | `phone_message` |
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

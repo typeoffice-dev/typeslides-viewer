@@ -28,7 +28,7 @@
 //! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
 //! so the ink it keeps is written into that file.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

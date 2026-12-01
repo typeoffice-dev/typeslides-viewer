@@ -50,7 +50,7 @@ use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
 use typecore_session::{Session, Snapshot};
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 
 /// The app font set the slides are measured and drawn in (`SLIDEGLANCE_FONTS`).

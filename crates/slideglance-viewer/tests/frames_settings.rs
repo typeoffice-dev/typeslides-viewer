@@ -21,7 +21,7 @@
 //! The settings menu of a frame lists the sections whose values something reads (일반, 보기, PDF
 //! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

@@ -13,7 +13,7 @@ use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::path::Path;
 use std::sync::Arc;
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

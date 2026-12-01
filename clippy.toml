@@ -1,13 +1,13 @@
-# Deterministic output: the same calls are refused here as in slideglance-builder (its clippy.toml,
-# and docs/design/architecture.md there). A transcendental function is computed by the `libm` crate
+# Deterministic output: the same calls are refused here as in TypeCORE and slideglance-builder (their
+# clippy.toml, and docs/design/architecture.md in the builder). A transcendental function is computed by the `libm` crate
 # on every target, never by std, whose float methods call the platform math library (macOS
 # libsystem_m natively, Rust's own libm in wasm32) and differ in the last bits. `sqrt`, `mul_add`,
 # `floor` and the rest round exactly and stay std's. `powi` is not the same in every build profile:
 # an optimised build folds it at compile time when its operands are constants, with one rounding,
 # while an unoptimised build multiplies at run time and rounds after each product
 # (`0.67f64.powi(4)` differs in the last bit); call `typecore_units::float::det_powi`, which
-# multiplies in a fixed order. `typecore-units` is a crate of slideglance-builder: a crate here
-# that needs it adds it as a dependency pinned to the builder commit the workspace already uses.
+# multiplies in a fixed order. `typecore-units` is a TypeCORE crate: a crate here that needs
+# it adds it as a dependency pinned to the TypeCORE commit the workspace already uses.
 #
 # Widgets written once (the workspace CLAUDE.md, builder .plans/04-viewer 「How a wave runs」): every
 # element a screen draws is a widget of `typecore-look`, or of the viewer's component module when

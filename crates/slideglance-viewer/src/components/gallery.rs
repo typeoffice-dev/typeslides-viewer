@@ -3,6 +3,9 @@
 //! (`UPDATE_SNAPSHOTS=1` writes them anew), and a widget this module defines but the catalogue
 //! or the gallery lacks fails a test.
 
+#[path = "../../tests/typecore/mod.rs"]
+mod typecore;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -132,8 +135,8 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
         );
     }
     let source = [
-        include_str!("mod.rs"),
-        include_str!("../../../typecore-app/src/components/scroll_bars.rs"),
+        include_str!("mod.rs").to_string(),
+        typecore::read("typecore-app", "src/components/scroll_bars.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source

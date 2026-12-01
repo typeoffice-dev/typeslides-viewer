@@ -275,9 +275,9 @@ pub fn builder_checkout() -> PathBuf {
 
 /// The app font set's folder, `$SLIDEGLANCE_FONTS`.
 pub fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
-        "SLIDEGLANCE_FONTS names the app font set; run slideglance-builder's scripts/fetch-fonts.py",
-    )
+    std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
 }
 
 /// The app font set as a packaged app reads it, in `dir`: the essential groups linked from

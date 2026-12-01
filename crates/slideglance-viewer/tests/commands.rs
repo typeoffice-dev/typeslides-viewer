@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
 mod drawn;
+mod typecore;
 
 use drawn::texts;
 use egui::os::OperatingSystem;
@@ -1188,69 +1189,87 @@ fn the_zoom_keys_are_the_tables_alone() {
     assert_eq!(v.canvas().zoom, zoomed, "⌘0 is no command");
 }
 
-/// The viewer's sources and the desktop app's, read for what their entry points call.
-const SOURCES: &[(&str, &str)] = &[
-    ("lib.rs", include_str!("../src/lib.rs")),
-    ("app/lib.rs", include_str!("../../typecore-app/src/lib.rs")),
-    ("web/main.rs", include_str!("../../../apps/web/src/main.rs")),
-    ("commands.rs", include_str!("../src/commands.rs")),
-    (
-        "app/dispatch.rs",
-        include_str!("../../typecore-app/src/dispatch.rs"),
-    ),
-    ("dispatch.rs", include_str!("../src/dispatch.rs")),
-    (
-        "app/gestures.rs",
-        include_str!("../../typecore-app/src/gestures.rs"),
-    ),
-    ("gestures.rs", include_str!("../src/gestures.rs")),
-    (
-        "app/export.rs",
-        include_str!("../../typecore-app/src/export.rs"),
-    ),
-    ("export.rs", include_str!("../src/export.rs")),
-    (
-        "app/normal.rs",
-        include_str!("../../typecore-app/src/normal.rs"),
-    ),
-    ("normal.rs", include_str!("../src/normal.rs")),
-    ("hiding.rs", include_str!("../src/hiding.rs")),
-    ("pdf.rs", include_str!("../src/pdf.rs")),
-    (
-        "app/shortcuts.rs",
-        include_str!("../../typecore-app/src/shortcuts.rs"),
-    ),
-    ("show_host.rs", include_str!("../src/show_host.rs")),
-    (
-        "panels show/view.rs",
-        include_str!("../../slideglance-panels/src/show/view.rs"),
-    ),
-    ("sorter.rs", include_str!("../src/sorter.rs")),
-    (
-        "components/mod.rs",
-        include_str!("../src/components/mod.rs"),
-    ),
-    (
-        "look widgets/command_button.rs",
-        include_str!("../../typecore-look/src/widgets/command_button.rs"),
-    ),
-    (
-        "components/shortcut_sheet.rs",
-        include_str!("../src/components/shortcut_sheet.rs"),
-    ),
-    (
-        "desktop/main.rs",
-        include_str!("../../../apps/desktop/src/main.rs"),
-    ),
-    (
-        "desktop/menu.rs",
-        include_str!("../../typecore-desktop/src/menu.rs"),
-    ),
-    (
-        "desktop/host.rs",
-        include_str!("../../typecore-desktop/src/host.rs"),
-    ),
-];
+/// The viewer's sources, the desktop app's and the TypeCORE sources they call through, read for
+/// what their entry points call.
+fn sources() -> Vec<(&'static str, String)> {
+    vec![
+        ("lib.rs", include_str!("../src/lib.rs").to_string()),
+        ("app/lib.rs", typecore::read("typecore-app", "src/lib.rs")),
+        (
+            "web/main.rs",
+            include_str!("../../../apps/web/src/main.rs").to_string(),
+        ),
+        (
+            "commands.rs",
+            include_str!("../src/commands.rs").to_string(),
+        ),
+        (
+            "app/dispatch.rs",
+            typecore::read("typecore-app", "src/dispatch.rs"),
+        ),
+        (
+            "dispatch.rs",
+            include_str!("../src/dispatch.rs").to_string(),
+        ),
+        (
+            "app/gestures.rs",
+            typecore::read("typecore-app", "src/gestures.rs"),
+        ),
+        (
+            "gestures.rs",
+            include_str!("../src/gestures.rs").to_string(),
+        ),
+        (
+            "app/export.rs",
+            typecore::read("typecore-app", "src/export.rs"),
+        ),
+        ("export.rs", include_str!("../src/export.rs").to_string()),
+        (
+            "app/normal.rs",
+            typecore::read("typecore-app", "src/normal.rs"),
+        ),
+        ("normal.rs", include_str!("../src/normal.rs").to_string()),
+        ("hiding.rs", include_str!("../src/hiding.rs").to_string()),
+        ("pdf.rs", include_str!("../src/pdf.rs").to_string()),
+        (
+            "app/shortcuts.rs",
+            typecore::read("typecore-app", "src/shortcuts.rs"),
+        ),
+        (
+            "show_host.rs",
+            include_str!("../src/show_host.rs").to_string(),
+        ),
+        (
+            "panels show/view.rs",
+            include_str!("../../slideglance-panels/src/show/view.rs").to_string(),
+        ),
+        ("sorter.rs", include_str!("../src/sorter.rs").to_string()),
+        (
+            "components/mod.rs",
+            include_str!("../src/components/mod.rs").to_string(),
+        ),
+        (
+            "look widgets/command_button.rs",
+            typecore::read("typecore-look", "src/widgets/command_button.rs"),
+        ),
+        (
+            "components/shortcut_sheet.rs",
+            include_str!("../src/components/shortcut_sheet.rs").to_string(),
+        ),
+        (
+            "desktop/main.rs",
+            include_str!("../../../apps/desktop/src/main.rs").to_string(),
+        ),
+        (
+            "desktop/menu.rs",
+            typecore::read("typecore-desktop", "src/menu.rs"),
+        ),
+        (
+            "desktop/host.rs",
+            typecore::read("typecore-desktop", "src/host.rs"),
+        ),
+    ]
+}
 
 /// The files of `Viewer::run`: the app's dispatch and the presentation's commands it runs.
 const DISPATCH: &[&str] = &["app/dispatch.rs", "dispatch.rs"];
@@ -1335,9 +1354,10 @@ fn code_lines(source: &str) -> impl Iterator<Item = &str> {
 /// for the uses listed with their reasons, each of which is still there.
 #[test]
 fn every_entry_point_runs_a_command_through_dispatch() {
+    let sources = sources();
     for (action, allowed) in ACTIONS {
         let mut used = BTreeSet::new();
-        for (file, source) in SOURCES {
+        for (file, source) in &sources {
             let calls = code_lines(source).filter(|l| l.contains(action)).count();
             if calls == 0 || DISPATCH.contains(file) {
                 continue;
@@ -1352,7 +1372,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
             assert!(used.contains(file), "{action} in {file} ({reason}) is gone");
         }
         assert!(
-            SOURCES
+            sources
                 .iter()
                 .filter(|(f, _)| DISPATCH.contains(f))
                 .any(|(_, source)| code_lines(source).any(|l| l.contains(action))),
@@ -1363,7 +1383,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
     // The menu bar asks the app of the window in front for its rows, enablement, check marks,
     // the language and the recent rows; the window host runs what is chosen in that window's
     // frame through the app's run, or run_recent for a recent row.
-    let menu = SOURCES
+    let menu = &sources
         .iter()
         .find(|(f, _)| *f == "desktop/menu.rs")
         .unwrap()
@@ -1394,7 +1414,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
             "recent_rows"
         ]
     );
-    let host = SOURCES
+    let host = &sources
         .iter()
         .find(|(f, _)| *f == "desktop/host.rs")
         .unwrap()
@@ -1425,7 +1445,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
             "self.viewer.run(ui.ctx(), Command::Core(CoreCommand::Open))",
         ),
     ] {
-        let source = SOURCES.iter().find(|(f, _)| *f == file).unwrap().1;
+        let source = &sources.iter().find(|(f, _)| *f == file).unwrap().1;
         assert!(source.contains(entry), "{file}: {entry}");
     }
 }

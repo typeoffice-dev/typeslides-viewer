@@ -17,7 +17,7 @@
 //! 9 cm by 6 cm, whose first paragraph starts 「Sales grew」. Points on the slide are slide px
 //! (1280 by 720) mapped onto the rectangle the slide's node publishes.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

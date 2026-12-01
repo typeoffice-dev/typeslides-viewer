@@ -15,7 +15,7 @@
 //! Each state is reached as a person reaches it: a window with nothing open opens the damaged
 //! file 「2026 사업계획.pptx」, whose central directory is lost, and answers the question.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 
