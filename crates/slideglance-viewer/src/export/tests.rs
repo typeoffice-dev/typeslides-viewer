@@ -49,7 +49,7 @@ mod drawn;
 #[path = "../../tests/support/export.rs"]
 mod support;
 
-#[path = "../../../typecore-look/tests/common/pseudo.rs"]
+#[path = "../../tests/support/pseudo.rs"]
 mod pseudo;
 
 use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};

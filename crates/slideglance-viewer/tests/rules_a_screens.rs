@@ -3,6 +3,8 @@
 
 mod support;
 
+mod typecore;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use typecore_session::Session;
@@ -43,30 +45,35 @@ fn branches_on_platform(line: &str) -> bool {
 fn platform_branches_stand_only_in_the_files_of_the_declared_categories() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let lists = [
-        ("slideglance-viewer", include_str!("platform_cfg_files.txt")),
+        (
+            "slideglance-viewer",
+            crates.join("slideglance-viewer"),
+            include_str!("platform_cfg_files.txt").to_string(),
+        ),
         (
             "slideglance-panels",
-            include_str!("../../slideglance-panels/tests/platform_cfg_files.txt"),
+            crates.join("slideglance-panels"),
+            include_str!("../../slideglance-panels/tests/platform_cfg_files.txt").to_string(),
         ),
-        (
+    ]
+    .into_iter()
+    .chain(
+        [
             "typecore-panels",
-            include_str!("../../typecore-panels/tests/platform_cfg_files.txt"),
-        ),
-        (
             "typecore-app",
-            include_str!("../../typecore-app/tests/platform_cfg_files.txt"),
-        ),
-        (
             "typecore-apphost",
-            include_str!("../../typecore-apphost/tests/platform_cfg_files.txt"),
-        ),
-        (
             "typecore-commands",
-            include_str!("../../typecore-commands/tests/platform_cfg_files.txt"),
-        ),
-    ];
-    for (krate, declared) in lists {
-        branches_stand_in_their_files(krate, &crates.join(krate).join("src"), declared);
+        ]
+        .map(|krate| {
+            (
+                krate,
+                typecore::crate_dir(krate),
+                typecore::read(krate, "tests/platform_cfg_files.txt"),
+            )
+        }),
+    );
+    for (krate, folder, declared) in lists {
+        branches_stand_in_their_files(krate, &folder.join("src"), &declared);
     }
 }
 

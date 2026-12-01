@@ -4,7 +4,7 @@
 //! row pressed selects its shape and a shape selected lights its row.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

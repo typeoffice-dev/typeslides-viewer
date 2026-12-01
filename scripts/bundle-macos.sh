@@ -94,19 +94,19 @@ else
   [ "$arch_name" != "arm64-x86_64" ] || arch_name="universal"
 fi
 
-# The app font set and its lock: the builder commit Cargo.toml pins, found through the
+# The app font set and its lock: the TypeCORE commit Cargo.toml pins, found through the
 # manifest of one of its crates (a sibling checkout when the folder's cargo config patches it).
-[ -n "$fonts" ] || die "the app font set is not named: pass --fonts <folder> or set SLIDEGLANCE_FONTS (slideglance-builder/scripts/fetch-fonts.py fetches it)"
+[ -n "$fonts" ] || die "the app font set is not named: pass --fonts <folder> or set SLIDEGLANCE_FONTS (TypeCORE's scripts/fetch-fonts.py fetches it)"
 [ -d "$fonts" ] || die "no app font set at $fonts"
-builder_root="$(cd "$root" && "$cargo_bin" metadata --format-version 1 | python3 -I -c '
+typecore_root="$(cd "$root" && "$cargo_bin" metadata --format-version 1 | python3 -I -c '
 import json, os, sys
 for package in json.load(sys.stdin)["packages"]:
     if package["name"] == "typecore-font":
         print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))
         break
 ')"
-lock="$builder_root/fonts/fonts.lock"
-[ -f "$lock" ] || die "the builder checkout $builder_root holds no fonts/fonts.lock"
+lock="$typecore_root/fonts/fonts.lock"
+[ -f "$lock" ] || die "the TypeCORE checkout $typecore_root holds no fonts/fonts.lock"
 
 app="$out/SlideGlance Viewer.app"
 rm -rf "${app:?}"

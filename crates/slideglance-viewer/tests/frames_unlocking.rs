@@ -18,7 +18,7 @@
 //! file 「2026 사업계획.pptx」 (the desktop opens a presentation chosen in a window that shows one
 //! in a window of its own), and the password is typed into the dialog and given with Return.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

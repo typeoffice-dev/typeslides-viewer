@@ -10,7 +10,7 @@
 //! The first opens the canvas's test deck with its face named after a family neither the deck
 //! nor the app holds; the second a PPTX of it whose embedded face is listed and not used.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

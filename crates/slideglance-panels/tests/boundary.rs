@@ -3,6 +3,9 @@
 //! them depends on no crate that holds a deck.
 #![cfg(not(target_arch = "wasm32"))]
 
+#[path = "../../slideglance-viewer/tests/typecore/mod.rs"]
+mod typecore;
+
 use std::path::{Path, PathBuf};
 
 /// The `.rs` files under `dir`, nested folders too.
@@ -48,8 +51,13 @@ fn named(dir: &Path, names: &[&str]) -> Vec<String> {
 /// The crates the panels are written in: the shared panels and the presentation's.
 const PANELS: [&str; 2] = ["typecore-panels", "slideglance-panels"];
 
+/// The folder of the crate `name`: this workspace's, or TypeCORE's as the build resolves it.
 fn crate_dir(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)
+    if name.starts_with("typecore-") {
+        typecore::crate_dir(name)
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)
+    }
 }
 
 /// The crates a manifest depends on outside its dev-dependencies: the names under every

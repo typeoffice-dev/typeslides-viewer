@@ -3,7 +3,7 @@
 //! the deck changes in the viewer, and a viewer that only views offers none of them.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

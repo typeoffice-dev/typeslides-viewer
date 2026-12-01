@@ -9,9 +9,9 @@
     reason = "the gallery draws the widgets with egui as the look's own gallery does"
 )]
 
-#[path = "../../typecore-look/tests/common/mod.rs"]
+#[path = "common/mod.rs"]
 mod common;
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "../../slideglance-viewer/tests/support/pseudo.rs"]
 mod pseudo;
 
 use std::cell::Cell;

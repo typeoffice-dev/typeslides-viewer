@@ -1,7 +1,7 @@
 //! The thumbnails a frameless viewer hands a host: the pixels of a slide at a width, asked for
 //! and answered in the viewer's frames, drawn one a still frame by the order of their priority.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

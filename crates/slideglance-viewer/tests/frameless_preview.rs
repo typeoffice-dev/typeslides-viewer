@@ -3,7 +3,7 @@
 //! between the frames: until the rest is built no command runs, and once it is the viewer holds
 //! what a presentation opened at once holds and draws the same pixels.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

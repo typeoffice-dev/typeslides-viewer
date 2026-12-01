@@ -13,7 +13,7 @@
 //! The presentation is the canvas's test deck: 「words」, 「columns」 and 「hidden」, whose slide
 //! element states `show={false}`.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

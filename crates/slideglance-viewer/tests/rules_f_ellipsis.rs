@@ -4,6 +4,8 @@
 //! text are these and no others.
 #![cfg(not(target_arch = "wasm32"))]
 
+mod typecore;
+
 use std::collections::BTreeSet;
 use std::fs::{read_dir, read_to_string};
 use std::path::{Path, PathBuf};
@@ -31,6 +33,14 @@ const CUTTING: [(&str, &str); 5] = [
 
 /// The files that hold the helper the others cut with.
 const HELPERS: [&str; 1] = ["typecore-look/src/widgets/mod.rs"];
+
+/// The TypeCORE crates that draw the app's screens.
+const DRAWING_CORE: [&str; 4] = [
+    "typecore-look",
+    "typecore-panels",
+    "typecore-app",
+    "typecore-canvas",
+];
 
 /// The files that read whether a layout was cut to report it, and cut nothing: the fit check
 /// the screen tests run (`typecore_look::fit`).
@@ -61,19 +71,31 @@ fn shortens(text: &str) -> bool {
 #[test]
 fn only_a_name_a_location_and_a_status_sentence_are_shortened_each_with_its_tooltip() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    // Every crate of the workspace, so a widget moved to another crate stays found.
+    // Every crate of the workspace and the TypeCORE crates that draw, so a widget moved to
+    // another crate stays found.
+    let mut folders: Vec<PathBuf> = read_dir(&crates)
+        .unwrap()
+        .map(|member| member.unwrap().path())
+        .collect();
+    folders.extend(DRAWING_CORE.map(typecore::crate_dir));
     let mut files = Vec::new();
-    for member in read_dir(&crates).unwrap() {
-        let src = member.unwrap().path().join("src");
+    for folder in &folders {
+        let src = folder.join("src");
         if src.is_dir() {
-            sources(&src, &mut files);
+            let mut own = Vec::new();
+            sources(&src, &mut own);
+            let base = folder
+                .parent()
+                .expect("a crate folder has a parent")
+                .to_path_buf();
+            files.extend(own.into_iter().map(|file| (base.clone(), file)));
         }
     }
     let mut found = BTreeSet::new();
-    for file in &files {
+    for (base, file) in &files {
         let text = read_to_string(file).unwrap();
         if shortens(&text) {
-            let relative = file.strip_prefix(&crates).unwrap();
+            let relative = file.strip_prefix(base).unwrap();
             found.insert(relative.to_string_lossy().replace('\\', "/"));
             let name = relative.to_string_lossy().replace('\\', "/");
             if CUTTING.iter().any(|(f, _)| *f == name) {

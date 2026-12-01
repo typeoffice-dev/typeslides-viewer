@@ -3,8 +3,10 @@
 //! panels draw them, and in the viewer's component module when only the viewer does, each named
 //! in a catalogue with the mockup drawing it follows, and UI text laid out by egui alone.
 
+mod typecore;
+
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use slideglance_panels::widgets::CATALOGUE as PANELS;
 use slideglance_viewer::components::CATALOGUE as VIEWER;
@@ -13,6 +15,15 @@ use typecore_panels::widgets::CATALOGUE as CORE_PANELS;
 
 fn root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+}
+
+/// The folder of the crate `krate`: this workspace's, or TypeCORE's as the build resolves it.
+fn crate_dir(krate: &str) -> PathBuf {
+    if krate.starts_with("typecore-") {
+        typecore::crate_dir(krate)
+    } else {
+        root().join(krate)
+    }
 }
 
 /// The names of the public types (`pub struct`, `pub enum`) the Rust files of `folder` define.
@@ -46,9 +57,9 @@ fn types_of(folder: &Path) -> BTreeSet<String> {
 /// widgets and the viewer's components, and no widget stands in two catalogues.
 #[test]
 fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
-    let look = types_of(&root().join("typecore-look/src/widgets"));
+    let look = types_of(&crate_dir("typecore-look").join("src/widgets"));
     let mut panels = types_of(&root().join("slideglance-panels/src/widgets"));
-    let core_panels = types_of(&root().join("typecore-panels/src/widgets"));
+    let core_panels = types_of(&crate_dir("typecore-panels").join("src/widgets"));
     let twice: Vec<&String> = panels.intersection(&core_panels).collect();
     assert!(twice.is_empty(), "defined in both panels crates: {twice:?}");
     panels.extend(core_panels);
@@ -132,7 +143,7 @@ fn ui_text_is_laid_out_by_egui_and_only_slide_text_by_the_builder() {
         "slideglance-panels",
         "slideglance-viewer",
     ] {
-        let manifest = std::fs::read_to_string(root().join(krate).join("Cargo.toml")).unwrap();
+        let manifest = std::fs::read_to_string(crate_dir(krate).join("Cargo.toml")).unwrap();
         let dependencies = manifest
             .split("[dev-dependencies]")
             .next()

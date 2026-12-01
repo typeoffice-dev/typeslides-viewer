@@ -17,7 +17,7 @@
 //! in their order (viewer.md 「창 구성」 좁은 창). The title bar's 「열기」, its drag and its double
 //! click, the find field's popup and the 「더 보기」 menu are driven as a user drives them.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

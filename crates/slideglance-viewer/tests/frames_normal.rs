@@ -10,7 +10,7 @@
 //! | 「뷰어 · 찾기 결과 없음」 | `normal_find_none` |
 //! | 「뷰어 · 메모 창」 | `normal_comments` |
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

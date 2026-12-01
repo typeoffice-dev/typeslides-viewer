@@ -18,7 +18,7 @@
 //! | 「뷰어 · 발표자 보기 · 모든 슬라이드」 | `presenter_grid` |
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

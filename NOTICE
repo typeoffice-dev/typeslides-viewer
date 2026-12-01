@@ -16,7 +16,7 @@ Fluent UI System Icons
   Used for: icons
   Source: the npm package @fluentui/svg-icons (https://github.com/microsoft/fluentui-system-icons),
   the regular designs of the icons the viewer and the editor use, copied unchanged to
-  crates/typecore-look/icons/*.svg.
+  crates/typecore-look/icons/*.svg of TypeCORE.
 
   MIT License
 
@@ -44,7 +44,7 @@ SlideGlance logo
   License: MIT
   Used for: logo
   Source: apps/landing/icon.svg of the SlideGlance repository (https://github.com/SlideGlance/slideglance),
-  copied unchanged to crates/typecore-look/assets/slideglance-icon.svg.
+  copied unchanged to crates/typecore-look/assets/slideglance-icon.svg of TypeCORE.
 
   MIT License
 
@@ -72,7 +72,7 @@ Selawik
   License: OFL-1.1
   Used for: ui-font
   Source: Selawik 1.01 (https://github.com/microsoft/Selawik), the UI font's Latin face. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2015, Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik.  All Rights Reserved.  Selawik is a trademark of Microsoft Corporation in the United States and/or other countries.
 
@@ -170,7 +170,7 @@ Noto Sans CJK
   License: OFL-1.1
   Used for: ui-font
   Source: Noto Sans CJK (https://github.com/notofonts/noto-cjk), the UI font's CJK faces and the app font set's Sans CJK KR, JP, SC and TC. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   This Font Software is licensed under the SIL Open Font License,
   Version 1.1.
@@ -269,7 +269,7 @@ Noto Serif CJK
   License: OFL-1.1
   Used for: app-fonts
   Source: Noto Serif CJK (https://github.com/notofonts/noto-cjk), the app font set's Serif CJK KR, JP, SC and TC. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   This Font Software is licensed under the SIL Open Font License,
   Version 1.1.
@@ -368,7 +368,7 @@ Caladea
   License: OFL-1.1
   Used for: app-fonts
   Source: Caladea, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2012 The Caladea Project Authors (https://github.com/huertatipografica/Caladea)
 
@@ -468,7 +468,7 @@ Carlito
   License: OFL-1.1
   Used for: app-fonts
   Source: Carlito, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito), with Reserved Font Name "Carlito"
 
@@ -569,7 +569,7 @@ Liberation fonts
   License: OFL-1.1
   Used for: app-fonts
   Source: Liberation Sans, Serif and Mono, files of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Digitized data copyright (c) 2010 Google Corporation
       with Reserved Font Arimo, Tinos and Cousine.
@@ -677,7 +677,7 @@ Noto Sans Arabic
   License: OFL-1.1
   Used for: app-fonts
   Source: Noto Sans Arabic, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
 
@@ -777,7 +777,7 @@ Noto Sans Devanagari
   License: OFL-1.1
   Used for: app-fonts
   Source: Noto Sans Devanagari, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
 
@@ -877,7 +877,7 @@ Noto Sans Hebrew
   License: OFL-1.1
   Used for: app-fonts
   Source: Noto Sans Hebrew, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2022 The Noto Project Authors (https://github.com/notofonts/hebrew)
 
@@ -977,7 +977,7 @@ Noto Sans Thai
   License: OFL-1.1
   Used for: app-fonts
   Source: Noto Sans Thai, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
 
@@ -1077,7 +1077,7 @@ STIX Two Math
   License: OFL-1.1
   Used for: app-fonts
   Source: STIX Two Math, a file of the app font set. The font files are not part of this repository: they are the files of the app font set that
-  slideglance-builder's fonts/fonts.lock pins, fetched with their license text.
+  TypeCORE's fonts/fonts.lock pins, fetched with their license text.
 
   Copyright 2001-2021 The STIX Fonts Project Authors (https://github.com/stipub/stixfonts), with Reserved Font Name "TM Math". STIX Fonts™ is a trademark of The Institute of Electrical and Electronics Engineers, Inc.
 

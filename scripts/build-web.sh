@@ -77,8 +77,18 @@ grep -q 'from "env"' "$script" || { echo "build-web: $script imports no \"env\""
 sed -e 's|from "env"|from "./env.js"|' "$script" > "$script.page"
 mv -- "$script.page" "$script"
 cp -- "$root/apps/web/env.js" "$out/"
+# The TypeCORE commit Cargo.toml pins, found through the manifest of one of its crates (a sibling
+# checkout when the folder's cargo config patches it).
+typecore_root="$(cd "$root" && "$cargo_bin" metadata --format-version 1 | python3 -I -c '
+import json, os, sys
+for package in json.load(sys.stdin)["packages"]:
+    if package["name"] == "typecore-l10n":
+        print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))
+        break
+')"
+[ -d "$typecore_root/crates/typecore-l10n" ] || { echo "build-web: no TypeCORE checkout found" >&2; exit 1; }
 text="$(python3 -I "$root/scripts/page-text.py" "$root/crates/slideglance-viewer/strings" \
-  "$root/crates/typecore-l10n/src/lib.rs" viewer-web-loading- viewer-web-startup-)"
+  "$typecore_root/crates/typecore-l10n/src/lib.rs" viewer-web-loading- viewer-web-startup-)"
 PAGE_TEXT="$text" MODULE_BYTES="$(size "$module")" python3 -I -c '
 import os, sys
 page = open(sys.argv[1], encoding="utf-8").read()
@@ -91,7 +101,7 @@ for name, value in (("__PAGE_TEXT__", os.environ["PAGE_TEXT"].replace("</", "<\\
     page = page.replace(name, value)
 open(sys.argv[2], "w", encoding="utf-8").write(page)
 ' "$root/apps/web/index.html" "$out/index.html" \
-  "$root/crates/typecore-look/assets/slideglance-mark.svg"
+  "$typecore_root/crates/typecore-look/assets/slideglance-mark.svg"
 
 rm -f -- "$module.br" "$module.gz"
 if [ "$optimise" = 1 ]; then

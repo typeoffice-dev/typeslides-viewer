@@ -5,7 +5,7 @@
 //! beside a list and bars in the framed viewer, so the slide drawn at one scale, with its
 //! surround, is cut out of each and compared.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

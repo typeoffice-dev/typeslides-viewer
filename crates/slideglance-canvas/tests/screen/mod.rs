@@ -27,9 +27,9 @@ pub fn deck_files() -> Files {
 
 /// The app font set's folder.
 pub fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
-        "SLIDEGLANCE_FONTS names the app font set; run slideglance-builder's scripts/fetch-fonts.py",
-    )
+    std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
 }
 
 /// The app font set.

@@ -19,9 +19,9 @@ use typecore_render::RenderError;
 use typecore_session::Session;
 
 fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
-        "SLIDEGLANCE_FONTS names the app font set; run slideglance-builder's scripts/fetch-fonts.py",
-    )
+    std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
 }
 
 /// The canvas's test deck set in Calibri (Carlito in the app set) instead of its own face,

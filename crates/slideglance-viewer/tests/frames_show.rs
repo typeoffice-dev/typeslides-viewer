@@ -17,7 +17,7 @@
 //! The show is the frames' presentation on the 2560 by 1440 reference display, standing on its
 //! third slide.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 

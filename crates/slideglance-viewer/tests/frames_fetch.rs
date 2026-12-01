@@ -15,7 +15,7 @@
 //! Each opens the canvas's test deck with a run of Japanese on its first slide, over the app
 //! font set as a packaged app reads it: the Japanese Gothic group is not fetched.
 
-#[path = "../../typecore-look/tests/common/pseudo.rs"]
+#[path = "support/pseudo.rs"]
 mod pseudo;
 mod support;
 
