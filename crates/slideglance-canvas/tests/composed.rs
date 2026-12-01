@@ -12,7 +12,7 @@ use slideglance_canvas::{DeckFonts, SlideCache, SlideDrawer, slide_layout};
 use slideglance_doc::DeckModel;
 use slideglance_render::RenderOptions;
 use typecore_canvas::{Composition, DrawnFor, PageDrawer, PageDrawing, Words, Zoom};
-use typecore_draw::{NodeKey, Rect as SlideRect};
+use typecore_draw::{NodeKey, Rect as PageRect};
 use typecore_render::boxes::element_boxes;
 use typecore_render::element_style::Composing;
 use typecore_render::text::Composed;
@@ -105,7 +105,7 @@ fn keeps_the_boxes(case: Case) {
 /// corner when given), the picture its commit builds, and the commit changes the picture: the
 /// screen while composing stands within [`SCREEN_LEVELS`] of the screen after the commit
 /// everywhere, and the screen before differs from it.
-fn shows_the_commit(case: Case, scale: f64, shown: Option<SlideRect>) {
+fn shows_the_commit(case: Case, scale: f64, shown: Option<PageRect>) {
     keeps_the_boxes(case);
     let pan = shown.map_or(vec2(0.0, 0.0), |r| {
         vec2((r.x * scale) as f32, (r.y * scale) as f32)
@@ -211,7 +211,7 @@ fn a_composition_in_hangul_words_is_the_commits_picture() {
 fn the_picture_is_the_commits_at_four_times_and_scrolled() {
     shows_the_commit(LATIN, 4.0, None);
     // Scrolled so that only part of the box is shown: only that part is rastered.
-    shows_the_commit(LATIN, 4.0, Some(SlideRect::new(60.0, 50.0, 400.0, 300.0)));
+    shows_the_commit(LATIN, 4.0, Some(PageRect::new(60.0, 50.0, 400.0, 300.0)));
 }
 
 #[test]

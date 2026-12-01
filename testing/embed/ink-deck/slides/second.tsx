@@ -1,4 +1,4 @@
-// slideglance: imported
+// typecore: imported
 import { Box, Shape, Slide } from "@slideglance/components";
 
 // A line of text at the top, so a stroke drawn in the middle of the slide crosses empty ground.

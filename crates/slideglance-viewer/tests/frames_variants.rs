@@ -27,7 +27,7 @@ use support::export::RecordingHost;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
-use typecore_app::keys::VIEWER_REFRESH_UPDATED;
+use typecore_app::keys::APP_REFRESH_UPDATED;
 use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
@@ -131,7 +131,7 @@ fn the_bar_offers_each_axis_and_a_pick_builds_the_presentation_in_it() {
     });
     h.run();
     // The window's own pick is no change from outside: no 「파일이 바뀌어」 bar.
-    let updated = Localizer::new(Language::Korean, &resources()).text(VIEWER_REFRESH_UPDATED);
+    let updated = Localizer::new(Language::Korean, &resources()).text(APP_REFRESH_UPDATED);
     assert!(h.query_by_label_contains(updated.as_str()).is_none());
     let (cx, cy) = slide_size(&h.state().viewer);
     assert!(cy > cx, "the A4 size is portrait: {cx} x {cy}");

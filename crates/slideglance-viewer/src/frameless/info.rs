@@ -43,7 +43,7 @@ impl Viewer {
             .errors()
             .iter()
             .map(|error| Problem {
-                slide: error.slide.map(|number| number.saturating_sub(1)),
+                slide: error.page.map(|number| number.saturating_sub(1)),
                 code: error.sentence.key.id(),
                 text: self.app.l10n().message(&error.sentence).as_str().to_owned(),
             })

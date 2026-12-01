@@ -1,12 +1,12 @@
 //! What the presentation's panels read of a build ([`SlidesShown`], the presentation's part of
 //! [`typecore_panels::shown::Shown`]): the deck, shared with the snapshot; the deck's faces
-//! ([`DeckFonts`]), made for every build through the faces kept by content ([`DeckFaces`]), so
+//! ([`DeckFonts`]), made for every build through the faces kept by content ([`DocumentFaces`]), so
 //! only a font whose content changed is parsed again; and the section runs ([`SlideRun`]), made
 //! again only when the slide key index changed or the deck's sections differ from the build
 //! before.
 //!
 //! Bound: one build's deck, faces and runs, replaced by the next build's; the faces of the deck's
-//! own fonts as [`DeckFaces`] bounds them.
+//! own fonts as [`DocumentFaces`] bounds them.
 
 use std::any::Any;
 use std::sync::{Arc, LazyLock};
@@ -17,7 +17,7 @@ use slideglance_doc::SlideKeys;
 use slideglance_model::deck::Deck;
 use slideglance_session::PackageNames;
 use slideglance_session::SlidesSnapshotOf;
-use typecore_doc::DeckFaces;
+use typecore_doc::DocumentFaces;
 use typecore_l10n::Message;
 use typecore_panels::shown::{Shown, ShownPart};
 use typecore_render::UiLanguage;
@@ -37,7 +37,7 @@ pub struct SlidesShown {
     /// The faces the deck's words are drawn in; `None` while no build succeeded.
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
     /// The deck's own faces by content, which every build's [`DeckFonts`] takes from.
-    faces: DeckFaces,
+    faces: DocumentFaces,
     /// The language the renderer draws its own text in.
     ui_language: UiLanguage,
     /// The section runs of the deck shown, and the slide key index they were made at.
@@ -131,7 +131,7 @@ impl SlidesShownOf for Shown {
         let part = SlidesShown {
             built: None,
             fonts: None,
-            faces: DeckFaces::default(),
+            faces: DocumentFaces::default(),
             ui_language,
             runs: Arc::from([]),
             runs_keys: None,

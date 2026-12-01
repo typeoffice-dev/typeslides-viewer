@@ -11,7 +11,7 @@ use harness::{State, click, elements, harness, off_words, slide_size};
 use image::RgbaImage;
 use typecore_canvas::{HandleShape, Highlight, OverlayStyle};
 use typecore_canvas::{Mode, Overlay};
-use typecore_draw::{Point, Rect as SlideRect};
+use typecore_draw::{Point, Rect as PageRect};
 
 /// The edit harness with its first element selected.
 fn selected() -> Harness<'static, State> {
@@ -158,7 +158,7 @@ fn a_turned_rounded_quad_marks_inside_its_corners_only() {
     );
     // The box form still marks its whole box.
     h.state_mut().canvas.highlights = vec![Highlight::boxed(
-        SlideRect::new(cx - d, cy - d, 2.0 * d, 2.0 * d),
+        PageRect::new(cx - d, cy - d, 2.0 * d, 2.0 * d),
         fill,
     )];
     let boxed = render(&mut h);

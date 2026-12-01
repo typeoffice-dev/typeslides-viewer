@@ -262,7 +262,7 @@ fn the_pdf_dialog_names_the_slides_laid_out_with_an_installed_font_and_still_exp
     let report = h.state().viewer.font_report().clone();
     assert_eq!(report.installed.len(), 1, "{report:?}");
     let used = report.installed[0].used.clone();
-    let slides = report.installed[0].slides.len();
+    let slides = report.installed[0].pages.len();
     let ctx = h.ctx.clone();
     assert!(h.state_mut().viewer.run(
         &ctx,

@@ -119,7 +119,7 @@ export const buildScenarios = [
       await using(await start(ctx, { args: [deck] }), async (app) => {
         const title = ctx.t("viewer-slides-build-failed-title");
         await app.waitFor({ role: "AXStaticText", contains: title }, `「${title}」`, 60000);
-        const errors = ctx.t("viewer-status-errors", { count: 2 });
+        const errors = ctx.t("panels-status-errors", { count: 2 });
         await app.waitFor({ role: "AXStaticText", contains: errors }, `「${errors}」`);
         check((await app.texts()).some((t) => t.text.startsWith("슬라이드 6")), "no error is placed on slide 6");
         await settle();
@@ -142,7 +142,7 @@ export const buildScenarios = [
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
         edit(join(deck, ...BROKEN), ...BREAK);
-        const details = ctx.t("viewer-refresh-details");
+        const details = ctx.t("app-refresh-details");
         await app.waitFor({ role: "AXButton", name: details }, "the bar's 「자세히」", 30000);
         const texts = (await app.texts()).map((t) => t.text);
         check(texts.some((t) => t.startsWith("슬라이드 6") && t.includes("고치는 중이라")), `the bar names no slide: ${texts.join(" | ")}`);
@@ -216,7 +216,7 @@ export default (
         renameSync(deck, moved);
         const sentence = ctx.t("viewer-external-folder-missing-message");
         await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`, 30000);
-        await app.waitFor({ role: "AXButton", name: ctx.t("viewer-external-reopen") });
+        await app.waitFor({ role: "AXButton", name: ctx.t("app-external-reopen") });
         check((await position(ctx, app))?.[1] === 7, "the slides drawn before did not stay");
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-folder-gone.png"));
@@ -242,7 +242,7 @@ export default (
         rmSync(file);
         const sentence = ctx.t("viewer-external-pptx-missing-message");
         await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`, 30000);
-        await app.waitFor({ role: "AXButton", name: ctx.t("viewer-external-reopen") });
+        await app.waitFor({ role: "AXButton", name: ctx.t("app-external-reopen") });
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-pptx-gone.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · PPTX 파일이 없어짐", {
@@ -263,7 +263,7 @@ export default (
       try {
         await using(await start(ctx, { args: [deck] }), async (app) => {
           await waitPosition(ctx, app, 1);
-          const editing = ctx.t("viewer-status-editing", { name: ctx.t("viewer-status-editor-name") });
+          const editing = ctx.t("app-status-editing", { name: ctx.t("app-status-editor-name") });
           await app.waitFor({ role: "AXStaticText", contains: editing }, `「${editing}」`, 30000);
           holder.kill("SIGKILL");
           // The lock goes with the process; the file left behind names no holder.
@@ -289,7 +289,7 @@ export default (
       edit(join(deck, "theme.ts"), 'minorFont: { latin: { typeface: "Calibri" }', 'minorFont: { latin: { typeface: "DejaVu Sans" }');
       await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
-        const prefix = ctx.t("viewer-status-fonts-installed", { count: 0 }).replace(/\s*0$/, "");
+        const prefix = ctx.t("app-status-fonts-installed", { count: 0 }).replace(/\s*0$/, "");
         // The deck's slides drawn ahead read the installed face; a capture tells what showed
         // when they never do.
         let name;
@@ -303,7 +303,7 @@ export default (
           throw e;
         }
         await app.press({ role: "AXButton", name });
-        const title = ctx.t("viewer-fonts-installed-title");
+        const title = ctx.t("app-fonts-installed-title");
         await app.until(`the popover 「${title}」`, async () => (await app.texts()).some((t) => t.text === title));
         const rows = (await app.texts()).map((t) => t.text).filter((t) => t.startsWith("DejaVu Sans"));
         check(rows.length > 0, "the popover names no DejaVu Sans");
@@ -317,12 +317,12 @@ export default (
           tolerance: 0.07,
           reason: `${TEXT_REASON}; the bars only: the frame's rows are the example deck's fonts`,
         });
-        const off = ctx.t("viewer-fonts-installed-turn-off");
+        const off = ctx.t("app-fonts-installed-turn-off");
         await app.press({ contains: off });
         const setting = ctx.t("viewer-settings-installed-fonts");
         await app.waitFor({ contains: setting }, `the setting 「${setting}」`);
         await app.press({ contains: setting });
-        await app.press({ contains: ctx.t("viewer-settings-back") });
+        await app.press({ contains: ctx.t("app-settings-back") });
         await app.waitGone({ role: "AXButton", name }, "the indicator to go with the installed fonts off", 60000);
       });
     },

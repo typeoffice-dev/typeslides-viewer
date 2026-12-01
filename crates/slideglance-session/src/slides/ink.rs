@@ -34,7 +34,7 @@ use slideglance_pptx::{InkPartEdit, set_slide_ink};
 use typecore_doc::Sources;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_doc::write_by_rename;
-use typecore_model::assets::{DeckFiles, FileBytes};
+use typecore_model::assets::{DocumentFiles, FileBytes};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_package::ReadLimits;
 
@@ -588,9 +588,9 @@ impl Overlay<'_> {
     }
 }
 
-impl DeckFiles for Overlay<'_> {
+impl DocumentFiles for Overlay<'_> {
     fn paths(&self) -> Box<dyn Iterator<Item = &str> + '_> {
-        let base = DeckFiles::paths(self.base).filter(|p| !self.changed.contains_key(*p));
+        let base = DocumentFiles::paths(self.base).filter(|p| !self.changed.contains_key(*p));
         let added = self
             .changed
             .iter()
@@ -602,7 +602,7 @@ impl DeckFiles for Overlay<'_> {
     fn contains(&self, path: &str) -> bool {
         match self.changed.get(path) {
             Some(bytes) => bytes.is_some(),
-            None => DeckFiles::contains(self.base, path),
+            None => DocumentFiles::contains(self.base, path),
         }
     }
 
@@ -610,7 +610,7 @@ impl DeckFiles for Overlay<'_> {
         match self.changed.get(path) {
             Some(Some(bytes)) => Ok(FileBytes::Borrowed(bytes)),
             Some(None) => Err(AssetError::Unknown(path.to_owned())),
-            None => DeckFiles::read(self.base, path),
+            None => DocumentFiles::read(self.base, path),
         }
     }
 }

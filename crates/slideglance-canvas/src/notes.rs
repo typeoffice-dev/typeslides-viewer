@@ -89,7 +89,7 @@ impl NotesCache {
         pane: &NotesPaneOptions,
         options: &RenderOptions<'_>,
     ) -> Result<&DrawnNotes, CanvasError> {
-        let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
+        let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
         self.clock += 1;
         let fresh = self
             .drawn
@@ -124,7 +124,7 @@ impl NotesCache {
         let kept = self
             .drawn
             .get_mut(&slide.key)
-            .ok_or(CanvasError::NoSlide(index))?;
+            .ok_or(CanvasError::NoPage(index))?;
         kept.used = clock;
         Ok(&kept.drawn)
     }
@@ -145,7 +145,7 @@ impl NotesCache {
         options: &RenderOptions<'_>,
         scale: f64,
     ) -> Result<(TextureId, [usize; 2]), CanvasError> {
-        let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
+        let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
         // The screen takes no texture with a side past its limit: past it the notes are drawn at
         // the largest scale it takes and shown stretched.
         let side = ctx.input(|i| i.max_texture_side) as f64;

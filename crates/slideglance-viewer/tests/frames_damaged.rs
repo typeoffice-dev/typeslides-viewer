@@ -97,7 +97,7 @@ fn title(h: &Harness<'static, Framed>) -> String {
 /// toolbar's labels) and runs until the file opened.
 fn repair(h: &mut Harness<'static, Framed>) {
     let language = h.state().viewer.language();
-    let label = Localizer::new(language, &resources()).text(keys::VIEWER_REPAIR_DO);
+    let label = Localizer::new(language, &resources()).text(keys::PANELS_REPAIR_DO);
     h.query_all_by_label(label.as_str())
         .last()
         .expect("the dialog's 「복구」")

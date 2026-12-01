@@ -11,7 +11,7 @@ viewer-pdf-hidden = 숨긴 슬라이드 포함 (슬라이드 { $count }개)
 viewer-pdf-hint = 슬라이드 { $count }장을 한 쪽에 한 장씩 내보냅니다. 글자는 PDF에서 선택하고 찾을 수 있습니다.
 viewer-pdf-cancel = 취소
 viewer-pdf-variant = 보는 문서 변형으로 내보냅니다({ $names }).
-viewer-pdf-installed = 슬라이드 { $slides }{ JOSA($slides, "은") } 이 컴퓨터에 설치된 글꼴({ $name }) 기준으로 배치했습니다. 다른 컴퓨터에서 열면 배치가 다를 수 있습니다.
+viewer-pdf-installed = 슬라이드 { $pages }{ JOSA($pages, "은") } 이 컴퓨터에 설치된 글꼴({ $name }) 기준으로 배치했습니다. 다른 컴퓨터에서 열면 배치가 다를 수 있습니다.
 viewer-pdf-run = 내보내기
 
 ## The question when the file exists

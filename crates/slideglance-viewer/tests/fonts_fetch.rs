@@ -103,7 +103,7 @@ fn a_group_is_fetched_only_once_confirmed_and_draws_only_its_slides_again() {
     let missing: Vec<(String, Vec<usize>)> = v
         .missing_fonts()
         .iter()
-        .map(|w| (w.group.clone(), w.slides.clone()))
+        .map(|w| (w.group.clone(), w.pages.clone()))
         .collect();
     assert_eq!(missing, vec![("sans-jp".to_string(), vec![0])]);
     let bar = v.bar().expect("the confirmation bar");

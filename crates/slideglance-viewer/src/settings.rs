@@ -44,7 +44,7 @@ pub use slideglance_panels::show::prefs::{
     ShowDisplay, ToolsBar,
 };
 use typecore_app::app_data::Notified;
-use typecore_app::keys::VIEWER_SETTINGS_UNSAVED_MESSAGE;
+use typecore_app::keys::APP_SETTINGS_UNSAVED_MESSAGE;
 use typecore_app::settings::AppSettings;
 use typecore_app::settings::DEFAULT_RECENT_COUNT;
 use typecore_app::settings::Motion;
@@ -318,7 +318,7 @@ impl Notified for Settings {
     }
 
     fn unsaved_message(_texts: &AppTexts) -> Message {
-        Message::from(VIEWER_SETTINGS_UNSAVED_MESSAGE)
+        Message::from(APP_SETTINGS_UNSAVED_MESSAGE)
     }
 }
 

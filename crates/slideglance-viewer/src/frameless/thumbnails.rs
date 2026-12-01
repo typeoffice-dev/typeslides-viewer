@@ -216,7 +216,7 @@ impl Viewer {
 /// What a canvas error is to a host.
 fn refused(error: CanvasError) -> ThumbnailError {
     match error {
-        CanvasError::NoSlide(i) => ThumbnailError::NoSlide(i),
+        CanvasError::NoPage(i) => ThumbnailError::NoSlide(i),
         CanvasError::BadWidth(w) => ThumbnailError::BadWidth(w),
         CanvasError::Busy => ThumbnailError::Busy,
         other => ThumbnailError::CannotDraw(other.to_string()),

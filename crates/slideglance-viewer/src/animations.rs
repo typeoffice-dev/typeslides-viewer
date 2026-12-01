@@ -23,7 +23,7 @@ use slideglance_panels::{
     SlideEffect, animation_tags, effect_items, shape_selected, slide_effects,
 };
 use slideglance_playback::{At, NextChange, Skipped, SlideTimeline};
-use typecore_canvas::SlideTransform;
+use typecore_canvas::PageTransform;
 use typecore_draw::NodeKey;
 use typecore_look::pace::ask_next_frame;
 use typecore_look::widgets::{Edge, Sheet, Surface, WindowLayout};
@@ -407,7 +407,7 @@ impl Viewer {
     }
 
     /// The order tags of the slide shown over its canvas, placed by the transform `t`.
-    pub(crate) fn animation_tags(&mut self, ui: &mut Ui, t: &SlideTransform) {
+    pub(crate) fn animation_tags(&mut self, ui: &mut Ui, t: &PageTransform) {
         if !self.slides.animations.open {
             return;
         }

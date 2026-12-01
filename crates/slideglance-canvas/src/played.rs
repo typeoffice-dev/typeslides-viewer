@@ -58,7 +58,7 @@ use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use typecore_color::{ResolvedColor, Rgb};
 use typecore_draw::{
     Affine, DisplayList, Fill, FillRule, GradientStop, ImageFormat, Item, Mask, MaskKind, Opacity,
-    Paint, Path, PathEl, PathItem, Point, Rect as SlideRect, Spread,
+    Paint, Path, PathEl, PathItem, Point, Rect as PageRect, Spread,
 };
 
 use crate::layer_pixels::{Pixels, draw, image_of, over, upload, upload_image};
@@ -74,7 +74,7 @@ use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::DrawnFor;
 use typecore_canvas::reach::{PixelBox, box_bytes, reach};
 use typecore_canvas::scene::{Prepared, Scene as CanvasScene};
-use typecore_canvas::transform::SlideTransform;
+use typecore_canvas::transform::PageTransform;
 use typecore_registry::part::PartChanges;
 
 /// The most places the cache draws played slides in at once: the show's slide on the audience's
@@ -267,7 +267,7 @@ struct Layer {
 struct Wrap {
     at: Affine,
     opacity: f32,
-    clip: Option<SlideRect>,
+    clip: Option<PageRect>,
     ramp: Option<Ramp>,
 }
 
@@ -1593,7 +1593,7 @@ fn unwrap(item: &Item) -> Option<(Wrap, Item)> {
 /// one rectangle standing square to the axes (in groups that only move or scale it), filled
 /// white with a linear gradient along x or y whose ends carry on. A mask that draws nothing
 /// is a ramp of alpha 0. `None` for any other mask.
-fn ramp_of(mask: &Mask) -> Option<(Ramp, SlideRect)> {
+fn ramp_of(mask: &Mask) -> Option<(Ramp, PageRect)> {
     let Some(mut item) = (match mask.items.as_slice() {
         [] => None,
         [item] => Some(item),
@@ -1605,7 +1605,7 @@ fn ramp_of(mask: &Mask) -> Option<(Ramp, SlideRect)> {
             to: 1.0,
             stops: vec![(0.0, 0.0)],
         };
-        return Some((ramp, SlideRect::new(0.0, 0.0, 0.0, 0.0)));
+        return Some((ramp, PageRect::new(0.0, 0.0, 0.0, 0.0)));
     };
     let mut at = Affine::IDENTITY;
     while let Item::Group(g) = item {
@@ -1664,7 +1664,7 @@ fn ramp_of(mask: &Mask) -> Option<(Ramp, SlideRect)> {
 }
 
 /// The rectangle `path` outlines, when it is one standing square to its axes.
-fn rect_of(path: &Path) -> Option<SlideRect> {
+fn rect_of(path: &Path) -> Option<PageRect> {
     let bounds = path.control_bounds();
     let corners = bounds.corners();
     let on = |p: &Point| {
@@ -1710,10 +1710,10 @@ fn black(like: &Frame) -> Result<Frame, CanvasError> {
 }
 
 /// The part two rectangles share; `None` when they share none.
-fn intersection(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
+fn intersection(a: PageRect, b: PageRect) -> Option<PageRect> {
     let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
     let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
-    (x1 > x0 && y1 > y0).then(|| SlideRect::new(x0, y0, x1 - x0, y1 - y0))
+    (x1 > x0 && y1 > y0).then(|| PageRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
 /// Whether every shape `timeline`'s effects target draws at `at` as it rests.
@@ -1931,7 +1931,7 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
         state: &mut PageState<SlideCache>,
         drawn: &Arc<DrawnSlide>,
         asked: DrawnFor,
-        t: &SlideTransform,
+        t: &PageTransform,
         scale: f64,
     ) -> Result<bool, CanvasError> {
         let options = &canvas.pages().options(asked);
@@ -1969,7 +1969,7 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
             played,
             &moving,
             scale,
-            t.slide_rect(drawn.size().into()),
+            t.page_rect(drawn.size().into()),
         )
     }
 
@@ -2129,7 +2129,7 @@ mod tests {
     fn filled(w: f64, h: f64, rgb: (u8, u8, u8)) -> Frame {
         let mut list = DisplayList::new(w, h).unwrap();
         list.items.push(Item::Path(PathItem::filled(
-            Path::rect(SlideRect::new(0.0, 0.0, w, h)).unwrap(),
+            Path::rect(PageRect::new(0.0, 0.0, w, h)).unwrap(),
             Fill {
                 paint: Paint::Solid(ResolvedColor::opaque(Rgb::new(rgb.0, rgb.1, rgb.2))),
                 rule: FillRule::NonZero,

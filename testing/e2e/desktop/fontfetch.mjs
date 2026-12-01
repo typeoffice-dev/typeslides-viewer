@@ -183,8 +183,8 @@ export const fontFetchScenarios = [
             reason: `${TEXT_REASON}; the message bar, whose slide numbers are this deck's and which gives the mirror's address where the frame gives the repository's (a longer sentence, so another line break)`,
           });
           // 「받기」 fetches the group from the mirror; the bar says how far it is.
-          await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-download") });
-          const fetching = await app.until("「글꼴 받는 중」", () => textWith(app, [ctx.t("viewer-fonts-set-sans-jp"), "MB", "/"]), 20000);
+          await app.press({ role: "AXButton", name: ctx.t("app-fonts-download") });
+          const fetching = await app.until("「글꼴 받는 중」", () => textWith(app, [ctx.t("app-fonts-set-sans-jp"), "MB", "/"]), 20000);
           ctx.rec.notes.push(`fetching: ${fetching}`);
           namesTheAddress(fetching, source, "the bar while the group downloads");
           await settle(200);
@@ -201,7 +201,7 @@ export const fontFetchScenarios = [
             asked.length === 2 && asked.every((f) => f.startsWith("NotoSansCJKjp-")),
             `the fetch asked for ${asked.join(", ")}`,
           );
-          check(!(await textOf(ctx, app, "viewer-status-fonts-missing")), "「받지 않은 글꼴 n」 stays");
+          check(!(await textOf(ctx, app, "app-status-fonts-missing")), "「받지 않은 글꼴 n」 stays");
         });
       } finally {
         source.server.close();
@@ -221,8 +221,8 @@ export const fontFetchScenarios = [
         await using(await opened(ctx, home, deck, shipped), async (app) => {
           await app.key(KEY_CODES.ArrowDown);
           await app.until("「글꼴 받기 확인」", () => textOf(ctx, app, "viewer-fonts-download-message"), 60000);
-          await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-download") });
-          const failed = await app.until("the failure bar", () => textWith(app, [ctx.t("viewer-fonts-set-sans-jp"), ctx.t("viewer-reason-download-missing")]), 30000);
+          await app.press({ role: "AXButton", name: ctx.t("app-fonts-download") });
+          const failed = await app.until("the failure bar", () => textWith(app, [ctx.t("app-fonts-set-sans-jp"), ctx.t("app-reason-download-missing")]), 30000);
           ctx.rec.notes.push(`failure: ${failed}`);
           namesTheAddress(failed, source, "the failure bar");
           check(failed.includes("MB"), `the failure bar states no size: ${failed}`);
@@ -236,7 +236,7 @@ export const fontFetchScenarios = [
           });
           // 「다시 시도」 asks the mirror again, which now answers.
           missing = false;
-          await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-retry") });
+          await app.press({ role: "AXButton", name: ctx.t("app-fonts-retry") });
           await app.until("the slide drawn", async () => !(await card(ctx, app, 2)), 120000);
         });
       } finally {
@@ -259,9 +259,9 @@ export const fontFetchScenarios = [
           await app.key(KEY_CODES.ArrowDown);
           // 「처음부터」 asks first while the group is missing.
           await app.press({ role: "AXButton", name: ctx.t("viewer-command-from-start") });
-          const title = ctx.t("viewer-fonts-confirm-title");
+          const title = ctx.t("app-fonts-confirm-title");
           await app.until("「받지 않은 글꼴이 있습니다」", async () => (await app.texts()).some((t) => t.text === title));
-          const asked = await textWith(app, [ctx.t("viewer-fonts-set-sans-jp"), `${source.url}/`]);
+          const asked = await textWith(app, [ctx.t("app-fonts-set-sans-jp"), `${source.url}/`]);
           namesTheAddress(asked, source, "the question before the show");
           check(asked.includes("MB"), `the question states no size: ${asked}`);
           await settle();
@@ -272,7 +272,7 @@ export const fontFetchScenarios = [
             reason: `${TEXT_REASON}; the dialog's title, the slide behind its buttons being this deck's`,
           });
           // 「그대로 시작」 starts the show; the slide that waits stands as a card on its black.
-          await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-confirm-start") });
+          await app.press({ role: "AXButton", name: ctx.t("app-fonts-confirm-start") });
           // The show starts on the first slide; the second, whose group is missing, stands as a
           // card. A key posted while the show still opens is lost, so it is posted until then.
           await app.until("the card in the show", async () => {
@@ -299,19 +299,19 @@ export const fontFetchScenarios = [
       try {
         const home = homeWithMirror(ctx, "fonts-settings-home", source.url);
         await using(await opened(ctx, home, deck, shipped), async (app) => {
-          await openSettings(ctx, app, "viewer-settings-section-fonts");
-          const jp = ctx.t("viewer-fonts-set-row", { name: ctx.t("viewer-fonts-set-sans-jp"), family: "Noto Sans CJK JP" });
+          await openSettings(ctx, app, "app-settings-section-fonts");
+          const jp = ctx.t("app-fonts-set-row", { name: ctx.t("app-fonts-set-sans-jp"), family: "Noto Sans CJK JP" });
           await app.until("the group table", async () => (await app.texts()).some((t) => t.text.startsWith(jp)));
           // 「글꼴 받는 곳」 names the mirror font-origin.json gives, as its domain only.
-          const mirrorName = ctx.t("viewer-fonts-place-mirror", { address: `${source.url}/` });
+          const mirrorName = ctx.t("app-fonts-place-mirror", { address: `${source.url}/` });
           const place = await app.until("the download source row", () => textWith(app, [mirrorName]));
           namesTheAddress(place, source, "the download source row");
           // 「받기」 on the Japanese Gothic row fetches it; its row then says 「받음」 with 「지우기」.
-          const rows = await app.all({ role: "AXButton", name: ctx.t("viewer-fonts-download") });
+          const rows = await app.all({ role: "AXButton", name: ctx.t("app-fonts-download") });
           check(rows.length >= 7, `the table offers 「받기」 on ${rows.length} rows`);
           // The Japanese Gothic row is the first not included; a bar's 「받기」 would stand above it.
-          await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-download") }, rows.length - 7);
-          await app.until("the group fetched", async () => (await app.all({ role: "AXButton", name: ctx.t("viewer-fonts-delete") })).length === 1, 120000);
+          await app.press({ role: "AXButton", name: ctx.t("app-fonts-download") }, rows.length - 7);
+          await app.until("the group fetched", async () => (await app.all({ role: "AXButton", name: ctx.t("app-fonts-delete") })).length === 1, 120000);
           await settle();
           const shot = await app.capture(join(ctx.evidence, "desktop-settings-fonts.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 글꼴", {
@@ -321,8 +321,8 @@ export const fontFetchScenarios = [
             reason: `${TEXT_REASON}; the title and the menu row of this section only: the mirror's one address stands where the frame lists the repositories' seven, which moves the table (the rows are asserted in the scenario)`,
           });
           // 「지우기」 takes it away again.
-          await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-delete") });
-          await app.until("the group deleted", async () => (await app.all({ role: "AXButton", name: ctx.t("viewer-fonts-delete") })).length === 0);
+          await app.press({ role: "AXButton", name: ctx.t("app-fonts-delete") });
+          await app.until("the group deleted", async () => (await app.all({ role: "AXButton", name: ctx.t("app-fonts-delete") })).length === 0);
         });
       } finally {
         source.server.close();

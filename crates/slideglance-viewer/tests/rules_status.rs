@@ -16,9 +16,7 @@ use slideglance_viewer::EDITOR_PROGRAM;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, fonts_with, framed, hold_lock, installed_in, scratch, settle, viewer_in};
 use typecore_app::AppCore;
-use typecore_app::keys::{
-    VIEWER_PDF_DONE, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
-};
+use typecore_app::keys::{APP_PDF_DONE, APP_STATUS_FONTS_INSTALLED, APP_STATUS_FONTS_SUBSTITUTED};
 use typecore_app::normal::writer_message;
 use typecore_app::opening::OpeningCore;
 use typecore_font::InstalledFonts;
@@ -109,14 +107,14 @@ fn the_indicators_stand_in_the_tables_order_and_only_while_they_hold() {
     };
     let substituted = l10n
         .text_with(
-            VIEWER_STATUS_FONTS_SUBSTITUTED,
+            APP_STATUS_FONTS_SUBSTITUTED,
             &Args::new().number("count", report.count() as f64),
         )
         .as_str()
         .to_owned();
     let on_machine = l10n
         .text_with(
-            VIEWER_STATUS_FONTS_INSTALLED,
+            APP_STATUS_FONTS_INSTALLED,
             &Args::new().number("count", report.installed.len() as f64),
         )
         .as_str()
@@ -158,7 +156,7 @@ fn long_notice(width: f32) -> (Harness<'static, Framed>, String) {
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     let file = format!("{}.pdf", "A long presentation name ".repeat(12));
     let notice = Message::new(
-        VIEWER_PDF_DONE,
+        APP_PDF_DONE,
         Args::new().text("file", &file).text("folder", "Documents"),
     );
     let whole = l10n().message(&notice).as_str().to_owned();
@@ -202,7 +200,7 @@ fn a_shortened_status_sentence_is_whole_in_its_tooltip() {
     support::opened(&mut viewer);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     let notice = Message::new(
-        VIEWER_PDF_DONE,
+        APP_PDF_DONE,
         Args::new()
             .text("file", "a.pdf")
             .text("folder", "Documents"),

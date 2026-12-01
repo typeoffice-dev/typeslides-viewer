@@ -6,7 +6,7 @@ use crate::keys::{
     VIEWER_VARIANTS_AXIS_SIZE, VIEWER_VARIANTS_NAME, VIEWER_VARIANTS_NOTE,
 };
 use egui::Context;
-use typecore_app::keys::VIEWER_VARIANTS_DEFAULT;
+use typecore_app::keys::APP_VARIANTS_DEFAULT;
 use typecore_app::variants::option_name;
 use typecore_l10n::{Args, Key};
 use typecore_look::widgets::{VariantAxis, VariantBar, WindowLayout};
@@ -38,7 +38,7 @@ impl Viewer {
                         .text("axis", name.as_str())
                         .text("value", value.as_str()),
                 );
-                let mut options = vec![(None, l10n.text(VIEWER_VARIANTS_DEFAULT))];
+                let mut options = vec![(None, l10n.text(APP_VARIANTS_DEFAULT))];
                 options.extend(settings.options(axis).into_iter().map(|(id, _)| {
                     (
                         Some(id.to_string()),

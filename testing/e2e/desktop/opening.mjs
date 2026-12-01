@@ -156,7 +156,7 @@ export const openingScenarios = [
         // Every preview the slide list shows is drawn while nothing is pressed and no other
         // slide is opened.
         await previewsDrawn(ctx, app, 10);
-        const expected = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        const expected = ctx.t("app-window-title-open", { name: DECK_NAME });
         check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
         for (const id of ["from-start", "from-current", "presenter", "normal", "sorter", "reading", "export-pdf"]) {
           const node = await app.find({ role: "AXButton", name: label(ctx, id) });
@@ -181,7 +181,7 @@ export const openingScenarios = [
       copyFileSync(ctx.decks.featurePptx, file);
       await using(await start(ctx, { args: [file] }), async (app) => {
         await app.until("the PPTX slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
-        const expected = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        const expected = ctx.t("app-window-title-open", { name: DECK_NAME });
         check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-open-pptx.png"));
@@ -228,7 +228,7 @@ export const openingScenarios = [
         copyFileSync(file, saved);
         execFileSync("zip", ["-q", saved, "ppt/slides/slide1.xml"], { cwd: work });
         renameSync(saved, file);
-        const reload = ctx.t("viewer-refresh-reload");
+        const reload = ctx.t("app-refresh-reload");
         await app.waitFor({ role: "AXButton", name: reload }, "the bar 「파일이 수정되었습니다.」 · 「새로 고침」", 30000);
         await settle(800);
         const waiting = await app.capture(join(ctx.evidence, "desktop-pptx-changed.png"));
@@ -278,11 +278,11 @@ export const openingScenarios = [
         // A row opens its presentation.
         await app.press({ role: "AXButton", name: names[1] });
         await waitPosition(ctx, app, 1);
-        const expected = ctx.t("viewer-window-title-open", { name: names[1] });
+        const expected = ctx.t("app-window-title-open", { name: names[1] });
         check((await title(app)) === expected, `the recent row opened ${await title(app)}`);
         // 「최근 사용한 파일 열기」 in the menu bar opens another.
         await menu(app, names[2]);
-        await app.until("the third presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: names[2] }));
+        await app.until("the third presentation", async () => (await title(app)) === ctx.t("app-window-title-open", { name: names[2] }));
       });
       // A presentation moved away is dropped from the list with its bar (the frame's 「제품 소개」).
       // The list is written again in the frame's order, which the openings above changed.
@@ -291,7 +291,7 @@ export const openingScenarios = [
       await using(await start(ctx, { home }), async (app) => {
         await app.press({ role: "AXButton", name: names[1] });
         await waitText(app, ctx.t("viewer-open-not-found-listed", { name: names[1] }));
-        await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-folder") });
+        await app.waitFor({ role: "AXButton", name: ctx.t("app-open-other-folder") });
         await app.waitGone({ role: "AXButton", name: names[1] }, "the gone row to leave the list");
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-recent-gone.png"));
@@ -299,7 +299,7 @@ export const openingScenarios = [
           mask: [[880, 360, 480, 140]],
           reason: `${TEXT_REASON}; the location column is left out`,
         });
-        await app.press({ role: "AXButton", name: ctx.t("viewer-open-other-folder") });
+        await app.press({ role: "AXButton", name: ctx.t("app-open-other-folder") });
         await openDialogShownAndCancelled(app, "「다른 폴더 열기…」");
       });
     },
@@ -330,12 +330,12 @@ export const openingScenarios = [
       try {
         await using(await start(ctx, { home, args: [deck] }), async (app) => {
           await toFrameSlide(ctx, app);
-          const shown = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+          const shown = ctx.t("app-window-title-open", { name: DECK_NAME });
           const cases = [
-            ["자료", ctx.t("viewer-open-not-a-presentation-folder", { name: "자료" }), "viewer-open-other-folder", "뷰어 · 프레젠테이션이 아닌 폴더"],
-            ["깨진 파일", ctx.t("viewer-open-pptx", { reason: "" }).trim(), "viewer-open-other-file", "뷰어 · PPTX를 읽을 수 없음"],
-            ["quarterly", ctx.t("viewer-open-folder-unreadable", { name: "quarterly" }), "viewer-open-other-folder", "뷰어 · 읽을 수 없는 폴더"],
-            ["옮긴 보고", ctx.t("viewer-open-not-found-listed", { name: "옮긴 보고" }), "viewer-open-other-folder", null],
+            ["자료", ctx.t("viewer-open-not-a-presentation-folder", { name: "자료" }), "app-open-other-folder", "뷰어 · 프레젠테이션이 아닌 폴더"],
+            ["깨진 파일", ctx.t("viewer-open-pptx", { reason: "" }).trim(), "app-open-other-file", "뷰어 · PPTX를 읽을 수 없음"],
+            ["quarterly", ctx.t("app-open-folder-unreadable", { name: "quarterly" }), "app-open-other-folder", "뷰어 · 읽을 수 없는 폴더"],
+            ["옮긴 보고", ctx.t("viewer-open-not-found-listed", { name: "옮긴 보고" }), "app-open-other-folder", null],
           ];
           for (const [row, sentence, again, frame] of cases) {
             await menu(app, row);
@@ -368,8 +368,8 @@ export const openingScenarios = [
       await using(await start(ctx, { home: ctx.folder("home-refused-file"), args: [deck, text] }), async (app) => {
         const sentence = ctx.t("viewer-open-not-a-presentation", { name: basename(text) });
         await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
-        await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-file") });
-        const shown = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        await app.waitFor({ role: "AXButton", name: ctx.t("app-open-other-file") });
+        const shown = ctx.t("app-window-title-open", { name: DECK_NAME });
         check((await title(app)) === shown, `refusing the file left ${await title(app)}`);
         await toFrameSlide(ctx, app);
         await settle();
@@ -393,13 +393,13 @@ export const openingScenarios = [
       await using(await start(ctx, { home: ctx.folder("home-finder") }), async (app) => {
         await app.waitFor({ role: "AXStaticText", value: ctx.t("look-start-title") });
         execFileSync("open", ["-a", ctx.lane.app, deck]);
-        await app.until("the Finder's presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: DECK_NAME }));
+        await app.until("the Finder's presentation", async () => (await title(app)) === ctx.t("app-window-title-open", { name: DECK_NAME }));
         await toFrameSlide(ctx, app);
         // A file that is neither: refused over the presentation shown.
         execFileSync("open", ["-a", ctx.lane.app, text]);
         const sentence = ctx.t("viewer-open-not-a-presentation", { name: basename(text) });
         await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
-        check((await title(app)) === ctx.t("viewer-window-title-open", { name: DECK_NAME }), `refusing the file left ${await title(app)}`);
+        check((await title(app)) === ctx.t("app-window-title-open", { name: DECK_NAME }), `refusing the file left ${await title(app)}`);
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-finder-refused-file.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 열 수 없는 파일", {
@@ -408,7 +408,7 @@ export const openingScenarios = [
         });
         // Another presentation opened from the Finder takes the window's place.
         execFileSync("open", ["-a", ctx.lane.app, other]);
-        await app.until("the second presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: "제품 소개" }));
+        await app.until("the second presentation", async () => (await title(app)) === ctx.t("app-window-title-open", { name: "제품 소개" }));
         // The documents went to the window that runs, not to a second instance of the app.
         const instances = execFileSync("pgrep", ["-f", join(ctx.lane.app, "Contents", "MacOS")], { encoding: "utf8" }).trim().split("\n");
         check(instances.length === 1, `the Finder's documents started ${instances.length} instances of the app`);
@@ -421,12 +421,12 @@ export const openingScenarios = [
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
       const cases = [
         ["recent.json", "{ not json", "viewer-recent-unread", "뷰어 · 최근 목록을 읽을 수 없음"],
-        ["recent.json", JSON.stringify({ schema: 99, entries: [] }), "viewer-recent-newer", "뷰어 · 새 버전의 최근 목록"],
+        ["recent.json", JSON.stringify({ schema: 99, entries: [] }), "app-recent-newer", "뷰어 · 새 버전의 최근 목록"],
         // A settings file that does not read is answered with the defaults, which follow the
         // system's appearance: the window is as dark as the system, so these two are checked by
         // their bars alone and held to no (light) frame.
-        ["settings.json", "{ not json", "viewer-settings-reset-message", null],
-        ["settings.json", JSON.stringify({ schema: 99 }), "viewer-settings-reset-version-message", null],
+        ["settings.json", "{ not json", "app-settings-reset-message", null],
+        ["settings.json", JSON.stringify({ schema: 99 }), "app-settings-reset-version-message", null],
       ];
       for (const [file, body, key, frame] of cases) {
         const home = ctx.folder("home-data");
@@ -443,7 +443,7 @@ export const openingScenarios = [
       // An app data folder that cannot be written: the recent list is not saved.
       for (const [key, frame, settings] of [
         ["viewer-recent-unsaved", "뷰어 · 최근 목록을 저장하지 못함", false],
-        ["viewer-settings-unsaved-message", "뷰어 · 설정을 저장하지 못함", true],
+        ["app-settings-unsaved-message", "뷰어 · 설정을 저장하지 못함", true],
       ]) {
         const home = ctx.folder("home-readonly");
         const dir = join(home, "Library", "Application Support", "SlideGlance");

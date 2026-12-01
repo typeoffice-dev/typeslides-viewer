@@ -19,7 +19,7 @@ use slideglance_viewer::{View, Viewer};
 use support::{deck_in, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::hosts::HostsCore;
-use typecore_app::keys::{VIEWER_REFRESH_DETAILS, VIEWER_REFRESH_FAILED};
+use typecore_app::keys::{APP_REFRESH_DETAILS, APP_REFRESH_FAILED};
 use typecore_app::opening::OpeningCore;
 use typecore_look::widgets::BarOutcome;
 
@@ -194,12 +194,12 @@ fn a_change_that_does_not_build_keeps_the_last_build_and_says_why() {
     std::fs::write(&file, text.replace("</Title>", "")).unwrap();
     let failed = |v: &Viewer| {
         v.bar()
-            .is_some_and(|bar| bar.message.key == VIEWER_REFRESH_FAILED)
+            .is_some_and(|bar| bar.message.key == APP_REFRESH_FAILED)
     };
     frames_until(&ctx, &mut v, failed);
     assert_eq!(first_words(&v), before, "the last build stays shown");
     let bar = v.bar().unwrap();
-    assert_eq!(bar.actions[0].text, VIEWER_REFRESH_DETAILS);
+    assert_eq!(bar.actions[0].text, APP_REFRESH_DETAILS);
     let shown = |v: &mut Viewer| {
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),

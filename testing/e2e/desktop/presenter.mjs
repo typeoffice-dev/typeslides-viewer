@@ -114,7 +114,7 @@ export async function showOnMainDisplay(ctx, app) {
   });
   await app.press({ role: "AXMenuItem", name: items[0].title });
   await waitData(app, "settings.json", (v) => v.show_display?.named === items[0].title, "settings.json to name the main display for the show");
-  await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+  await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
   return items[0].title;
 }
 
@@ -345,7 +345,7 @@ export const presenterScenarios = [
           const presenterView = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-presenter-view") });
           await app.press({ role: "AXCheckBox", name: presenterView.title });
           await waitData(app, "settings.json", (v) => v.presenter_view === false, "settings.json to hold the presenter view off");
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           await app.press(button(ctx, "from-start"));
           await app.until("the slide show alone on the main display", async () => {
             const all = (await app.windows()).filter((w) => w.bounds[1] >= 0 && w.bounds[3] > 40);
@@ -433,7 +433,7 @@ export const presenterScenarios = [
         const timer = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-start-timer") });
         await app.press({ role: "AXCheckBox", name: timer.title });
         await waitData(app, "settings.json", (v) => v.timer_starts === false, "settings.json to hold the timer waiting");
-        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+        await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
 
         // No end screen: the next after the last slide ends the show.
         await app.press(button(ctx, "from-start"));

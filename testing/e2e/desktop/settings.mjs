@@ -20,7 +20,7 @@ function appData(home) {
 
 export async function openSettings(ctx, app, section) {
   await menu(app, ctx.ko.get("viewer-command-settings.menu"));
-  await app.waitFor({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-general") });
+  await app.waitFor({ role: "AXRadioButton", name: ctx.t("app-settings-section-general") });
   if (section) await app.press({ role: "AXRadioButton", name: ctx.t(section) });
 }
 
@@ -87,9 +87,9 @@ export const settingsScenarios = [
         });
         await app.press({ role: "AXMenuItem", name: "English" });
         // The window's words follow at once, and the choice is kept.
-        await app.waitFor({ role: "AXRadioButton", name: ctx.en.get("viewer-settings-section-general") }, "the settings in English");
-        await app.waitFor({ role: "AXStaticText", value: ctx.en.get("viewer-settings-language-restart") }, "the bar naming the dialogs' language, in English");
-        await app.press({ role: "AXRadioButton", name: ctx.en.get("viewer-settings-back") });
+        await app.waitFor({ role: "AXRadioButton", name: ctx.en.get("app-settings-section-general") }, "the settings in English");
+        await app.waitFor({ role: "AXStaticText", value: ctx.en.get("app-settings-language-restart") }, "the bar naming the dialogs' language, in English");
+        await app.press({ role: "AXRadioButton", name: ctx.en.get("app-settings-back") });
         await app.waitFor({ role: "AXButton", name: label(ctx, "open", "en") }, "the toolbar in English");
         await waitData(app, "language.json", (v) => v.language === "en", "language.json to hold English");
       });
@@ -98,20 +98,20 @@ export const settingsScenarios = [
         await menu(app, ctx.en.get("viewer-command-settings.menu"));
         const button = await app.waitFor({ role: "AXPopUpButton", contains: ctx.en.get("viewer-settings-language") });
         await app.press({ role: "AXPopUpButton", name: button.title });
-        const head = ctx.en.get("viewer-settings-language-system").split("{")[0];
+        const head = ctx.en.get("app-settings-language-system").split("{")[0];
         const row = await app.waitFor({ role: "AXMenuItem", contains: head }, "the system language row");
         await app.press({ role: "AXMenuItem", name: row.title });
-        await app.waitFor({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") }, "the settings back in the system language (Korean)");
+        await app.waitFor({ role: "AXRadioButton", name: ctx.t("app-settings-back") }, "the settings back in the system language (Korean)");
         // The words follow at once; the open and save dialogs follow at the next start, which the
         // information bar says in the new language.
-        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-settings-language-restart") }, "the bar naming the dialogs' language");
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("app-settings-language-restart") }, "the bar naming the dialogs' language");
         await settle();
         const changed = await app.capture(join(ctx.evidence, "desktop-settings-language-changed.png"));
         await ctx.compare(ctx.rec, changed, "뷰어 · 설정 · 표시 언어를 바꿈", {
           reason: `${TEXT_REASON}; the side menu is left out as above`,
           mask: [SIDE_MENU],
         });
-        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+        await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
         await app.waitFor({ role: "AXButton", name: label(ctx, "open") }, "the toolbar back in the system language (Korean)");
         await waitData(app, "language.json", (v) => v.language === null || v.language === undefined, "language.json to hold the system language");
       });
@@ -133,22 +133,22 @@ export const settingsScenarios = [
         await openSettings(ctx, app);
         await pick(app, ctx.t("viewer-settings-recent-count"), "5");
         await waitData(app, "settings.json", (v) => v.recent_count === 5, "settings.json to hold the recent count 5");
-        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+        await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
         await app.waitFor({ role: "AXButton", name: "다섯" });
         check(!(await app.find({ role: "AXButton", name: "여섯" })), "the start page shows a sixth row with the count at 5");
         // Start with the last presentation.
         await openSettings(ctx, app);
-        await pick(app, ctx.t("viewer-settings-startup"), ctx.t("viewer-settings-startup-last"));
+        await pick(app, ctx.t("app-settings-startup"), ctx.t("viewer-settings-startup-last"));
         await waitData(app, "settings.json", (v) => v.startup === "last-presentation", "settings.json to hold the last presentation at start");
       });
       await using(await start(ctx, { home }), async (app) => {
         await waitPosition(ctx, app, 1, "the last presentation opened at start");
         const w = await app.window();
-        check(w.title === ctx.t("viewer-window-title-open", { name: "하나" }), `started with ${w.title}`);
+        check(w.title === ctx.t("app-window-title-open", { name: "하나" }), `started with ${w.title}`);
         // Clearing the list.
         await openSettings(ctx, app);
-        await pick(app, ctx.t("viewer-settings-startup"), ctx.t("viewer-settings-startup-start-page"));
-        await app.press({ role: "AXButton", name: ctx.t("viewer-settings-recent-clear") });
+        await pick(app, ctx.t("app-settings-startup"), ctx.t("app-settings-startup-start-page"));
+        await app.press({ role: "AXButton", name: ctx.t("app-settings-recent-clear") });
         await waitData(app, "recent.json", (v) => v.entries.length === 0, "「목록 지우기」 to empty recent.json");
       });
       await using(await start(ctx, { home }), async (app) => {
@@ -238,7 +238,7 @@ export const settingsScenarios = [
       await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
         await openSettings(ctx, app, "viewer-settings-section-pdf");
-        await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-settings-pdf-folder") });
+        await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("app-settings-pdf-folder") });
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-settings-pdf.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · PDF 내보내기", {
@@ -247,12 +247,12 @@ export const settingsScenarios = [
         });
         // Each location the dialog starts at, and the hidden slides' first value.
         const where = [
-          ["viewer-settings-pdf-folder-documents", "Documents"],
+          ["app-settings-pdf-folder-documents", "Documents"],
           ["viewer-settings-pdf-folder-beside", basename(dirname(deck))],
         ];
         for (const [key, folder] of where) {
-          await pick(app, ctx.t("viewer-settings-pdf-folder"), ctx.t(key));
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+          await pick(app, ctx.t("app-settings-pdf-folder"), ctx.t(key));
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           await app.press({ role: "AXButton", name: label(ctx, "export-pdf") });
           await app.waitFor({ role: "AXButton", name: folder }, `the dialog's location 「${folder}」 for 「${ctx.t(key)}」`);
           await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-cancel") });
@@ -261,7 +261,7 @@ export const settingsScenarios = [
         const hidden = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-pdf-hidden") });
         await app.press({ role: "AXCheckBox", name: hidden.title });
         await waitData(app, "settings.json", (v) => v.pdf_hidden === true, "settings.json to hold the hidden slides on");
-        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+        await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
         await app.press({ role: "AXButton", name: label(ctx, "export-pdf") });
         const box = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-pdf-hidden", { count: 0 }).split("(")[0].trim() });
         check(box.value === "1", "the dialog's 「숨긴 슬라이드 포함」 does not start from the setting");
@@ -281,7 +281,7 @@ export const settingsScenarios = [
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
       await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
-        await openSettings(ctx, app, "viewer-settings-section-accessibility");
+        await openSettings(ctx, app, "app-settings-section-accessibility");
         await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-settings-a11y-motion") });
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-settings-accessibility.png"));
@@ -290,9 +290,9 @@ export const settingsScenarios = [
           mask: [SIDE_MENU],
         });
         for (const [key, value] of [
-          ["viewer-settings-a11y-motion-reduce", "reduce"],
-          ["viewer-settings-a11y-motion-play", "play"],
-          ["viewer-settings-a11y-motion-system", "system"],
+          ["app-settings-a11y-motion-reduce", "reduce"],
+          ["app-settings-a11y-motion-play", "play"],
+          ["app-settings-a11y-motion-system", "system"],
         ]) {
           await pick(app, ctx.t("viewer-settings-a11y-motion"), ctx.t(key));
           await waitData(app, "settings.json", (v) => v.motion === value, `settings.json to hold the motion 「${ctx.t(key)}」`);
@@ -303,16 +303,16 @@ export const settingsScenarios = [
         check(announce.value === "1", "「화면 읽기 프로그램에 슬라이드 내용 알리기」 does not start on");
         await app.key(KEY_CODES.Escape);
         await app.waitFor(title, "the cover's title read from the slide");
-        await openSettings(ctx, app, "viewer-settings-section-accessibility");
+        await openSettings(ctx, app, "app-settings-section-accessibility");
         await app.press({ role: "AXCheckBox", name: announce.title });
         await waitData(app, "settings.json", (v) => v.announce === false, "settings.json to hold the slide content not told");
         await app.key(KEY_CODES.Escape);
         await waitPosition(ctx, app, 1);
         await app.waitGone(title, "the cover's title no longer read");
-        await openSettings(ctx, app, "viewer-settings-section-accessibility");
+        await openSettings(ctx, app, "app-settings-section-accessibility");
         await app.press({ role: "AXCheckBox", name: announce.title });
         await waitData(app, "settings.json", (v) => v.announce === true, "settings.json to hold the slide content told");
-        const focus = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-a11y-focus") });
+        const focus = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("app-settings-a11y-focus") });
         check(focus.value === "0", "「키보드 포커스 항상 표시」 does not start off");
         await app.press({ role: "AXCheckBox", name: focus.title });
         await waitData(app, "settings.json", (v) => v.focus_always === true, "settings.json to hold the focus always shown");
@@ -332,13 +332,13 @@ export const settingsScenarios = [
           await openSettings(ctx, app);
           await settle();
           const general = await app.capture(join(ctx.evidence, "desktop-settings-for-web.png"));
-          const row = await app.find({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-about") });
+          const row = await app.find({ role: "AXRadioButton", name: ctx.t("app-settings-section-about") });
           ctx.layout.about = {
             x: row.frame[0] - general.frame[0] + row.frame[2] / 2,
             y: row.frame[1] - general.frame[1] + row.frame[3] / 2,
             capture: general.file,
           };
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-about") });
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-section-about") });
           const version = await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-about-version").split("{")[0] });
           check(/\d+\.\d+/.test(version.value), `the about page shows 「${version.value}」`);
           await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-about-made-by") });

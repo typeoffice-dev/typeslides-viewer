@@ -25,9 +25,7 @@ use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::hosts::BarCommand;
 use typecore_app::hosts::HostsCore;
-use typecore_app::keys::{
-    VIEWER_FONTS_PLACE_PAGE, VIEWER_FONTS_UNFETCHED, VIEWER_OPEN_OTHER_FOLDER,
-};
+use typecore_app::keys::{APP_FONTS_PLACE_PAGE, APP_FONTS_UNFETCHED, APP_OPEN_OTHER_FOLDER};
 use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::OpenAgain;
 use typecore_app::refusal::OpenRefusal;
@@ -725,7 +723,7 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     support::opened(&mut v);
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Error);
-    assert_eq!(bar.actions[0].text, VIEWER_OPEN_OTHER_FOLDER);
+    assert_eq!(bar.actions[0].text, APP_OPEN_OTHER_FOLDER);
     v.bar_pressed(
         &Context::default(),
         BarOutcome::Action(BarCommand::OpenAgain),
@@ -854,13 +852,13 @@ fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
     let mut v = Viewer::default();
     v.set_app_fonts(Some(common::app_fonts()));
     let unfetched = Message::new(
-        VIEWER_FONTS_UNFETCHED,
+        APP_FONTS_UNFETCHED,
         Args::new()
             .text("files", "NotoSansCJKkr-Regular.otf")
             .message(
                 "place",
                 Message::new(
-                    VIEWER_FONTS_PLACE_PAGE,
+                    APP_FONTS_PLACE_PAGE,
                     Args::new().text("address", "https://viewer.example.org/fonts/"),
                 ),
             ),

@@ -27,7 +27,7 @@ impl DiagnosticPlaces for SlidePlaces {
     }
 
     fn place(&self, place: &DiagnosticPlace) -> Option<Message> {
-        let number = place.slide?;
+        let number = place.page?;
         let element = place.element.as_ref();
         let words = element.and_then(|e| e.words.clone());
         let area = element.and_then(|e| area_of(&e.component));

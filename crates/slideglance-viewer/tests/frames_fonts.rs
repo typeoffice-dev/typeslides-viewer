@@ -31,7 +31,7 @@ use support::{common, pptx_with_unused_face, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::font_report::UnreadFont;
 use typecore_app::hosts::StatusPopover;
-use typecore_app::keys::{VIEWER_FONTS_UNREAD_ROW, VIEWER_STATUS_FONTS_SUBSTITUTED};
+use typecore_app::keys::{APP_FONTS_UNREAD_ROW, APP_STATUS_FONTS_SUBSTITUTED};
 use typecore_app::opening::OpeningCore;
 use typecore_doc::UnreadReason;
 use typecore_l10n::{Args, Language, Localizer};
@@ -146,7 +146,7 @@ fn press_indicator(h: &mut Harness<'static, State>, language: Language, count: u
 fn indicator(language: Language, count: usize) -> String {
     Localizer::new(language, &resources())
         .text_with(
-            VIEWER_STATUS_FONTS_SUBSTITUTED,
+            APP_STATUS_FONTS_SUBSTITUTED,
             &Args::new().number("count", count as f64),
         )
         .as_str()
@@ -246,7 +246,7 @@ fn unread() {
     h.get_by_label(l10n.text(VIEWER_FONTS_UNREAD_TITLE).as_str());
     let reason = l10n.text(VIEWER_FONTS_UNREAD_NOT_ENABLED);
     let row = l10n.text_with(
-        VIEWER_FONTS_UNREAD_ROW,
+        APP_FONTS_UNREAD_ROW,
         &Args::new()
             .text("name", DECK_FACE)
             .text("reason", reason.as_str()),

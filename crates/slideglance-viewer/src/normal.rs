@@ -807,7 +807,7 @@ impl Viewer {
                 .canvas
                 .cache()
                 .size_ahead(&deck_now, self.slides.deck_view.slide);
-            ui.put(t.slide_rect(size.into()), PendingSlide);
+            ui.put(t.page_rect(size.into()), PendingSlide);
         }
         if let (Some(error), Some(t)) = (&out.error, out.transform)
             && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
@@ -827,7 +827,7 @@ impl Viewer {
                 self.app.look(),
                 title,
                 reason,
-                t.slide_rect(size.into()),
+                t.page_rect(size.into()),
             ));
         }
         if self.slides.deck_view.canvas.zoom == Zoom::Fit
@@ -845,7 +845,7 @@ impl Viewer {
                 .cache()
                 .size_ahead(&deck_now, self.slides.deck_view.slide);
             let scrolled =
-                PageScrollBars::new(out.response.rect, t.slide_rect(size.into())).show(ui);
+                PageScrollBars::new(out.response.rect, t.page_rect(size.into())).show(ui);
             if scrolled != Vec2::ZERO {
                 self.slides.deck_view.canvas.pan += scrolled;
             }
@@ -864,7 +864,7 @@ impl Viewer {
             let groups = groups.clone();
             self.waiting_card(
                 ui,
-                t.slide_rect(size.into()),
+                t.page_rect(size.into()),
                 self.slides.deck_view.slide,
                 &groups,
                 true,
@@ -878,7 +878,7 @@ impl Viewer {
                 .canvas
                 .cache()
                 .size_ahead(&deck_now, self.slides.deck_view.slide);
-            let slide_rect = t.slide_rect(size.into());
+            let slide_rect = t.page_rect(size.into());
             // A drawing tool on takes the presses over the slide; with none (or the part
             // eraser) a press on a stroke picks it, and the strokes drawn and not yet written
             // stay drawn.

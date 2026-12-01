@@ -160,7 +160,7 @@ export const normalScenarios = [
         await toFrameSlide(ctx, app);
         await app.key(chords(ctx, "find")[0].code, chords(ctx, "find")[0].mods);
         await search(ctx, app, "매출");
-        const list = { role: "AXList", name: ctx.t("viewer-find-results-name") };
+        const list = { role: "AXList", name: ctx.t("panels-find-results-name") };
         await app.waitFor(list, "the results list");
         const rows = await app.all({ role: "AXGroup", under: list });
         ctx.rec.notes.push(`「매출」: ${rows.length} rows`);
@@ -203,7 +203,7 @@ export const normalScenarios = [
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
-        const pane = { name: ctx.t("viewer-comments-close") };
+        const pane = { name: ctx.t("panels-comments-close") };
         for (const entry of entries(ctx, "comments")) {
           await entry.give(app);
           await app.waitFor(pane, `the comments pane opened by ${entry.how}`);
@@ -394,7 +394,7 @@ export const normalScenarios = [
       // Opened again: no notes pane, the comments pane open.
       await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
-        await app.waitFor({ name: ctx.t("viewer-comments-close") }, "the comments pane at opening");
+        await app.waitFor({ name: ctx.t("panels-comments-close") }, "the comments pane at opening");
         check(!(await app.find(notesPane(ctx))), "the notes pane opened with 「발표자 노트 창 표시」 off");
       });
     },

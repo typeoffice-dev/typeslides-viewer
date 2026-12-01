@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use slideglance_doc::{DeckEmbedded, DeckFiles, LayoutFailure};
+use slideglance_doc::{DeckEmbedded, DocumentFiles, LayoutFailure};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use typecore_canvas::fonts::FontChain;
-use typecore_doc::DeckFaces;
+use typecore_doc::DocumentFaces;
 use typecore_font::AppFonts;
 use typecore_model::linked::LinkedSource;
 use typecore_render::UiLanguage;
@@ -31,10 +31,10 @@ impl DeckFonts {
     /// [`LayoutFailure`] when one of the deck's faces does not parse.
     pub fn new(
         deck: &Deck,
-        files: &dyn DeckFiles,
+        files: &dyn DocumentFiles,
         app: Option<&Arc<AppFonts>>,
     ) -> Result<Self, LayoutFailure> {
-        DeckFonts::with_faces(deck, files, app, &mut DeckFaces::default())
+        DeckFonts::with_faces(deck, files, app, &mut DocumentFaces::default())
     }
 
     /// [`DeckFonts::new`] taking the deck's own faces (its embedded fonts and the files under
@@ -47,9 +47,9 @@ impl DeckFonts {
     /// [`LayoutFailure`] when one of the deck's faces does not parse.
     pub fn with_faces(
         deck: &Deck,
-        files: &dyn DeckFiles,
+        files: &dyn DocumentFiles,
         app: Option<&Arc<AppFonts>>,
-        faces: &mut DeckFaces,
+        faces: &mut DocumentFaces,
     ) -> Result<Self, LayoutFailure> {
         let chain = FontChain::with_faces(&DeckEmbedded(deck), files, app, faces)?;
         Ok(DeckFonts { chain })

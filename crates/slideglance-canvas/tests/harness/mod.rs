@@ -14,7 +14,7 @@ use slideglance_canvas::{Canvas, CanvasState, DeckFonts, DrawnSlide, SlideCache,
 use slideglance_doc::{DeckModel, ENTRY};
 use slideglance_render::RenderOptions;
 use typecore_canvas::Answers;
-use typecore_canvas::SlideTransform;
+use typecore_canvas::PageTransform;
 use typecore_canvas::{Intent, Mode, Overlay};
 use typecore_draw::{NodeKey, Rect};
 use typecore_session::Session;
@@ -30,7 +30,7 @@ pub struct State {
     pub index: usize,
     pub intents: Vec<Intent>,
     pub hovered: Option<NodeKey>,
-    pub transform: Option<SlideTransform>,
+    pub transform: Option<PageTransform>,
     pub overlay: Overlay,
     /// What the host paints in the canvas's place for marks, each frame.
     pub marks: Vec<Shape>,

@@ -33,7 +33,7 @@ async function asked(ctx, app) {
 
 /// The dialog's 「복구」, the last one published (the bar and the toolbar have none).
 async function repair(ctx, app) {
-  const button = { role: "AXButton", name: ctx.t("viewer-repair-do") };
+  const button = { role: "AXButton", name: ctx.t("panels-repair-do") };
   await app.press(button, (await app.all(button)).length - 1);
 }
 
@@ -57,7 +57,7 @@ export const damagedScenarios = [
           reason: `${TEXT_REASON}; the bars and the dialog only (the start page under it is held by desktop/start-page)`,
         });
         // 「취소」 keeps the start page.
-        await app.press({ role: "AXButton", name: ctx.t("viewer-repair-cancel") });
+        await app.press({ role: "AXButton", name: ctx.t("panels-repair-cancel") });
         await app.waitGone({ role: "AXStaticText", value: ctx.t("viewer-repair-question", { name: `${FILE}.pptx` }) }, "the question to close on 「취소」");
         check((await title(app)) === ctx.t("viewer-window-title"), `「취소」 left ${await title(app)}`);
       });
@@ -65,9 +65,9 @@ export const damagedScenarios = [
         await asked(ctx, app);
         await repair(ctx, app);
         await app.until("the slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
-        const expected = ctx.t("viewer-window-title-open", { name: FILE });
+        const expected = ctx.t("app-window-title-open", { name: FILE });
         check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
-        const done = ctx.t("viewer-repair-done", { name: `${FILE}.pptx` });
+        const done = ctx.t("panels-repair-done", { name: `${FILE}.pptx` });
         await app.waitFor({ role: "AXStaticText", value: done }, `the bar 「${done}」`);
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-repaired.png"));
@@ -89,7 +89,7 @@ export const damagedScenarios = [
       const before = readFileSync(file);
       await using(await start(ctx, { args: [file] }), async (app) => {
         await app.until("the slides of the binary presentation", async () => (await position(ctx, app))?.[1] >= 1, 60000);
-        const expected = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        const expected = ctx.t("app-window-title-open", { name: DECK_NAME });
         check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
         check(!(await app.find({ role: "AXStaticText", value: ctx.t("viewer-repair-title") })), "a binary presentation asked to be repaired");
       });

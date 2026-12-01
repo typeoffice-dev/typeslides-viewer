@@ -17,7 +17,7 @@ use slideglance_render::RenderOptions;
 use slideglance_session::SlidesSession;
 use typecore_canvas::Answers;
 use typecore_canvas::{Attach, Dragged, EditState, Intent, Overlay};
-use typecore_canvas::{End, Handle, Side, SlideTransform};
+use typecore_canvas::{End, Handle, PageTransform, Side};
 use typecore_draw::{NodeKey, Point};
 use typecore_session::Session;
 
@@ -51,8 +51,8 @@ fn element_keys(drawn: &slideglance_canvas::DrawnSlide) -> Vec<NodeKey> {
 }
 
 /// The transform the reading's zoom places a slide with, its top left at the screen's.
-fn transform() -> SlideTransform {
-    SlideTransform {
+fn transform() -> PageTransform {
+    PageTransform {
         origin: pos2(0.0, 0.0),
         scale: SCALE as f32,
     }

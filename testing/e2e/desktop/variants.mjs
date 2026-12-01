@@ -53,7 +53,7 @@ export const variantsScenarios = [
       writeFileSync(config, JSON.stringify(settings, null, 2));
       const before = written(deck);
       const axis = (key, value) => ctx.t("viewer-variants-axis-label", { axis: ctx.t(key), value });
-      const deflt = ctx.t("viewer-variants-default");
+      const deflt = ctx.t("app-variants-default");
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await toFrameSlide(ctx, app);
         // The axes with options, each at its default; the audience axis has none.
@@ -96,7 +96,7 @@ export const variantsScenarios = [
         await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, saved);
         await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });
         const file = join(dirname(deck), saved);
-        const done = ctx.t("viewer-pdf-done", { file: saved, folder: "문서" });
+        const done = ctx.t("app-pdf-done", { file: saved, folder: "문서" });
         await app.waitFor({ role: "AXStaticText", value: done }, `「${done}」`, 60000);
         const box = mediaBox(file);
         check(box && box[1] > box[0] && Math.abs(box[0] - 595.3) < 2, `the PDF's page is ${box}, not portrait A4`);

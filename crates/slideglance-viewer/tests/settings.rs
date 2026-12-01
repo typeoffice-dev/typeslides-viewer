@@ -206,14 +206,14 @@ fn an_app_that_gave_no_system_languages_keeps_the_language_it_set() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_language_chosen_while_running_says_the_dialogs_follow_at_the_next_launch() {
-    use typecore_app::keys::VIEWER_SETTINGS_LANGUAGE_RESTART;
+    use typecore_app::keys::APP_SETTINGS_LANGUAGE_RESTART;
     use typecore_look::widgets::BarOutcome;
 
     let mut v = Viewer::default();
     assert!(v.bar().is_none());
     v.choose_language(Some(Language::English));
     let bar = v.bar().expect("a bar says it");
-    assert_eq!(bar.message.key, VIEWER_SETTINGS_LANGUAGE_RESTART);
+    assert_eq!(bar.message.key, APP_SETTINGS_LANGUAGE_RESTART);
     assert!(bar.closable);
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert!(v.bar().is_none());

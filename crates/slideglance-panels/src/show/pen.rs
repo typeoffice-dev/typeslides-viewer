@@ -24,7 +24,7 @@ use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 use typecore_canvas::Ahead;
 use typecore_canvas::Need;
-use typecore_draw::Rect as SlideRect;
+use typecore_draw::Rect as PageRect;
 use typecore_l10n::{Args, Key as TextKey};
 use typecore_look::pace::ask_next_frame;
 use typecore_look::tokens::touch;
@@ -125,7 +125,7 @@ fn without_empty_groups(rows: Vec<Option<ShowSlot>>) -> Vec<Option<ShowSlot>> {
 }
 
 /// A rectangle of slide pixels as the screen's geometry holds it.
-fn to_rect(r: SlideRect) -> Rect {
+fn to_rect(r: PageRect) -> Rect {
     Rect::from_min_size(
         pos2(r.x as f32, r.y as f32),
         vec2(r.width as f32, r.height as f32),

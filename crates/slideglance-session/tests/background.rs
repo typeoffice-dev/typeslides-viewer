@@ -16,7 +16,7 @@ use slideglance_session::SlidesSnapshotOf;
 use slideglance_session::SlidesThread;
 use slideglance_session::{Opening, SlidesEvent};
 use typecore_doc::DocError;
-use typecore_model::assets::DeckFiles;
+use typecore_model::assets::DocumentFiles;
 use typecore_session::SessionError;
 use typecore_session::{Event, QUIET, SessionThread, Snapshot};
 

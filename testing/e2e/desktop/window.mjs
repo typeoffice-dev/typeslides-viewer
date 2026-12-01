@@ -126,7 +126,7 @@ export const windowScenarios = [
       writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "light" }));
       await using(await start(ctx, { home, args: [deck, pptx], size: null }), async (app) => {
         await count(app, 2, "a window for each presentation given");
-        const want = [ctx.t("viewer-window-title-open", { name: "feature-deck" }), ctx.t("viewer-window-title-open", { name: DECK_NAME })].sort().join();
+        const want = [ctx.t("app-window-title-open", { name: "feature-deck" }), ctx.t("app-window-title-open", { name: DECK_NAME })].sort().join();
         let titles;
         await app.until("each window titled by its presentation", async () => {
           titles = (await app.windows()).map((w) => w.name).sort();

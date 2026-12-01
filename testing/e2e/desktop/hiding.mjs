@@ -159,7 +159,7 @@ export const hidingScenarios = [
           // which wait for their own task.
           await app.capture(join(ctx.evidence, "desktop-hide-setting.png"));
           await app.press(boxMatch, 0, "the checkbox 「숨긴 슬라이드 표시」");
-          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") }, 0, "the settings' 「돌아가기」");
+          await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") }, 0, "the settings' 「돌아가기」");
           await nextInShow(ctx, app, 2, "with the hidden slides shown, the show past slide 1 stands on slide 2");
           await menu(app, row(ctx, "show-hidden"));
           await nextInShow(ctx, app, 3, "with the setting off again, the show skips slide 2");
