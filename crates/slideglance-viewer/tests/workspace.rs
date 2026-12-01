@@ -1,8 +1,12 @@
 //! Checks over this workspace's crates that TypeCORE's own tests make over TypeCORE's: every
 //! strings folder has every key in every supported language, the crates that draw with egui's
-//! painter carry the workspace's determinism entries in their own clippy.toml, and no widget or
-//! screen writes a colour in place.
+//! painter carry the workspace's determinism entries in their own clippy.toml, the workspace's
+//! clippy.toml holds TypeCORE's entries (whose widget entries TypeCORE's look checks against
+//! egui), no widget or screen writes a colour in place, and no app text passes as a
+//! presentation's own words.
 #![cfg(not(target_arch = "wasm32"))]
+
+mod typecore;
 
 use std::path::{Path, PathBuf};
 
@@ -161,4 +165,96 @@ fn the_check_sees_every_form_of_a_colour() {
     ] {
         assert!(literal(line).is_none(), "{line}");
     }
+}
+
+/// The workspace's clippy.toml refuses what TypeCORE's refuses: the same entries, in order.
+#[test]
+fn the_workspaces_clippy_toml_holds_typecores_entries() {
+    let ours = entries(&read(&root().join("clippy.toml")));
+    let theirs = entries(
+        &std::fs::read_to_string(typecore::crate_dir("typecore-look").join("../../clippy.toml"))
+            .expect("TypeCORE's clippy.toml reads"),
+    );
+    assert!(!theirs.is_empty());
+    assert_eq!(ours, theirs);
+}
+
+/// The calls through which a widget takes a presentation's own words, shown as written: text
+/// that is not the app's own and so not a localized key. A string literal passed to one would
+/// be the app's own text slipping past the localizer.
+const WRITTEN_ENTRIES: [&str; 6] = [
+    "Label::written(",
+    "SectionName::Written(",
+    "PresenterText::elapsed(",
+    "PresenterText::notes(",
+    "name: \"",
+    "location: \"",
+];
+
+/// The line of `text` byte `at` is on, from 1.
+fn line_of(text: &str, at: usize) -> usize {
+    text[..at].matches('\n').count() + 1
+}
+
+/// No source of the workspace's crates and apps passes a string literal where a widget takes a
+/// presentation's own words. Their tests, under `tests/` and in modules a `#[cfg(test)]` declares,
+/// are left out: a test draws sample words of a presentation.
+#[test]
+fn no_app_text_passes_as_a_presentations_own_words() {
+    let mut files = Vec::new();
+    for group in ["crates", "apps"] {
+        let Ok(members) = std::fs::read_dir(root().join(group)) else {
+            continue;
+        };
+        for member in members.flatten() {
+            let src = member.path().join("src");
+            if src.is_dir() {
+                sources(&src, &mut files);
+            }
+        }
+    }
+    assert!(!files.is_empty());
+    // The files a `#[cfg(test)] mod name;` declares beside the file declaring it.
+    let mut test_modules = Vec::new();
+    for file in &files {
+        let text = read(file);
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("#[cfg(test)]\nmod ") {
+            rest = &rest[at + "#[cfg(test)]\nmod ".len()..];
+            let name: String = rest.chars().take_while(|c| *c != ';').collect();
+            if let Some(dir) = file.parent() {
+                test_modules.push(dir.join(format!("{name}.rs")));
+                test_modules.push(dir.join(name).join("mod.rs"));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for file in files.iter().filter(|f| !test_modules.contains(f)) {
+        let text: String = read(file)
+            .lines()
+            .map(|l| l.split("//").next().unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for entry in WRITTEN_ENTRIES {
+            for (at, _) in text.match_indices(entry) {
+                let literal = if entry.ends_with('(') {
+                    let after = text[at + entry.len()..].trim_start();
+                    after.starts_with('"') || after.starts_with("r\"")
+                } else {
+                    // A struct field written `name: "..."` counts only in a `RecentEntry`.
+                    let before = &text[..at];
+                    before
+                        .rfind("RecentEntry {")
+                        .is_some_and(|open| !before[open..].contains('}'))
+                };
+                if literal {
+                    found.push(format!("{}:{}", file.display(), line_of(&text, at)));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a string literal as a presentation's own words: {found:#?}"
+    );
 }
