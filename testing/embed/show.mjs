@@ -6,7 +6,7 @@
 // host lets it and off with the view.
 //
 //   (cd .. && npm ci) && node show.mjs --dist <page folder> --fonts <app font folder> \
-//       --deck <show_deck.py's pptx> --sg <builder sg binary> --quarterly <builder testing/decks/quarterly> \
+//       --deck <show_deck.py's pptx> --sg <builder typeslides binary> --quarterly <builder testing/decks/quarterly> \
 //       [--chrome <binary>]
 
 import { execFileSync } from "node:child_process";

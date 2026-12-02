@@ -41,7 +41,7 @@ across builds and keeps what the person allowed it once (the Automation prompt f
 Player). `desktop/signing-identity.sh` makes the identity once per Mac; a run without it fails
 naming that script, and never falls back to an ad-hoc signature.
 
-The playback scenario renders with the builder's CLI: `SLIDEGLANCE_SG` when set, else `sg` under
+The playback scenario renders with the builder's CLI: `TYPESLIDES_CLI` when set, else `typeslides` under
 the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
 typeslides-cli` there); a build older than that checkout's last commit is refused, since its frames
 are an earlier builder's. The mockup frames are light and the system's appearance is never

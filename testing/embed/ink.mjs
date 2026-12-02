@@ -20,7 +20,7 @@
 //   npm ci && node ink.mjs --dist <page folder> --fonts <app font folder> --deck <pptx> \
 //       [--chrome <binary>] [--shots <folder for a PNG of each canvas the checks compare>]
 //
-// The deck is the two-slide deck in ink-deck/ (`sg export ink-deck <out.pptx>`).
+// The deck is the two-slide deck in ink-deck/ (`typeslides export ink-deck <out.pptx>`).
 
 import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

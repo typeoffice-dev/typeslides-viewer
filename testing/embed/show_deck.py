@@ -8,7 +8,7 @@ five slides of its own, exported to a PPTX by the builder's CLI.
 - four: plain, with a shape linked to a web address (https://example.com/opened);
 - five: a wipe transition in.
 
-Usage: python3 -I show_deck.py <sg binary> <out.pptx>
+Usage: python3 -I show_deck.py <typeslides binary> <out.pptx>
 """
 
 import os

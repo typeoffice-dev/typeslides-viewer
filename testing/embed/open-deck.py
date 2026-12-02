@@ -10,7 +10,7 @@ With `--media-mb` every third slide also holds a video and an audio clip: the ba
 clip with random bytes after it, `N` MB in all, so the package carries media a build never decodes.
 `--base` is a deck folder holding theme.ts, masters/ and media/clip.mp4, tone.mp3 and img/logo.png
 (the builder's testing/decks/quarterly). JPEG files are made with macOS `sips`. Export the folder
-with `sg export <folder> <out.pptx>`.
+with `typeslides export <folder> <out.pptx>`.
 """
 import argparse
 import math

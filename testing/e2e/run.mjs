@@ -132,16 +132,16 @@ function builderRoot() {
   return resolve(dirname(model.manifest_path), "../..");
 }
 
-/// The builder's CLI the playback scenario renders with: SLIDEGLANCE_SG, else a build in the
+/// The builder's CLI the playback scenario renders with: TYPESLIDES_CLI, else a build in the
 /// builder checkout's target folder.
 function findSg(builder) {
-  const named = process.env.SLIDEGLANCE_SG;
+  const named = process.env.TYPESLIDES_CLI;
   if (named) {
-    if (!existsSync(named)) throw new Error(`SLIDEGLANCE_SG names ${named}, which does not exist`);
+    if (!existsSync(named)) throw new Error(`TYPESLIDES_CLI names ${named}, which does not exist`);
     return resolve(named);
   }
   const target = join(builder, "target");
-  const found = ["release", "debug"].map((p) => join(target, p, "sg")).find((p) => existsSync(p));
+  const found = ["release", "debug"].map((p) => join(target, p, "typeslides")).find((p) => existsSync(p));
   if (!found) return null;
   // A build older than the checkout's last commit that can change it draws what an earlier
   // builder drew, and its frames are then the wrong reference for the app the lane runs: it is
@@ -151,7 +151,7 @@ function findSg(builder) {
     execFileSync("git", ["-C", builder, "log", "-1", "--format=%ct", "--", ".", ":(exclude)docs", ":(exclude)*.md", ":(exclude).plans"], { encoding: "utf8" }).trim(),
   );
   if (statSync(found).mtimeMs / 1000 < committed) {
-    throw new Error(`${found} is older than ${builder}'s last commit that changes a build: run \`cargo build --release -p typeslides-cli\` there or set SLIDEGLANCE_SG`);
+    throw new Error(`${found} is older than ${builder}'s last commit that changes a build: run \`cargo build --release -p typeslides-cli\` there or set TYPESLIDES_CLI`);
   }
   return found;
 }
@@ -300,7 +300,7 @@ async function main() {
     decks,
     /// The builder's CLI, or the reason there is none.
     sg: findSg(builder),
-    sgMissing: `no build of the builder's CLI: run \`cargo build --release -p typeslides-cli\` in ${builder} or set SLIDEGLANCE_SG to an sg binary`,
+    sgMissing: `no build of the builder's CLI: run \`cargo build --release -p typeslides-cli\` in ${builder} or set TYPESLIDES_CLI to an typeslides binary`,
     /// A new empty folder of this lane's scratch.
     folder(name) {
       const dir = join(scratch, `${String(++made).padStart(3, "0")}-${name}`);

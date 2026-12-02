@@ -1,6 +1,6 @@
 // What the selection scenarios share (desktop/select.mjs, web/select.mjs): the quarterly deck's
 // cover slide, where its title's words and box stand, and the round trip of a copied locator
-// through the builder's `sg layout --at`.
+// through the builder's `typeslides layout --at`.
 //
 // The cover (`slides/cover.tsx`) draws only its title, 「SlideGlance 2 분기 보고」, in the master's
 // title placeholder (1.27 cm, 0.76 cm, 31.33 cm by 3.18 cm: 48 to 1232 px across, 29 to 149
@@ -31,7 +31,7 @@ export function onSlide(rect, p) {
   return [rect[0] + p[0] * k, rect[1] + p[1] * k];
 }
 
-/// The answer of `sg layout <deck> --at <text> --json` for the locator `text`.
+/// The answer of `typeslides layout <deck> --at <text> --json` for the locator `text`.
 function at(ctx, deck, text) {
   if (!ctx.sg) throw new Error(ctx.sgMissing);
   return JSON.parse(
@@ -53,23 +53,23 @@ export function stated(text) {
 }
 
 /// Checks the locator `text` copied from the cover's title: it reads as the builder's one-line
-/// form naming the cover by its key, and `sg layout <deck> --at <text> --json` finds the same
+/// form naming the cover by its key, and `typeslides layout <deck> --at <text> --json` finds the same
 /// slide by its key and content hash and the element at the place the locator states, holding
 /// the title. Returns the CLI's answer.
 export function roundTrip(ctx, deck, text) {
   const s = stated(text);
   if (!/#cover\//.test(text) || s.path === null || s.element === null) throw new Error(`the locator names no element of the cover: ${text}`);
   const out = at(ctx, deck, text);
-  if (out.slide_by !== "key-and-hash") throw new Error(`sg found the slide by ${out.slide_by}: ${JSON.stringify(out).slice(0, 400)}`);
-  if (!out.element_by) throw new Error(`sg found no element: ${JSON.stringify(out).slice(0, 400)}`);
+  if (out.slide_by !== "key-and-hash") throw new Error(`typeslides found the slide by ${out.slide_by}: ${JSON.stringify(out).slice(0, 400)}`);
+  if (!out.element_by) throw new Error(`typeslides found no element: ${JSON.stringify(out).slice(0, 400)}`);
   const place = (out.location ?? []).map((i) => i + 1).join(".");
-  if (place !== s.element) throw new Error(`sg found the element at ${place}, the locator says ${s.element}`);
-  if (out.text !== TITLE) throw new Error(`sg found the element with the text ${JSON.stringify(out.text)}`);
+  if (place !== s.element) throw new Error(`typeslides found the element at ${place}, the locator says ${s.element}`);
+  if (out.text !== TITLE) throw new Error(`typeslides found the element with the text ${JSON.stringify(out.text)}`);
   return `${out.element_by} ${JSON.stringify(out.location)}`;
 }
 
 /// Checks the slide locator `text` copied from slide `number`, whose key is `key`: it names the
-/// slide alone, and `sg layout <deck> --at <text> --json` finds that slide by its key and content
+/// slide alone, and `typeslides layout <deck> --at <text> --json` finds that slide by its key and content
 /// hash and no element. Returns the CLI's answer.
 export function roundTripSlide(ctx, deck, text, key, number) {
   const s = stated(text);
@@ -77,9 +77,9 @@ export function roundTripSlide(ctx, deck, text, key, number) {
     throw new Error(`the locator does not name slide ${number} (${key}) alone: ${text}`);
   }
   const out = at(ctx, deck, text);
-  if (out.slide !== number || out.key !== key) throw new Error(`sg found slide ${out.slide} (${out.key})`);
-  if (out.slide_by !== "key-and-hash") throw new Error(`sg found the slide by ${out.slide_by}`);
-  if (out.element_by !== null && out.element_by !== undefined) throw new Error(`sg found an element by ${out.element_by}`);
+  if (out.slide !== number || out.key !== key) throw new Error(`typeslides found slide ${out.slide} (${out.key})`);
+  if (out.slide_by !== "key-and-hash") throw new Error(`typeslides found the slide by ${out.slide_by}`);
+  if (out.element_by !== null && out.element_by !== undefined) throw new Error(`typeslides found an element by ${out.element_by}`);
   return `slide ${out.slide} by ${out.slide_by}, element_by ${out.element_by}`;
 }
 

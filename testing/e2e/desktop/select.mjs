@@ -1,7 +1,7 @@
 // Selecting on the slide and copying, on the desktop (viewer.md 「텍스트 선택과 복사」): a press
 // selects the cover's title and ⌘C copies its text, a drag over its words copies them, a double
 // click copies a word, and the element's menu (a secondary click) copies its text and its
-// locator, which `sg layout --at` reads back to the same element. A secondary click where no
+// locator, which `typeslides layout --at` reads back to the same element. A secondary click where no
 // element is opens the slide's menu, whose 「슬라이드 위치 복사」 copies the slide's locator, read
 // back to the same slide and no element. A locator put on the pasteboard and pasted with ⌘V on
 // another slide goes back to its slide and selects its element; a text that is no locator, a
@@ -134,7 +134,7 @@ export const selectScenarios = [
             } else {
               const answer = roundTrip(ctx, deck, got);
               elementLocator = got;
-              ctx.rec.notes.push(`locator ${got}; sg layout --at answered ${answer.split("\n")[0]}`);
+              ctx.rec.notes.push(`locator ${got}; typeslides layout --at answered ${answer.split("\n")[0]}`);
             }
           }
 
@@ -154,7 +154,7 @@ export const selectScenarios = [
           await app.press(slideRow, 0, `the menu row 「${label(ctx, "copy-slide-location")}」`);
           const slideLocator = await copied(app, marker, "the slide's locator");
           await app.waitGone(slideRow, "the menu to close");
-          ctx.rec.notes.push(`slide locator ${slideLocator}; sg layout --at answered ${roundTripSlide(ctx, deck, slideLocator, "cover", 1)}`);
+          ctx.rec.notes.push(`slide locator ${slideLocator}; typeslides layout --at answered ${roundTripSlide(ctx, deck, slideLocator, "cover", 1)}`);
 
           // ⌘V of a locator on another slide goes back to its slide and selects its element.
           const paste = async (text, what) => {
