@@ -5,7 +5,7 @@
 // play and stop with `effectsPlaying` and `effectsEnded`, and every refusal carries its code.
 //
 //   (cd .. && npm ci) && node animations.mjs --dist <page folder> --fonts <app font folder> \
-//       --deck <pptx of the builder's quarterly deck, which `sg export` writes>
+//       --deck <pptx of the builder's quarterly deck, which `typeslides export` writes>
 //       [--chrome <binary>]
 //
 // The deck's `motion` slide holds ten effects on five shapes: a title, two text boxes, a box and

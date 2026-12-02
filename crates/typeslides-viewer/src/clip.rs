@@ -2,7 +2,7 @@
 //! words selected on the slide on the clipboard, or the text of the element selected when no
 //! words are; 「텍스트 복사」 the element's whole text (its paragraphs one a line, a table's rows
 //! one a line with their cells apart by tabs); 「요소 위치 복사」 the element's locator and
-//! 「슬라이드 위치 복사」 the slide's, the one-line form `sg layout --at` reads back. A locator
+//! 「슬라이드 위치 복사」 the slide's, the one-line form `typeslides layout --at` reads back. A locator
 //! pasted on the slide (⌘V while no text field has the keyboard) goes to the slide it names
 //! and selects its element (「붙여 넣은 위치로 이동」). The selection is the canvas's read mode
 //! (`typecore_canvas::Mode::Read`), its keys the elements' keys from provenance, so the

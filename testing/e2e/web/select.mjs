@@ -157,7 +157,7 @@ export const selectScenarios = [
           } else {
             const answer = roundTrip(ctx, deck, got);
             elementLocator = got;
-            ctx.rec.notes.push(`locator ${got}; sg layout --at answered ${answer.split("\n")[0]}`);
+            ctx.rec.notes.push(`locator ${got}; typeslides layout --at answered ${answer.split("\n")[0]}`);
           }
         }
 
@@ -182,7 +182,7 @@ export const selectScenarios = [
           return copied(web, "the slide menu's row");
         };
         const slideLocator = await slideLocation(true);
-        ctx.rec.notes.push(`slide locator ${slideLocator}; sg layout --at answered ${roundTripSlide(ctx, deck, slideLocator, "cover", 1)}`);
+        ctx.rec.notes.push(`slide locator ${slideLocator}; typeslides layout --at answered ${roundTripSlide(ctx, deck, slideLocator, "cover", 1)}`);
         const shownSlide = async () => stated(await slideLocation(false)).slide;
 
         // A locator pasted on slide 3 goes back to the cover and selects the title.

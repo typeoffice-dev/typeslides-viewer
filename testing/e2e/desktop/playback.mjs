@@ -6,13 +6,13 @@
 //
 // A capture's time is not the app's to tell: the show plays by its own clock, and a capture of
 // a window takes tens of ms. So each capture is held to the playback's frames of the same
-// change every 20 ms (rendered by the builder's `sg render --at` and `--transition`, the
+// change every 20 ms (rendered by the builder's `typeslides render --at` and `--transition`, the
 // playback the viewer draws through), the nearest of which names its time; the capture must
 // match that frame within the tolerance below, its time must fall inside the capture's own
 // window of time, and the capture whose time is nearest each of the VRT's positions is held to
 // PowerPoint's movie frame there under the VRT's own reason, with the distance in time named.
 //
-// The builder's CLI is the lane's (run.mjs: SLIDEGLANCE_SG, else a build in the builder checkout
+// The builder's CLI is the lane's (run.mjs: TYPESLIDES_CLI, else a build in the builder checkout
 // this workspace builds against). The viewer's window is tagged sRGB, so the system converts it to the display as it
 // converts PowerPoint's; each capture is converted back to sRGB through the display profile it
 // carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
@@ -175,7 +175,7 @@ const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
 /// The settled picture of every step of the first `slides` slides of the deck `source`, as sg
 /// draws them ten seconds into each step: `states.get("<slide>:<step>")` is the picture's hash,
-/// `steps.get(slide)` the slide's step count (sg names it when a step past the last is asked).
+/// `steps.get(slide)` the slide's step count (typeslides names it when a step past the last is asked).
 /// Two steps with the same hash change no pixel once their animations end.
 function settledSteps(ctx, source, slides, folder) {
   const sg = ctx.sg;
@@ -211,7 +211,7 @@ function settledSteps(ctx, source, slides, folder) {
 /// The count of presses the app received and the step each reached is proven by the viewer's
 /// own log of the show (the presses are the app's, one step each); this checks what the window
 /// draws: after each press the window settles, and its picture differs from the settled picture
-/// before it, except where sg draws the two steps the show stands between identically (a step
+/// before it, except where typeslides draws the two steps the show stands between identically (a step
 /// whose animation ends where the step before ended), where it equals it.
 async function showAndStep(ctx, app, name, evidence, source) {
   const began = Date.now();
@@ -257,8 +257,8 @@ async function showAndStep(ctx, app, name, evidence, source) {
     const changed = difference(whole(after), whole(before)).share > 0;
     if (was && will && was === will) {
       // The step changes no pixel once it has played: the settled window is the settled one before.
-      check(!changed, `${name}: 「다음」 ${n} changed the picture though sg draws step ${now.step} of slide ${now.slide} as step ${at.step} of slide ${at.slide}`);
-      ctx.rec.notes.push(`${name}: 「다음」 ${n} (slide ${now.slide}, step ${now.step}) draws the picture of the step before, as sg does`);
+      check(!changed, `${name}: 「다음」 ${n} changed the picture though typeslides draws step ${now.step} of slide ${now.slide} as step ${at.step} of slide ${at.slide}`);
+      ctx.rec.notes.push(`${name}: 「다음」 ${n} (slide ${now.slide}, step ${now.step}) draws the picture of the step before, as typeslides does`);
     } else {
       check(changed, `${name}: the slide drawn after 「다음」 ${n} (slide ${now?.slide ?? "?"}, step ${now?.step ?? "?"})`);
     }
@@ -561,7 +561,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
     // "Charlie Alpha" by word; shown from slide 11, "STAR" into "RATS" by letter. The slide
     // before each morph moves on by itself (advTm 1 s, clicks off), so the morph of 2 s plays
     // about 2 s after the show starts; the captures cover the show's first 5 s, and the one
-    // nearest the sg render of the morph's middle frame must be nearer that frame than either
+    // nearest the typeslides render of the morph's middle frame must be nearer that frame than either
     // slide at rest is.
     id: "desktop/show-morph-units",
     async run(ctx) {
