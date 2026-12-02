@@ -1,0 +1,184 @@
+//! The units a Backspace and a Delete take with modifiers (PowerPoint 16.114, measured: ⌥⌫, ⌘⌫
+//! and ⌘⇧⌫ delete back to where ⌥← goes; ⌥⌦ forward to where ⌥→ goes, and from a word's start
+//! the space after it; ⌘⌦ deletes nothing), and linked text: the caret steps over a run of it,
+//! a click inside it lands at its nearer edge, a deletion that reaches into it takes it whole,
+//! and the overlay marks it.
+
+mod common;
+mod harness;
+
+use egui::{Event, Key, Modifiers, Pos2};
+use egui_kittest::Harness;
+use harness::{State, click, harness_of, state};
+use typecore_canvas::Answers;
+use typecore_canvas::OverlayStyle;
+use typecore_canvas::{Intent, LinkKind, LinkedText, Mode};
+use typecore_draw::NodeKey;
+use typecore_text::editing::{TextPos, TextSpan};
+use typeslides_canvas::SlideCache;
+use typeslides_doc::DeckModel;
+use typeslides_render::RenderOptions;
+
+/// The second paragraph of the note: 「Costs held.」.
+fn note() -> NodeKey {
+    NodeKey::new("words/1").unwrap()
+}
+
+/// The screen point at `fraction` across character `offset` of the note's second paragraph.
+fn on_char(s: &State, offset: usize, fraction: f64) -> Pos2 {
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
+    let options = RenderOptions {
+        edit_geometry: true,
+        ..s.fonts.options()
+    };
+    let drawn = SlideCache::default()
+        .drawn(deck, s.index, &options)
+        .unwrap();
+    let c = drawn
+        .text()
+        .char_boxes()
+        .into_iter()
+        .find(|c| c.key == note().as_str() && c.char.paragraph == 1 && c.char.offset == offset)
+        .unwrap();
+    let t = s.transform.unwrap();
+    t.to_screen(
+        c.rect.x + c.rect.width * fraction,
+        c.rect.y + c.rect.height / 2.0,
+    )
+}
+
+fn caret(h: &Harness<'static, State>) -> TextPos {
+    h.state().canvas.edit.editing.as_ref().unwrap().cursor.pos
+}
+
+/// The words of the note with the caret at `offset` of its second paragraph.
+fn at(offset: usize) -> Harness<'static, State> {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    h.state_mut().session.take_drawn_changes();
+    h.run();
+    let point = match offset {
+        0 => on_char(h.state(), 0, 0.1),
+        n => on_char(h.state(), n - 1, 0.9),
+    };
+    click(&mut h, point, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, offset));
+    h.state_mut().intents.clear();
+    h
+}
+
+/// The range the last key asked to delete; none when it asked for nothing.
+fn deleted(
+    h: &mut Harness<'static, State>,
+    key: Key,
+    modifiers: Modifiers,
+) -> Option<(usize, usize)> {
+    h.state_mut().intents.clear();
+    h.event(Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    });
+    h.run();
+    h.state().intents.iter().find_map(|i| match i {
+        Intent::Replace { range, text, .. } if text.is_empty() => {
+            assert_eq!((range.start.paragraph, range.end.paragraph), (1, 1));
+            Some((range.start.offset, range.end.offset))
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn option_and_command_backspace_delete_the_word_before_the_caret() {
+    for modifiers in [
+        Modifiers::ALT,
+        Modifiers::COMMAND,
+        Modifiers::COMMAND | Modifiers::SHIFT,
+    ] {
+        let mut h = at(10);
+        // 「Costs held|.」: back to the start of 「held」.
+        assert_eq!(
+            deleted(&mut h, Key::Backspace, modifiers),
+            Some((6, 10)),
+            "{modifiers:?}"
+        );
+    }
+    // Without a modifier, one grapheme.
+    let mut h = at(10);
+    assert_eq!(
+        deleted(&mut h, Key::Backspace, Modifiers::NONE),
+        Some((9, 10))
+    );
+}
+
+#[test]
+fn option_delete_takes_the_word_after_and_from_its_start_the_space_too() {
+    // 「|Costs held.」: the word and the space after it.
+    let mut h = at(0);
+    assert_eq!(deleted(&mut h, Key::Delete, Modifiers::ALT), Some((0, 6)));
+    // 「Co|sts held.」: to the word's end.
+    let mut h = at(2);
+    assert_eq!(deleted(&mut h, Key::Delete, Modifiers::ALT), Some((2, 5)));
+    // ⌘⌦ deletes nothing.
+    let mut h = at(2);
+    assert_eq!(deleted(&mut h, Key::Delete, Modifiers::COMMAND), None);
+}
+
+/// 「Costs」 marked as linked text. The overlay is computed and not painted: the harness holds no
+/// UI font for the label.
+fn linked(h: &mut Harness<'static, State>) {
+    h.state_mut().canvas.overlay_style = OverlayStyle {
+        painted: false,
+        ..OverlayStyle::default()
+    };
+    h.state_mut().canvas.edit.linked = vec![LinkedText {
+        key: note(),
+        cell: None,
+        range: TextSpan::between(TextPos::new(1, 0), TextPos::new(1, 5)),
+        kind: LinkKind::Variable,
+        label: "변수 · 비용".into(),
+    }];
+    h.run();
+}
+
+#[test]
+fn the_caret_steps_over_linked_text_and_a_deletion_into_it_takes_it_whole() {
+    let mut h = at(5);
+    linked(&mut h);
+    // ← from its end goes to its start, as over one piece.
+    h.key_press(Key::ArrowLeft);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, 0));
+    h.key_press(Key::ArrowRight);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, 5));
+    // Backspace at its end asks for the whole run, which the owner refuses with its reason.
+    assert_eq!(
+        deleted(&mut h, Key::Backspace, Modifiers::NONE),
+        Some((0, 5))
+    );
+}
+
+#[test]
+fn a_click_inside_linked_text_puts_the_caret_at_its_nearer_edge_and_the_overlay_marks_it() {
+    let mut h = at(8);
+    linked(&mut h);
+    let mark = &h.state().overlay.linked;
+    assert_eq!(mark.len(), 1);
+    assert_eq!(mark[0].kind, LinkKind::Variable);
+    assert_eq!(mark[0].lines.len(), 1, "one line a run on one line");
+    assert!(mark[0].label.is_none(), "no label while the caret is away");
+    let inside = on_char(h.state(), 1, 0.5);
+    click(&mut h, inside, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, 0));
+    let inside = on_char(h.state(), 3, 0.5);
+    click(&mut h, inside, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, 5));
+    assert_eq!(
+        h.state().overlay.linked[0].label.as_deref(),
+        Some("변수 · 비용"),
+        "the label while the caret stands beside the run"
+    );
+}

@@ -1,0 +1,29 @@
+[package]
+name = "typeslides-embed"
+description = "SlideGlance slide areas embedded in another app's interface, natively and on a web page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+# The embedding runs the viewer in a browser: native builds have nothing of it.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+typeslides-viewer.workspace = true
+typecore-app.workspace = true
+typecore-embed.workspace = true
+typecore-commands.workspace = true
+typecore-font.workspace = true
+egui.workspace = true
+eframe.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "FocusOptions", "HtmlCanvasElement", "DomRect", "console"] }

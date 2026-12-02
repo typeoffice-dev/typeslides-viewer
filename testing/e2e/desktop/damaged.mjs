@@ -85,7 +85,7 @@ export const damagedScenarios = [
       // A binary presentation opens as a PPTX file does, read-only and with no question.
       const folder = ctx.folder("binary");
       const file = join(folder, `${DECK_NAME}.ppt`);
-      copyFileSync(join(HERE, "../../../crates/slideglance-viewer/tests/fixtures/binary/text_shapes.ppt"), file);
+      copyFileSync(join(HERE, "../../../crates/typeslides-viewer/tests/fixtures/binary/text_shapes.ppt"), file);
       const before = readFileSync(file);
       await using(await start(ctx, { args: [file] }), async (app) => {
         await app.until("the slides of the binary presentation", async () => (await position(ctx, app))?.[1] >= 1, 60000);

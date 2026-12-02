@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CANVAS_DECK = os.path.join(HERE, "..", "..", "crates", "slideglance-canvas", "tests", "deck")
+CANVAS_DECK = os.path.join(HERE, "..", "..", "crates", "typeslides-canvas", "tests", "deck")
 
 SLIDES = {
     "intro": """import { Animate, Fade, FlyIn, Shape, Slide, TextBox, Title } from "@slideglance/components";

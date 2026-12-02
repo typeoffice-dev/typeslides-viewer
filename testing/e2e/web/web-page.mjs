@@ -394,7 +394,7 @@ export function pageScenarios() {
           const maps = await web.page.locator('script[type="importmap"]').count();
           check(maps === 0, "the page reads its module through an import map");
           const valid = await web.page.evaluate(async () => {
-            const bytes = await (await fetch("./slideglance-viewer-web_bg.wasm")).arrayBuffer();
+            const bytes = await (await fetch("./typeslides-viewer-web_bg.wasm")).arrayBuffer();
             return WebAssembly.validate(bytes);
           });
           check(valid, "the browser does not validate the module");

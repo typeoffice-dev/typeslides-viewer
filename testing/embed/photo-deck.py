@@ -8,7 +8,7 @@ picture says `geometry="rect"`) (smooth colour waves plus noise, so it does not 
 away) and a title. Slide k shows picture k mod <distinct>; a copy of a picture carries its index
 after the JPEG's end marker, which decoders ignore and which makes its bytes, and so its decode
 cache key, its own. The deck folder needs a deck's theme and master: pass `--base <folder>` (a
-deck folder holding theme.ts, masters/ and fonts/, such as slideglance-canvas/tests/deck). JPEG
+deck folder holding theme.ts, masters/ and fonts/, such as typeslides-canvas/tests/deck). JPEG
 files are made with macOS `sips`. Export the folder with `sg export <folder> <out.pptx>`.
 """
 import argparse

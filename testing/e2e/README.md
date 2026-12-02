@@ -43,7 +43,7 @@ naming that script, and never falls back to an ad-hoc signature.
 
 The playback scenario renders with the builder's CLI: `SLIDEGLANCE_SG` when set, else `sg` under
 the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
-slideglance-cli` there); a build older than that checkout's last commit is refused, since its frames
+typeslides-cli` there); a build older than that checkout's last commit is refused, since its frames
 are an earlier builder's. The mockup frames are light and the system's appearance is never
 changed: each viewer the desktop part starts draws light by its own setting (`settings.json`
 `"appearance": "light"`, written before the launch unless the scenario wrote its own settings). The
@@ -63,7 +63,7 @@ shape that runs the link.
 The lane answers to a list generated from where each item is defined:
 
 - every row of the command table, on each app that has it (`commands.json`, which
-  `crates/slideglance-viewer/tests/e2e_features.rs` writes from the table with
+  `crates/typeslides-viewer/tests/e2e_features.rs` writes from the table with
   `SLIDEGLANCE_E2E_WRITE=1` and otherwise holds equal to it);
 - every frame of the mockup's 「뷰어」 and 「뷰어 웹」 groups (`mockup-frames.json`, which the
   lane reads from the mockup pages and fails on when it differs; `--write-frames` writes it);
@@ -172,7 +172,7 @@ resident size is noted beside it. The graphics memory (`IOAccelerator`) is part 
 machine's load changes the times and the graphics memory's lag, not the CPU seconds: compare
 builds by their CPU seconds, or by the same scenario run one after the other.
 
-`crates/slideglance-session/examples/open_cost.rs` times the opening of a PPTX file alone, and
+`crates/typeslides-session/examples/open_cost.rs` times the opening of a PPTX file alone, and
 `testing/embed/call-cost.mjs` times the calls a host makes of the embedding (a call settles in
 the frame that takes it, so its time is the page's frame time).
 
@@ -215,7 +215,7 @@ Only the builder's `testing/feature-deck` (folder and PPTX) and `testing/decks/q
 always as copies in the lane's scratch folder, so nothing a scenario writes (PDFs, edits,
 permissions) reaches the builder's checkout. The scenarios that open a presentation protected
 with a password encrypt their copy of the feature deck's PPTX with the viewer's
-`encrypt_pptx` example (`crates/slideglance-viewer/examples`), which `run.sh` builds beside the
+`encrypt_pptx` example (`crates/typeslides-viewer/examples`), which `run.sh` builds beside the
 release binary.
 
 ## In a wave integration

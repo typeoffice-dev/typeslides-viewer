@@ -16,8 +16,6 @@ use eframe::egui::{
     Context, FullOutput, RawInput, Rect, ViewportBuilder, ViewportEvent, ViewportId, ViewportInfo,
     pos2, vec2,
 };
-use slideglance_viewer::VIEWER;
-use slideglance_viewer::Viewer;
 use typecore_app::font_store::FontStore;
 use typecore_app::opening::OpeningCore;
 use typecore_app::settings::Startup;
@@ -26,6 +24,8 @@ use typecore_apphost::app_data::AppData;
 use typecore_apphost::recent::RecentList;
 use typecore_desktop::host::{Host, MenuSlot, Placement, Seams};
 use typecore_font::{AppFonts, DirectorySource};
+use typeslides_viewer::VIEWER;
+use typeslides_viewer::Viewer;
 
 use crate::desktop;
 use crate::seams::{self, ViewerDesktop};
@@ -99,7 +99,7 @@ fn copy_dir(from: &Path, into: &Path) {
 fn deck_in(dir: &Path, name: &str) -> PathBuf {
     let deck = dir.join(name);
     copy_dir(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/slideglance-canvas/tests/deck"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/typeslides-canvas/tests/deck"),
         &deck,
     );
     fs::canonicalize(&deck).unwrap()

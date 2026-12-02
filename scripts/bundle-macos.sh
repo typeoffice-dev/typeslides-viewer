@@ -12,7 +12,7 @@
 #    app menu and the Dock read, the identifier, the version from Cargo.toml, the commit as the
 #    build number, the document types of folders and of PowerPoint files (so the Finder's
 #    「다음으로 열기」 and a drop on the icon reach the app), one running app for all windows;
-# 3. Contents/Resources/AppIcon.icns, made from the logo (crates/slideglance-viewer/assets);
+# 3. Contents/Resources/AppIcon.icns, made from the logo (crates/typeslides-viewer/assets);
 # 4. Contents/Resources/fonts: the files of the essential groups of the app font set and the
 #    license texts, each checked against the SHA-256 the builder's fonts/fonts.lock pins. The
 #    set comes from `--fonts` or $SLIDEGLANCE_FONTS (slideglance-builder/scripts/fetch-fonts.py
@@ -76,13 +76,13 @@ fi
 # The binary.
 if [ -z "$binary" ]; then
   if [ "$native" = 1 ]; then
-    (cd "$root" && "$cargo_bin" build --release --locked -p slideglance-viewer-desktop)
+    (cd "$root" && "$cargo_bin" build --release --locked -p typeslides-viewer-desktop)
     target_dir="$("$cargo_bin" metadata --format-version 1 --no-deps --manifest-path "$root/Cargo.toml" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
     binary="$target_dir/release/slideglance-viewer"
     arch_name="$(uname -m)"
   else
     for triple in x86_64-apple-darwin aarch64-apple-darwin; do
-      (cd "$root" && "$cargo_bin" build --release --locked -p slideglance-viewer-desktop --target "$triple")
+      (cd "$root" && "$cargo_bin" build --release --locked -p typeslides-viewer-desktop --target "$triple")
     done
     target_dir="$("$cargo_bin" metadata --format-version 1 --no-deps --manifest-path "$root/Cargo.toml" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
     binary=""
@@ -128,7 +128,7 @@ sed -e "s|@VERSION@|$version|g" -e "s|@BUILD@|$build|g" "$packaging/Info.plist.i
 plutil -lint "$app/Contents/Info.plist" >/dev/null || die "the Info.plist does not lint"
 
 # The icon, from the logo's 1024 pixel picture.
-logo="$root/crates/slideglance-viewer/assets/slideglance-icon.png"
+logo="$root/crates/typeslides-viewer/assets/slideglance-icon.png"
 [ -f "$logo" ] || die "no logo at $logo"
 iconset="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$iconset"

@@ -31,11 +31,11 @@ use crate::seams::ViewerDesktop;
 use typecore_desktop::{click_counts, dialog_language, open_documents};
 
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_viewer::VIEWER;
-#[cfg(not(target_arch = "wasm32"))]
 use typecore_app::opening::OpeningCore;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_desktop::fonts::{app_font_dir, font_store};
+#[cfg(not(target_arch = "wasm32"))]
+use typeslides_viewer::VIEWER;
 
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::egui::{Context, RawInput, Ui, ViewportId};
@@ -167,19 +167,14 @@ mod desktop {
 
     use eframe::egui::{IconData, ViewportBuilder};
     use eframe::icon_data::from_png_bytes;
-    use slideglance_viewer::Viewer;
     use typecore_app::opening::OpeningCore;
     use typecore_app::settings::SettingsCore;
     use typecore_font::{AppFonts, InstalledFonts};
     use typecore_look::tokens::window::MIN_WINDOW;
     #[cfg(target_os = "macos")]
     use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+    use typeslides_viewer::Viewer;
 
-    use slideglance_viewer::APP_ICON_PNG;
-    use slideglance_viewer::LinkHost;
-    use slideglance_viewer::VIEWER;
-    use slideglance_viewer::font_fetch::FONT_USER_AGENT;
-    use slideglance_viewer::keys;
     use std::io;
     use std::path::Path;
     use typecore_app::app_log::AppLog;
@@ -191,6 +186,11 @@ mod desktop {
     use typecore_desktop::dialog_language;
     use typecore_desktop::editor::Editor;
     use typecore_desktop::export::open_file;
+    use typeslides_viewer::APP_ICON_PNG;
+    use typeslides_viewer::LinkHost;
+    use typeslides_viewer::VIEWER;
+    use typeslides_viewer::font_fetch::FONT_USER_AGENT;
+    use typeslides_viewer::keys;
 
     use crate::about::ABOUT;
     use crate::displays::Displays;
@@ -301,7 +301,7 @@ mod desktop {
         viewer
     }
 
-    /// The app's log in this system's app data folder (`slideglance_viewer::app_log`); `None`
+    /// The app's log in this system's app data folder (`typeslides_viewer::app_log`); `None`
     /// when the system names no data folder or the log cannot be started, which goes to the
     /// standard error since no log takes it.
     pub fn app_log() -> Option<AppLog> {
@@ -338,10 +338,10 @@ mod desktop {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    use slideglance_viewer::commands::Command;
     use typecore_app::dispatch::DispatchCore;
     use typecore_app::window_place::WindowPlaces;
     use typecore_commands::CoreCommand;
+    use typeslides_viewer::commands::Command;
 
     /// The window answers 「열기」 with its dialog, so the command runs from the start.
     #[test]

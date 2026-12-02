@@ -1,7 +1,7 @@
 // Sets the picture a viewer kittest drew for a frame beside the frame itself, for review: the
 // mockup's screen on the left, the app's on the right, written as one PNG per frame.
 //
-//   SLIDEGLANCE_FRAMES_OUT=<shots> cargo nextest run -p slideglance-viewer ...
+//   SLIDEGLANCE_FRAMES_OUT=<shots> cargo nextest run -p typeslides-viewer ...
 //   node frames-pair.mjs --mockup <ui-mockup.html> --shots <shots> --out <pairs> [--chrome <binary>] [--width <points>]
 //
 // `shots` holds what `board::hold` wrote (`<slug>.png` and `report.jsonl`); a pair is as wide

@@ -1,5 +1,5 @@
 [package]
-name = "slideglance-viewer-web"
+name = "typeslides-viewer-web"
 description = "The SlideGlance viewer in the browser"
 version.workspace = true
 edition.workspace = true
@@ -12,13 +12,13 @@ publish = false
 workspace = true
 
 [dependencies]
-slideglance-viewer.workspace = true
+typeslides-viewer.workspace = true
 typecore-app.workspace = true
 typecore-web.workspace = true
 typecore-apphost.workspace = true
 typecore-commands.workspace = true
-slideglance-session.workspace = true
-slideglance-doc.workspace = true
+typeslides-session.workspace = true
+typeslides-doc.workspace = true
 typecore-doc.workspace = true
 typecore-font.workspace = true
 eframe.workspace = true

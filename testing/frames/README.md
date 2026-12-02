@@ -20,7 +20,7 @@ paints, the example deck's position, zoom and notes, and what a frame says as an
 query) stay out. The frames' presentation is `support::frame_deck` (five slides in the section
 「실적」, the fourth hidden, the third with notes and a comment).
 
-`every_frame_is_held_by_a_kittest_or_named_as_an_exception` in `crates/slideglance-viewer/tests/
+`every_frame_is_held_by_a_kittest_or_named_as_an_exception` in `crates/typeslides-viewer/tests/
 e2e_features.rs` fails on a frame that is neither held nor an exception.
 
 ## Review pictures
@@ -30,7 +30,7 @@ e2e_features.rs` fails on a frame that is neither held nor an exception.
 node testing/e2e/frames-board.mjs --mockup <editor>/docs/design/ui-mockup.html
 
 # every frame test draws its screen into a folder and lists its differences in report.jsonl
-SLIDEGLANCE_FRAMES_OUT=<shots> cargo nextest run -p slideglance-viewer --no-fail-fast
+SLIDEGLANCE_FRAMES_OUT=<shots> cargo nextest run -p typeslides-viewer --no-fail-fast
 
 # the frame on the left, the app on the right, one PNG per frame
 node testing/e2e/frames-pair.mjs --mockup <editor>/docs/design/ui-mockup.html --shots <shots> --out <pairs>

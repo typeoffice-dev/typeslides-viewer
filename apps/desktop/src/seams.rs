@@ -5,18 +5,18 @@
 use std::sync::Arc;
 
 use eframe::egui::Context;
-use slideglance_viewer::commands::ViewerCommand;
-#[cfg(target_os = "macos")]
-use slideglance_viewer::commands::{MENU_BAR, system_label};
-use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_ONLY, VIEWER_MENU_FAILED};
-use slideglance_viewer::settings::Settings;
-use slideglance_viewer::{IMAGE_BUDGET, ImageCache, VIEWER, Viewer};
 use typecore_desktop::dialogs::Rfd;
 use typecore_desktop::host::{DesktopProduct, MenuSlot, Seams};
 #[cfg(target_os = "macos")]
 use typecore_desktop::menu::{MenuBar, MenuTable};
 #[cfg(target_os = "macos")]
 use typecore_l10n::Message;
+use typeslides_viewer::commands::ViewerCommand;
+#[cfg(target_os = "macos")]
+use typeslides_viewer::commands::{MENU_BAR, system_label};
+use typeslides_viewer::keys::{VIEWER_FONTS_INSTALLED_ONLY, VIEWER_MENU_FAILED};
+use typeslides_viewer::settings::Settings;
+use typeslides_viewer::{IMAGE_BUDGET, ImageCache, VIEWER, Viewer};
 
 use crate::desktop;
 
