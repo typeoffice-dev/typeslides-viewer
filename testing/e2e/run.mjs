@@ -128,7 +128,7 @@ function builderRoot() {
       maxBuffer: 1 << 28,
     }),
   );
-  const model = metadata.packages.find((p) => p.name === "slideglance-model");
+  const model = metadata.packages.find((p) => p.name === "typeslides-model");
   return resolve(dirname(model.manifest_path), "../..");
 }
 
@@ -151,7 +151,7 @@ function findSg(builder) {
     execFileSync("git", ["-C", builder, "log", "-1", "--format=%ct", "--", ".", ":(exclude)docs", ":(exclude)*.md", ":(exclude).plans"], { encoding: "utf8" }).trim(),
   );
   if (statSync(found).mtimeMs / 1000 < committed) {
-    throw new Error(`${found} is older than ${builder}'s last commit that changes a build: run \`cargo build --release -p slideglance-cli\` there or set SLIDEGLANCE_SG`);
+    throw new Error(`${found} is older than ${builder}'s last commit that changes a build: run \`cargo build --release -p typeslides-cli\` there or set SLIDEGLANCE_SG`);
   }
   return found;
 }
@@ -300,7 +300,7 @@ async function main() {
     decks,
     /// The builder's CLI, or the reason there is none.
     sg: findSg(builder),
-    sgMissing: `no build of the builder's CLI: run \`cargo build --release -p slideglance-cli\` in ${builder} or set SLIDEGLANCE_SG to an sg binary`,
+    sgMissing: `no build of the builder's CLI: run \`cargo build --release -p typeslides-cli\` in ${builder} or set SLIDEGLANCE_SG to an sg binary`,
     /// A new empty folder of this lane's scratch.
     folder(name) {
       const dir = join(scratch, `${String(++made).padStart(3, "0")}-${name}`);
@@ -321,7 +321,7 @@ async function main() {
     layout: {},
     viewerRoot: ROOT,
     /// The example that writes a copy of a PPTX encrypted with a password
-    /// (crates/slideglance-viewer/examples/encrypt_pptx.rs), built beside the release binary.
+    /// (crates/typeslides-viewer/examples/encrypt_pptx.rs), built beside the release binary.
     encryptPptx: opts.binary ? join(dirname(resolve(opts.binary)), "examples", "encrypt_pptx") : null,
     /// Holds a capture to mockup frame `frame` two ways. The words: every text the frame
     /// draws inside `regions` (less `mask` and `ignore`) is published by the app within 24

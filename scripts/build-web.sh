@@ -33,7 +33,7 @@ out="${1:?usage: scripts/build-web.sh <out folder> [<font folder>]}"
 fonts="${2:-}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 target="${CARGO_TARGET_DIR:-$root/target}"
-name="slideglance-viewer-web"
+name="typeslides-viewer-web"
 profile="${WEB_PROFILE:-web-release}"
 optimise="${WEB_OPT:-1}"
 cargo_bin="${CARGO:-cargo}"
@@ -87,7 +87,7 @@ for package in json.load(sys.stdin)["packages"]:
         break
 ')"
 [ -d "$typecore_root/crates/typecore-l10n" ] || { echo "build-web: no TypeCORE checkout found" >&2; exit 1; }
-text="$(python3 -I "$root/scripts/page-text.py" "$root/crates/slideglance-viewer/strings" \
+text="$(python3 -I "$root/scripts/page-text.py" "$root/crates/typeslides-viewer/strings" \
   "$typecore_root/crates/typecore-l10n/src/lib.rs" viewer-web-loading- viewer-web-startup-)"
 PAGE_TEXT="$text" MODULE_BYTES="$(size "$module")" python3 -I -c '
 import os, sys

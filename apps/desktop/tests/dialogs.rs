@@ -5,9 +5,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slideglance_viewer::commands::Command;
 use typecore_app::dispatch::DispatchCore;
 use typecore_commands::CoreCommand;
+use typeslides_viewer::commands::Command;
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -15,9 +15,9 @@ use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll};
 
 use eframe::egui::Context;
-use slideglance_viewer::Viewer;
 use typecore_app::export::LocationRequest;
 use typecore_desktop::dialogs::{Answer, Answered, Ask, FileDialogs, System, take_ask};
+use typeslides_viewer::Viewer;
 
 /// An answer the test gives when it chooses: pending until then.
 #[derive(Clone, Default)]

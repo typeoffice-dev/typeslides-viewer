@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const NAME = "slideglance-viewer-web";
+const NAME = "typeslides-viewer-web";
 
 const folder = process.argv[2];
 if (!folder) {

@@ -274,7 +274,7 @@ async function showAndStep(ctx, app, name, evidence, source) {
 /// draw at a full screen's size, as the viewer test `show_after_open` builds them.
 function glowingFadeDeck(ctx, name, count) {
   const deck = join(ctx.folder(name), name);
-  cpSync(join(ctx.viewerRoot, "crates", "slideglance-canvas", "tests", "deck"), deck, { recursive: true });
+  cpSync(join(ctx.viewerRoot, "crates", "typeslides-canvas", "tests", "deck"), deck, { recursive: true });
   let slides = "";
   // Each slide its own colour, so a change between two of them shows.
   const fills = ["#4472C4", "#70AD47", "#C00000", "#7030A0"];

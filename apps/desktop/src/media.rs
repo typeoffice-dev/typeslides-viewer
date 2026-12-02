@@ -34,10 +34,10 @@ use std::thread;
 use std::time::Duration;
 
 use eframe::egui::{Pos2, Rect};
-use slideglance_viewer::media::{
+use tempfile::TempDir;
+use typeslides_viewer::media::{
     HostCommand, MediaFile, MediaHost, MediaKind, PlayerId, WebAddress,
 };
-use tempfile::TempDir;
 
 /// How often the thread asks the player which media ended.
 const POLL: Duration = Duration::from_millis(500);

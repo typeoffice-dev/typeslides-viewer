@@ -33,7 +33,7 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("slideglance-viewer-web runs in a browser: build it for wasm32-unknown-unknown.");
+    eprintln!("typeslides-viewer-web runs in a browser: build it for wasm32-unknown-unknown.");
     std::process::exit(2);
 }
 
@@ -48,20 +48,6 @@ mod web {
         Context, Popup, PopupCloseBehavior, RawInput, Rect, Response, Sense, Ui, pos2, vec2,
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
-    use slideglance_session::{FOLDER, PPTX};
-    use slideglance_viewer::AheadLimits;
-    use slideglance_viewer::VIEWER;
-    use slideglance_viewer::View;
-    use slideglance_viewer::Viewer;
-    use slideglance_viewer::WEB_FONT_CACHE;
-    use slideglance_viewer::commands::{Command, ViewerCommand};
-    use slideglance_viewer::keys::{
-        VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
-        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
-        VIEWER_WEB_OPEN_FOLDER,
-    };
-    use slideglance_viewer::pptx_download_notice;
-    use slideglance_viewer::web_media::WebMedia;
     use typecore_app::AppCore;
     use typecore_app::dispatch::DispatchCore;
     use typecore_app::dispatch::OpenRequest;
@@ -90,6 +76,20 @@ mod web {
         page_canvas, performance_mark, pickers, request_full_screen, runs_slowly_here, safe_area,
         startup_failed,
     };
+    use typeslides_session::{FOLDER, PPTX};
+    use typeslides_viewer::AheadLimits;
+    use typeslides_viewer::VIEWER;
+    use typeslides_viewer::View;
+    use typeslides_viewer::Viewer;
+    use typeslides_viewer::WEB_FONT_CACHE;
+    use typeslides_viewer::commands::{Command, ViewerCommand};
+    use typeslides_viewer::keys::{
+        VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
+        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
+        VIEWER_WEB_OPEN_FOLDER,
+    };
+    use typeslides_viewer::pptx_download_notice;
+    use typeslides_viewer::web_media::WebMedia;
     use wasm_bindgen_futures::spawn_local;
 
     mod about {
@@ -458,16 +458,16 @@ mod web {
     pub fn start() {
         // The `log` lines of the shared code go to the browser's console.
         if let Err(e) = eframe::WebLogger::init(log::LevelFilter::Warn) {
-            web_sys::console::error_1(&format!("slideglance-viewer-web: no log: {e}").into());
+            web_sys::console::error_1(&format!("typeslides-viewer-web: no log: {e}").into());
         }
         let fonts = Fonts::start("fonts/", Vec::new(), WEB_FONT_CACHE);
         let inbox = Rc::new(RefCell::new(Inbox::new(DOCUMENTS)));
         let pickers = pickers(&inbox);
         if listen_for_drops(&inbox).is_none() {
-            web_sys::console::error_1(&"slideglance-viewer-web: drops are not taken".into());
+            web_sys::console::error_1(&"typeslides-viewer-web: drops are not taken".into());
         }
         let Some(canvas) = page_canvas() else {
-            startup_failed(&"slideglance-viewer-web: no page body to draw in".into());
+            startup_failed(&"typeslides-viewer-web: no page body to draw in".into());
             return;
         };
         let drawn_in = canvas.clone();
@@ -478,7 +478,7 @@ mod web {
         }) {
             Some(listener) => listeners.push(listener),
             None => {
-                web_sys::console::error_1(&"slideglance-viewer-web: clicks are not counted".into());
+                web_sys::console::error_1(&"typeslides-viewer-web: clicks are not counted".into());
             }
         }
         let pen = Rc::clone(&inbox);
@@ -489,13 +489,11 @@ mod web {
         match give_keyboard_on_tap(&canvas, move || field.borrow().text_field) {
             Some(listener) => listeners.push(listener),
             None => {
-                web_sys::console::error_1(&"slideglance-viewer-web: taps give no keyboard".into());
+                web_sys::console::error_1(&"typeslides-viewer-web: taps give no keyboard".into());
             }
         }
         if follow_full_screen(&inbox).is_none() {
-            web_sys::console::error_1(
-                &"slideglance-viewer-web: full screen is not followed".into(),
-            );
+            web_sys::console::error_1(&"typeslides-viewer-web: full screen is not followed".into());
         }
         let claimed = Rc::clone(&inbox);
         let keys = web_sys::window().and_then(|window| {
@@ -510,11 +508,11 @@ mod web {
         match keys {
             Some(listener) => listeners.push(listener),
             None => {
-                web_sys::console::error_1(&"slideglance-viewer-web: keys are not claimed".into());
+                web_sys::console::error_1(&"typeslides-viewer-web: keys are not claimed".into());
             }
         }
         if ask_for_frames_on_resize(&inbox).is_none() {
-            web_sys::console::error_1(&"slideglance-viewer-web: resizes are not followed".into());
+            web_sys::console::error_1(&"typeslides-viewer-web: resizes are not followed".into());
         }
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {

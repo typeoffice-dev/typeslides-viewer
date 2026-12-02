@@ -29,9 +29,9 @@ fn main() {
 #[cfg(target_os = "macos")]
 fn build_the_menu_bar() {
     use eframe::egui::Context;
-    use slideglance_viewer::Viewer;
-    use slideglance_viewer::commands::{MENU_BAR, system_label};
     use typecore_desktop::menu::{MenuBar, MenuTable};
+    use typeslides_viewer::Viewer;
+    use typeslides_viewer::commands::{MENU_BAR, system_label};
 
     let table = MenuTable {
         bar: MENU_BAR,

@@ -9,7 +9,7 @@ set -euo pipefail
 HERE=${0:A:h}
 ROOT=${HERE:h:h}
 CARGO=${CARGO:-cargo}
-wasm=$("$CARGO" test --release --manifest-path "$ROOT/Cargo.toml" -p slideglance-session --test browser \
+wasm=$("$CARGO" test --release --manifest-path "$ROOT/Cargo.toml" -p typeslides-session --test browser \
   --target wasm32-unknown-unknown --no-run --message-format json 2>/dev/null \
   | python3 -c 'import json,sys
 for line in sys.stdin:

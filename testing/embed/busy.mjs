@@ -21,7 +21,7 @@ const args = Object.fromEntries(
 for (const required of ["dist", "fonts", "deck"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
-// MAX_CALLS of slideglance-embed's frame/calls.rs.
+// MAX_CALLS of typeslides-embed's frame/calls.rs.
 const BOUND = Number(args.bound ?? 4096);
 const ROUNDS = Number(args.rounds ?? 5);
 

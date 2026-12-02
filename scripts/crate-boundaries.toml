@@ -42,30 +42,30 @@ neutral = [
 ]
 
 product = [
-    "slideglance-author",
-    "slideglance-canvas",
-    "slideglance-doc",
-    "slideglance-embed",
-    "slideglance-lang",
-    "slideglance-model",
-    "slideglance-panels",
-    "slideglance-playback",
-    "slideglance-pptx",
-    "slideglance-registry",
-    "slideglance-render",
-    "slideglance-session",
-    "slideglance-text",
-    "slideglance-viewer",
-    "slideglance-viewer-desktop",
-    "slideglance-viewer-web",
+    "typeslides-author",
+    "typeslides-canvas",
+    "typeslides-doc",
+    "typeslides-embed",
+    "typeslides-lang",
+    "typeslides-model",
+    "typeslides-panels",
+    "typeslides-playback",
+    "typeslides-pptx",
+    "typeslides-registry",
+    "typeslides-render",
+    "typeslides-session",
+    "typeslides-text",
+    "typeslides-viewer",
+    "typeslides-viewer-desktop",
+    "typeslides-viewer-web",
 ]
 
 private = [
-    "slideglance-desktop",
-    "slideglance-edit",
-    "slideglance-mcp",
-    "slideglance-ui",
-    "slideglance-web",
+    "typeslides-desktop",
+    "typeslides-edit",
+    "typeslides-mcp",
+    "typeslides-ui",
+    "typeslides-web",
 ]
 
 [pending]

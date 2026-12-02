@@ -3,10 +3,10 @@
 //! language. The bar itself is built in `menu_bar.rs`.
 #![cfg(target_os = "macos")]
 
-use slideglance_viewer::commands::{MENU_BAR, ViewerCommands};
-use slideglance_viewer::resources;
 use typecore_commands::MenuRow;
 use typecore_l10n::{Language, Localizer};
+use typeslides_viewer::commands::{MENU_BAR, ViewerCommands};
+use typeslides_viewer::resources;
 
 /// No command's identifier holds a `:`, which the menu bar's rows of the recent submenu and of
 /// the window list end their prefixes with, so no command's row reads as one of them.

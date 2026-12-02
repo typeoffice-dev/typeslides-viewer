@@ -1,5 +1,5 @@
 [package]
-name = "slideglance-viewer-desktop"
+name = "typeslides-viewer-desktop"
 description = "The SlideGlance viewer on the desktop"
 version.workspace = true
 edition.workspace = true
@@ -21,11 +21,11 @@ name = "menu_bar"
 harness = false
 
 [dependencies]
-slideglance-viewer.workspace = true
+typeslides-viewer.workspace = true
 typecore-app.workspace = true
 typecore-desktop.workspace = true
 typecore-apphost.workspace = true
-slideglance-session.workspace = true
+typeslides-session.workspace = true
 typecore-font.workspace = true
 eframe.workspace = true
 typecore-l10n.workspace = true

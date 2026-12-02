@@ -3,7 +3,7 @@
 #
 #   testing/embed/build.sh <out folder> [<font folder>]
 #
-# The `slideglance-embed` module for wasm32 (`WEB_PROFILE`, the `release` profile by default,
+# The `typeslides-embed` module for wasm32 (`WEB_PROFILE`, the `release` profile by default,
 # simd128 as the web viewer builds it), wasm-bindgen's web output with its `env` import pointed
 # at apps/web's env.js, the loader (slideglance.js) and the reference host page
 # (reference.html) beside it, and `fonts/`: a link to the font folder when one is named (the app
@@ -18,7 +18,9 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$root/testing/embed"
 target="${CARGO_TARGET_DIR:-$root/target}"
 profile="${WEB_PROFILE:-release}"
+# The module keeps its published file names; the crate builds under its own name.
 name="slideglance_embed"
+built="typeslides_embed"
 
 pinned="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' "$root/Cargo.lock")"
 have="$(wasm-bindgen --version | awk '{ print $2 }')"
@@ -28,10 +30,10 @@ if [ "$pinned" != "$have" ]; then
 fi
 
 (cd "$root" && CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" \
-  "${CARGO:-cargo}" build --profile "$profile" --target wasm32-unknown-unknown -p slideglance-embed)
+  "${CARGO:-cargo}" build --profile "$profile" --target wasm32-unknown-unknown -p typeslides-embed)
 mkdir -p "$out"
 wasm-bindgen --target web --no-typescript --out-dir "$out" --out-name "$name" \
-  "$target/wasm32-unknown-unknown/$profile/$name.wasm"
+  "$target/wasm32-unknown-unknown/$profile/$built.wasm"
 script="$out/$name.js"
 if grep -q 'from "env"' "$script"; then
   sed -e 's|from "env"|from "./env.js"|' "$script" > "$script.page"

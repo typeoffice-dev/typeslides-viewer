@@ -4,7 +4,7 @@
 //! language.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../../crates/slideglance-viewer/tests/typecore/mod.rs"]
+#[path = "../../../crates/typeslides-viewer/tests/typecore/mod.rs"]
 mod typecore;
 
 use std::collections::BTreeSet;
@@ -92,7 +92,7 @@ fn each_target_lists_only_the_crates_it_builds() {
     let desktop = Path::new(env!("CARGO_MANIFEST_DIR"));
     let names = |target: &str| -> BTreeSet<String> {
         let metadata = metadata_for(desktop, target).unwrap();
-        libraries(&metadata, "slideglance-viewer-desktop")
+        libraries(&metadata, "typeslides-viewer-desktop")
             .unwrap()
             .into_iter()
             .map(|l| l.name)

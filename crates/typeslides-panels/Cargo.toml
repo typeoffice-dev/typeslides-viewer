@@ -1,0 +1,63 @@
+[package]
+name = "typeslides-panels"
+description = "The deck panels the viewer and the editor both place: the build shown, the view state they share, the panels and their answers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+typecore-render.workspace = true
+typeslides-session.workspace = true
+typecore-session.workspace = true
+typecore-panels.workspace = true
+typeslides-canvas.workspace = true
+typecore-canvas.workspace = true
+typecore-look.workspace = true
+typecore-l10n = { workspace = true, features = ["egui"] }
+typecore-model.workspace = true
+typeslides-model.workspace = true
+typeslides-doc.workspace = true
+typecore-doc.workspace = true
+typecore-package.workspace = true
+typeslides-pptx.workspace = true
+typecore-font.workspace = true
+typeslides-registry.workspace = true
+typecore-registry.workspace = true
+typeslides-render.workspace = true
+typecore-draw.workspace = true
+typecore-color.workspace = true
+egui.workspace = true
+typeslides-playback.workspace = true
+serde.workspace = true
+libm.workspace = true
+url.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jiff.workspace = true
+
+[target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { workspace = true, features = ["Window", "console"] }
+web-time.workspace = true
+
+[build-dependencies]
+typecore-l10n-build.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+# The fit check the show widgets' gallery reads its frames with in every language.
+typecore-look = { workspace = true, features = ["fit"] }
+typecore-text.workspace = true

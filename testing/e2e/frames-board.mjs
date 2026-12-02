@@ -1,7 +1,7 @@
 // Writes testing/frames/board.json: for every viewer frame of the mockup (the 「뷰어」, 「뷰어 웹」,
 // 「뷰어 태블릿」 and 「뷰어 휴대폰」 groups) the size of its window in points and the texts the frame
 // draws with their rectangles inside it, read from the generated mockup page in Chrome. The
-// viewer's kittests hold what they draw to these numbers (crates/slideglance-viewer/tests/
+// viewer's kittests hold what they draw to these numbers (crates/typeslides-viewer/tests/
 // support/board.rs), so a frame is measured where it is drawn and never by eye.
 //
 //   node frames-board.mjs --mockup <ui-mockup.html> [--chrome <binary>] [--check]

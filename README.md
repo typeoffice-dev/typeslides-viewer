@@ -14,7 +14,7 @@ tests measure with is fetched by TypeCORE's `scripts/fetch-fonts.py`.
 ## Running the viewer
 
 ```bash
-SLIDEGLANCE_FONTS=<app font set> cargo run -p slideglance-viewer-desktop -- <deck folder>
+SLIDEGLANCE_FONTS=<app font set> cargo run -p typeslides-viewer-desktop -- <deck folder>
 ```
 
 The desktop viewer shows the deck and follows the changes its writer makes; it takes no write

@@ -1,0 +1,970 @@
+//! A show's playback (`docs/design/playback.md`, 「뷰어가 하는 일」): the show holds one
+//! position of the deck's show plan and moves it by the show's inputs and by egui's input time,
+//! turned into whole ms; `typeslides-playback` answers every move and every drawing, and
+//! when the show next changes, which is the only time a frame is asked for.
+//!
+//! With 「애니메이션과 화면 전환」 reduced (the app's motion setting, [`super::ShowOptions::reduced_motion`]) the steps still
+//! advance, by clicks and by the deck's timings alike, but each is drawn at its end and a
+//! slide comes in without its transition: the position is held at the end of its step.
+//!
+//! Live editing: an edit to a slide re-reads that slide's summary in the plan and drops its
+//! timeline, which the next frame reads again; the show stays on the step it stands on, or on
+//! the slide's last step when the edit took the step away. Nothing else of the deck is read.
+//!
+//! Bound: the plan holds one summary a slide of the deck (its step ends, transition, timings
+//! and trigger shapes); the timelines the show holds are at most
+//! [`typeslides_playback::HELD`]; the trigger sequences played are those of the slide shown,
+//! at most one entry a sequence, let go when the show leaves the slide. All of it is released
+//! when the show ends.
+
+use std::sync::Arc;
+
+use typecore_draw::{Jump, NodeKey};
+use typecore_model::schema::a;
+use typeslides_model::deck::Deck;
+use typeslides_model::schema::p;
+use typeslides_playback::{
+    At, Fired, Input, MediaState, NextChange, PlayerCommand, PlayerId, Position, Route, ShowPlan,
+    ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
+};
+
+use super::media::ShowMedia;
+use typecore_registry::part::PartChanges;
+use typeslides_registry::kinds::SLIDE;
+
+/// What the show draws at its position.
+#[derive(Clone, Debug)]
+pub enum Drawn {
+    /// The slide `index` at `at` of `timeline`.
+    Step {
+        index: usize,
+        timeline: Arc<SlideTimeline>,
+        at: At,
+    },
+    /// The change into the slide `index` from the slide `from`, or from black (`None`), `t` ms
+    /// into it.
+    Transition {
+        index: usize,
+        timeline: Arc<SlideTimeline>,
+        from: Option<usize>,
+        from_timeline: Arc<SlideTimeline>,
+        t: u32,
+    },
+    /// The end of the show.
+    End,
+}
+
+/// A show's playback.
+#[derive(Clone, Debug)]
+pub struct Playback {
+    plan: ShowPlan,
+    position: Position,
+    /// The way the show came: a custom show a link started and the slide viewed before, which
+    /// every move goes through.
+    route: Route,
+    /// The trigger sequences played on the slide shown, in the order they were started.
+    triggers: Vec<TriggerAt>,
+    timelines: Timelines,
+    /// egui's input time the position stands at, in seconds; `None` before the first frame.
+    clock: Option<f64>,
+    /// What of a ms the time passed so far left over.
+    carry: f64,
+    /// egui's input time of the last input, which a kiosk show restarts after.
+    input_at: Option<f64>,
+    /// Each step drawn at its end and no transition drawn.
+    reduced: bool,
+    /// The transition, by its slide and the slide it comes from, whose slides the screen
+    /// has drawn: until then its time does not pass, so it plays whole from its start.
+    change_drawn: Option<(usize, Option<usize>)>,
+    /// The frames asked for because something moved or was due.
+    asked: u64,
+    /// How many slides the deck had when the plan was read.
+    slides: usize,
+    /// The slide and the shape (`p:cNvPr@id`) the pointer stood on in the last frame, which a
+    /// pointer moving off it leaves ([`TriggerEvent::PointerOut`]).
+    pointed: Option<(usize, String)>,
+    /// The show's media, on the show clock.
+    media: ShowMedia,
+    /// egui's input time of the show's first frame, from which the show clock counts.
+    started: Option<f64>,
+}
+
+/// The most rounds of media events one move delivers: a bookmark's sequence playing a call
+/// that stops a sound whose stop starts another sequence, and so on.
+const MEDIA_ROUNDS: usize = 8;
+
+impl Playback {
+    /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
+    /// or its first; with the hidden slides played in their places when `hidden_shown`.
+    pub fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool) -> Self {
+        let mut plan = ShowPlan::new(deck);
+        plan.set_hidden_shown(deck, hidden_shown);
+        let order = plan.order();
+        let first = order
+            .iter()
+            .copied()
+            .find(|&i| i >= start)
+            .or_else(|| order.first().copied());
+        let position = match first {
+            Some(i) => plan.next(&Position::End, Input::Go(i)),
+            None => Position::End,
+        };
+        let mut playback = Playback {
+            plan,
+            position,
+            route: Route::new(),
+            triggers: Vec::new(),
+            timelines: Timelines::new(),
+            clock: None,
+            carry: 0.0,
+            input_at: None,
+            reduced,
+            change_drawn: None,
+            asked: 0,
+            slides: deck.slides.len(),
+            pointed: None,
+            media: ShowMedia::new(ShowSettings::of(deck).narrations()),
+            started: None,
+        };
+        playback.hold(deck);
+        playback
+    }
+
+    /// The slide the show stands on or comes into; `None` on its end.
+    pub fn slide(&self) -> Option<usize> {
+        match self.position {
+            Position::Step { slide, .. } | Position::Transition { slide, .. } => Some(slide),
+            Position::End => None,
+        }
+    }
+
+    /// How many steps the slide the show stands on has (step 0 and one per click); `None` on
+    /// the end screen or where the slide's timeline cannot be read.
+    pub fn steps(&mut self, deck: &Deck) -> Option<usize> {
+        let slide = self.slide()?;
+        self.timelines.get(deck, slide).ok().map(|t| t.steps())
+    }
+
+    /// The trigger sequences played on the slide shown, in the order they were started.
+    pub fn played_triggers(&self) -> &[TriggerAt] {
+        &self.triggers
+    }
+
+    pub fn position(&self) -> &Position {
+        &self.position
+    }
+
+    pub fn plan(&self) -> &ShowPlan {
+        &self.plan
+    }
+
+    /// The frames the show asked for so far.
+    pub fn asked(&self) -> u64 {
+        self.asked
+    }
+
+    /// The timelines the show holds.
+    pub fn held(&self) -> usize {
+        self.timelines.held()
+    }
+
+    /// Whether the steps are drawn at their end.
+    /// Plays the hidden slides in their places from now on, or leaves them out; the show
+    /// stays on the slide it stands on, hidden or not, and goes on from it in the new order.
+    pub fn set_hidden_shown(&mut self, deck: &Deck, shown: bool) {
+        self.plan.set_hidden_shown(deck, shown);
+    }
+
+    pub fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
+        self.reduced = reduced;
+        self.hold(deck);
+    }
+
+    /// The screen has drawn the slides of the transition the show stands in: its time passes
+    /// from now on.
+    pub fn change_drawn(&mut self) {
+        if let Position::Transition { slide, from, .. } = self.position {
+            self.change_drawn = Some((slide, from));
+        }
+    }
+
+    /// Passes over the transition the show stands in to its slide's first step, as a click
+    /// does: its slides cannot be drawn.
+    pub fn pass_change(&mut self, deck: &Deck) {
+        if matches!(self.position, Position::Transition { .. }) {
+            self.position = self
+                .plan
+                .next_routed(&self.position, &mut self.route, Input::Click);
+            self.hold(deck);
+        }
+    }
+
+    /// Whether the show stands in a transition whose slides the screen has not drawn yet,
+    /// held at the time it stands at.
+    pub fn waits(&self) -> bool {
+        match self.position {
+            Position::Transition { slide, from, .. } => self.change_drawn != Some((slide, from)),
+            _ => false,
+        }
+    }
+
+    /// Moves the show by `input`, as of egui's input time `now`.
+    pub fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
+        let before = self.slide();
+        self.position = self
+            .plan
+            .next_routed(&self.position, &mut self.route, input);
+        if self.slide() != before {
+            self.triggers.clear();
+        }
+        if let Some(now) = now.or(self.clock) {
+            self.input_at = Some(now);
+        }
+        self.hold(deck);
+    }
+
+    /// Moves the show as a link's `jump` asks, through the plan and the show's route, as of
+    /// egui's input time `now`.
+    pub fn follow(&mut self, deck: &Deck, jump: Jump, now: Option<f64>) {
+        self.input(deck, Input::Jump(jump), now);
+    }
+
+    /// Moves the show to egui's input time `now`: the time passed since the last frame, in
+    /// whole ms, goes to the plan, which plays the steps and the transitions and advances by
+    /// the deck's timings; a kiosk show left without input for its restart time starts again.
+    pub fn tick(&mut self, deck: &Deck, now: f64) {
+        let Some(last) = self.clock.replace(now) else {
+            self.input_at.get_or_insert(now);
+            self.started = Some(now);
+            self.follow_media(deck);
+            return;
+        };
+        // A kiosk show left without input restarts, a transition waiting for its slides or
+        // not.
+        if let Some(restart) = self.plan.restart_after()
+            && let Some(input) = self.input_at
+            && waited(input, now) >= restart
+        {
+            self.position = self.plan.start();
+            self.route = Route::new();
+            self.triggers.clear();
+            self.input_at = Some(now);
+            self.carry = 0.0;
+            self.hold(deck);
+            return;
+        }
+        // A transition waiting for its slides starts when they are drawn, not before.
+        if self.waits() {
+            self.carry = 0.0;
+            return;
+        }
+        // To the nearest ms, so a frame time that is a whole number of ms in seconds counts as
+        // that many; what rounding left over goes to the next frame.
+        let passed = (now - last).max(0.0) * 1000.0 + self.carry;
+        let ms = passed.round().min(f64::from(u32::MAX));
+        self.carry = passed - ms;
+        // Whole ms, so the count fits the plan's clock.
+        let ms = ms as u32;
+        if ms == 0 {
+            self.follow_media(deck);
+            return;
+        }
+        let before = self.slide();
+        self.position = self
+            .plan
+            .next_routed(&self.position, &mut self.route, Input::Elapsed(ms));
+        if self.slide() == before {
+            self.triggers = ShowPlan::elapse_triggers(&self.triggers, ms);
+        } else {
+            self.triggers.clear();
+        }
+        self.hold(deck);
+    }
+
+    /// Takes the show's clock up again at egui's input time `now` after a time it was not
+    /// moved (a linked show covered it): the time between counts for nothing, so the slide's
+    /// timings and the media clock go on from where they stood.
+    pub fn rest_until(&mut self, now: f64) {
+        let Some(last) = self.clock else {
+            return;
+        };
+        let gap = (now - last).max(0.0);
+        self.clock = Some(now);
+        if let Some(start) = &mut self.started {
+            *start += gap;
+        }
+        if let Some(input) = &mut self.input_at {
+            *input += gap;
+        }
+    }
+
+    /// Holds the position where motion settings put it and tells the media clock where the
+    /// show stands.
+    fn hold(&mut self, deck: &Deck) {
+        self.hold_steps(deck);
+        self.follow_media(deck);
+    }
+
+    /// The show clock: ms since the show's first frame, as of the last frame.
+    pub fn show_ms(&self) -> u64 {
+        match (self.clock, self.started) {
+            (Some(now), Some(start)) => ((now - start).max(0.0) * 1000.0).round() as u64,
+            _ => 0,
+        }
+    }
+
+    /// How long the slide the show stands on has been shown, in ms of the show clock: from the
+    /// start of the transition into it.
+    pub fn slide_ms(&self) -> u64 {
+        self.show_ms().saturating_sub(self.media.entered())
+    }
+
+    /// Tells the media clock where the show stands and plays the trigger sequences the media
+    /// events it answers start on the slide shown.
+    fn follow_media(&mut self, deck: &Deck) {
+        let now = self.show_ms();
+        for _ in 0..MEDIA_ROUNDS {
+            let timeline = self
+                .slide()
+                .and_then(|slide| self.timelines.get(deck, slide).ok());
+            let fired = self.media.follow(
+                deck,
+                &self.position,
+                &self.triggers,
+                timeline.as_deref(),
+                now,
+            );
+            if !self.fire_media(fired) {
+                break;
+            }
+        }
+    }
+
+    /// Plays the trigger sequences `fired` starts on the slide shown; whether one played.
+    fn fire_media(&mut self, fired: Vec<Fired>) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let mut played = false;
+        for f in fired {
+            if let Some(started) = self.plan.fire(slide, &self.triggers, &f) {
+                self.triggers = started;
+                played = true;
+            }
+        }
+        played
+    }
+
+    /// The show ends: every media object and sound stops.
+    pub fn end_media(&mut self) {
+        let now = self.show_ms();
+        self.media.end(now);
+    }
+
+    /// The commands for the media host since the last frame.
+    pub fn media_commands(&mut self) -> Vec<PlayerCommand> {
+        self.media.take_commands()
+    }
+
+    /// The media playing or paused, for the show's media controls.
+    pub fn media_states(&self) -> Vec<MediaState> {
+        self.media.states(self.show_ms())
+    }
+
+    /// The sound of the slide shown: its media objects, hyperlink sounds and camera feeds.
+    pub fn sound(&self) -> Option<&SlideSound> {
+        self.media.sound()
+    }
+
+    /// The media host reports that `ended` reached the end of their files.
+    pub fn media_ended(&mut self, deck: &Deck, ended: &[PlayerId]) {
+        let now = self.show_ms();
+        let fired = self.media.ended(ended, now);
+        if self.fire_media(fired) {
+            self.follow_media(deck);
+        }
+    }
+
+    /// A press on the element `key` that no trigger sequence took: its hyperlink's sound, or
+    /// the play and pause of its media; `true` when it did something.
+    pub fn media_press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let Some(spid) = self.spid_of(deck, slide, key) else {
+            return false;
+        };
+        let now = self.show_ms();
+        self.media.press(&spid, now)
+    }
+
+    /// The media host reports the lengths of the files its players opened.
+    pub fn media_lengths(&mut self, lengths: &[(PlayerId, f64)]) {
+        self.media.lengths(lengths);
+    }
+
+    /// The media controls pause or play `id`.
+    pub fn media_paused(&mut self, id: &PlayerId, paused: bool) {
+        let now = self.show_ms();
+        self.media.set_paused(id, paused, now);
+    }
+
+    /// The media controls move `id` to `to` ms into its file.
+    pub fn media_seek(&mut self, id: &PlayerId, to: f64) {
+        let now = self.show_ms();
+        self.media.seek(id, to, now);
+    }
+
+    /// The media controls stop `id`.
+    pub fn media_stop(&mut self, deck: &Deck, id: &PlayerId) {
+        let now = self.show_ms();
+        let fired = self.media.stop(id, now);
+        if self.fire_media(fired) {
+            self.follow_media(deck);
+        }
+    }
+
+    /// The media controls set the volume of `id`.
+    pub fn media_volume(&mut self, id: &PlayerId, volume: f64) {
+        let now = self.show_ms();
+        self.media.set_volume(id, volume, now);
+    }
+
+    /// The media controls mute `id` or sound it again.
+    pub fn media_mute(&mut self, id: &PlayerId, mute: bool) {
+        let now = self.show_ms();
+        self.media.set_mute(id, mute, now);
+    }
+
+    /// The bookmarks of the media `id` plays, by their time in the file.
+    pub fn media_bookmarks(&self, id: &PlayerId) -> Vec<f64> {
+        self.media.bookmark_times(id)
+    }
+
+    /// With motion reduced, holds the position at the end of its step: a transition is passed
+    /// over and a step stands at the time it settles.
+    fn hold_steps(&mut self, deck: &Deck) {
+        // A hidden slide the show came to is stepped back through from now on.
+        if let Some(slide) = self.slide() {
+            self.plan.mark_seen(slide);
+        }
+        // A transition left is drawn again when the show comes to it again.
+        if !matches!(self.position, Position::Transition { .. }) {
+            self.change_drawn = None;
+        }
+        if !self.reduced {
+            return;
+        }
+        if let Position::Transition { slide, .. } = self.position {
+            self.position = self
+                .plan
+                .next_routed(&self.position, &mut self.route, Input::Click);
+            debug_assert!(matches!(self.position, Position::Step { slide: s, .. } if s == slide));
+        }
+        if let Position::Step {
+            slide,
+            step,
+            t,
+            shown,
+        } = self.position
+            && let Ok(timeline) = self.timelines.get(deck, slide)
+            && let Some(end) = timeline.step_end(step)
+            && t < end
+        {
+            self.position = Position::Step {
+                slide,
+                step,
+                t: end,
+                shown,
+            };
+        }
+    }
+
+    /// How long until the show next changes, in ms, `Some(0)` when something moves now and
+    /// `None` when nothing is due; counted as a frame asked for unless `None`.
+    pub fn due(&mut self, deck: &Deck) -> Option<u32> {
+        let due = self.wait(deck);
+        if due.is_some() {
+            self.asked += 1;
+        }
+        due
+    }
+
+    /// How long until the show next changes, as [`Playback::due`] answers it, uncounted.
+    pub fn wait(&mut self, deck: &Deck) -> Option<u32> {
+        let due = match self.position {
+            // A transition waiting for its slides is woken by their landing.
+            Position::Transition { .. } if self.waits() => None,
+            Position::Transition { .. } => Some(0),
+            Position::End => None,
+            Position::Step { slide, step, t, .. } => {
+                let timeline = self.timelines.get(deck, slide).ok();
+                let own = timeline
+                    .as_ref()
+                    .map_or(NextChange::Settled, |tl| self.plan.wake(&self.position, tl));
+                let triggers = match (&timeline, self.triggers.is_empty()) {
+                    (Some(tl), false) => tl.next_change(&At {
+                        step,
+                        t,
+                        triggers: self.triggers.clone(),
+                    }),
+                    _ => NextChange::Settled,
+                };
+                sooner(after(own, t), after(triggers, t))
+            }
+        };
+        let due = sooner(due, self.media.wait(self.show_ms()));
+        let restart = match (self.plan.restart_after(), self.input_at, self.clock) {
+            (Some(restart), Some(input), Some(now)) => {
+                Some(restart.saturating_sub(waited(input, now)))
+            }
+            _ => None,
+        };
+        sooner(due, restart)
+    }
+
+    /// What the show draws at its position.
+    pub fn drawn(&mut self, deck: &Deck) -> Drawn {
+        match self.position {
+            Position::Step { slide, step, t, .. } => match self.timelines.get(deck, slide) {
+                Ok(timeline) => Drawn::Step {
+                    index: slide,
+                    timeline,
+                    at: At {
+                        step,
+                        t,
+                        triggers: self.triggers.clone(),
+                    },
+                },
+                Err(_) => Drawn::End,
+            },
+            Position::Transition { slide, from, t } => {
+                self.change(deck, slide, from, t).unwrap_or(Drawn::End)
+            }
+            Position::End => Drawn::End,
+        }
+    }
+
+    /// The change into the slide `slide` from the slide `from`, or from black when the show
+    /// comes from no slide, `t` ms into it; `None` when a timeline cannot be read.
+    fn change(&mut self, deck: &Deck, slide: usize, from: Option<usize>, t: u32) -> Option<Drawn> {
+        let timeline = self.timelines.get(deck, slide).ok()?;
+        // Black has no effects: the slide's own timeline stands in for the outgoing one.
+        let from_timeline = match from {
+            Some(from) => self.timelines.get(deck, from).ok()?,
+            None => Arc::clone(&timeline),
+        };
+        Some(Drawn::Transition {
+            index: slide,
+            timeline,
+            from,
+            from_timeline,
+            t,
+        })
+    }
+
+    /// The slide `slide` at its first step's start.
+    fn step_start(&mut self, deck: &Deck, slide: usize) -> Drawn {
+        match self.timelines.get(deck, slide) {
+            Ok(timeline) => Drawn::Step {
+                index: slide,
+                timeline,
+                at: At::step(0, 0),
+            },
+            Err(_) => Drawn::End,
+        }
+    }
+
+    /// What the presenter view shows as coming next: the step after the one shown at its end,
+    /// or after the slide's last step the slide the show moves to at its first step's start;
+    /// [`Drawn::End`] after the last slide.
+    pub fn preview(&mut self, deck: &Deck) -> Drawn {
+        let current = match self.position {
+            Position::Transition { slide, .. } => Position::Step {
+                slide,
+                step: 0,
+                t: 0,
+                shown: 0,
+            },
+            ref other => other.clone(),
+        };
+        // What comes next is read off a copy of the route, which a preview leaves as it is.
+        match self
+            .plan
+            .next_routed(&current, &mut self.route.clone(), Input::Click)
+        {
+            Position::Step { slide, step, .. } if matches!(current, Position::Step { slide: s, .. } if s == slide) => {
+                match self.timelines.get(deck, slide) {
+                    Ok(timeline) => {
+                        let t = timeline.step_end(step).unwrap_or(0);
+                        Drawn::Step {
+                            index: slide,
+                            timeline,
+                            at: At::step(step, t),
+                        }
+                    }
+                    Err(_) => Drawn::End,
+                }
+            }
+            Position::Step { slide, .. } | Position::Transition { slide, .. } => {
+                self.step_start(deck, slide)
+            }
+            Position::End => Drawn::End,
+        }
+    }
+
+    /// What the next press shows first when it moves to another slide, to be drawn ahead
+    /// while the show stands on its last step: the change into that slide at its start and the
+    /// slide at its first step's start; then, on a slide's first step, the slide a press back
+    /// moves to at the step it ended on. A transition is read as the first step it ends on, so
+    /// what follows is drawn ahead while it plays. Nothing before a step of the same slide, or
+    /// past the end.
+    pub fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
+        let here = match self.position {
+            Position::Step { .. } => self.position.clone(),
+            Position::Transition { slide, .. } => Position::Step {
+                slide,
+                step: 0,
+                t: 0,
+                shown: 0,
+            },
+            Position::End => return Vec::new(),
+        };
+        let Position::Step { slide: shown, .. } = here else {
+            return Vec::new();
+        };
+        // What comes next is read off a copy of the route, which drawing ahead leaves as it is.
+        let next = self
+            .plan
+            .next_routed(&here, &mut self.route.clone(), Input::Click);
+        let mut ahead = match next {
+            Position::Transition { slide, from, .. } => self
+                .change(deck, slide, from, 0)
+                .into_iter()
+                .chain([self.step_start(deck, slide)])
+                .collect(),
+            Position::Step { slide, .. } if slide != shown => {
+                vec![self.step_start(deck, slide)]
+            }
+            _ => Vec::new(),
+        };
+        // Then what a press back to another slide shows: that slide at the step it ended on.
+        let back = self
+            .plan
+            .next_routed(&here, &mut self.route.clone(), Input::Back);
+        if let Position::Step { slide, step, t, .. } = back
+            && slide != shown
+            && let Ok(timeline) = self.timelines.get(deck, slide)
+        {
+            ahead.push(Drawn::Step {
+                index: slide,
+                timeline,
+                at: At::step(step, t),
+            });
+        }
+        ahead
+    }
+
+    /// A press on the element `key` of the slide shown: when it starts one of the slide's
+    /// trigger sequences, or plays its next click, that is played and `true` is answered;
+    /// `false` leaves the press to the show.
+    pub fn press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+        self.fire(deck, key, TriggerEvent::Click)
+    }
+
+    /// The input `event` on the element `key` of the slide shown: when one of the slide's
+    /// trigger sequences waits for it, that sequence plays (or its next click) and `true` is
+    /// answered.
+    pub fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let Some(spid) = self.spid_of(deck, slide, key) else {
+            return false;
+        };
+        let before = self.triggers.clone();
+        let sequence = self.plan.slide(slide).and_then(|s| {
+            s.triggers
+                .iter()
+                .zip(&s.trigger_events)
+                .position(|((shape, _), e)| *shape == spid && *e == event)
+        });
+        let played = self.fire_on(slide, spid, event);
+        if played {
+            self.follow_media(deck);
+            // A sequence on its last click plays no new click; its media commands play again,
+            // as each press on a video plays or pauses it (`togglePause`).
+            if let Some(sequence) = sequence
+                && let Some(at) = self.triggers.iter().find(|t| t.sequence == sequence)
+                && before
+                    .iter()
+                    .any(|t| t.sequence == sequence && t.click == at.click)
+            {
+                let now = self.show_ms();
+                self.media.replay(sequence, at.click, now);
+            }
+        }
+        played
+    }
+
+    /// Whether the slide shown has a shape whose hyperlink plays a sound when the pointer comes
+    /// onto it (`a:hlinkHover`), which the show follows the pointer for with no trigger sequence
+    /// to name that shape.
+    pub fn has_hover_sounds(&self) -> bool {
+        self.media.sound().is_some_and(|s| !s.hovers.is_empty())
+    }
+
+    /// The pointer standing on the element `key` of the slide shown, or on none of it: moving
+    /// off a shape fires [`TriggerEvent::PointerOut`] on it and moving onto one
+    /// [`TriggerEvent::PointerOver`] (`p:cond evt="onMouseOut"`, `"onMouseOver"`); `true` when a
+    /// sequence played. A pointer standing still fires nothing.
+    pub fn pointer_on(&mut self, deck: &Deck, key: Option<&NodeKey>) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            self.pointed = None;
+            return false;
+        };
+        let now = key
+            .and_then(|k| self.spid_of(deck, slide, k))
+            .map(|spid| (slide, spid));
+        if now == self.pointed {
+            return false;
+        }
+        let before = std::mem::replace(&mut self.pointed, now.clone());
+        let mut played = false;
+        // A shape of a slide the show has left is not left again.
+        if let Some((was, spid)) = before
+            && was == slide
+        {
+            played |= self.fire_on(slide, spid, TriggerEvent::PointerOut);
+        }
+        if let Some((_, spid)) = now {
+            let at = self.show_ms();
+            self.media.hover(&spid, at);
+            played |= self.fire_on(slide, spid, TriggerEvent::PointerOver);
+        }
+        if played {
+            self.follow_media(deck);
+        }
+        played
+    }
+
+    /// Whether one of the shown slide's trigger sequences starts on `event` on the element
+    /// `key`.
+    pub fn awaits(&mut self, deck: &Deck, key: &NodeKey, event: &TriggerEvent) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let Some(spid) = self.spid_of(deck, slide, key) else {
+            return false;
+        };
+        self.plan.slide(slide).is_some_and(|s| {
+            s.triggers
+                .iter()
+                .zip(&s.trigger_events)
+                .any(|((shape, _), e)| *shape == spid && e == event)
+        })
+    }
+
+    /// The shape (`p:cNvPr@id`) of the slide shown the element `key` draws, and that slide's
+    /// timeline.
+    pub fn shape_at(&mut self, deck: &Deck, key: &NodeKey) -> Option<(String, Arc<SlideTimeline>)> {
+        let Position::Step { slide, .. } = self.position else {
+            return None;
+        };
+        let spid = self.spid_of(deck, slide, key)?;
+        let timeline = self.timelines.get(deck, slide).ok()?;
+        Some((spid, timeline))
+    }
+
+    /// The shape (`p:cNvPr@id`) of the slide `slide` the element `key` draws.
+    fn spid_of(&mut self, deck: &Deck, slide: usize, key: &NodeKey) -> Option<String> {
+        let timeline = self.timelines.get(deck, slide).ok()?;
+        timeline
+            .targets()
+            .iter()
+            .find(|(_, target)| target.key == key.as_str())
+            .map(|(spid, _)| spid.clone())
+    }
+
+    fn fire_on(&mut self, slide: usize, spid: String, event: TriggerEvent) -> bool {
+        match self
+            .plan
+            .fire(slide, &self.triggers, &Fired { spid, event })
+        {
+            Some(played) => {
+                self.triggers = played;
+                self.input_at = self.clock;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The shapes of the slide shown whose press starts one of its trigger sequences, or plays
+    /// its next click: each one's render key and the name the deck gives it (`p:cNvPr@name`).
+    /// None while a transition plays or past the end.
+    pub fn triggers(&mut self, deck: &Deck) -> Vec<(String, Option<String>)> {
+        let Position::Step { slide, .. } = self.position else {
+            return Vec::new();
+        };
+        let Some(summary) = self.plan.slide(slide) else {
+            return Vec::new();
+        };
+        let spids: Vec<String> = summary.triggers.iter().map(|(s, _)| s.clone()).collect();
+        let Ok(timeline) = self.timelines.get(deck, slide) else {
+            return Vec::new();
+        };
+        spids
+            .iter()
+            .filter_map(|spid| {
+                let target = timeline.targets().get(spid)?;
+                Some((target.key.clone(), shape_name(deck, slide, spid)))
+            })
+            .collect()
+    }
+
+    /// After a build that redrew the slides `changes` names, or every slide: their summaries are read
+    /// again and their timelines dropped, and the show stays where it stands, on the slide's
+    /// last step when the edit took the step away and on its end when it took the slide away.
+    pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) {
+        // The slides of a transition the edit redrew are drawn again before it plays on.
+        self.change_drawn = None;
+        if changes.all || self.slides != deck.slides.len() {
+            let hidden_shown = self.plan.hidden_shown();
+            self.plan = ShowPlan::new(deck);
+            self.plan.set_hidden_shown(deck, hidden_shown);
+            self.timelines = Timelines::new();
+            self.slides = deck.slides.len();
+        } else {
+            for (index, slide) in deck.slides.iter().enumerate() {
+                if changes.contains(SLIDE, &slide.key) {
+                    self.plan.update(deck, index);
+                    self.timelines.invalidate(&slide.key);
+                }
+            }
+        }
+        let slide = match &self.position {
+            Position::Step { slide, .. } | Position::Transition { slide, .. } => *slide,
+            Position::End => return,
+        };
+        if slide >= deck.slides.len() {
+            self.position = Position::End;
+            self.triggers.clear();
+            return;
+        }
+        if let Position::Step { step, shown, .. } = self.position
+            && let Ok(timeline) = self.timelines.get(deck, slide)
+            && step >= timeline.steps().max(1)
+        {
+            let last = timeline.steps().saturating_sub(1);
+            self.position = Position::Step {
+                slide,
+                step: last,
+                t: timeline.step_end(last).unwrap_or(0),
+                shown,
+            };
+        }
+        self.triggers.retain(|t| {
+            self.plan
+                .slide(slide)
+                .is_some_and(|s| t.sequence < s.triggers.len())
+        });
+        if changes.all
+            || deck
+                .slides
+                .get(slide)
+                .is_some_and(|s| changes.contains(SLIDE, &s.key))
+        {
+            let timeline = self.timelines.get(deck, slide).ok();
+            self.media.edited(deck, slide, timeline.as_deref());
+        }
+        self.hold(deck);
+    }
+}
+
+/// The name the deck gives the shape `spid` of the slide at `slide` (`p:cNvPr@name`), its
+/// description when it has no name.
+fn shape_name(deck: &Deck, slide: usize, spid: &str) -> Option<String> {
+    let tree = deck
+        .slides
+        .get(slide)?
+        .slide
+        .c_sld
+        .as_deref()?
+        .sp_tree
+        .as_deref()?;
+    named(tree, spid)
+}
+
+fn named(group: &p::GroupShape, spid: &str) -> Option<String> {
+    for child in &group.choice {
+        let props = match child {
+            p::GroupShapeChoiceChoice::Sp(s) => {
+                s.nv_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::Pic(s) => {
+                s.nv_pic_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::GraphicFrame(s) => s
+                .nv_graphic_frame_pr
+                .as_deref()
+                .and_then(|n| n.c_nv_pr.as_deref()),
+            p::GroupShapeChoiceChoice::CxnSp(s) => {
+                s.nv_cxn_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::GrpSp(g) => {
+                let own = g.nv_grp_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref());
+                if let Some(found) = own.and_then(|c| name_of(c, spid)) {
+                    return Some(found);
+                }
+                if let Some(found) = named(g, spid) {
+                    return Some(found);
+                }
+                continue;
+            }
+            p::GroupShapeChoiceChoice::ContentPart(_)
+            | p::GroupShapeChoiceChoice::ContentPart14(_) => None,
+        };
+        if let Some(found) = props.and_then(|c| name_of(c, spid)) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// The name of the shape `props` describes when it is the shape `spid`.
+fn name_of(props: &a::NonVisualDrawingProps, spid: &str) -> Option<String> {
+    if props.id.map(|id| id.to_string()).as_deref() != Some(spid) {
+        return None;
+    }
+    props
+        .name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .or_else(|| props.descr.clone().filter(|d| !d.is_empty()))
+}
+
+/// The whole ms from egui's input time `then` to `now`, to the nearest.
+fn waited(then: f64, now: f64) -> u32 {
+    ((now - then).max(0.0) * 1000.0)
+        .round()
+        .min(f64::from(u32::MAX)) as u32
+}
+
+/// When `next` says the show changes, in ms after `t` into the step.
+fn after(next: NextChange, t: u32) -> Option<u32> {
+    match next {
+        NextChange::Moving => Some(0),
+        NextChange::At(at) => Some(at.saturating_sub(t)),
+        NextChange::Settled => None,
+    }
+}
+
+/// The sooner of two waits; `None` waits for nothing.
+fn sooner(a: Option<u32>, b: Option<u32>) -> Option<u32> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, None) => a,
+        (None, b) => b,
+    }
+}

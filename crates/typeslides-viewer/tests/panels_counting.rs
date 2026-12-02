@@ -1,0 +1,544 @@
+//! One edit's work through the shared panels does not grow with the deck (viewer.md 「공용
+//! 패널」 한 번의 편집 비용, 시험): the same edit on a deck of 20 slides and on a deck of 200 hands
+//! the panels one changed slide, the canvas drops that slide alone, the find draws it again once
+//! and keeps every other slide's hits, and the font files, the slide key index, the section runs
+//! and the deck's parsed faces are kept. The session's own reading of the build is counted too
+//! (its `ChangeWork`): one slide read and no walk over every slide.
+//!
+//! A show open adds the show's own reading of an edit: the timing of the slides the build changed,
+//! nothing else of the deck.
+//!
+//! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use egui::accesskit::Role;
+use egui::{Event, Rect, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use typeslides_session::SlidesSession;
+
+use typecore_canvas::CanvasError;
+use typecore_doc::Files;
+use typecore_doc::face_parses;
+use typecore_font::{AppFonts, DirectorySource};
+use typecore_l10n::{Language, Localizer, Message};
+use typecore_look::Look;
+use typecore_look::form::Form;
+use typecore_look::widgets::MenuKind;
+use typecore_panels::shown::Shown;
+use typecore_panels::{FontWaits, PanelEnv};
+use typecore_render::UiLanguage;
+use typecore_session::SourcePatch;
+use typecore_session::{Session, Snapshot};
+use typeslides_canvas::Skipped;
+use typeslides_doc::read_folder;
+use typeslides_doc::{DeckModel, ENTRY};
+use typeslides_model::deck::Deck;
+use typeslides_panels::SlidesShownOf;
+use typeslides_panels::keys::{VIEWER_REASON_SLIDE, VIEWER_SLIDES_STATE_PENDING};
+use typeslides_panels::show::ink::path::PointerPath;
+use typeslides_panels::show::{
+    AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
+    ShowStart, ShowState, View, WindowScreen,
+};
+use typeslides_panels::{DeckView, STILL_AFTER, SlideListOptions, slide_list};
+use typeslides_playback::{CaptionTrack, MediaSource};
+use typeslides_registry::kinds::SLIDE;
+use typeslides_viewer::reason::doc_error;
+use typeslides_viewer::resources;
+
+#[path = "support/pseudo.rs"]
+mod pseudo;
+
+/// The app font set the slides are measured and drawn in (`SLIDEGLANCE_FONTS`).
+fn font_dir() -> PathBuf {
+    std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set")
+}
+
+/// A deck of `n` slides, `slides/s<i>.tsx` each a title and a text box, all under one section
+/// named 「Part」, with a font file of its own under `fonts/` the deck's faces are parsed from.
+fn deck_of(n: usize) -> Files {
+    let deck = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../typeslides-session/tests/deck");
+    let mut files = read_folder(&deck).expect("the session's test deck reads");
+    let font = std::fs::read(font_dir().join("Caladea-Regular.ttf")).expect("a font file reads");
+    files.insert("fonts/Caladea-Regular.ttf".to_owned(), font);
+    let mut imports = String::new();
+    let mut uses = String::new();
+    for i in 0..n {
+        let source = format!(
+            "import {{ P, Slide, TextBox, Title }} from \"@slideglance/components\";\n\n\
+             export default function S{i}() {{\n  return (\n    <Slide layout=\"title-content\" key=\"s{i}\">\n      \
+             <Title>Slide {i}</Title>\n      \
+             <TextBox key=\"note\" frame={{{{ x: \"2cm\", y: \"5cm\", width: \"20cm\", height: \"4cm\" }}}}>\n        \
+             <P>Note {i}</P>\n      </TextBox>\n    </Slide>\n  );\n}}\n"
+        );
+        files.insert(format!("slides/s{i}.tsx"), source.into_bytes());
+        imports.push_str(&format!("import S{i} from \"./slides/s{i}\";\n"));
+        uses.push_str(&format!("    <S{i} />\n"));
+    }
+    let deck = format!(
+        "import {{ Presentation, Section }} from \"@slideglance/components\";\n\
+         import {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\n\
+         export default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    \
+         <CorporateMaster />\n    <Section name=\"Part\">\n{uses}    </Section>\n  </Presentation>\n);\n"
+    );
+    files.insert("deck.tsx".to_owned(), deck.into_bytes());
+    files
+}
+
+/// The patch retitling the slide `slides/s<i>.tsx`.
+fn retitle(s: &Session, i: usize, title: &str) -> SourcePatch {
+    let file = format!("slides/s{i}.tsx");
+    let source = String::from_utf8(s.files().read(&file).unwrap().to_vec()).unwrap();
+    let from = source.find("<Title>").unwrap() + "<Title>".len();
+    let to = source.find("</Title>").unwrap();
+    SourcePatch {
+        file,
+        range: from..to,
+        text: title.to_owned(),
+    }
+}
+
+/// Edits the slide `i` to `title` and hands the build to the panels as an app does: the snapshot
+/// into `shown`, then the view state's build hook, which has the find search the changed slides.
+/// The keys of the slides the canvas was told to drop.
+fn edit(
+    s: &mut Session,
+    shown: &mut Shown,
+    view: &mut DeckView,
+    i: usize,
+    title: &str,
+) -> (bool, Vec<String>) {
+    s.edit(&[retitle(s, i, title)]).expect("the edit applies");
+    shown.update(Snapshot::take(s, doc_error));
+    let changes = shown.take_drawn_changes();
+    let rebuilt = view.rebuilt(shown, &changes);
+    assert!(rebuilt.failures.is_empty(), "every slide searched draws");
+    (
+        changes.all,
+        changes.keys(SLIDE).map(str::to_owned).collect(),
+    )
+}
+
+#[test]
+fn one_edit_redraws_one_slide_through_the_panels_in_a_deck_of_20_and_of_200() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    for n in [20, 200] {
+        let mut s = Session::from_files(deck_of(n), ENTRY, Some(Arc::clone(&fonts)));
+        assert_eq!(
+            DeckModel::of(s.built().expect("the deck builds"))
+                .deck
+                .slides
+                .len(),
+            n
+        );
+        let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+        let mut view = DeckView::default();
+        let changes = shown.take_drawn_changes();
+        view.rebuilt(&shown, &changes);
+        // The find draws every slide and every slide's notes once.
+        assert!(view.search(Some(&shown), "Slide").is_empty());
+        assert_eq!(view.find.hits().len(), n, "{n} slides: a hit on each");
+        // A first edit settles what the first build after opening makes once.
+        edit(&mut s, &mut shown, &mut view, n / 2, "Slide warm");
+        let (runs, generation, parses) = (shown.runs_made(), shown.generation(), face_parses());
+        let (files, keys) = (
+            Arc::clone(shown.font_files()),
+            Arc::clone(shown.slide_keys()),
+        );
+        let (drawn, notes) = (view.canvas.cache().work().drawn, view.canvas.notes.work());
+        let work = s.change_work();
+
+        let (all, dropped) = edit(&mut s, &mut shown, &mut view, n / 2, "Slide edited");
+
+        assert!(!all, "{n} slides: one slide changed, not every one");
+        assert_eq!(
+            dropped,
+            vec![format!("s{}", n / 2)],
+            "{n} slides: the canvas drops one"
+        );
+        assert_eq!(
+            view.canvas.cache().work().drawn - drawn,
+            1,
+            "{n} slides: the find draws the edited slide again, and no other"
+        );
+        assert_eq!(
+            view.canvas.notes.work() - notes,
+            1,
+            "{n} slides: the edited slide's notes are drawn again, and no other's"
+        );
+        assert_eq!(
+            view.find.hits().len(),
+            n,
+            "{n} slides: the other hits are kept"
+        );
+        assert_eq!(shown.generation(), generation + 1, "{n} slides");
+        assert_eq!(
+            shown.runs_made(),
+            runs,
+            "{n} slides: the section runs are kept"
+        );
+        assert!(
+            Arc::ptr_eq(&files, shown.font_files()),
+            "{n} slides: font files kept"
+        );
+        assert!(
+            Arc::ptr_eq(&keys, shown.slide_keys()),
+            "{n} slides: key index kept"
+        );
+        assert_eq!(face_parses(), parses, "{n} slides: no face parsed again");
+        let after = s.change_work();
+        eprintln!(
+            "{n} slides: session read {} slides, compared {}, walked the deck {} times",
+            after.slides_read - work.slides_read,
+            after.slides_compared - work.slides_compared,
+            after.whole_walks - work.whole_walks
+        );
+        assert_eq!(after.slides_read - work.slides_read, 1, "{n} slides");
+        assert!(
+            after.slides_compared - work.slides_compared <= 1,
+            "{n} slides"
+        );
+        assert_eq!(after.whole_walks, work.whole_walks, "{n} slides");
+    }
+}
+
+/// A section renamed keeps every slide and its key, so the slide key index stays; the section
+/// runs are made again from the build's sections, and the slide list's header reads the new name.
+#[test]
+fn a_renamed_section_makes_the_runs_again_while_the_keys_stay() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut s = Session::from_files(deck_of(20), ENTRY, Some(fonts));
+    let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+    let mut view = DeckView::default();
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    edit(&mut s, &mut shown, &mut view, 3, "Slide warm");
+    let names = |shown: &Shown| -> Vec<Option<String>> {
+        shown.runs().iter().map(|run| run.name.clone()).collect()
+    };
+    assert_eq!(names(&shown), [Some("Part".to_owned())]);
+    let (runs, keys) = (shown.runs_made(), Arc::clone(shown.slide_keys()));
+    let source = String::from_utf8(s.files().read("deck.tsx").unwrap().to_vec()).unwrap();
+    let from = source.find("name=\"Part\"").unwrap() + "name=\"".len();
+    s.edit(&[SourcePatch {
+        file: "deck.tsx".to_owned(),
+        range: from..from + "Part".len(),
+        text: "Results".to_owned(),
+    }])
+    .expect("the edit applies");
+    shown.update(Snapshot::take(&mut s, doc_error));
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    assert!(
+        Arc::ptr_eq(&keys, shown.slide_keys()),
+        "the key index is kept"
+    );
+    assert_eq!(shown.runs_made(), runs + 1, "the runs are made again");
+    assert_eq!(names(&shown), [Some("Results".to_owned())]);
+}
+
+/// The app's records a show writes while it draws, which these tests do not read.
+struct Records;
+
+impl ShowHost for Records {
+    fn drew(&mut self, _: usize, _: Option<&CanvasError>) {}
+
+    fn drew_without(&mut self, _: usize, _: &str, _: &[Skipped]) {}
+
+    fn asks_for_fonts(&self, _: Option<&CanvasError>) -> bool {
+        false
+    }
+
+    fn waiting_card(&mut self, _: &mut egui::Ui, _: egui::Rect, _: usize, _: &[String]) {}
+
+    fn failed_reason(&self, _: &CanvasError) -> Message {
+        Message::from(VIEWER_REASON_SLIDE)
+    }
+
+    fn media_file(&self, _: &Deck, _: &MediaSource) -> Result<MediaFile, Message> {
+        Err(Message::from(VIEWER_REASON_SLIDE))
+    }
+
+    fn captions(&self, _: &Deck, _: &[CaptionTrack]) -> Vec<Caption> {
+        Vec::new()
+    }
+}
+
+/// Runs `f` on the shared show of `view` over `shown`, as an app does with its own state.
+fn with_show<T>(
+    shown: &Shown,
+    view: &mut DeckView,
+    app_view: &mut View,
+    f: impl FnOnce(&mut ShowCx<'_, u8>) -> T,
+) -> T {
+    let look = Look::new();
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let mut prefs = ShowPrefs::default();
+    let opts = ShowOptions {
+        touch: false,
+        reduced_motion: false,
+        frameless: false,
+        keep_pointer: false,
+        keeps_ink: true,
+        ahead: AHEAD,
+        title_bar: None,
+        window: WindowScreen::Window,
+        menu: MenuKind::Dark,
+    };
+    let rows = ShowRows::default();
+    let (mut picks, mut pointer, mut replay) = (InkPicks::default(), PointerPath::default(), None);
+    let DeckView {
+        show,
+        canvas,
+        slide,
+        ..
+    } = view;
+    let mut cx = ShowCx {
+        shown: Some(shown),
+        view: app_view,
+        show,
+        canvas,
+        slide,
+        look: &look,
+        l10n: &l10n,
+        form: Form::default(),
+        prefs: &mut prefs,
+        opts: &opts,
+        rows: &rows,
+        normal: None,
+        picks: &mut picks,
+        saved: None,
+        pointer: &mut pointer,
+        pen_pressure: None,
+        replay: &mut replay,
+        media: None,
+        host: &mut Records,
+        answers: Vec::new(),
+    };
+    f(&mut cx)
+}
+
+/// One edit with a show open, on a deck of 20 slides and of 200: the build hook has the show read
+/// the timing of the edited slide again and nothing else of the deck; the show stays on the
+/// slide and step it stands on; the canvas drops the edited slide alone; an edit of the slide the
+/// show stands on keeps it there too.
+#[test]
+fn a_show_open_reads_the_edited_slide_again_in_a_deck_of_20_and_of_200() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    for n in [20, 200] {
+        let mut s = Session::from_files(deck_of(n), ENTRY, Some(Arc::clone(&fonts)));
+        let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+        let mut view = DeckView::default();
+        let changes = shown.take_drawn_changes();
+        view.rebuilt(&shown, &changes);
+        view.go_to(Some(&shown), 3);
+        let mut app_view = View::Normal;
+        with_show(&shown, &mut view, &mut app_view, |cx| {
+            cx.set_view(View::Show, &ShowStart::default());
+        });
+        assert_eq!(app_view, View::Show, "{n} slides: the show runs");
+        // A first edit settles what the first build after opening makes once.
+        edit(&mut s, &mut shown, &mut view, n / 2, "Slide warm");
+        let position = view.show.as_ref().map(|show| show.position().clone());
+        let held = view.show.as_ref().map(ShowState::timelines);
+        let drawn = view.canvas.cache().work().drawn;
+
+        let (all, dropped) = edit(&mut s, &mut shown, &mut view, n / 2, "Slide edited");
+
+        assert!(!all, "{n} slides: one slide changed");
+        assert_eq!(dropped, vec![format!("s{}", n / 2)], "{n} slides");
+        assert_eq!(
+            view.show.as_ref().map(|show| show.position().clone()),
+            position,
+            "{n} slides: the show stays where it stands"
+        );
+        assert_eq!(view.slide, 3, "{n} slides: on its slide");
+        assert_eq!(
+            view.show.as_ref().map(ShowState::timelines),
+            held,
+            "{n} slides: no timeline of another slide read or let go"
+        );
+        assert_eq!(
+            view.canvas.cache().work().drawn,
+            drawn,
+            "{n} slides: nothing drawn by the build itself"
+        );
+        // The slide the show stands on edited: the show reads it again and stays on it.
+        let (_, dropped) = edit(&mut s, &mut shown, &mut view, 3, "Slide shown edited");
+        assert_eq!(dropped, vec!["s3".to_owned()], "{n} slides");
+        assert_eq!(view.show.as_ref().and_then(ShowState::slide), Some(3));
+        assert_eq!(view.slide, 3, "{n} slides: on its slide");
+    }
+}
+
+/// No font group waits for the user.
+struct NoWaits;
+
+impl FontWaits for NoWaits {
+    fn waits_for_user(&self, _: &[String]) -> bool {
+        false
+    }
+}
+
+/// A window of the slide list alone over a build, drawn as an app draws it: the list, then the
+/// frame's step of the pictures drawn ahead ([`DeckView::end_frame`]).
+struct ListWindow {
+    session: Session,
+    shown: Shown,
+    view: DeckView,
+    look: Look,
+    l10n: Localizer,
+}
+
+/// The size of [`list_window`]'s window: the slide list's width and a window's height.
+const LIST_WINDOW: [f32; 2] = [260.0, 800.0];
+
+fn list_window(n: usize, language: Language) -> Harness<'static, ListWindow> {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut session = Session::from_files(deck_of(n), ENTRY, Some(fonts));
+    let mut shown = Shown::new(
+        Snapshot::take(&mut session, doc_error),
+        UiLanguage::default(),
+    );
+    let mut view = DeckView::default();
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    let window = ListWindow {
+        session,
+        shown,
+        view,
+        look: Look::new(),
+        l10n: Localizer::new(language, &resources()),
+    };
+    Harness::builder()
+        .with_step_dt(0.05)
+        .with_size(vec2(LIST_WINDOW[0], LIST_WINDOW[1]))
+        .with_context_setup(|ctx| ctx.set_fonts(pseudo::ui_fonts()))
+        .build_ui_state(
+            |ui, w: &mut ListWindow| {
+                let menu = |_: &BTreeSet<usize>| Vec::new();
+                let options = SlideListOptions::<()> {
+                    across: false,
+                    menu: &menu,
+                    editing: None,
+                };
+                let env = PanelEnv {
+                    look: &w.look,
+                    l10n: &w.l10n,
+                    form: Form::default(),
+                    waits: &NoWaits,
+                };
+                slide_list(ui, &w.shown, &mut w.view, &env, &options);
+                w.view.end_frame(ui.ctx(), &w.shown, false);
+            },
+            window,
+        )
+}
+
+/// The previews the list shows and how many of them wait to be drawn, read as a screen reader
+/// reads them.
+fn previews(h: &Harness<'static, ListWindow>) -> (usize, usize) {
+    let pending = h.state().l10n.text(VIEWER_SLIDES_STATE_PENDING);
+    let tiles: Vec<String> = h
+        .query_all_by_role(Role::ListItem)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    let waiting = tiles
+        .iter()
+        .filter(|l| l.contains(pending.as_str()))
+        .count();
+    (tiles.len(), waiting)
+}
+
+/// Without drawing threads, as on the web, a preview is drawn in a frame only once nothing has
+/// moved for [`STILL_AFTER`]: no frame that brings a key draws one, so typing is never held up by
+/// a preview. With the input still every preview on the screen is drawn without a slide being
+/// opened, and one edit draws the edited slide's preview again and no other.
+#[test]
+fn without_drawing_threads_previews_are_drawn_in_still_frames_and_one_edit_draws_one_again() {
+    let mut h = list_window(20, Language::Korean);
+    assert!(
+        h.state().view.canvas.cache().source().is_none(),
+        "no drawing threads"
+    );
+    // Typing: a key in every frame, for longer than the still time. The frames the harness
+    // ran before the first key may have drawn.
+    let opened = h.state().view.canvas.cache().work().drawn;
+    let frames = (STILL_AFTER / 0.05) as usize * 4;
+    for _ in 0..frames {
+        h.input_mut().events.push(Event::Text("a".to_owned()));
+        h.step();
+    }
+    assert_eq!(
+        h.state().view.canvas.cache().work().drawn,
+        opened,
+        "no preview is drawn in a frame a key arrives in"
+    );
+    let (shown, waiting) = previews(&h);
+    assert!(shown >= 4, "the list shows {shown} previews");
+    assert!(waiting > 0, "previews wait while keys arrive");
+    // Still: the previews are drawn one a frame.
+    for _ in 0..200 {
+        h.step();
+        if previews(&h).1 == 0 {
+            break;
+        }
+    }
+    assert_eq!(previews(&h).1, 0, "every preview on the screen is drawn");
+    // The previews asked for ahead come to rest too.
+    for _ in 0..200 {
+        h.step();
+    }
+    let before = h.state().view.canvas.cache().work();
+    {
+        let w = h.state_mut();
+        edit(&mut w.session, &mut w.shown, &mut w.view, 1, "Slide two");
+    }
+    for _ in 0..200 {
+        h.step();
+    }
+    let after = h.state().view.canvas.cache().work();
+    assert_eq!(previews(&h).1, 0, "the edited preview is drawn again");
+    assert_eq!(
+        after.drawn - before.drawn,
+        1,
+        "the edited slide alone is drawn"
+    );
+    assert_eq!(
+        after.rastered - before.rastered,
+        1,
+        "the edited slide's preview alone is rastered"
+    );
+}
+
+/// The slide list drawn with its previews fits its window in the pseudo language and in both
+/// real ones: a preview's number and its states.
+#[test]
+fn the_slide_list_with_its_previews_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        let mut h = list_window(20, language);
+        for _ in 0..200 {
+            h.step();
+            if previews(&h).1 == 0 {
+                break;
+            }
+        }
+        assert_eq!(previews(&h).1, 0, "{language:?}: every preview is drawn");
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(LIST_WINDOW[0], LIST_WINDOW[1]));
+        pseudo::assert_fits(h.output(), screen, &format!("slide list, {language:?}"));
+    });
+}

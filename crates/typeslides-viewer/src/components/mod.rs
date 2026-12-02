@@ -1,0 +1,81 @@
+//! The viewer's own widgets: what only the viewer draws, built from the look's tokens and
+//! widgets (viewer.md 「위젯」). A screen draws these and the look's widgets and nothing else;
+//! when the editor needs one of these it moves into `typecore-look`, or into
+//! `typeslides-panels` when it reads a deck type. The show's widgets are the look's and the
+//! panels', which this module re-exports.
+//!
+//! - [`AnimationList`]: the viewer's animation pane.
+//! - [`ShortcutSheet`]: the keyboard shortcuts page.
+//!
+//! [`CATALOGUE`] lists them with the mockup helper each matches.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "the viewer's component module draws its widgets with egui itself, as typecore-look does"
+)]
+
+mod animations;
+mod shortcut_sheet;
+
+pub use animations::{AnimationList, AnimationNames, AnimationsAnswer, EditPane, PaneEdit};
+pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
+pub use typecore_look::widgets::{BuildFailure, CommandButton, ErrorRow, FailedPage, Place};
+pub(crate) use typecore_look::widgets::{PageTitle, SettingGroup};
+pub use typeslides_panels::widgets::{
+    BarContent, BarGrip, BarRule, BlankScreen, GridKey, GridSlide, InkDotButton, InkLayer, InkPick,
+    NUMBER_COLUMN, NumberPlace, PendingSlide, ReplayLayer, RulerView, ShowBar, ShowGrid,
+    ShowMenuPressed, ShowMenuRow, SlideTile, bar_rect, bar_size, clear_of, dropped_place,
+    effect_color, fitting, long_press_menu, show_menu, thumbnail_height, tool_menu,
+};
+pub use typeslides_panels::widgets::{
+    BarMetrics, CaptionLine, ClickHighlight, EndScreen, MediaBar, MediaBarNames, MediaBarPress,
+    NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
+    ShowToolButton, ShowTools, StripTile, TriggerSpot, allocate_item, named_extra,
+};
+
+#[cfg(test)]
+mod gallery;
+
+#[cfg(test)]
+use std::path::PathBuf;
+#[cfg(test)]
+use std::sync::Arc;
+
+#[cfg(test)]
+use typecore_font::{AppFonts, DirectorySource};
+
+/// The app font set the crate's own kittests measure with, from `$SLIDEGLANCE_FONTS`.
+#[cfg(test)]
+pub(crate) fn test_app_fonts() -> Arc<AppFonts> {
+    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set");
+    Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads"))
+}
+
+/// One widget of this module, as the look's catalogue lists its own: the widget, the values that
+/// shape it, and the mockup helper drawing the same part. The module's gallery test draws every
+/// one and fails when a widget this module defines is missing here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewerWidget {
+    /// The widget.
+    pub widget: &'static str,
+    /// The values a caller passes to shape it.
+    pub parts: &'static [&'static str],
+    /// The mockup helper drawing the same part (editor `docs/design/mockup/parts/70-viewer.js`).
+    pub mockup: &'static str,
+}
+
+/// Every widget of this module.
+pub const CATALOGUE: &[ViewerWidget] = &[
+    ViewerWidget {
+        widget: "ShortcutSheet",
+        parts: &["SheetGroup", "SheetRow"],
+        mockup: "vwKeys (.vw-ktab .vw-kg)",
+    },
+    ViewerWidget {
+        widget: "PageScrollBars",
+        parts: &[],
+        mockup: "「뷰어 · 확대」's .vw-sb",
+    },
+];

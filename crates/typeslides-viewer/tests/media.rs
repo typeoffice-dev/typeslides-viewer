@@ -1,0 +1,517 @@
+//! Media in the show (viewer.md 「보기」 미디어): a press on a video or a sound plays it through
+//! the media host, the media controls and the media commands act on it, and leaving its slide
+//! or ending the show stops it. The host is a recorder; the snapshot `show_media_bar` is the
+//! frame 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」.
+//!
+//! | Frame | Snapshot |
+//! | --- | --- |
+//! | 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」 | `media_controls` |
+//! | 「뷰어 · 슬라이드 쇼 · 미디어 일시 중지」 | `media_paused` |
+//! | 「뷰어 · 슬라이드 쇼 · 음소거한 미디어」 | `media_muted` |
+
+#[path = "support/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use std::sync::Arc;
+
+use egui::accesskit::Role;
+use egui::os::OperatingSystem;
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use support::media::{CLIP, Recorder, TONE};
+use support::{Framed, framed, scratch, settle};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_commands::Input;
+use typecore_l10n::Language;
+use typecore_session::Session;
+use typeslides_doc::ENTRY;
+use typeslides_session::SlidesSession;
+use typeslides_viewer::commands::ViewerCommand;
+use typeslides_viewer::commands::{Command, Need, commands};
+use typeslides_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
+use typeslides_viewer::{View, Viewer};
+
+const SCREEN: (f32, f32) = (1280.0, 720.0);
+
+/// The screen point of the centre of a frame in cm of the slide, the slide filling the screen.
+fn centre((x, y, w, h): (f32, f32, f32, f32)) -> Pos2 {
+    let scale = SCREEN.0 / 33.867;
+    pos2((x + w / 2.0) * scale, (y + h / 2.0) * scale)
+}
+
+/// The media deck's show on its first slide, with a recording host, settled.
+fn show(name: &str) -> (Harness<'static, Framed>, Recorder) {
+    let dir = scratch(name);
+    let root = support::media::write(&dir, "deck");
+    let files = typeslides_doc::read_folder(&root).unwrap();
+    let mut viewer = Viewer::new(Session::view_files(
+        files,
+        ENTRY,
+        Some(support::common::app_fonts()),
+    ));
+    viewer.set_app_data(support::app_data(&dir));
+    let recorder = Recorder::default();
+    viewer.set_media_host(Arc::new(recorder.clone()));
+    viewer.set_view(View::Show);
+    let mut h = framed(viewer, Language::Korean, SCREEN);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.state().viewer.showing(), Some(0));
+    (h, recorder)
+}
+
+fn press(h: &mut Harness<'static, Framed>, at: Pos2) {
+    h.event(Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    // Media playing asks for frames: a fixed number of them, not a run to rest.
+    h.run_steps(4);
+}
+
+fn point(h: &mut Harness<'static, Framed>, at: Pos2) {
+    h.event(Event::PointerMoved(pos2(at.x - 3.0, at.y)));
+    h.step();
+    h.event(Event::PointerMoved(at));
+    h.run_steps(4);
+}
+
+fn run(h: &mut Harness<'static, Framed>, command: Command) -> bool {
+    let ctx = h.ctx.clone();
+    let ran = h.state_mut().viewer.run(&ctx, command);
+    h.run_steps(4);
+    ran
+}
+
+fn starts(commands: &[HostCommand]) -> Vec<(&PlayerId, MediaKind, String)> {
+    commands
+        .iter()
+        .filter_map(|c| match c {
+            HostCommand::Start { id, kind, file, .. } => {
+                let name = match file {
+                    MediaFile::Bytes { name, .. } => name.clone(),
+                    other => format!("{other:?}"),
+                };
+                Some((id, *kind, name))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_press_on_a_video_plays_it_through_the_host_and_another_pauses_it() {
+    let (mut h, recorder) = show("media-press-video");
+    recorder.take();
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    let started = starts(&commands);
+    assert_eq!(started.len(), 1, "{commands:?}");
+    assert_eq!(started[0].1, MediaKind::Video);
+    assert!(started[0].2.ends_with("clip.mp4"), "{started:?}");
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Place { rect: Some(_), .. })),
+        "the video is placed where its shape stands: {commands:?}"
+    );
+    let media = h.state().viewer.show_media();
+    assert_eq!(media.len(), 1);
+    assert!(!media[0].paused);
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Pause { .. })),
+        "{commands:?}"
+    );
+    assert!(h.state().viewer.show_media()[0].paused);
+    assert_eq!(
+        h.state().viewer.showing(),
+        Some(0),
+        "the presses did not step on"
+    );
+}
+
+#[test]
+fn a_player_the_person_closed_stops_the_media_and_a_press_plays_it_again() {
+    let (mut h, recorder) = show("media-closed-player");
+    recorder.take();
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    let id = starts(&commands)[0].0.clone();
+    assert_eq!(h.state().viewer.show_media().len(), 1);
+    recorder.close(id.clone());
+    h.run_steps(4);
+    assert!(
+        h.state().viewer.show_media().is_empty(),
+        "the media the person closed is not playing"
+    );
+    assert!(
+        recorder
+            .take()
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { id: stopped } if *stopped == id)),
+        "the host is told to let its player go"
+    );
+    // A press plays it again; a show that took it for playing would pause it.
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    assert_eq!(starts(&commands).len(), 1, "{commands:?}");
+    assert!(
+        !commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Pause { .. })),
+        "{commands:?}"
+    );
+}
+
+#[test]
+fn a_press_on_a_sound_plays_it_and_its_end_lets_it_go() {
+    let (mut h, recorder) = show("media-press-sound");
+    recorder.take();
+    press(&mut h, centre(TONE));
+    let commands = recorder.take();
+    let started = starts(&commands);
+    assert_eq!(started.len(), 1, "{commands:?}");
+    assert_eq!(started[0].1, MediaKind::Audio);
+    assert!(started[0].2.ends_with("tone.mp3"));
+    let id = started[0].0.clone();
+    recorder.end(id);
+    h.run_steps(4);
+    assert!(h.state().viewer.show_media().is_empty(), "the sound ended");
+}
+
+#[test]
+fn the_media_controls_show_over_the_media_and_pause_it() {
+    let (mut h, recorder) = show("media-controls");
+    press(&mut h, centre(CLIP));
+    recorder.take();
+    point(&mut h, centre(CLIP));
+    let pause = h.get_by_role_and_label(Role::Button, "일시 중지");
+    pause.click();
+    h.run_steps(4);
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Pause { .. })),
+        "{commands:?}"
+    );
+    h.get_by_role_and_label(Role::Button, "재생");
+    h.get_by_role_and_label(Role::Slider, "재생 위치");
+    h.get_by_role_and_label(Role::Button, "음소거").click();
+    h.run_steps(4);
+    assert!(h.state().viewer.show_media()[0].mute);
+    h.snapshot("show_media_bar");
+}
+
+#[test]
+fn the_media_commands_act_on_the_media_playing() {
+    let (mut h, recorder) = show("media-commands");
+    assert!(
+        !h.state()
+            .viewer
+            .enabled(Command::Product(ViewerCommand::MediaPlayPause)),
+        "nothing plays"
+    );
+    press(&mut h, centre(CLIP));
+    recorder.take();
+    let clip = h.state().viewer.show_media()[0].id.clone();
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaPlayPause)));
+    assert!(h.state().viewer.show_media()[0].paused);
+    assert!(run(
+        &mut h,
+        Command::Product(ViewerCommand::MediaVolumeDown)
+    ));
+    let volume = h.state().viewer.show_media()[0].volume;
+    assert!((volume - 0.7).abs() < 1e-9, "80 % less 10: {volume}");
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaMute)));
+    assert!(h.state().viewer.show_media()[0].mute);
+    assert!(run(
+        &mut h,
+        Command::Product(ViewerCommand::MediaSeekForward)
+    ));
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaStop)));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { id } if *id == clip)),
+        "{commands:?}"
+    );
+    assert!(h.state().viewer.show_media().is_empty());
+}
+
+/// Every chord of every media command runs it on the media playing, as the host's command shows.
+/// The bookmark commands have no bookmark to go to on this deck: the end-to-end scenarios
+/// (desktop/show-media-features, web/show-media-features) press them on a video with bookmarks.
+#[test]
+fn every_media_command_runs_from_each_of_its_keys() {
+    let media = commands().filter(|s| s.product.when.needs == Need::Media);
+    let mut ran = 0;
+    for spec in media {
+        if matches!(
+            spec.command,
+            Command::Product(ViewerCommand::MediaNextBookmark)
+                | Command::Product(ViewerCommand::MediaPreviousBookmark)
+        ) {
+            continue;
+        }
+        for input in spec.inputs {
+            let Input::Chord(chord) = input else {
+                continue;
+            };
+            let (mut h, recorder) = show(&format!("media-keys-{}", spec.id));
+            press(&mut h, centre(CLIP));
+            recorder.take();
+            let mac = h.ctx.os() == OperatingSystem::Mac;
+            h.event(Event::Key {
+                key: chord.key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers {
+                    alt: chord.alt,
+                    shift: chord.shift,
+                    ctrl: chord.command && !mac,
+                    mac_cmd: chord.command && mac,
+                    command: chord.command,
+                },
+            });
+            h.run_steps(4);
+            let sent = recorder.take();
+            let answered = sent.iter().any(|c| match spec.command {
+                Command::Product(ViewerCommand::MediaPlayPause) => {
+                    matches!(c, HostCommand::Pause { .. })
+                }
+                Command::Product(ViewerCommand::MediaStop) => matches!(c, HostCommand::Stop { .. }),
+                Command::Product(ViewerCommand::MediaSeekForward)
+                | Command::Product(ViewerCommand::MediaSeekBack) => {
+                    matches!(c, HostCommand::Seek { .. })
+                }
+                Command::Product(ViewerCommand::MediaVolumeUp)
+                | Command::Product(ViewerCommand::MediaVolumeDown)
+                | Command::Product(ViewerCommand::MediaMute) => {
+                    matches!(c, HostCommand::Gain { .. })
+                }
+                other => panic!("{other:?} is not a media command this test knows"),
+            });
+            assert!(answered, "{:?} from {chord:?}: {sent:?}", spec.command);
+            ran += 1;
+        }
+    }
+    assert_eq!(ran, 7, "seven media commands with a chord each");
+}
+
+#[test]
+fn leaving_the_slide_and_ending_the_show_stop_the_media() {
+    let (mut h, recorder) = show("media-leave");
+    press(&mut h, centre(CLIP));
+    recorder.take();
+    assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
+    assert_eq!(h.state().viewer.showing(), Some(1));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { .. })),
+        "the video plays one slide: {commands:?}"
+    );
+    let (mut h, recorder) = show("media-end");
+    press(&mut h, centre(TONE));
+    recorder.take();
+    assert!(run(&mut h, Command::Product(ViewerCommand::EndShow)));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { .. })),
+        "{commands:?}"
+    );
+}
+
+#[test]
+fn the_media_controls_fit_in_every_language() {
+    pseudo::every_language(|language| {
+        let (mut h, _recorder) = show(&format!("media-fit-{language:?}"));
+        h.state_mut().viewer.set_language(language);
+        press(&mut h, centre(CLIP));
+        point(&mut h, centre(CLIP));
+        for node in h.query_all_by_role(Role::Button) {
+            let r = node.rect();
+            assert!(r.width() >= 1.0 && r.height() >= 1.0);
+        }
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(SCREEN.0, SCREEN.1));
+        pseudo::assert_fits(h.output(), screen, &format!("media controls, {language:?}"));
+    });
+}
+
+/// What a host reads of a show's media in the frameless state: each player by name and kind,
+/// whether it is paused and whether it is muted, and none once it stops.
+#[test]
+fn a_frameless_show_state_lists_the_media_playing_paused_and_muted() {
+    let (mut h, _recorder) = show("media-frameless-state");
+    h.state_mut().viewer.set_frameless(true);
+    h.run_steps(2);
+    assert!(
+        h.state()
+            .viewer
+            .frame_state()
+            .show
+            .unwrap()
+            .media
+            .is_empty(),
+        "nothing plays yet"
+    );
+    press(&mut h, centre(CLIP));
+    let listed = h.state().viewer.frame_state().show.unwrap().media;
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(
+        (listed[0].kind, listed[0].paused, listed[0].muted),
+        ("video", false, false)
+    );
+    assert!(listed[0].id.starts_with("media/0/"), "{}", listed[0].id);
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaPlayPause)));
+    assert!(h.state().viewer.frame_state().show.unwrap().media[0].paused);
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaMute)));
+    assert!(h.state().viewer.frame_state().show.unwrap().media[0].muted);
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaStop)));
+    assert!(
+        h.state()
+            .viewer
+            .frame_state()
+            .show
+            .unwrap()
+            .media
+            .is_empty()
+    );
+}
+
+/// Playing a video, leaving its slide and coming back to it K times leaves none of the media
+/// playing and holds no more than one player at a time: every player started was stopped, and
+/// the viewer's list of players is where it began.
+#[test]
+fn playing_and_leaving_a_slide_k_times_holds_one_player_at_most_and_none_after() {
+    const K: usize = 12;
+    let (mut h, recorder) = show("media-k-times");
+    recorder.take();
+    let (mut started, mut stopped) = (0usize, 0usize);
+    let mut count = |commands: Vec<HostCommand>| {
+        started += commands
+            .iter()
+            .filter(|c| matches!(c, HostCommand::Start { .. }))
+            .count();
+        stopped += commands
+            .iter()
+            .filter(|c| matches!(c, HostCommand::Stop { .. }))
+            .count();
+    };
+    for round in 0..K {
+        press(&mut h, centre(CLIP));
+        let playing = h.state().viewer.frame_state().show.unwrap().media.len();
+        assert_eq!(playing, 1, "round {round}: the video plays");
+        count(recorder.take());
+        // Another slide: the video stops with its slide.
+        assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
+        assert_eq!(h.state().viewer.showing(), Some(1), "round {round}");
+        let playing = h.state().viewer.frame_state().show.unwrap().media.len();
+        assert_eq!(playing, 0, "round {round}: nothing plays on the next slide");
+        count(recorder.take());
+        assert!(run(&mut h, Command::Product(ViewerCommand::Previous)));
+        assert_eq!(h.state().viewer.showing(), Some(0), "round {round}");
+        count(recorder.take());
+    }
+    assert_eq!(started, K, "one player a round");
+    assert_eq!(started, stopped, "every player started was stopped");
+}
+
+/// The media deck as the frames' show draws it: its title and its video named as the frames name
+/// them, on the frame's display.
+fn show_of_frames(name: &str, frame: &str) -> (Harness<'static, Framed>, Recorder) {
+    let dir = scratch(name);
+    let root = support::media::write(&dir, "deck");
+    let slide = root.join("slides/clip.tsx");
+    let source = std::fs::read_to_string(&slide).unwrap();
+    std::fs::write(
+        &slide,
+        source
+            .replace("<Title>Media</Title>", "<Title>분기 소개</Title>")
+            .replace("descr=\"Clip\"", "descr=\"분기 소개 영상\""),
+    )
+    .unwrap();
+    let files = typeslides_doc::read_folder(&root).unwrap();
+    let mut viewer = Viewer::new(Session::view_files(
+        files,
+        ENTRY,
+        Some(support::common::app_fonts()),
+    ));
+    viewer.set_app_data(support::app_data(&dir));
+    let recorder = Recorder::default();
+    viewer.set_media_host(Arc::new(recorder.clone()));
+    viewer.set_view(View::Show);
+    let mut h = framed(viewer, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    (h, recorder)
+}
+
+/// The slide's width in the frame's display, which the video's place is read against.
+fn at_frame(h: &Harness<'static, Framed>, (x, y, w, hh): (f32, f32, f32, f32)) -> Pos2 {
+    let screen = h.ctx.content_rect();
+    let scale = screen.width() / 33.867;
+    pos2((x + w / 2.0) * scale, (y + hh / 2.0) * scale)
+}
+
+fn media_frame(h: &mut Harness<'static, Framed>, frame: &str, snapshot: &str) {
+    // The frames' time stamp is the example's: the host plays nothing here.
+    let options = support::board::Options::new().ignore(&["0:*"]);
+    support::board::hold(h, frame, &options);
+    h.snapshot(snapshot);
+}
+
+#[test]
+fn the_controls_stand_under_the_video_while_the_pointer_is_over_it_snapshot() {
+    let frame = "뷰어 · 슬라이드 쇼 · 미디어 컨트롤";
+    let (mut h, _recorder) = show_of_frames("media-frame-controls", frame);
+    let at = at_frame(&h, CLIP);
+    press(&mut h, at);
+    point(&mut h, at);
+    h.get_by_role_and_label(Role::Button, "일시 중지");
+    media_frame(&mut h, frame, "media_controls");
+}
+
+#[test]
+fn a_paused_video_offers_to_play_snapshot() {
+    let frame = "뷰어 · 슬라이드 쇼 · 미디어 일시 중지";
+    let (mut h, _recorder) = show_of_frames("media-frame-paused", frame);
+    let at = at_frame(&h, CLIP);
+    press(&mut h, at);
+    point(&mut h, at);
+    h.get_by_role_and_label(Role::Button, "일시 중지").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::Button, "재생");
+    media_frame(&mut h, frame, "media_paused");
+}
+
+#[test]
+fn a_muted_video_offers_to_unmute_snapshot() {
+    let frame = "뷰어 · 슬라이드 쇼 · 음소거한 미디어";
+    let (mut h, _recorder) = show_of_frames("media-frame-muted", frame);
+    let at = at_frame(&h, CLIP);
+    press(&mut h, at);
+    point(&mut h, at);
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaMute)));
+    point(&mut h, at);
+    h.get_by_role_and_label(Role::Button, "음소거 해제");
+    media_frame(&mut h, frame, "media_muted");
+}

@@ -1,4 +1,4 @@
-// Runs the session crate's browser tests (crates/slideglance-session/tests/browser.rs) in
+// Runs the session crate's browser tests (crates/typeslides-session/tests/browser.rs) in
 // Chrome: wasm-bindgen-test-runner serves the test page (NO_HEADLESS=1), and Chrome, driven by
 // playwright-core, opens it and reads the result the page prints.
 // Usage: node run.mjs <test.wasm> [--filter <test name part>] [--chrome <path>]
