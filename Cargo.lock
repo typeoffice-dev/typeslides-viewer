@@ -5189,451 +5189,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
-name = "slideglance-author"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "oxc",
- "schemars",
- "serde",
- "serde_json",
- "slideglance-registry",
- "typecore-author",
- "typecore-registry",
-]
-
-[[package]]
-name = "slideglance-canvas"
-version = "0.1.0-preview.23"
-dependencies = [
- "egui",
- "egui_kittest",
- "image",
- "libm",
- "slideglance-doc",
- "slideglance-model",
- "slideglance-playback",
- "slideglance-registry",
- "slideglance-render",
- "slideglance-session",
- "slideglance-text",
- "sysinfo",
- "typecore-canvas",
- "typecore-color",
- "typecore-compose",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-layout",
- "typecore-model",
- "typecore-raster",
- "typecore-registry",
- "typecore-render",
- "typecore-session",
- "typecore-text",
- "typecore-units",
-]
-
-[[package]]
-name = "slideglance-doc"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "base64",
- "libm",
- "nix",
- "png",
- "roxmltree",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "slideglance-author",
- "slideglance-model",
- "slideglance-pptx",
- "slideglance-registry",
- "slideglance-script",
- "slideglance-text",
- "typecore-author",
- "typecore-color",
- "typecore-data",
- "typecore-doc",
- "typecore-font",
- "typecore-layout",
- "typecore-math",
- "typecore-model",
- "typecore-ooxml",
- "typecore-package",
- "typecore-registry",
- "typecore-script",
- "typecore-text",
- "typecore-units",
-]
-
-[[package]]
-name = "slideglance-embed"
-version = "0.1.0-preview.23"
-dependencies = [
- "eframe",
- "egui",
- "js-sys",
- "slideglance-viewer",
- "typecore-app",
- "typecore-commands",
- "typecore-embed",
- "typecore-font",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "slideglance-lang"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "slideglance-author",
- "slideglance-doc",
- "slideglance-model",
- "slideglance-pptx",
- "slideglance-registry",
- "typecore-author",
- "typecore-color",
- "typecore-data",
- "typecore-doc",
- "typecore-font",
- "typecore-lang",
- "typecore-layout",
- "typecore-model",
- "typecore-ooxml",
- "typecore-registry",
- "typecore-units",
-]
-
-[[package]]
-name = "slideglance-model"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "quick-xml 0.42.0",
- "typecore-color",
- "typecore-model",
- "typecore-ooxml",
- "typecore-ooxml-derive",
-]
-
-[[package]]
-name = "slideglance-panels"
-version = "0.1.0-preview.23"
-dependencies = [
- "egui",
- "egui_kittest",
- "jiff",
- "libc",
- "libm",
- "rustix 1.1.5",
- "serde",
- "serde_json",
- "slideglance-canvas",
- "slideglance-doc",
- "slideglance-model",
- "slideglance-playback",
- "slideglance-pptx",
- "slideglance-registry",
- "slideglance-render",
- "slideglance-session",
- "typecore-canvas",
- "typecore-color",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
- "typecore-l10n",
- "typecore-l10n-build",
- "typecore-look",
- "typecore-model",
- "typecore-package",
- "typecore-panels",
- "typecore-registry",
- "typecore-render",
- "typecore-session",
- "typecore-text",
- "url",
- "web-sys",
- "web-time",
-]
-
-[[package]]
-name = "slideglance-playback"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "libm",
- "slideglance-model",
- "slideglance-render",
- "slideglance-text",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-model",
- "typecore-ooxml",
- "typecore-render",
- "typecore-text",
-]
-
-[[package]]
-name = "slideglance-pptx"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "aes",
- "base64",
- "blake3",
- "cfb",
- "flate2",
- "hmac",
- "libm",
- "quick-xml 0.42.0",
- "sha1",
- "sha2",
- "slideglance-model",
- "typecore-color",
- "typecore-model",
- "typecore-ooxml",
- "typecore-package",
- "typecore-units",
- "zip",
-]
-
-[[package]]
-name = "slideglance-registry"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "libm",
- "quick-xml 0.42.0",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "slideglance-model",
- "typecore-color",
- "typecore-image",
- "typecore-layout",
- "typecore-model",
- "typecore-ooxml",
- "typecore-registry",
- "typecore-units",
-]
-
-[[package]]
-name = "slideglance-render"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "libm",
- "slideglance-model",
- "slideglance-registry",
- "slideglance-text",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-model",
- "typecore-ooxml",
- "typecore-registry",
- "typecore-render",
- "typecore-text",
- "typecore-units",
-]
-
-[[package]]
-name = "slideglance-script"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "slideglance-author",
- "slideglance-registry",
- "typecore-registry",
- "typecore-script",
-]
-
-[[package]]
-name = "slideglance-session"
-version = "0.1.0-preview.23"
-dependencies = [
- "cpu-time",
- "js-sys",
- "libc",
- "log",
- "notify",
- "sha2",
- "slideglance-author",
- "slideglance-doc",
- "slideglance-lang",
- "slideglance-model",
- "slideglance-pptx",
- "slideglance-registry",
- "typecore-apphost",
- "typecore-author",
- "typecore-doc",
- "typecore-font",
- "typecore-image",
- "typecore-lang",
- "typecore-model",
- "typecore-package",
- "typecore-registry",
- "typecore-script",
- "typecore-session",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "wasm-bindgen-test",
- "web-sys",
- "zip",
-]
-
-[[package]]
-name = "slideglance-text"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=7205a1f8a0371ea03cd06f76b9c8efe390704e06#7205a1f8a0371ea03cd06f76b9c8efe390704e06"
-dependencies = [
- "icu_provider_blob",
- "icu_segmenter",
- "libm",
- "sha2",
- "slideglance-model",
- "ttf-parser",
- "typecore-draw",
- "typecore-font",
- "typecore-model",
- "typecore-text",
- "typecore-units",
- "unicode-normalization",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "slideglance-viewer"
-version = "0.1.0-preview.23"
-dependencies = [
- "cfb",
- "cpu-time",
- "dirs",
- "egui",
- "egui_kittest",
- "flexi_logger",
- "getrandom 0.4.3",
- "icu_calendar",
- "image",
- "jiff",
- "js-sys",
- "libc",
- "libm",
- "log",
- "rustix 1.1.5",
- "serde",
- "serde_json",
- "sha2",
- "slideglance-author",
- "slideglance-canvas",
- "slideglance-doc",
- "slideglance-model",
- "slideglance-panels",
- "slideglance-playback",
- "slideglance-pptx",
- "slideglance-registry",
- "slideglance-render",
- "slideglance-session",
- "typecore-app",
- "typecore-apphost",
- "typecore-canvas",
- "typecore-color",
- "typecore-commands",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
- "typecore-l10n",
- "typecore-l10n-build",
- "typecore-look",
- "typecore-model",
- "typecore-package",
- "typecore-panels",
- "typecore-pdf",
- "typecore-registry",
- "typecore-render",
- "typecore-session",
- "unicode-normalization",
- "ureq",
- "url",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
- "zip",
-]
-
-[[package]]
-name = "slideglance-viewer-desktop"
-version = "0.1.0-preview.23"
-dependencies = [
- "block2 0.6.2",
- "display-info",
- "eframe",
- "log",
- "muda",
- "notify",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "opener",
- "rfd",
- "serde_json",
- "slideglance-session",
- "slideglance-viewer",
- "sys-locale",
- "tempfile",
- "typecore-about-build",
- "typecore-app",
- "typecore-apphost",
- "typecore-commands",
- "typecore-desktop",
- "typecore-font",
- "typecore-l10n",
- "typecore-look",
- "windows",
- "winit",
-]
-
-[[package]]
-name = "slideglance-viewer-web"
-version = "0.1.0-preview.23"
-dependencies = [
- "eframe",
- "js-sys",
- "log",
- "slideglance-doc",
- "slideglance-session",
- "slideglance-viewer",
- "typecore-about-build",
- "typecore-app",
- "typecore-apphost",
- "typecore-commands",
- "typecore-doc",
- "typecore-font",
- "typecore-l10n",
- "typecore-look",
- "typecore-web",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
 name = "slotmap"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6756,6 +6311,451 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "typeslides-author"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "oxc",
+ "schemars",
+ "serde",
+ "serde_json",
+ "typecore-author",
+ "typecore-registry",
+ "typeslides-registry",
+]
+
+[[package]]
+name = "typeslides-canvas"
+version = "0.1.0-preview.23"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "image",
+ "libm",
+ "sysinfo",
+ "typecore-canvas",
+ "typecore-color",
+ "typecore-compose",
+ "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
+ "typecore-layout",
+ "typecore-model",
+ "typecore-raster",
+ "typecore-registry",
+ "typecore-render",
+ "typecore-session",
+ "typecore-text",
+ "typecore-units",
+ "typeslides-doc",
+ "typeslides-model",
+ "typeslides-playback",
+ "typeslides-registry",
+ "typeslides-render",
+ "typeslides-session",
+ "typeslides-text",
+]
+
+[[package]]
+name = "typeslides-doc"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "base64",
+ "libm",
+ "nix",
+ "png",
+ "roxmltree",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "typecore-author",
+ "typecore-color",
+ "typecore-data",
+ "typecore-doc",
+ "typecore-font",
+ "typecore-layout",
+ "typecore-math",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-package",
+ "typecore-registry",
+ "typecore-script",
+ "typecore-text",
+ "typecore-units",
+ "typeslides-author",
+ "typeslides-model",
+ "typeslides-pptx",
+ "typeslides-registry",
+ "typeslides-script",
+ "typeslides-text",
+]
+
+[[package]]
+name = "typeslides-embed"
+version = "0.1.0-preview.23"
+dependencies = [
+ "eframe",
+ "egui",
+ "js-sys",
+ "typecore-app",
+ "typecore-commands",
+ "typecore-embed",
+ "typecore-font",
+ "typeslides-viewer",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "typeslides-lang"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "typecore-author",
+ "typecore-color",
+ "typecore-data",
+ "typecore-doc",
+ "typecore-font",
+ "typecore-lang",
+ "typecore-layout",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-registry",
+ "typecore-units",
+ "typeslides-author",
+ "typeslides-doc",
+ "typeslides-model",
+ "typeslides-pptx",
+ "typeslides-registry",
+]
+
+[[package]]
+name = "typeslides-model"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "quick-xml 0.42.0",
+ "typecore-color",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-ooxml-derive",
+]
+
+[[package]]
+name = "typeslides-panels"
+version = "0.1.0-preview.23"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "jiff",
+ "libc",
+ "libm",
+ "rustix 1.1.5",
+ "serde",
+ "serde_json",
+ "typecore-canvas",
+ "typecore-color",
+ "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-l10n",
+ "typecore-l10n-build",
+ "typecore-look",
+ "typecore-model",
+ "typecore-package",
+ "typecore-panels",
+ "typecore-registry",
+ "typecore-render",
+ "typecore-session",
+ "typecore-text",
+ "typeslides-canvas",
+ "typeslides-doc",
+ "typeslides-model",
+ "typeslides-playback",
+ "typeslides-pptx",
+ "typeslides-registry",
+ "typeslides-render",
+ "typeslides-session",
+ "url",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "typeslides-playback"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "libm",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-render",
+ "typecore-text",
+ "typeslides-model",
+ "typeslides-render",
+ "typeslides-text",
+]
+
+[[package]]
+name = "typeslides-pptx"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "aes",
+ "base64",
+ "blake3",
+ "cfb",
+ "flate2",
+ "hmac",
+ "libm",
+ "quick-xml 0.42.0",
+ "sha1",
+ "sha2",
+ "typecore-color",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-package",
+ "typecore-units",
+ "typeslides-model",
+ "zip",
+]
+
+[[package]]
+name = "typeslides-registry"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "libm",
+ "quick-xml 0.42.0",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "typecore-color",
+ "typecore-image",
+ "typecore-layout",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-registry",
+ "typecore-units",
+ "typeslides-model",
+]
+
+[[package]]
+name = "typeslides-render"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "libm",
+ "typecore-color",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-image",
+ "typecore-model",
+ "typecore-ooxml",
+ "typecore-registry",
+ "typecore-render",
+ "typecore-text",
+ "typecore-units",
+ "typeslides-model",
+ "typeslides-registry",
+ "typeslides-text",
+]
+
+[[package]]
+name = "typeslides-script"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "typecore-registry",
+ "typecore-script",
+ "typeslides-author",
+ "typeslides-registry",
+]
+
+[[package]]
+name = "typeslides-session"
+version = "0.1.0-preview.23"
+dependencies = [
+ "cpu-time",
+ "js-sys",
+ "libc",
+ "log",
+ "notify",
+ "sha2",
+ "typecore-apphost",
+ "typecore-author",
+ "typecore-doc",
+ "typecore-font",
+ "typecore-image",
+ "typecore-lang",
+ "typecore-model",
+ "typecore-package",
+ "typecore-registry",
+ "typecore-script",
+ "typecore-session",
+ "typeslides-author",
+ "typeslides-doc",
+ "typeslides-lang",
+ "typeslides-model",
+ "typeslides-pptx",
+ "typeslides-registry",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-bindgen-test",
+ "web-sys",
+ "zip",
+]
+
+[[package]]
+name = "typeslides-text"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+dependencies = [
+ "icu_provider_blob",
+ "icu_segmenter",
+ "libm",
+ "sha2",
+ "ttf-parser",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-model",
+ "typecore-text",
+ "typecore-units",
+ "typeslides-model",
+ "unicode-normalization",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "typeslides-viewer"
+version = "0.1.0-preview.23"
+dependencies = [
+ "cfb",
+ "cpu-time",
+ "dirs",
+ "egui",
+ "egui_kittest",
+ "flexi_logger",
+ "getrandom 0.4.3",
+ "icu_calendar",
+ "image",
+ "jiff",
+ "js-sys",
+ "libc",
+ "libm",
+ "log",
+ "rustix 1.1.5",
+ "serde",
+ "serde_json",
+ "sha2",
+ "typecore-app",
+ "typecore-apphost",
+ "typecore-canvas",
+ "typecore-color",
+ "typecore-commands",
+ "typecore-doc",
+ "typecore-draw",
+ "typecore-font",
+ "typecore-l10n",
+ "typecore-l10n-build",
+ "typecore-look",
+ "typecore-model",
+ "typecore-package",
+ "typecore-panels",
+ "typecore-pdf",
+ "typecore-registry",
+ "typecore-render",
+ "typecore-session",
+ "typeslides-author",
+ "typeslides-canvas",
+ "typeslides-doc",
+ "typeslides-model",
+ "typeslides-panels",
+ "typeslides-playback",
+ "typeslides-pptx",
+ "typeslides-registry",
+ "typeslides-render",
+ "typeslides-session",
+ "unicode-normalization",
+ "ureq",
+ "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "zip",
+]
+
+[[package]]
+name = "typeslides-viewer-desktop"
+version = "0.1.0-preview.23"
+dependencies = [
+ "block2 0.6.2",
+ "display-info",
+ "eframe",
+ "log",
+ "muda",
+ "notify",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "opener",
+ "rfd",
+ "serde_json",
+ "sys-locale",
+ "tempfile",
+ "typecore-about-build",
+ "typecore-app",
+ "typecore-apphost",
+ "typecore-commands",
+ "typecore-desktop",
+ "typecore-font",
+ "typecore-l10n",
+ "typecore-look",
+ "typeslides-session",
+ "typeslides-viewer",
+ "windows",
+ "winit",
+]
+
+[[package]]
+name = "typeslides-viewer-web"
+version = "0.1.0-preview.23"
+dependencies = [
+ "eframe",
+ "js-sys",
+ "log",
+ "typecore-about-build",
+ "typecore-app",
+ "typecore-apphost",
+ "typecore-commands",
+ "typecore-doc",
+ "typecore-font",
+ "typecore-l10n",
+ "typecore-look",
+ "typecore-web",
+ "typeslides-doc",
+ "typeslides-session",
+ "typeslides-viewer",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
 
 [[package]]
 name = "uds_windows"

@@ -54,15 +54,15 @@ typecore-text = { git = "https://github.com/typeoffice-dev/typecore", rev = "72a
 typecore-units = { git = "https://github.com/typeoffice-dev/typecore", rev = "72a87feb5ca219b59d36fe841c6ac4e095a8fe52" }
 typecore-web = { git = "https://github.com/typeoffice-dev/typecore", rev = "72a87feb5ca219b59d36fe841c6ac4e095a8fe52" }
 # slideglance-builder, pinned to one commit, patched the same way.
-typeslides-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
-typeslides-lang = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7205a1f8a0371ea03cd06f76b9c8efe390704e06" }
+typeslides-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
+typeslides-lang = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.37"
 eframe = "0.37"
