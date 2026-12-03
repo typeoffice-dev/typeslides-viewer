@@ -118,7 +118,7 @@ fn entry_of(order: &[usize]) -> String {
         uses.push_str(&format!("    <S{i} />\n"));
     }
     format!(
-        "import {{ Presentation }} from \"@slideglance/components\";\n\
+        "import {{ Presentation }} from \"@typeslides/components\";\n\
          import {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\n\
          export default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    \
          <CorporateMaster />\n{uses}  </Presentation>\n);\n"

@@ -90,7 +90,7 @@ def main():
         uses += f"    <S{k} />\n"
         with open(os.path.join(a.out, "slides", f"s{k}.tsx"), "w") as f:
             f.write(
-                'import { Picture, Slide, Title } from "@slideglance/components";\n\n'
+                'import { Picture, Slide, Title } from "@typeslides/components";\n\n'
                 f"export default function S{k}() {{\n  return (\n"
                 f'    <Slide layout="title-content" key="s{k}">\n'
                 f'      <Picture key="photo" src="img/p{k}.jpg" geometry="rect" frame={{{{ x: "0cm", y: "0cm", width: "33.867cm", height: "19.05cm" }}}} />\n'
@@ -98,7 +98,7 @@ def main():
             )
     with open(os.path.join(a.out, "deck.tsx"), "w") as f:
         f.write(
-            'import { Presentation } from "@slideglance/components";\n'
+            'import { Presentation } from "@typeslides/components";\n'
             'import { CorporateMaster } from "./masters/corporate";\n'
             f"{imports}\nexport default (\n"
             '  <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>\n'

@@ -1,6 +1,6 @@
 import {
   GraphicFrame, Group, P, Shape, Slide, Table, TableCell, TableColumn, TableRow,
-} from "@slideglance/components";
+} from "@typeslides/components";
 
 // Shapes stating locks edit mode keeps: a rounded rectangle that neither turns nor takes its
 // adjust handle, one that keeps its proportions, one that does not move, one that cannot be

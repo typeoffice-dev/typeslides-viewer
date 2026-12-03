@@ -1,4 +1,4 @@
-import { P, Slide, TextBox } from "@slideglance/components";
+import { P, Slide, TextBox } from "@typeslides/components";
 
 // One paragraph of 2,000 characters, to measure what one composition key costs in a long
 // body.

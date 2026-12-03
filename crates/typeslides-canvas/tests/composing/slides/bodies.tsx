@@ -1,6 +1,6 @@
 import {
   Box, GraphicFrame, P, Slide, Table, TableCell, TableColumn, TableRow, TextBox,
-} from "@slideglance/components";
+} from "@typeslides/components";
 
 // One body of each kind edit mode composes into, each holding paragraphs written as one
 // literal so a commit is one patch of it.

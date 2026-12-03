@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CANVAS_DECK = os.path.join(HERE, "..", "..", "crates", "typeslides-canvas", "tests", "deck")
 
 SLIDES = {
-    "intro": """import { Animate, Fade, FlyIn, Shape, Slide, TextBox, Title } from "@slideglance/components";
+    "intro": """import { Animate, Fade, FlyIn, Shape, Slide, TextBox, Title } from "@typeslides/components";
 export default function Intro() {
   return (
     <Slide layout="title-content" key="intro" transition={{ fade: true }}>
@@ -39,7 +39,7 @@ export default function Intro() {
   );
 }
 """,
-    "two": """import { Animate, Fade, Shape, Slide, Title } from "@slideglance/components";
+    "two": """import { Animate, Fade, Shape, Slide, Title } from "@typeslides/components";
 export default function Two() {
   return (
     <Slide layout="title-content" key="two" transition={{ push: { dir: "l" } }}>
@@ -53,7 +53,7 @@ export default function Two() {
   );
 }
 """,
-    "three": """import { Shape, Slide, Title } from "@slideglance/components";
+    "three": """import { Shape, Slide, Title } from "@typeslides/components";
 export default function Three() {
   return (
     <Slide layout="title-content" key="three" show={false}>
@@ -64,7 +64,7 @@ export default function Three() {
   );
 }
 """,
-    "four": """import { Shape, Slide, Title } from "@slideglance/components";
+    "four": """import { Shape, Slide, Title } from "@typeslides/components";
 export default function Four() {
   return (
     <Slide layout="title-content" key="four">
@@ -78,7 +78,7 @@ export default function Four() {
   );
 }
 """,
-    "five": """import { Shape, Slide, Title } from "@slideglance/components";
+    "five": """import { Shape, Slide, Title } from "@typeslides/components";
 export default function Five() {
   return (
     <Slide layout="title-content" key="five" transition={{ wipe: { dir: "r" } }}>
@@ -91,7 +91,7 @@ export default function Five() {
 """,
 }
 
-DECK = """import { Presentation } from "@slideglance/components";
+DECK = """import { Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import Intro from "./slides/intro";
 import Two from "./slides/two";

@@ -15,7 +15,7 @@ use super::copy_dir;
 pub const CLIP: (f32, f32, f32, f32) = (8.0, 5.0, 16.0, 9.0);
 pub const TONE: (f32, f32, f32, f32) = (28.0, 15.0, 2.0, 2.0);
 
-const DECK: &str = r#"import { Presentation } from "@slideglance/components";
+const DECK: &str = r#"import { Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import Clip from "./slides/clip";
 import After from "./slides/after";
@@ -29,7 +29,7 @@ export default (
 );
 "#;
 
-const CLIP_SLIDE: &str = r#"import { Picture, Slide, Title } from "@slideglance/components";
+const CLIP_SLIDE: &str = r#"import { Picture, Slide, Title } from "@typeslides/components";
 
 export default function Clip() {
   return (
@@ -44,7 +44,7 @@ export default function Clip() {
 }
 "#;
 
-const AFTER_SLIDE: &str = r#"import { Slide, Title } from "@slideglance/components";
+const AFTER_SLIDE: &str = r#"import { Slide, Title } from "@typeslides/components";
 
 export default function After() {
   return (

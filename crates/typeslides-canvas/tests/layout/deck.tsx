@@ -1,4 +1,4 @@
-import { Layout, Master, Presentation, Theme } from "@slideglance/components";
+import { Layout, Master, Presentation, Theme } from "@typeslides/components";
 import { hitTheme } from "./theme";
 import Boxes from "./slides/boxes";
 import Second from "./slides/second";

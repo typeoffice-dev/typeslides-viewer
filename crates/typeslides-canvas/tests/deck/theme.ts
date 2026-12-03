@@ -1,5 +1,5 @@
 // The deck's theme values: colors, fonts and formats.
-import type { OfficeStyleSheetProps } from "@slideglance/components";
+import type { OfficeStyleSheetProps } from "@typeslides/components";
 
 const rgb = (val: string) => ({ srgbClr: { val } });
 const placeholderColor = { schemeClr: { val: "phClr" as const } };

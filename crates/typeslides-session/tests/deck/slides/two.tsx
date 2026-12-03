@@ -1,4 +1,4 @@
-import { P, Slide, TextBox, Title } from "@slideglance/components";
+import { P, Slide, TextBox, Title } from "@typeslides/components";
 
 const items = ["국내", "해외"];
 

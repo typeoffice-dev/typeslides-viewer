@@ -1,4 +1,4 @@
-import { Notes, P, Slide, TextBox, Title } from "@slideglance/components";
+import { Notes, P, Slide, TextBox, Title } from "@typeslides/components";
 
 export default function Words() {
   return (

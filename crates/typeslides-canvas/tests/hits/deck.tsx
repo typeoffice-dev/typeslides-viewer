@@ -1,4 +1,4 @@
-import { Layout, Master, Presentation, Shape, Theme } from "@slideglance/components";
+import { Layout, Master, Presentation, Shape, Theme } from "@typeslides/components";
 import { hitTheme } from "./theme";
 import Overlap from "./slides/overlap";
 import Handles from "./slides/handles";

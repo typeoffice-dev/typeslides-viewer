@@ -1,4 +1,4 @@
-import { Box, Shape, Slide } from "@slideglance/components";
+import { Box, Shape, Slide } from "@typeslides/components";
 
 export default function Boxes() {
   return (

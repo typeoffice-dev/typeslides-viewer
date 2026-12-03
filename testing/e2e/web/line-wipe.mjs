@@ -14,7 +14,7 @@ import { WebPage, usingPage } from "./page.mjs";
 import { chord } from "./scenarios.mjs";
 import { whiteShare } from "./failed-slide.mjs";
 
-const SLIDE = `import { Animate, Connector, Shape, Slide, Wipe } from "@slideglance/components";
+const SLIDE = `import { Animate, Connector, Shape, Slide, Wipe } from "@typeslides/components";
 
 export default function Line() {
   return (

@@ -286,7 +286,7 @@ function glowingFadeDeck(ctx, name, count) {
     }
     slides += `    <Slide layout="title-content" key="glow-${i}" transition={{ fade: true, spd: "slow" }}>\n${shapes}    </Slide>\n`;
   }
-  writeFileSync(join(deck, "deck.tsx"), `import { Presentation, Shape, Slide } from "@slideglance/components";
+  writeFileSync(join(deck, "deck.tsx"), `import { Presentation, Shape, Slide } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import Words from "./slides/words";
 

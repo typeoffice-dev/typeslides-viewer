@@ -265,7 +265,7 @@ pub fn add_picture(deck: &Path, seed: u8, size: u32) {
     write_picture(deck, seed, size);
     std::fs::write(
         deck.join("slides/pic.tsx"),
-        "import { Picture, Slide } from \"@slideglance/components\";\n\nexport default function Pic() {\n  return (\n    <Slide layout=\"title-content\" key=\"pic\">\n      <Picture key=\"p\" src=\"img/p.png\" geometry=\"rect\" descr=\"p\"\n               frame={{ x: \"4cm\", y: \"5cm\", width: \"8cm\", height: \"8cm\" }} />\n    </Slide>\n  );\n}\n",
+        "import { Picture, Slide } from \"@typeslides/components\";\n\nexport default function Pic() {\n  return (\n    <Slide layout=\"title-content\" key=\"pic\">\n      <Picture key=\"p\" src=\"img/p.png\" geometry=\"rect\" descr=\"p\"\n               frame={{ x: \"4cm\", y: \"5cm\", width: \"8cm\", height: \"8cm\" }} />\n    </Slide>\n  );\n}\n",
     )
     .unwrap();
     replace_in(

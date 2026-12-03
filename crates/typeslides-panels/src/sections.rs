@@ -83,7 +83,7 @@ mod tests {
     use super::*;
 
     /// A master with a theme and one blank slide layout `l`.
-    const MASTER: &str = r#"import { Layout, Master, Theme } from "@slideglance/components";
+    const MASTER: &str = r#"import { Layout, Master, Theme } from "@typeslides/components";
 
 const rgb = (val: string) => ({ srgbClr: { val } });
 const phClr = { schemeClr: { val: "phClr" as const } };
@@ -124,7 +124,7 @@ export function M() {
     /// The deck the TSX `list` (the children of `Presentation` after its master) builds.
     fn deck(list: &str) -> Deck {
         let entry = format!(
-            r#"import {{ Presentation, Section, Slide }} from "@slideglance/components";
+            r#"import {{ Presentation, Section, Slide }} from "@typeslides/components";
 import {{ M }} from "./master";
 
 export default (

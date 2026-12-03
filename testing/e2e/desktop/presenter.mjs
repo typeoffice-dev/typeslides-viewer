@@ -122,7 +122,7 @@ export async function showOnMainDisplay(ctx, app) {
 /// playing frames, not as a picture at rest, and so is the slide before any click, whose effect
 /// has not played yet: the presenter view's slide, the slide show and the presenter's preview of
 /// the next slide each stand as a played place of the cache.
-const animated = (name, key) => `import { Animate, Fade, Shape, Slide } from "@slideglance/components";
+const animated = (name, key) => `import { Animate, Fade, Shape, Slide } from "@typeslides/components";
 
 export default function ${name}() {
   return (

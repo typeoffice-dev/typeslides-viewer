@@ -1,4 +1,4 @@
-import { Shape, Slide } from "@slideglance/components";
+import { Shape, Slide } from "@typeslides/components";
 
 export default function Columns() {
   return (

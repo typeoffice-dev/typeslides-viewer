@@ -75,8 +75,8 @@ fn state_with(extra: usize) -> State {
         let deck = String::from_utf8(files["deck.tsx"].clone()).unwrap();
         let deck = deck
             .replace(
-                "import { Layout, Master, Presentation, Shape, Theme } from \"@slideglance/components\";",
-                "import { Layout, Master, P, Presentation, Shape, Slide, TextBox, Theme } from \"@slideglance/components\";",
+                "import { Layout, Master, Presentation, Shape, Theme } from \"@typeslides/components\";",
+                "import { Layout, Master, P, Presentation, Shape, Slide, TextBox, Theme } from \"@typeslides/components\";",
             )
             .replace("    <Long />\n", &format!("    <Long />\n{used}"))
             .replace("export default (", &format!("{slides}\nexport default ("));
@@ -1054,7 +1054,7 @@ fn a_composition_key_on_a_crowded_slide_draws_one_element_and_one_box() {
         ));
     }
     let crowded = format!(
-        "import {{ P, Slide, TextBox }} from \"@slideglance/components\";\n\nexport default function Long() {{\n  return (\n    <Slide layout=\"blank\" key=\"long\">\n{boxes}    </Slide>\n  );\n}}\n"
+        "import {{ P, Slide, TextBox }} from \"@typeslides/components\";\n\nexport default function Long() {{\n  return (\n    <Slide layout=\"blank\" key=\"long\">\n{boxes}    </Slide>\n  );\n}}\n"
     );
     files.insert("slides/long.tsx".into(), crowded.into_bytes());
     let session = Session::from_files(files, ENTRY, Some(app_fonts()));

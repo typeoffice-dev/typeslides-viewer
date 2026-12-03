@@ -1,4 +1,4 @@
-import { Layout, Master, Shape, Theme } from "@slideglance/components";
+import { Layout, Master, Shape, Theme } from "@typeslides/components";
 import { corporateTheme } from "../theme";
 
 export function CorporateMaster() {

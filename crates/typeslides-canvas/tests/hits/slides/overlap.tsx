@@ -1,4 +1,4 @@
-import { P, R, Shape, Slide, TextBox } from "@slideglance/components";
+import { P, R, Shape, Slide, TextBox } from "@typeslides/components";
 
 // Reading 4's deck, bottom to top: a filled shape with a 1 pt line, a shape with no fill and
 // a 3 pt line, and a text box with no fill and no line.
