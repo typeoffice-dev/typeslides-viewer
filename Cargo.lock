@@ -6315,7 +6315,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "typeslides-author"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "oxc",
  "schemars",
@@ -6362,7 +6362,7 @@ dependencies = [
 [[package]]
 name = "typeslides-doc"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "base64",
  "libm",
@@ -6415,7 +6415,7 @@ dependencies = [
 [[package]]
 name = "typeslides-lang"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "schemars",
  "serde",
@@ -6442,7 +6442,7 @@ dependencies = [
 [[package]]
 name = "typeslides-model"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "quick-xml 0.42.0",
  "typecore-color",
@@ -6494,7 +6494,7 @@ dependencies = [
 [[package]]
 name = "typeslides-playback"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "libm",
  "typecore-color",
@@ -6513,7 +6513,7 @@ dependencies = [
 [[package]]
 name = "typeslides-pptx"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "aes",
  "base64",
@@ -6537,7 +6537,7 @@ dependencies = [
 [[package]]
 name = "typeslides-registry"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "libm",
  "quick-xml 0.42.0",
@@ -6558,7 +6558,7 @@ dependencies = [
 [[package]]
 name = "typeslides-render"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "libm",
  "typecore-color",
@@ -6579,7 +6579,7 @@ dependencies = [
 [[package]]
 name = "typeslides-script"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "typecore-registry",
  "typecore-script",
@@ -6624,7 +6624,7 @@ dependencies = [
 [[package]]
 name = "typeslides-text"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4#0178b00dc937b21b1c57e8cc44029a4fc6c8d2b4"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=32c60c439e245d17eba849ac195ff731e37d036a#32c60c439e245d17eba849ac195ff731e37d036a"
 dependencies = [
  "icu_provider_blob",
  "icu_segmenter",
