@@ -73,11 +73,12 @@ fn seams() -> Seams<ViewerDesktop> {
     }
 }
 
-/// The app font set `$SLIDEGLANCE_FONTS` names.
+/// The app font set `$TYPECORE_FONTS` names.
 fn app_fonts() -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+    let dir = typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set");
+        .expect("TYPECORE_FONTS names the app font set");
     Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the lock reads"))
 }
 

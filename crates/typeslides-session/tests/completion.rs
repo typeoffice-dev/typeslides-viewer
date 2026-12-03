@@ -21,7 +21,9 @@ fn deck_files() -> Files {
 }
 
 fn fonts() -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS names the app fonts");
+    let dir = typecore_font::env::FONTS
+        .get()
+        .expect("TYPECORE_FONTS names the app fonts");
     Arc::new(AppFonts::checked(DirectorySource::new(dir)).expect("the app fonts read a face"))
 }
 

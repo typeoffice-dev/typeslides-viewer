@@ -55,7 +55,7 @@ export const pictureScenarios = [
       const source = ctx.copy(ctx.decks.quarterly, DECK_NAME);
       const pptx = join(decks, "quarterly.pptx");
       const fonts = ctx.lane?.fonts ?? ctx.fonts;
-      execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, SLIDEGLANCE_FONTS: fonts }, stdio: "pipe" });
+      execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, TYPECORE_FONTS: fonts }, stdio: "pipe" });
       execFileSync("python3", ["-I", join(HERE, "linked_decks.py"), pptx, decks], { stdio: "pipe" });
       const evidence = join(ctx.evidence, "linked-pictures");
       mkdirSync(evidence, { recursive: true });

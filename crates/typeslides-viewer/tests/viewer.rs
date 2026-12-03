@@ -619,7 +619,9 @@ fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
     let session = Session::view_files(files, ENTRY, None);
     assert!(session.problem().is_none(), "{:?}", session.problem());
 
-    let fetched = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS is set");
+    let fetched = typecore_font::env::FONTS
+        .get()
+        .expect("TYPECORE_FONTS is set");
     assert!(readable_fonts(AppFonts::new(DirectorySource::new(fetched))).is_ok());
 }
 
@@ -1167,9 +1169,10 @@ fn a_pptx_with_a_video_past_one_gib_opens_on_the_desktop() {
 /// the face arrives, though the build after the arrival leaves the slide as it was.
 #[test]
 fn a_slide_waiting_for_its_faces_is_drawn_once_they_arrive() {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+    let dir = typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set");
+        .expect("TYPECORE_FONTS names the app font set");
     let mut files = typeslides_doc::read_folder(&deck_folder()).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();

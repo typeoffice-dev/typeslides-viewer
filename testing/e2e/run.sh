@@ -2,7 +2,7 @@
 # The end-to-end lane a wave integration runs: builds the release desktop binary and the web
 # page, then runs every scenario (run.mjs). See README.md.
 #
-#   SLIDEGLANCE_FONTS=<app font set> testing/e2e/run.sh --mockup <ui-mockup.html> [--mockup ...] \
+#   TYPECORE_FONTS=<app font set> testing/e2e/run.sh --mockup <ui-mockup.html> [--mockup ...] \
 #     --plan <plan.md> [--focus burst|keep] [--only features|desktop|web] [--scenario <prefix>]
 #
 # The cargo, wasm32 and wasm-bindgen setup is the workspace's: CARGO (default `cargo`),
@@ -13,7 +13,7 @@ set -euo pipefail
 
 HERE=${0:A:h}
 ROOT=${HERE:h:h}
-: "${SLIDEGLANCE_FONTS:?SLIDEGLANCE_FONTS names the app font set}"
+: "${TYPECORE_FONTS:?TYPECORE_FONTS names the app font set}"
 CARGO=${CARGO:-cargo}
 TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
 OUT=$TARGET/e2e
@@ -42,7 +42,7 @@ fi
 node "$HERE/run.mjs" \
   --binary "$TARGET/release/slideglance-viewer" \
   --dist "$DIST" \
-  --fonts "$SLIDEGLANCE_FONTS" \
+  --fonts "$TYPECORE_FONTS" \
   --out "$OUT" \
   "$@"
 echo "ℹ the lane took $(( $(date +%s) - started )) s"

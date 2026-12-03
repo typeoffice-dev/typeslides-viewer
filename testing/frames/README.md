@@ -30,11 +30,11 @@ e2e_features.rs` fails on a frame that is neither held nor an exception.
 node testing/e2e/frames-board.mjs --mockup <editor>/docs/design/ui-mockup.html
 
 # every frame test draws its screen into a folder and lists its differences in report.jsonl
-SLIDEGLANCE_FRAMES_OUT=<shots> cargo nextest run -p typeslides-viewer --no-fail-fast
+TYPESLIDES_FRAMES_OUT=<shots> cargo nextest run -p typeslides-viewer --no-fail-fast
 
 # the frame on the left, the app on the right, one PNG per frame
 node testing/e2e/frames-pair.mjs --mockup <editor>/docs/design/ui-mockup.html --shots <shots> --out <pairs>
 ```
 
-With `SLIDEGLANCE_FRAMES_OUT` set `hold` records instead of failing, so a run lists every
+With `TYPESLIDES_FRAMES_OUT` set `hold` records instead of failing, so a run lists every
 difference at once.

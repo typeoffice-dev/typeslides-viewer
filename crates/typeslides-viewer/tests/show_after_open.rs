@@ -163,9 +163,10 @@ fn calibri_deck() -> Files {
 }
 
 fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS")
+    typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set")
+        .expect("TYPECORE_FONTS names the app font set")
 }
 
 #[test]

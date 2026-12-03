@@ -15,11 +15,11 @@
 # 3. Contents/Resources/AppIcon.icns, made from the logo (crates/typeslides-viewer/assets);
 # 4. Contents/Resources/fonts: the files of the essential groups of the app font set and the
 #    license texts, each checked against the SHA-256 the builder's fonts/fonts.lock pins. The
-#    set comes from `--fonts` or $SLIDEGLANCE_FONTS (slideglance-builder/scripts/fetch-fonts.py
+#    set comes from `--fonts` or $TYPECORE_FONTS (slideglance-builder/scripts/fetch-fonts.py
 #    fetches it); the lock is the one of the builder commit Cargo.toml pins;
 # 5. the signature. With a "Developer ID Application" identity in the keychain (or `--identity`)
 #    the app is signed with the hardened runtime and apps/desktop/packaging/entitlements.plist;
-#    with a notarytool keychain profile (`--notary-profile`, or $SLIDEGLANCE_NOTARY_PROFILE) it
+#    with a notarytool keychain profile (`--notary-profile`, or $TYPEOFFICE_NOTARY_PROFILE) it
 #    is then notarized and stapled. Without them the app is signed ad hoc, and the script says
 #    what is missing and that the app is not notarized. No credential is ever made up.
 #
@@ -32,11 +32,11 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 packaging="$root/apps/desktop/packaging"
 cargo_bin="${CARGO:-cargo}"
 out=""
-fonts="${SLIDEGLANCE_FONTS:-}"
+fonts="${TYPECORE_FONTS:-}"
 binary=""
 native=0
-identity="${SLIDEGLANCE_SIGN_IDENTITY:-}"
-profile="${SLIDEGLANCE_NOTARY_PROFILE:-}"
+identity="${TYPEOFFICE_SIGN_IDENTITY:-}"
+profile="${TYPEOFFICE_NOTARY_PROFILE:-}"
 zip=0
 
 die() {
@@ -96,7 +96,7 @@ fi
 
 # The app font set and its lock: the TypeCORE commit Cargo.toml pins, found through the
 # manifest of one of its crates (a sibling checkout when the folder's cargo config patches it).
-[ -n "$fonts" ] || die "the app font set is not named: pass --fonts <folder> or set SLIDEGLANCE_FONTS (TypeCORE's scripts/fetch-fonts.py fetches it)"
+[ -n "$fonts" ] || die "the app font set is not named: pass --fonts <folder> or set TYPECORE_FONTS (TypeCORE's scripts/fetch-fonts.py fetches it)"
 [ -d "$fonts" ] || die "no app font set at $fonts"
 typecore_root="$(cd "$root" && "$cargo_bin" metadata --format-version 1 | python3 -I -c '
 import json, os, sys

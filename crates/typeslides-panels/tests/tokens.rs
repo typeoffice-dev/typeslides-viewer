@@ -406,11 +406,11 @@ fn the_timeline_tokens_are_viewer_mds() {
 }
 
 /// The timeline tokens against the editor's mockup, the source of their values: the `--tl-*`
-/// variables of the page named by `SLIDEGLANCE_UI_MOCKUP`, or of the editor checkout beside
+/// variables of the page named by `TYPESLIDES_UI_MOCKUP`, or of the editor checkout beside
 /// this repository's parent folder when it stands there.
 #[test]
 fn the_timeline_tokens_are_the_mockups() {
-    let page = std::env::var_os("SLIDEGLANCE_UI_MOCKUP")
+    let page = std::env::var_os("TYPESLIDES_UI_MOCKUP")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -420,7 +420,7 @@ fn the_timeline_tokens_are_the_mockups() {
         })
         .filter(|path| path.is_file());
     let Some(page) = page else {
-        eprintln!("no ui-mockup.html: set SLIDEGLANCE_UI_MOCKUP to compare the timeline tokens");
+        eprintln!("no ui-mockup.html: set TYPESLIDES_UI_MOCKUP to compare the timeline tokens");
         return;
     };
     let html = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
@@ -452,7 +452,7 @@ fn the_timeline_tokens_are_the_mockups() {
 /// `VA_COLORS` of the mockup's animation part).
 #[test]
 fn the_animation_tokens_are_the_mockups() {
-    let page = std::env::var_os("SLIDEGLANCE_UI_MOCKUP")
+    let page = std::env::var_os("TYPESLIDES_UI_MOCKUP")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -462,7 +462,7 @@ fn the_animation_tokens_are_the_mockups() {
         })
         .filter(|path| path.is_file());
     let Some(page) = page else {
-        eprintln!("no ui-mockup.html: set SLIDEGLANCE_UI_MOCKUP to compare the animation tokens");
+        eprintln!("no ui-mockup.html: set TYPESLIDES_UI_MOCKUP to compare the animation tokens");
         return;
     };
     let html = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));

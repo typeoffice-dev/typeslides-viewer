@@ -7,7 +7,7 @@
 //! that has no scenario fails here; so does an entry naming an item that no longer exists.
 //!
 //! The scenarios read the command table from `testing/e2e/commands.json`, which this test
-//! writes from [`COMMANDS`], the bars and [`MENU_BAR`] when `SLIDEGLANCE_E2E_WRITE` is set and
+//! writes from [`COMMANDS`], the bars and [`MENU_BAR`] when `TYPESLIDES_E2E_WRITE` is set and
 //! otherwise holds equal to them, so the lane drives the table the app is built from.
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -162,14 +162,14 @@ fn the_scenarios_read_the_command_table_the_app_is_built_from() {
         "{}\n",
         serde_json::to_string_pretty(&table).expect("the table writes")
     );
-    if std::env::var_os("SLIDEGLANCE_E2E_WRITE").is_some() {
+    if std::env::var_os("TYPESLIDES_E2E_WRITE").is_some() {
         std::fs::write(&path, text).expect("commands.json writes");
         return;
     }
     assert_eq!(
         json("commands.json"),
         table,
-        "testing/e2e/commands.json differs from the command table; run this test with SLIDEGLANCE_E2E_WRITE=1"
+        "testing/e2e/commands.json differs from the command table; run this test with TYPESLIDES_E2E_WRITE=1"
     );
 }
 

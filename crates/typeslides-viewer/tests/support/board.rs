@@ -3,7 +3,7 @@
 //! in a window of the frame's own size ([`window`]) and holds what it draws to the frame
 //! ([`hold`]): every text the frame draws, outside the slides it shows, is published by the screen
 //! on the same line and over the same stretch of it, within the tolerance `testing/e2e/lib/
-//! layout.mjs` uses for the app captures. With `SLIDEGLANCE_FRAMES_OUT` set to a folder, [`hold`]
+//! layout.mjs` uses for the app captures. With `TYPESLIDES_FRAMES_OUT` set to a folder, [`hold`]
 //! writes the picture the screen draws and the texts it published there, to be set beside the
 //! frame (`testing/frames/README.md`).
 
@@ -353,7 +353,7 @@ pub fn compare(name: &str, actual: &[Text], options: &Options, tolerance: f32) -
 }
 
 /// Holds what `h` draws to frame `name`: panics naming every text the frame draws that the screen
-/// lacks or puts more than 24 points away. With `SLIDEGLANCE_FRAMES_OUT` set to a folder it
+/// lacks or puts more than 24 points away. With `TYPESLIDES_FRAMES_OUT` set to a folder it
 /// writes the picture and the published texts there and appends its findings to `report.jsonl`
 /// there instead of panicking, so a run over every frame lists every difference.
 pub fn hold<S>(h: &mut Harness<'_, S>, name: &str, options: &Options) {
@@ -371,7 +371,7 @@ pub fn hold<S>(h: &mut Harness<'_, S>, name: &str, options: &Options) {
             drawn.x, drawn.y, w, hh
         ));
     }
-    if let Some(out) = std::env::var_os("SLIDEGLANCE_FRAMES_OUT") {
+    if let Some(out) = std::env::var_os("TYPESLIDES_FRAMES_OUT") {
         let out = Path::new(&out);
         dump(h, out, name, &actual);
         let line = serde_json::json!({

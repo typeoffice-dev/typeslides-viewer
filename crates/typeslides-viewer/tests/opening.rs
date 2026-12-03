@@ -666,14 +666,14 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
 }
 
 /// Time to first paint: from the open to the end of the first frame that draws the
-/// presentation, for each folder or PPTX file `$SLIDEGLANCE_FIRST_PAINT` lists (separated by
+/// presentation, for each folder or PPTX file `$TYPESLIDES_FIRST_PAINT` lists (separated by
 /// the platform's path separator), five times each; the median and the spread are printed.
 /// Run on its own: `cargo test --release --test opening -- --ignored first_paint`.
 #[test]
 #[ignore = "a measurement over presentations outside this repository"]
 fn first_paint() {
-    let Some(paths) = std::env::var_os("SLIDEGLANCE_FIRST_PAINT") else {
-        panic!("SLIDEGLANCE_FIRST_PAINT names the presentations to open");
+    let Some(paths) = std::env::var_os("TYPESLIDES_FIRST_PAINT") else {
+        panic!("TYPESLIDES_FIRST_PAINT names the presentations to open");
     };
     let fonts = common::app_fonts();
     for path in std::env::split_paths(&paths) {

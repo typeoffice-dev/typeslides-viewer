@@ -8,11 +8,12 @@ use std::sync::Arc;
 use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::{Key, Language, Localizer, ResourceFile, Resources, ScreenText};
 
-/// The app font set under `$SLIDEGLANCE_FONTS` (TypeCORE's `scripts/fetch-fonts.py` fetches it).
+/// The app font set under `$TYPECORE_FONTS` (TypeCORE's `scripts/fetch-fonts.py` fetches it).
 pub fn app_fonts() -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+    let dir = typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py");
+        .expect("TYPECORE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py");
     let fonts = AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads");
     assert!(
         fonts.reads_a_face(),

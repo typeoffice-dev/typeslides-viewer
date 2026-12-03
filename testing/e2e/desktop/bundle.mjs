@@ -1,6 +1,6 @@
 // The shipped app bundle (plan V24): scripts/bundle-macos.sh wraps the lane's release binary,
 // and the bundle is read and run as a person meets it: its Info.plist, its icon, the essential
-// fonts inside it (the app is started with no $SLIDEGLANCE_FONTS), its signature as the script
+// fonts inside it (the app is started with no $TYPECORE_FONTS), its signature as the script
 // reports it, the Finder's list of apps for a folder and a PPTX file, the app menu named for the
 // bundle with 「정보」 and 「설정…」 opening their pages, and one running app that every
 // presentation from the Finder reaches.
@@ -35,7 +35,7 @@ function plist(path) {
 /// environment.
 function startBundle(ctx, app, home, args = []) {
   const lane = Object.create(ctx.lane, { app: { value: app } });
-  return App.start({ lane, home, args, env: { SLIDEGLANCE_FONTS: "" } });
+  return App.start({ lane, home, args, env: { TYPECORE_FONTS: "" } });
 }
 
 /// The apps Launch Services offers for `file`.

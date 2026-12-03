@@ -20,10 +20,10 @@ pub fn viewer_md() -> String {
 pub fn design_file(path: &str) -> String {
     // A viewer.md of another checkout, while the pinned builder does not hold its rows yet: the
     // design folder it sits in.
-    if let Some(doc) = std::env::var_os("SLIDEGLANCE_VIEWER_MD") {
+    if let Some(doc) = std::env::var_os("TYPESLIDES_VIEWER_MD") {
         let file = PathBuf::from(doc)
             .parent()
-            .expect("SLIDEGLANCE_VIEWER_MD names a file")
+            .expect("TYPESLIDES_VIEWER_MD names a file")
             .join(path);
         return std::fs::read_to_string(&file)
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));

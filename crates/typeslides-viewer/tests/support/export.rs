@@ -80,9 +80,10 @@ pub fn viewer_over(deck: &Path, app: Arc<typecore_font::AppFonts>) -> Viewer {
 /// set: the Korean face draws Latin too, so every text of both languages has its glyphs. Its
 /// slides are drawn when it returns.
 pub fn window(viewer: Viewer) -> Harness<'static, Viewer> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+    let dir = typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set");
+        .expect("TYPECORE_FONTS names the app font set");
     let app = AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads");
     let mut viewer = viewer;
     let language = viewer.language();
