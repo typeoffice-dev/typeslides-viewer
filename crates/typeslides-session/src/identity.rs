@@ -41,7 +41,7 @@ pub const PPTX_EXTENSIONS: [&str; 9] = [
 /// The extension a PPTX file name ends in.
 pub const PPTX_EXTENSION: &str = ".pptx";
 
-/// Where the product kept its data under its earlier name, SlideGlance: read while the product
+/// Where the product kept its data under its earlier name, TypeSlides: read while the product
 /// keeps none of its own (the app data documents, the fetched fonts, the browser's documents).
 pub const SLIDEGLANCE: EarlierIdentity = EarlierIdentity {
     data_folder: "SlideGlance",

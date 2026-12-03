@@ -64,7 +64,7 @@ async function stopEditors() {
   }
 }
 
-/// The stand-in editor app at `<home>/Applications/SlideGlance Editor.app`, which writes the
+/// The stand-in editor app at `<home>/Applications/TypeSlides Editor.app`, which writes the
 /// folders it is handed to `log`.
 function installEditor(ctx, home, log) {
   const binary = join(ctx.lane.scratch, "fake-editor");

@@ -5,7 +5,7 @@
 // The cover (`slides/cover.tsx`) draws only its title, 「SlideGlance 2 분기 보고」, in the master's
 // title placeholder (1.27 cm, 0.76 cm, 31.33 cm by 3.18 cm: 48 to 1232 px across, 29 to 149
 // px down a 1280 by 720 slide). Its first line stands from 58 px to 566 px across, its middle
-// 65 px down; the word 「SlideGlance」 ends near 312 px.
+// 65 px down; the word 「TypeSlides」 ends near 312 px.
 
 import { execFileSync } from "node:child_process";
 

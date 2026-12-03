@@ -1,4 +1,4 @@
-//! Shape recognition, SlideGlance's own pen aid (viewer.md 「펜 보조 기능」 「도형 인식」): a
+//! Shape recognition, TypeSlides's own pen aid (viewer.md 「펜 보조 기능」 「도형 인식」): a
 //! stroke drawn near a line, an arrow, a triangle, a rectangle or an ellipse becomes that shape,
 //! written as ordinary ink strokes along its outline, so PowerPoint opens the same strokes.
 //!

@@ -34,7 +34,7 @@ later, Google Chrome, the `wasm-bindgen` CLI of the version `Cargo.lock` pins, a
 terminal granted Accessibility and Screen Recording. Playwright is `playwright-core` 1.64.1, which
 drives the installed Chrome and downloads no browser.
 
-The desktop scenarios sign their scratch app bundle (`SlideGlance Viewer E2E.app`) on every run with the
+The desktop scenarios sign their scratch app bundle (`TypeSlides Viewer E2E.app`) on every run with the
 code-signing identity "SlideGlance E2E" of the login keychain, a fixed identifier and a designated
 requirement that names the certificate, not the code's hash; macOS therefore sees the same client
 across builds and keeps what the person allowed it once (the Automation prompt for QuickTime
@@ -143,7 +143,7 @@ answer is given again the same way, with the miss in the notes.
 `testing/web-first-paint/measure.mjs` uses too) and opens a fresh context per scenario; the
 folder is handed to the page's folder chooser. eframe's web runner publishes no accessibility
 tree, so a web scenario reads what the page does publish: its performance marks
-(`slideglance-deck-drawn`, `slideglance-faces-settled`), the font files it fetches, the PDF it
+(`typeslides-deck-drawn`, `typeslides-faces-settled`), the font files it fetches, the PDF it
 hands over as a download, its local storage, its fullscreen state and its pixels. A command must
 change the pixels and the command that undoes it must give back the very pixels it left. A
 browser window can be narrower than the desktop's smallest window (800 points), so the

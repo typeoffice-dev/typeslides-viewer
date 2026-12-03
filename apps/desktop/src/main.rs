@@ -224,7 +224,7 @@ mod desktop {
             .unwrap_or_default()
     }
 
-    /// The SlideGlance icon, which eframe sets as the app's icon at runtime (the Dock's on
+    /// The TypeSlides icon, which eframe sets as the app's icon at runtime (the Dock's on
     /// macOS, the taskbar's on Windows) in place of the bundle's. The PNG is committed with the
     /// app and decodes; were it ever not to, an empty icon leaves the bundle's in place.
     fn app_icon() -> Arc<IconData> {
@@ -351,7 +351,7 @@ mod tests {
         assert!(viewer.enabled(Command::Core(CoreCommand::Open)));
     }
 
-    /// The window carries the SlideGlance icon, so eframe sets it as the app's icon in place of
+    /// The window carries the TypeSlides icon, so eframe sets it as the app's icon in place of
     /// egui's own.
     #[test]
     fn the_window_carries_the_slideglance_icon() {
