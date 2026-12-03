@@ -222,7 +222,8 @@ fn the_workspace_ships_the_viewers_resources_in_every_supported_language() {
         .filter_map(|f| f.parent()?.file_name()?.to_str())
         .collect();
     assert!(owners.contains(&"typeslides-viewer"), "{owners:?}");
-    assert!(owners.contains(&"typecore-l10n"), "{owners:?}");
+    // TypeCORE's resources live in its own repository, outside this workspace.
+    assert!(owners.contains(&"typeslides-panels"), "{owners:?}");
     let problems = check_tree(&workspace(), &SUPPORTED).unwrap();
     assert!(
         problems.is_empty(),
@@ -434,7 +435,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                 Key::message("viewer-fonts-download-message"),
                 Args::new()
                     .number("count", 2.0)
-                    .text("slides", "4 · 9")
+                    .text("pages", "4 · 9")
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
                     .text("size", "33.5")
@@ -447,7 +448,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                 Key::message("viewer-fonts-confirm-message"),
                 Args::new()
                     .number("count", 2.0)
-                    .text("slides", "4 · 9")
+                    .text("pages", "4 · 9")
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
                     .text("size", "33.5")
