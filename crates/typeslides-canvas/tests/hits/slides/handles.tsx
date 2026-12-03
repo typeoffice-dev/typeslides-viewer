@@ -1,4 +1,4 @@
-import { Connector, Group, Shape, Slide } from "@slideglance/components";
+import { Connector, Group, Shape, Slide } from "@typeslides/components";
 
 // Reading 7's group of two members; a rounded rectangle turned 30 degrees, whose adjust
 // handle and rotation handle edit mode drags; and a connector beside a shape whose connection

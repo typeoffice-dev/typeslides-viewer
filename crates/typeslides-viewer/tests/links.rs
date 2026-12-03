@@ -136,7 +136,7 @@ fn jumping() -> Viewer {
     files.retain(|path, _| !path.starts_with("slides/"));
     let slide = |key: &str, link: &str| {
         format!(
-            r#"import {{ Shape, Slide }} from "@slideglance/components";
+            r#"import {{ Shape, Slide }} from "@typeslides/components";
 export default function S() {{
   return (
     <Slide layout="title-content" key="{key}">
@@ -156,7 +156,7 @@ export default function S() {{
     for key in ["two", "three", "four"] {
         files.insert(format!("slides/{key}.tsx"), slide(key, ""));
     }
-    let deck = r#"import { Presentation } from "@slideglance/components";
+    let deck = r#"import { Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import One from "./slides/one";
 import Two from "./slides/two";

@@ -87,7 +87,7 @@ function frameDeck(quarterly, dir) {
   cpSync(quarterly, dir, { recursive: true });
   writeFileSync(
     join(dir, "deck.tsx"),
-    `import { Presentation, Section } from "@slideglance/components";
+    `import { Presentation, Section } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import Cover from "./slides/cover";
 import Summary from "./slides/summary";

@@ -1,4 +1,4 @@
-import { Shape, Slide } from "@slideglance/components";
+import { Shape, Slide } from "@typeslides/components";
 
 // Hidden from the show, with one element drawn wholly to the left of the slide.
 export default function Aside() {

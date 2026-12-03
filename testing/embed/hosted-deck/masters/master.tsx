@@ -1,7 +1,7 @@
 // The master every example and pattern is built with. Its slide layouts are named after
 // their type, so a slide names the kind of layout it needs: title, obj, twoObj, secHead,
 // titleOnly, blank, picTx.
-import { Layout, Master, Shape, Theme } from "@slideglance/components";
+import { Layout, Master, Shape, Theme } from "@typeslides/components";
 import { exampleTheme } from "./theme";
 
 const title = { x: "1.27cm", y: "0.76cm", width: "31.33cm", height: "3.18cm" } as const;

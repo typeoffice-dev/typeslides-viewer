@@ -39,7 +39,7 @@ fn morph_slide(key: &str, text: &str, option: Option<&str>) -> String {
         None => String::new(),
     };
     format!(
-        r#"import {{ Shape, Slide }} from "@slideglance/components";
+        r#"import {{ Shape, Slide }} from "@typeslides/components";
 
 export default function S() {{
   return (
@@ -165,7 +165,7 @@ impl MotionDeck {
     }
 
     fn deck(&self) -> String {
-        r#"import { Presentation } from "@slideglance/components";
+        r#"import { Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import Still from "./slides/still";
 import Steps from "./slides/steps";
@@ -281,7 +281,7 @@ fn with_show(xml: &str, show: &str) -> String {
     format!("{}{show}{}", &xml[..at], &xml[at..])
 }
 
-const STILL: &str = r#"import { Shape, Slide, Title } from "@slideglance/components";
+const STILL: &str = r#"import { Shape, Slide, Title } from "@typeslides/components";
 
 export default function Still() {
   return (
@@ -294,7 +294,7 @@ export default function Still() {
 "#;
 
 /// The slide whose source an edit changes: `steps.tsx`.
-pub const STEPS: &str = r#"import { Animate, Fade, FlyIn, Shape, Slide, Title } from "@slideglance/components";
+pub const STEPS: &str = r#"import { Animate, Fade, FlyIn, Shape, Slide, Title } from "@typeslides/components";
 
 export default function Steps() {
   return (
@@ -346,7 +346,7 @@ fn many(large: bool) -> String {
         ));
     }
     format!(
-        r#"import {{ Animate, Fade, Shape, Slide, Title }} from "@slideglance/components";
+        r#"import {{ Animate, Fade, Shape, Slide, Title }} from "@typeslides/components";
 
 export default function Steps() {{
   return (
@@ -361,7 +361,7 @@ export default function Steps() {{
     )
 }
 
-const TIMED: &str = r#"import { Shape, Slide, Title } from "@slideglance/components";
+const TIMED: &str = r#"import { Shape, Slide, Title } from "@typeslides/components";
 
 export default function Timed() {
   return (
@@ -373,7 +373,7 @@ export default function Timed() {
 }
 "#;
 
-const LAST: &str = r#"import { Shape, Slide, Title } from "@slideglance/components";
+const LAST: &str = r#"import { Shape, Slide, Title } from "@typeslides/components";
 
 export default function Last() {
   return (
@@ -387,7 +387,7 @@ export default function Last() {
 
 /// Slide 4 with a trigger sequence, a press on `button` showing `hidden` (an appear), beside
 /// its main sequence's one click step, which shows `extra`.
-const LAST_TRIGGER: &str = r#"import { Shape, Slide, Title } from "@slideglance/components";
+const LAST_TRIGGER: &str = r#"import { Shape, Slide, Title } from "@typeslides/components";
 
 const appear = {
   cTn: {

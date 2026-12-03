@@ -704,7 +704,7 @@ fn a_language_switch_redraws_the_text_and_the_slides_only_for_the_renderer_langu
 /// empty display-unit label, which the renderer names in the UI language.
 fn chart_deck(name: &str) -> PathBuf {
     let root = deck_copy(name);
-    let chart = r#"import { BarChart, Slide } from "@slideglance/components";
+    let chart = r#"import { BarChart, Slide } from "@typeslides/components";
 
 export default function Units() {
   return (

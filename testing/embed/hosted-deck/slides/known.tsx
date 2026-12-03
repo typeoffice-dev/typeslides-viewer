@@ -1,5 +1,5 @@
 // typecore: imported
-import { Box, Shape, Slide } from "@slideglance/components";
+import { Box, Shape, Slide } from "@typeslides/components";
 
 // One line of text in the family "Calibri", which only a host's font index may carry.
 export default function Known() {

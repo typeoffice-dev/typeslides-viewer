@@ -1,5 +1,5 @@
 // The composing deck's theme values: colors, fonts and formats, in a face of the app font set.
-import type { OfficeStyleSheetProps } from "@slideglance/components";
+import type { OfficeStyleSheetProps } from "@typeslides/components";
 
 export const composingTheme: OfficeStyleSheetProps = {
   name: "Corporate",

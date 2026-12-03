@@ -1,4 +1,4 @@
-import { Picture, Slide } from "@slideglance/components";
+import { Picture, Slide } from "@typeslides/components";
 
 // Four online videos, one in each quarter of the slide, each started by a press: a provider the
 // built-in list holds, a host it does not, a plain http address, and a subdomain of a provider.

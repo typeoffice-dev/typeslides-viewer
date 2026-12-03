@@ -66,7 +66,7 @@ def slide_source(k, media):
             '               frame={{ x: "29cm", y: "10cm", width: "1.5cm", height: "1.5cm" }} />\n'
         )
     return (
-        'import { Animate, Fade, Picture, Shape, Slide, TextBox, Title } from "@slideglance/components";\n\n'
+        'import { Animate, Fade, Picture, Shape, Slide, TextBox, Title } from "@typeslides/components";\n\n'
         f"export default function S{k}() {{\n  return (\n"
         f'    <Slide layout="title-content" key="s{k}"{transition}>\n'
         f'      <Picture key="photo" src="img/p{k}.jpg" geometry="rect" frame={{{{ x: "0cm", y: "0cm", width: "33.867cm", height: "19.05cm" }}}} />\n'
@@ -129,7 +129,7 @@ def main():
             f.write(slide_source(k, True))
     with open(os.path.join(a.out, "deck.tsx"), "w") as f:
         f.write(
-            'import { Presentation } from "@slideglance/components";\n'
+            'import { Presentation } from "@typeslides/components";\n'
             'import { CorporateMaster } from "./masters/corporate";\n'
             f"{imports}\nexport default (\n"
             '  <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>\n'

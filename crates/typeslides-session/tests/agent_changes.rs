@@ -135,7 +135,7 @@ fn a_change_creating_and_removing_files_is_one_step() {
     let mut s = session();
     let before = files_of(&s);
     let deck = text(&s, "deck.tsx");
-    let three = "import { Slide, Title } from \"@slideglance/components\";\n\n\
+    let three = "import { Slide, Title } from \"@typeslides/components\";\n\n\
                  export default function Three() {\n  return (\n    <Slide layout=\"title-content\" key=\"three\">\n      \
                  <Title>전망</Title>\n    </Slide>\n  );\n}\n";
     let at = deck.find("    <Two />\n").unwrap() + "    <Two />\n".len();

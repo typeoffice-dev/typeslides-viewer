@@ -1,5 +1,5 @@
 // The theme every example and pattern is built with: colors, fonts and formats.
-import type { OfficeStyleSheetProps } from "@slideglance/components";
+import type { OfficeStyleSheetProps } from "@typeslides/components";
 
 const placeholderColor = { schemeClr: { val: "phClr" as const } };
 

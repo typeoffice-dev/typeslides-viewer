@@ -249,7 +249,7 @@ fn glowing_deck_with(dir: &Path, count: usize, attributes: &str) -> PathBuf {
         ));
     }
     let source = format!(
-        "import {{ Presentation, Shape, Slide }} from \"@slideglance/components\";\nimport {{ CorporateMaster }} from \"./masters/corporate\";\nimport Words from \"./slides/words\";\n\nexport default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    <CorporateMaster />\n    <Words />\n{slides}  </Presentation>\n);\n"
+        "import {{ Presentation, Shape, Slide }} from \"@typeslides/components\";\nimport {{ CorporateMaster }} from \"./masters/corporate\";\nimport Words from \"./slides/words\";\n\nexport default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    <CorporateMaster />\n    <Words />\n{slides}  </Presentation>\n);\n"
     );
     std::fs::write(deck.join("deck.tsx"), source).unwrap();
     deck

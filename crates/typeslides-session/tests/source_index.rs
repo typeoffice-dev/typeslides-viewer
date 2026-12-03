@@ -18,7 +18,7 @@ use typeslides_doc::{Axis, CONFIG, ENTRY, VariantSelection};
 use typeslides_lang::SLIDES_LANG;
 use typeslides_session::SlidesSession;
 
-const KPI: &str = r##"import { TextBox } from "@slideglance/components";
+const KPI: &str = r##"import { TextBox } from "@typeslides/components";
 
 export function Kpi({ label, value = "0", x }: { label: string; value?: string; x: string }) {
   return (
@@ -35,7 +35,7 @@ const BRAND: &str = "export const brand = \"#1F4E79\";\nexport const accent = \"
 /// local binding, two runs of `Kpi`, one of them in a `map`.
 fn slide(i: usize) -> String {
     format!(
-        r##"import {{ Shape, Slide, Title }} from "@slideglance/components";
+        r##"import {{ Shape, Slide, Title }} from "@typeslides/components";
 import {{ Kpi }} from "../parts/kpi";
 import {{ brand }} from "../parts/brand";
 
@@ -75,7 +75,7 @@ fn deck(count: usize) -> Files {
         files.insert(format!("slides/s{i}.tsx"), slide(i).into_bytes());
     }
     let entry = format!(
-        "import {{ Presentation }} from \"@slideglance/components\";\n\
+        "import {{ Presentation }} from \"@typeslides/components\";\n\
          import {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\n\
          export default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    \
          <CorporateMaster />\n{uses}  </Presentation>\n);\n"

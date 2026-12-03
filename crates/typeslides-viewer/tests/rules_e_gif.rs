@@ -28,7 +28,7 @@ fn blink() -> Vec<u8> {
     out
 }
 
-const SLIDE: &str = r#"import { Picture, Slide, Title } from "@slideglance/components";
+const SLIDE: &str = r#"import { Picture, Slide, Title } from "@typeslides/components";
 
 export default function Clip() {
   return (

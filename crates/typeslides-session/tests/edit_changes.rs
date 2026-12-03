@@ -21,7 +21,7 @@ use typeslides_session::SlidesSession;
 
 const K: usize = 30;
 
-const THREE: &str = r#"import { P, Slide, TextBox, Title } from "@slideglance/components";
+const THREE: &str = r#"import { P, Slide, TextBox, Title } from "@typeslides/components";
 
 export default function Three() {
   return (

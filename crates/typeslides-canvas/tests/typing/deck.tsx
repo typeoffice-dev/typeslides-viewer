@@ -1,4 +1,4 @@
-import { Layout, Master, P, Presentation, Shape, Slide, Theme } from "@slideglance/components";
+import { Layout, Master, P, Presentation, Shape, Slide, Theme } from "@typeslides/components";
 import { typingTheme } from "./theme";
 
 // Shapes typed over while selected, filled so a press lands on them: one stating no words, one

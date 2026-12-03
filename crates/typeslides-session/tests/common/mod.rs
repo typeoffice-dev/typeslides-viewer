@@ -231,7 +231,7 @@ pub fn deck_of(n: usize) -> Files {
     let mut uses = String::new();
     for i in 0..n {
         let source = format!(
-            "import {{ P, Slide, TextBox, Title }} from \"@slideglance/components\";\n\n\
+            "import {{ P, Slide, TextBox, Title }} from \"@typeslides/components\";\n\n\
              export default function S{i}() {{\n  return (\n    <Slide layout=\"title-content\" key=\"s{i}\">\n      \
              <Title>Slide {i}</Title>\n      \
              <TextBox key=\"note\" frame={{{{ x: \"2cm\", y: \"5cm\", width: \"20cm\", height: \"4cm\" }}}}>\n        \
@@ -242,7 +242,7 @@ pub fn deck_of(n: usize) -> Files {
         uses.push_str(&format!("    <S{i} />\n"));
     }
     let deck = format!(
-        "import {{ Presentation }} from \"@slideglance/components\";\n\
+        "import {{ Presentation }} from \"@typeslides/components\";\n\
          import {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\n\
          export default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    \
          <CorporateMaster />\n{uses}  </Presentation>\n);\n"

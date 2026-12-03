@@ -156,7 +156,7 @@ export const buildScenarios = [
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
       writeFileSync(
         join(deck, "deck.tsx"),
-        `import { Presentation } from "@slideglance/components";
+        `import { Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 
 export default (

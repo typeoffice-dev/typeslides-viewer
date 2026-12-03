@@ -1,4 +1,4 @@
-import { Box, Shape, Slide } from "@slideglance/components";
+import { Box, Shape, Slide } from "@typeslides/components";
 
 // A row written with no position and no size: the layout stretches it over the slide's height, and
 // a person sees it only as its two items at the slide's top left.

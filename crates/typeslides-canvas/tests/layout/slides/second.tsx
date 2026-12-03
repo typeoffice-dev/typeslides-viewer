@@ -1,4 +1,4 @@
-import { Box, Shape, Slide } from "@slideglance/components";
+import { Box, Shape, Slide } from "@typeslides/components";
 
 // A row where the first slide's row stands, so a drag over it read with the first slide's
 // layout would land in a container; and two free shapes: one locked against rotation (and so

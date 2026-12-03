@@ -611,7 +611,7 @@ fn a_drop_in_a_layout_is_one_edit_that_rebuilds_and_redraws_one_slide() {
 fn the_layout_names_the_elements_whose_text_the_build_fits() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/layout");
     let mut files = typeslides_doc::read_folder(&root).unwrap();
-    let slide = r#"import { Box, P, Shape, Slide, TextBox } from "@slideglance/components";
+    let slide = r#"import { Box, P, Shape, Slide, TextBox } from "@typeslides/components";
 
 export default function Second() {
   return (

@@ -1,4 +1,4 @@
-import { Layout, Master, Presentation, Shape, Theme } from "@slideglance/components";
+import { Layout, Master, Presentation, Shape, Theme } from "@typeslides/components";
 import { composingTheme } from "./theme";
 import Bodies from "./slides/bodies";
 import Long from "./slides/long";

@@ -167,14 +167,14 @@ pub fn frame_deck(dir: &Path, name: &str) -> PathBuf {
             ""
         };
         let source = format!(
-            "import {{ Comment, Notes, P, Slide, Title }} from \"@slideglance/components\";\n\nexport default function Slide{n}() {{\n  return (\n    <Slide layout=\"title-content\" key=\"slide{n}\"{hidden}>\n      <Title>{title}</Title>\n{comment}{notes}    </Slide>\n  );\n}}\n"
+            "import {{ Comment, Notes, P, Slide, Title }} from \"@typeslides/components\";\n\nexport default function Slide{n}() {{\n  return (\n    <Slide layout=\"title-content\" key=\"slide{n}\"{hidden}>\n      <Title>{title}</Title>\n{comment}{notes}    </Slide>\n  );\n}}\n"
         );
         std::fs::write(slides.join(format!("slide{n}.tsx")), source).unwrap();
         imports.push_str(&format!("import Slide{n} from \"./slides/slide{n}\";\n"));
         order.push_str(&format!("      <Slide{n} />\n"));
     }
     let entry = format!(
-        "import {{ Presentation, Section }} from \"@slideglance/components\";\nimport {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\nexport default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    <CorporateMaster />\n    <Section name=\"실적\">\n{order}    </Section>\n  </Presentation>\n);\n"
+        "import {{ Presentation, Section }} from \"@typeslides/components\";\nimport {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\nexport default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    <CorporateMaster />\n    <Section name=\"실적\">\n{order}    </Section>\n  </Presentation>\n);\n"
     );
     std::fs::write(deck.join("deck.tsx"), entry).unwrap();
     deck
@@ -308,8 +308,8 @@ pub fn commented_deck(dir: &Path) -> PathBuf {
     let source = std::fs::read_to_string(&words).unwrap();
     let source = source
         .replace(
-            "import { Notes, P, Slide, TextBox, Title } from \"@slideglance/components\";",
-            "import { Comment, Notes, P, Slide, TextBox, Title } from \"@slideglance/components\";",
+            "import { Notes, P, Slide, TextBox, Title } from \"@typeslides/components\";",
+            "import { Comment, Notes, P, Slide, TextBox, Title } from \"@typeslides/components\";",
         )
         .replace(
             "      <Notes>",
@@ -320,15 +320,15 @@ pub fn commented_deck(dir: &Path) -> PathBuf {
     // profile checks.
     std::fs::write(
         root.join("slides/columns-comment.tsx"),
-        "// typecore: imported\nimport { LegacyComment } from \"@slideglance/components/preserved\";\n\nexport function ColumnsComment() {\n  return (\n    <LegacyComment author=\"박서연\" created=\"2026-09-30T15:00:00.000\" pos={{ x: 10, y: 10 }}>\n      Swap the columns.\n    </LegacyComment>\n  );\n}\n",
+        "// typecore: imported\nimport { LegacyComment } from \"@typeslides/components/preserved\";\n\nexport function ColumnsComment() {\n  return (\n    <LegacyComment author=\"박서연\" created=\"2026-09-30T15:00:00.000\" pos={{ x: 10, y: 10 }}>\n      Swap the columns.\n    </LegacyComment>\n  );\n}\n",
     )
     .unwrap();
     let columns = root.join("slides/columns.tsx");
     let source = std::fs::read_to_string(&columns).unwrap();
     let source = source
         .replace(
-            "import { Shape, Slide } from \"@slideglance/components\";",
-            "import { Shape, Slide } from \"@slideglance/components\";\nimport { ColumnsComment } from \"./columns-comment\";",
+            "import { Shape, Slide } from \"@typeslides/components\";",
+            "import { Shape, Slide } from \"@typeslides/components\";\nimport { ColumnsComment } from \"./columns-comment\";",
         )
         .replace("    </Slide>", "      <ColumnsComment />\n    </Slide>");
     std::fs::write(&columns, source).unwrap();

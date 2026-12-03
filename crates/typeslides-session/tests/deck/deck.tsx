@@ -1,4 +1,4 @@
-import { Presentation } from "@slideglance/components";
+import { Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import One from "./slides/one";
 import Two from "./slides/two";
