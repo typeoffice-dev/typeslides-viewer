@@ -94,7 +94,7 @@ def main():
         shutil.rmtree(a.out)
     for sub in ("slides", "img", "media"):
         os.makedirs(os.path.join(a.out, sub))
-    for item in ("theme.ts", "masters", "tsconfig.json", ".slideglance"):
+    for item in ("theme.ts", "masters", "tsconfig.json", ".typeslides"):
         src = os.path.join(a.base, item)
         if os.path.exists(src):
             (shutil.copytree if os.path.isdir(src) else shutil.copy)(src, os.path.join(a.out, item))

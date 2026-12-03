@@ -13,7 +13,7 @@ use typecore_apphost::recent::RecentKind;
 #[macro_export]
 macro_rules! document_dir {
     () => {
-        ".slideglance"
+        ".typeslides"
     };
 }
 

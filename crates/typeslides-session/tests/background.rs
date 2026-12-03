@@ -205,7 +205,7 @@ fn opening_runs_off_the_callers_thread() {
 #[test]
 fn a_variant_picked_is_answered_then_built_and_writes_nothing() {
     let root = deck_copy("thread-variant");
-    std::fs::create_dir_all(root.join(".slideglance")).unwrap();
+    std::fs::create_dir_all(root.join(".typeslides")).unwrap();
     let config = r#"{"variants": {"size": [{"id": "a4", "label": "A4", "width": "21cm", "height": "29.7cm"}]}}"#;
     std::fs::write(root.join(CONFIG), config).unwrap();
     let (thread, opened) = start(&root);

@@ -64,9 +64,9 @@ fn a_recent_list_the_viewer_writes_reads_to_its_entries_and_is_written_again_byt
 #[test]
 fn the_product_keeps_its_data_under_its_names() {
     assert_eq!(SLIDEGLANCE.data_folder, "SlideGlance");
-    assert_eq!(SLIDEGLANCE.document_dir, ".slideglance");
+    assert_eq!(SLIDEGLANCE.document_dir, ".typeslides");
     assert_eq!(SLIDEGLANCE.default_stem, "deck");
-    assert_eq!(PRESENTATION_FOLDER.lock_file(), ".slideglance/lock");
+    assert_eq!(PRESENTATION_FOLDER.lock_file(), ".typeslides/lock");
     assert_eq!(PRESENTATION_FOLDER.storage_prefix(), "slideglance");
     assert_eq!(
         SLIDEGLANCE

@@ -212,7 +212,7 @@ pub fn japanese_deck_in(dir: &Path, name: &str) -> PathBuf {
 /// Holds the write lock of the presentation folder `deck` as a writer holds it, naming
 /// `program`; the lock lasts while the file is open.
 pub fn hold_lock(deck: &Path, program: &str) -> File {
-    let dir = deck.join(".slideglance");
+    let dir = deck.join(".typeslides");
     std::fs::create_dir_all(&dir).unwrap();
     let mut file = OpenOptions::new()
         .read(true)

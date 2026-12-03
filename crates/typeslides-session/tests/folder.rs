@@ -120,7 +120,7 @@ fn a_change_made_from_outside_enters_the_history_and_builds() {
 fn an_edit_to_the_deck_config_is_taken_and_builds() {
     let root = deck_copy("deck-config");
     let mut s = Session::open(&root, None).unwrap();
-    let config = root.join(".slideglance/config.json");
+    let config = root.join(".typeslides/config.json");
     for (i, text) in [
         r#"{ "imported": [] }"#,
         r#"{ "imported": ["slides/*.tsx"] }"#,
@@ -132,7 +132,7 @@ fn an_edit_to_the_deck_config_is_taken_and_builds() {
         std::fs::write(&config, text).unwrap();
         assert!(take_outside_change(&mut s), "the watch reported no change");
         assert_eq!(
-            &*s.files().read(".slideglance/config.json").unwrap(),
+            &*s.files().read(".typeslides/config.json").unwrap(),
             text.as_bytes(),
             "edit {i}"
         );
@@ -140,14 +140,14 @@ fn an_edit_to_the_deck_config_is_taken_and_builds() {
         assert_eq!(s.history().depth(), (i + 1, 0));
     }
     // The lock beside it is not a file of the deck.
-    assert!(!s.files().contains_key(".slideglance/lock"));
+    assert!(!s.files().contains_key(".typeslides/lock"));
 }
 
 #[test]
 fn an_edit_to_the_plan_file_is_taken_and_evaluates() {
     let root = deck_copy("deck-plan");
     let mut s = Session::open(&root, None).unwrap();
-    let plan = root.join(".slideglance/plan.json");
+    let plan = root.join(".typeslides/plan.json");
     std::fs::create_dir_all(plan.parent().unwrap()).unwrap();
     for (i, text) in [
         r#"{ "slides": [] }"#,
@@ -160,7 +160,7 @@ fn an_edit_to_the_plan_file_is_taken_and_evaluates() {
         std::fs::write(&plan, text).unwrap();
         assert!(take_outside_change(&mut s), "the watch reported no change");
         assert_eq!(
-            &*s.files().read(".slideglance/plan.json").unwrap(),
+            &*s.files().read(".typeslides/plan.json").unwrap(),
             text.as_bytes(),
             "edit {i}"
         );
@@ -177,7 +177,7 @@ fn an_edit_to_the_plan_file_is_taken_and_evaluates() {
 fn an_edit_to_the_glossary_file_is_taken_and_builds_nothing() {
     let root = deck_copy("deck-glossary");
     let mut s = Session::open(&root, None).unwrap();
-    let glossary = root.join(".slideglance/glossary.json");
+    let glossary = root.join(".typeslides/glossary.json");
     std::fs::create_dir_all(glossary.parent().unwrap()).unwrap();
     for (i, text) in [
         r#"{ "terms": [] }"#,
@@ -190,7 +190,7 @@ fn an_edit_to_the_glossary_file_is_taken_and_builds_nothing() {
         std::fs::write(&glossary, text).unwrap();
         assert!(take_outside_change(&mut s), "the watch reported no change");
         assert_eq!(
-            &*s.files().read(".slideglance/glossary.json").unwrap(),
+            &*s.files().read(".typeslides/glossary.json").unwrap(),
             text.as_bytes(),
             "edit {i}"
         );

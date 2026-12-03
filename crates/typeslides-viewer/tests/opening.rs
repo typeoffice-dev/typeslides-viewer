@@ -79,7 +79,7 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));
     assert_eq!(v.document_name().as_deref(), Some("quarterly"));
     // Nothing is written into the presentation folder: no lock is taken.
-    assert!(!deck.join(".slideglance").join("lock").exists());
+    assert!(!deck.join(".typeslides").join("lock").exists());
 
     let listed = v.recent().entries();
     assert_eq!(listed.len(), 1);

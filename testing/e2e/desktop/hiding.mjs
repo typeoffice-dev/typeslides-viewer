@@ -30,8 +30,8 @@ async function listRow(app, n) {
 function holdLock(deck) {
   const script = [
     "import fcntl, os, sys",
-    "os.makedirs(sys.argv[1] + '/.slideglance', exist_ok=True)",
-    "f = open(sys.argv[1] + '/.slideglance/lock', 'a+')",
+    "os.makedirs(sys.argv[1] + '/.typeslides', exist_ok=True)",
+    "f = open(sys.argv[1] + '/.typeslides/lock', 'a+')",
     "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)",
     "f.truncate(0); f.write(f'{os.getpid()}\\ne2e-writer\\n'); f.flush()",
     "print('held', flush=True)",

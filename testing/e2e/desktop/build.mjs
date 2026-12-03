@@ -40,7 +40,7 @@ const BREAK_TOO = ['geometry="ellipse" fill={{ scheme: "accent3" }}', 'geometry=
 /// holds it (`flock`, then its pid and `program` written), until it is killed; resolves once
 /// the lock is held.
 async function holdLock(deck, program) {
-  const dir = join(deck, ".slideglance");
+  const dir = join(deck, ".typeslides");
   mkdirSync(dir, { recursive: true });
   const script = `
 import fcntl, os, sys, time
@@ -267,7 +267,7 @@ export default (
           await app.waitFor({ role: "AXStaticText", contains: editing }, `「${editing}」`, 30000);
           holder.kill("SIGKILL");
           // The lock goes with the process; the file left behind names no holder.
-          writeFileSync(join(deck, ".slideglance", "lock"), "");
+          writeFileSync(join(deck, ".typeslides", "lock"), "");
           await app.waitGone({ role: "AXStaticText", contains: editing }, "the writer's name to go", 30000);
         });
       } finally {

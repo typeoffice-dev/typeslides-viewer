@@ -133,7 +133,7 @@ fn the_indicators_stand_in_the_tables_order_and_only_while_they_hold() {
 
     // Without the writer the others keep their order and its place is not left empty.
     drop(lock);
-    std::fs::write(deck.join(".slideglance/lock"), b"").unwrap();
+    std::fs::write(deck.join(".typeslides/lock"), b"").unwrap();
     until(&mut h.state_mut().viewer, |v| v.writer().is_none());
     h.run();
     assert_eq!(h.query_all_by_label(&writing).count(), 0);
