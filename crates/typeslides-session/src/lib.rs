@@ -66,7 +66,7 @@ pub use slides_snapshot::{SlidesSnapshot, SlidesSnapshotOf};
 #[cfg(not(target_arch = "wasm32"))]
 pub use slides_thread::{Opening, SlidesThread};
 use typecore_session::{DocumentFolder, SessionError};
-use typeslides_doc::{HiddenError, InkEditError, KEPT_HIDDEN_FILES};
+use typeslides_doc::{DECK_FOLDER, HiddenError, InkEditError, KEPT_HIDDEN_FILES};
 use typeslides_pptx::{InkError, ShownError};
 
 /// What a session refuses of the presentation's own changes: a slide's hidden state or ink,
@@ -111,6 +111,7 @@ impl std::error::Error for SlidesError {}
 /// which start with the app data folder's name in lower case.
 pub const PRESENTATION_FOLDER: DocumentFolder = DocumentFolder {
     document_dir: SLIDEGLANCE.document_dir,
+    earlier_dirs: DECK_FOLDER.earlier,
     kept: &KEPT_HIDDEN_FILES,
     data_folder: SLIDEGLANCE.data_folder,
 };

@@ -23,7 +23,7 @@ function written(deck) {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (!path.endsWith("/.slideglance/lock")) out.set(path, readFileSync(path).toString("base64"));
+      else if (!path.endsWith("/.typeslides/lock")) out.set(path, readFileSync(path).toString("base64"));
     }
   };
   walk(deck);
@@ -41,7 +41,7 @@ export const variantsScenarios = [
     id: "desktop/variants",
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME, "문서");
-      const config = join(deck, ".slideglance/config.json");
+      const config = join(deck, ".typeslides/config.json");
       const settings = JSON.parse(readFileSync(config, "utf8"));
       settings.variants = {
         size: [{ id: "a4", label: "A4 유인물", width: "21cm", height: "29.7cm" }],

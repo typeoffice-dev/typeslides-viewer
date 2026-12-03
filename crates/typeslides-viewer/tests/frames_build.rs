@@ -537,7 +537,7 @@ fn the_writer_is_named_while_it_holds_the_lock() {
     h.get_by_label("편집기에서 고치는 중");
     drop(lock);
     // The viewer reads the holder again when the lock file changes.
-    std::fs::write(deck.join(".slideglance/lock"), b"").unwrap();
+    std::fs::write(deck.join(".typeslides/lock"), b"").unwrap();
     until(&mut h.state_mut().viewer, |v| {
         v.presentation().is_some() && v.writer().is_none()
     });

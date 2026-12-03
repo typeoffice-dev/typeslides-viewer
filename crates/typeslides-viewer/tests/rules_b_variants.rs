@@ -25,8 +25,8 @@ const CONFIG: &str = r#"{
 fn opened(name: &str) -> Viewer {
     let dir = scratch(name);
     let deck: PathBuf = deck_in(&dir, "분기 보고");
-    std::fs::create_dir_all(deck.join(".slideglance")).unwrap();
-    std::fs::write(deck.join(".slideglance/config.json"), CONFIG).unwrap();
+    std::fs::create_dir_all(deck.join(".typeslides")).unwrap();
+    std::fs::write(deck.join(".typeslides/config.json"), CONFIG).unwrap();
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
     support::opened(&mut v);
