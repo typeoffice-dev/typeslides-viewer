@@ -596,7 +596,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       const evidence = join(ctx.evidence, "morph");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
-      const fonts = { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts };
+      const fonts = { ...process.env, TYPECORE_FONTS: ctx.lane.fonts };
       // The frames of each morph at every half second of its 6 s, drawn from the deck the show plays.
       const MORPH_TIMES = Array.from({ length: 11 }, (_, i) => 500 + i * 500);
       execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1",

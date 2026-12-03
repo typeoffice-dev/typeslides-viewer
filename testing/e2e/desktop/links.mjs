@@ -140,7 +140,7 @@ export const linkScenarios = [
         const decks = ctx.folder("link-decks");
         const frame = ctx.copy(ctx.decks.frame, DECK_NAME);
         const pptx = join(decks, `${DECK_NAME}.pptx`);
-        execFileSync(ctx.sg, ["export", frame, pptx], { env: { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
+        execFileSync(ctx.sg, ["export", frame, pptx], { env: { ...process.env, TYPECORE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
         execFileSync("python3", ["-I", join(HERE, "link_decks.py"), pptx, decks], { stdio: "pipe" });
         // The presentations the linked decks name: the frame deck itself, and bytes no package
         // holds.

@@ -15,11 +15,12 @@ use typecore_panels::comments::{FLASH_SECONDS, Note, Thread};
 use typeslides_model::schema::p;
 use typeslides_panels::element_key;
 
-/// The app font set the tests measure text in (`SLIDEGLANCE_FONTS`).
+/// The app font set the tests measure text in (`TYPECORE_FONTS`).
 fn app_fonts() -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+    let dir = typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set");
+        .expect("TYPECORE_FONTS names the app font set");
     Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads"))
 }
 

@@ -7,7 +7,7 @@ what the window publishes (names, roles, values, enabled states) and compares wh
 with the editor mockup's frame for that state, and records its timing.
 
 ```sh
-SLIDEGLANCE_FONTS=<app font set> testing/e2e/run.sh \
+TYPECORE_FONTS=<app font set> testing/e2e/run.sh \
   --mockup <editor>/docs/design/ui-mockup.html [--mockup <another ui-mockup.html> ...] \
   --plan <builder>/.plans/04-viewer/plan.md
 ```
@@ -64,7 +64,7 @@ The lane answers to a list generated from where each item is defined:
 
 - every row of the command table, on each app that has it (`commands.json`, which
   `crates/typeslides-viewer/tests/e2e_features.rs` writes from the table with
-  `SLIDEGLANCE_E2E_WRITE=1` and otherwise holds equal to it);
+  `TYPESLIDES_E2E_WRITE=1` and otherwise holds equal to it);
 - every frame of the mockup's 「뷰어」 and 「뷰어 웹」 groups (`mockup-frames.json`, which the
   lane reads from the mockup pages and fails on when it differs; `--write-frames` writes it);
 - every state viewer.md names under 「상태와 문구」, read from the builder checkout.
@@ -234,7 +234,7 @@ from where the driver last logged it), and the frontmost application (only the v
 the driver activated, or the one frontmost when the run began). Either stops the run with
 SIGTERM, which closes the apps it launched, and the wait starts again. The driver logs every
 key it posts and every app it activates, with the time and the pointer, to the file
-`SLIDEGLANCE_E2E_EVENTS` names; the watcher sets it.
+`TYPESLIDES_E2E_EVENTS` names; the watcher sets it.
 
 ```sh
 testing/e2e/desktop/watch.sh <events file> <log> -- --mockup <ui-mockup.html> --plan <plan.md>

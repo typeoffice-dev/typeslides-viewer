@@ -124,7 +124,7 @@ function homeWithMirror(ctx, name, url) {
 
 /// Starts the viewer on the Japanese deck over the shipped fonts, with `home`.
 async function opened(ctx, home, deck, shipped) {
-  const app = await start(ctx, { home, args: [deck], env: { SLIDEGLANCE_FONTS: shipped } });
+  const app = await start(ctx, { home, args: [deck], env: { TYPECORE_FONTS: shipped } });
   await app.until("the presentation's slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
   return app;
 }

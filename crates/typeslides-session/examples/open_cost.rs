@@ -4,7 +4,7 @@
 //! times a session views `deck.pptx`, which reads the package, imports it and builds every slide,
 //! the way a window's session thread does it. Prints each round's time, the session's work
 //! counters of the last, the size of the process before and after the rounds (the resident
-//! size, in MB) and the median time. Text is measured in the app font set in `$SLIDEGLANCE_FONTS`
+//! size, in MB) and the median time. Text is measured in the app font set in `$TYPECORE_FONTS`
 //! when set.
 
 use std::path::PathBuf;
@@ -40,7 +40,8 @@ fn main() -> ExitCode {
         eprintln!("open_cost: {rounds} is not a count");
         return ExitCode::from(2);
     };
-    let fonts = std::env::var_os("SLIDEGLANCE_FONTS")
+    let fonts = typecore_font::env::FONTS
+        .get()
         .and_then(|dir| AppFonts::new(DirectorySource::new(PathBuf::from(dir))).ok())
         .map(Arc::new);
     println!("resident before: {:.0} MB", resident_mb());

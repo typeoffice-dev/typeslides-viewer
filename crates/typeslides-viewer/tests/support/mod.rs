@@ -241,9 +241,7 @@ pub fn installed_in(dir: &Path) -> (PathBuf, Arc<InstalledFonts>) {
 
 /// The app font set reading `installed` between the deck's faces and its own.
 pub fn fonts_with(installed: Arc<InstalledFonts>) -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
-        .map(PathBuf::from)
-        .unwrap();
+    let dir = typecore_font::env::FONTS.get().map(PathBuf::from).unwrap();
     Arc::new(
         AppFonts::new(DirectorySource::new(dir))
             .unwrap()
@@ -273,15 +271,16 @@ pub fn builder_checkout() -> PathBuf {
         .to_path_buf()
 }
 
-/// The app font set's folder, `$SLIDEGLANCE_FONTS`.
+/// The app font set's folder, `$TYPECORE_FONTS`.
 pub fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS")
+    typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
+        .expect("TYPECORE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
 }
 
 /// The app font set as a packaged app reads it, in `dir`: the essential groups linked from
-/// `$SLIDEGLANCE_FONTS` as the app's own folder, and an empty folder for the groups fetched.
+/// `$TYPECORE_FONTS` as the app's own folder, and an empty folder for the groups fetched.
 pub fn shipped_store(dir: &Path) -> FontStore {
     shipped_store_fetching(dir, &dir.join("fetched"))
 }

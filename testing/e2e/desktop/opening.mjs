@@ -67,7 +67,7 @@ export function seedMockupRecents(ctx, home, copies) {
 /// `ms`: the pid, whether its window opened and when, if ever, it was in front.
 async function launchWatched(ctx, activate, ms = 3000) {
   const home = ctx.folder("home-launch");
-  const args = [ctx.lane.app, ...(activate ? ["--activate"] : []), "--env", `HOME=${home}`, "--env", `SLIDEGLANCE_FONTS=${ctx.lane.fonts}`];
+  const args = [ctx.lane.app, ...(activate ? ["--activate"] : []), "--env", `HOME=${home}`, "--env", `TYPECORE_FONTS=${ctx.lane.fonts}`];
   const pid = Number(execFileSync(ctx.lane.launcher, args, { encoding: "utf8" }).trim());
   ctx.lane.started.add(pid);
   const ask = (req) => JSON.parse(execFileSync(ctx.lane.driver, [String(pid)], { input: `${JSON.stringify(req)}\n`, encoding: "utf8" }));

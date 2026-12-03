@@ -23,7 +23,7 @@ if [[ ${1:-} == --limit ]]; then LIMIT=$2; shift 2; fi
 [[ ${1:-} == -- ]] && shift
 PROBE=$(mktemp -d "${TMPDIR:-/tmp}/sg-watch.XXXXXX")/probe
 swiftc -O "$HERE/probe.swift" -o "$PROBE"
-export SLIDEGLANCE_E2E_EVENTS=$EVENTS
+export TYPESLIDES_E2E_EVENTS=$EVENTS
 idle() { ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'; }
 say() { print -r -- "$(date '+%H:%M:%S') $*" >> "$LOG"; }
 deadline=$(( $(date +%s) + LIMIT * 3600 ))

@@ -19,9 +19,10 @@ use typeslides_registry::kinds::SLIDE;
 use typeslides_session::SlidesSession;
 
 fn font_dir() -> PathBuf {
-    std::env::var_os("SLIDEGLANCE_FONTS")
+    typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
+        .expect("TYPECORE_FONTS names the app font set; run TypeCORE's scripts/fetch-fonts.py")
 }
 
 /// The canvas's test deck set in Calibri (Carlito in the app set) instead of its own face,

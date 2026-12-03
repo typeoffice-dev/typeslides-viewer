@@ -1,7 +1,7 @@
 // Checks the accessibility driver's input guard: for an app that is not in front, no pointer,
 // click, button, drag, path or scroll event leaves the driver, and the request fails saying why;
 // a gesture refused after its press posts only the release of that press.
-// The driver runs in its dry mode (SLIDEGLANCE_E2E_DRY), which never posts: an event the guard
+// The driver runs in its dry mode (TYPESLIDES_E2E_DRY), which never posts: an event the guard
 // let through would only be written as a "would post" line, so the test cannot reach the screen.
 // Run with `node --test testing/e2e/desktop/input-guard.test.mjs` (it compiles the driver).
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ async function ask(pid, requests, env = {}) {
     const binary = join(dir, "ax-driver");
     execFileSync("swiftc", ["-O", join(HERE, "ax-driver.swift"), "-o", binary]);
     const child = spawn(binary, [String(pid)], {
-      env: { ...process.env, SLIDEGLANCE_E2E_DRY: "1", ...env },
+      env: { ...process.env, TYPESLIDES_E2E_DRY: "1", ...env },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "";
@@ -70,7 +70,7 @@ test("a drag refused after its press lets the button go at the last point and po
     const { answers, stderr } = await ask(
       absent.pid,
       [{ op: "drag", x: 400, y: 300, x2: 500, y2: 400, steps: 4 }],
-      { SLIDEGLANCE_E2E_DRY_FRONT: "3" },
+      { TYPESLIDES_E2E_DRY_FRONT: "3" },
     );
     assert.equal(answers[0].ok, false);
     assert.match(answers[0].error ?? "", /lost the front/);
@@ -90,7 +90,7 @@ test("a Dock overlay over the point is waited out, posting nothing meanwhile, th
     const { answers, stderr } = await ask(
       absent.pid,
       [{ op: "pointer", x: 400, y: 300, click: true }],
-      { SLIDEGLANCE_E2E_DRY_FRONT: "1000", SLIDEGLANCE_E2E_DRY_OVERLAY: "3" },
+      { TYPESLIDES_E2E_DRY_FRONT: "1000", TYPESLIDES_E2E_DRY_OVERLAY: "3" },
     );
     assert.equal(answers[0].ok, true, answers[0].error);
     assert.ok(answers[0].waited >= 0.5 && answers[0].waited < 2, `waited ${answers[0].waited}`);
@@ -109,7 +109,7 @@ test("a Dock overlay still over the point after 30 s refuses the event, posts no
     const { answers, stderr } = await ask(
       absent.pid,
       [{ op: "pointer", x: 400, y: 300, click: true }],
-      { SLIDEGLANCE_E2E_DRY_FRONT: "1000", SLIDEGLANCE_E2E_DRY_OVERLAY: "1000" },
+      { TYPESLIDES_E2E_DRY_FRONT: "1000", TYPESLIDES_E2E_DRY_OVERLAY: "1000" },
     );
     assert.equal(answers[0].ok, false);
     assert.match(answers[0].error ?? "", /is Dock's, not the app under test's/);

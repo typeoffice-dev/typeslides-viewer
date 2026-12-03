@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // quarterly deck exported by the builder's CLI.
 const decks = mkdtempSync(join(tmpdir(), "show-media-"));
 execFileSync(args.sg, ["export", args.quarterly, join(decks, "quarterly.pptx")], {
-  env: { ...process.env, SLIDEGLANCE_FONTS: args.fonts },
+  env: { ...process.env, TYPECORE_FONTS: args.fonts },
   stdio: "pipe",
 });
 execFileSync("python3", ["-I", join(HERE, "../e2e/desktop/media_decks.py"), join(decks, "quarterly.pptx"), decks], {

@@ -5,7 +5,7 @@
 //! the show's position, the first frame of each press back, and what the played cache
 //! rasterised and composed.
 //!
-//!   SLIDEGLANCE_FONTS=<app font set> cargo run --release -p typeslides-viewer \
+//!   TYPECORE_FONTS=<app font set> cargo run --release -p typeslides-viewer \
 //!     --example show_frames -- <deck.pptx> [--ppp 2] [--presses 12] [--every 1600] [--back 0]
 
 use std::collections::BTreeMap;
@@ -46,7 +46,7 @@ fn spread(mut xs: Vec<f64>) -> String {
 
 fn main() {
     let deck = PathBuf::from(std::env::args().nth(1).expect("a PPTX file"));
-    let fonts = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS");
+    let fonts = typecore_font::env::FONTS.get().expect("TYPECORE_FONTS");
     let fonts = Arc::new(AppFonts::new(DirectorySource::new(PathBuf::from(fonts))).expect("fonts"));
     let session =
         Session::view_pptx(PackageOrigin::File(deck), &READ_LIMITS, Some(fonts)).expect("deck");

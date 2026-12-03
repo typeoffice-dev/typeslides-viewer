@@ -9,7 +9,7 @@
 //! counters around the first add, the median of each kind (and of the snapshot a session thread
 //! hands the window after an add) and, for `background`, the time the writes took after the
 //! last call. Text is measured in the app font set in
-//! `$SLIDEGLANCE_FONTS` when set.
+//! `$TYPECORE_FONTS` when set.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,7 +63,8 @@ fn main() -> ExitCode {
         eprintln!("ink_edit_cost: {deck}: {e}");
         return ExitCode::FAILURE;
     }
-    let fonts = std::env::var_os("SLIDEGLANCE_FONTS")
+    let fonts = typecore_font::env::FONTS
+        .get()
         .and_then(|dir| AppFonts::new(DirectorySource::new(PathBuf::from(dir))).ok())
         .map(Arc::new);
     let opened = Instant::now();

@@ -198,7 +198,7 @@ export class App {
       mkdirSync(data, { recursive: true });
       writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "light" }));
     }
-    const environment = { HOME: home, SLIDEGLANCE_FONTS: lane.fonts, ...env };
+    const environment = { HOME: home, TYPECORE_FONTS: lane.fonts, ...env };
     const before = lane.front();
     const launchArgs = [lane.app];
     for (const [k, v] of Object.entries(environment)) launchArgs.push("--env", `${k}=${v}`);

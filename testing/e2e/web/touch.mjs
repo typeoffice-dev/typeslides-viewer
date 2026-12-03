@@ -106,7 +106,7 @@ function exported(ctx, kept, folder, name) {
   if (!ctx.sg) throw new Error(ctx.sgMissing);
   const out = join(ctx.folder(`${kept}-deck`), name);
   execFileSync(ctx.sg, ["export", folder, out], {
-    env: { ...process.env, SLIDEGLANCE_FONTS: ctx.fonts },
+    env: { ...process.env, TYPECORE_FONTS: ctx.fonts },
     stdio: "pipe",
   });
   ctx[kept] = out;

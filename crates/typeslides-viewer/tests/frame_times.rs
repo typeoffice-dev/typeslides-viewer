@@ -6,7 +6,7 @@
 //! Run in a release build, where the numbers mean something:
 //!
 //! ```sh
-//! SLIDEGLANCE_FONTS=<app font set> cargo nextest run --release -p typeslides-viewer \
+//! TYPECORE_FONTS=<app font set> cargo nextest run --release -p typeslides-viewer \
 //!   --test frame_times --run-ignored only --no-capture
 //! ```
 #![cfg(not(target_arch = "wasm32"))]

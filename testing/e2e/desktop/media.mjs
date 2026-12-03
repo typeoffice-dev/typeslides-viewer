@@ -123,7 +123,7 @@ export function mediaDecks(ctx) {
   const pptx = join(decks, "quarterly.pptx");
   // The desktop lane carries the font set in its lane, the web lane in the scenario's context.
   const fonts = ctx.lane?.fonts ?? ctx.fonts;
-  execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, SLIDEGLANCE_FONTS: fonts }, stdio: "pipe" });
+  execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, TYPECORE_FONTS: fonts }, stdio: "pipe" });
   execFileSync("python3", ["-I", join(HERE, "media_decks.py"), pptx, decks], { stdio: "pipe" });
   ctx.mediaDecks = decks;
   return decks;

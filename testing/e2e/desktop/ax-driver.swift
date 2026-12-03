@@ -14,7 +14,7 @@
 // to standard error with its length ("waited ..."). A wait past 10 s also writes, once, every
 // window on screen (owner, layer, bounds) and the system's secure input lines ("overlay ...").
 // With
-// SLIDEGLANCE_E2E_DRY set nothing is posted at all: each event that would go out is written to
+// TYPESLIDES_E2E_DRY set nothing is posted at all: each event that would go out is written to
 // standard error as "would post ...".
 //
 // Requests ({"op": ..., ...}):
@@ -207,11 +207,11 @@ func windowNumbers() -> [[String: Any]] {
     }
 }
 
-/// When SLIDEGLANCE_E2E_EVENTS names a file, every input this driver gives the session (a key it
+/// When TYPESLIDES_E2E_EVENTS names a file, every input this driver gives the session (a key it
 /// posts, an app it activates) is appended to it as one line: the time in seconds since the
 /// epoch, the request, the pid it went to and where the pointer stood. The lane's watcher
 /// (watch.sh) reads it to tell the lane's own input from a person's.
-let eventLog = ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_EVENTS"]
+let eventLog = ProcessInfo.processInfo.environment["TYPESLIDES_E2E_EVENTS"]
 
 func logEvent(_ what: String, to target: pid_t) {
     guard let path = eventLog, !path.isEmpty else { return }
@@ -229,9 +229,9 @@ func logEvent(_ what: String, to target: pid_t) {
     }
 }
 
-/// When SLIDEGLANCE_E2E_DRY is set, the driver posts nothing and warps nothing: each event it
+/// When TYPESLIDES_E2E_DRY is set, the driver posts nothing and warps nothing: each event it
 /// would give is written to standard error as one "would post <what> at <x>,<y>" line.
-let dryRun = ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY"] != nil
+let dryRun = ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY"] != nil
 
 /// The app names the request lets hold the front (a player the show starts for a sound), from
 /// its `allow`: the front check only, never the window at the point.
@@ -240,10 +240,10 @@ var allowedFronts: [String] = []
 /// Why the request stopped without posting, when it did.
 var refused: String?
 
-/// In dry mode, SLIDEGLANCE_E2E_DRY_FRONT=<n> lets the first `n` checks find the app in front
+/// In dry mode, TYPESLIDES_E2E_DRY_FRONT=<n> lets the first `n` checks find the app in front
 /// with its window under the point and refuses every later one: the app losing the front in the
 /// middle of a gesture, as the lane test of the release needs it.
-var dryFrontChecks = dryRun ? Int(ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY_FRONT"] ?? "") : nil
+var dryFrontChecks = dryRun ? Int(ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY_FRONT"] ?? "") : nil
 
 /// The button a posted press holds down and the point of the last event posted, while it is
 /// down: what a refusal in the middle of a gesture lets go of.
@@ -253,10 +253,10 @@ func dryLine(_ what: String, at: CGPoint) {
     FileHandle.standardError.write("would post \(what) at \(at.x),\(at.y)\n".data(using: .utf8)!)
 }
 
-/// In dry mode, SLIDEGLANCE_E2E_DRY_OVERLAY=<n> stands a window list in for the system's: the
+/// In dry mode, TYPESLIDES_E2E_DRY_OVERLAY=<n> stands a window list in for the system's: the
 /// first `n` reads find the Dock's overlay (owner Dock, layer 20) over the whole screen, the later
-/// ones the app's own window under every point. The front checks are SLIDEGLANCE_E2E_DRY_FRONT's.
-var dryOverlayReads = dryRun ? Int(ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_DRY_OVERLAY"] ?? "") : nil
+/// ones the app's own window under every point. The front checks are TYPESLIDES_E2E_DRY_FRONT's.
+var dryOverlayReads = dryRun ? Int(ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY_OVERLAY"] ?? "") : nil
 
 /// How long a Dock overlay over a point is waited for, how often the window list is read again
 /// meanwhile, and how long a wait runs before the screen it waits on is written out.

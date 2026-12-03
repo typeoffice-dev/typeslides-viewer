@@ -3,7 +3,7 @@
 //! recent presentations, kept in the app data folder the editor shares. A presentation folder
 //! is shown as its writer changes it on disk, without taking the write lock, so whoever writes
 //! it keeps writing it; a PPTX file is imported in memory, read-only. The app font set is the
-//! directory `$SLIDEGLANCE_FONTS` names, else the one packaged with the app, and the fonts
+//! directory `$TYPECORE_FONTS` names, else the one packaged with the app, and the fonts
 //! installed on the machine are read between the deck's and the set's ([`fonts`]); without the
 //! set the slides are drawn with the installed fonts alone.
 //! 「PDF로 내보내기」 opens the viewer's dialog, which starts at the presentation's name and
@@ -57,7 +57,7 @@ fn main() -> RunResult {
     let _log = desktop::app_log();
     let exe = std::env::current_exe().ok();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let font_dir = app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref());
+    let font_dir = app_font_dir(typecore_font::env::FONTS.get(), exe.as_deref());
     let store = font_store(&VIEWER, font_dir);
     let (viewer, fonts) = desktop::viewer(paths.is_empty(), store.clone());
     let places = desktop::places(&viewer);

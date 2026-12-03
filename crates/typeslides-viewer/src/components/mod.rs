@@ -44,12 +44,13 @@ use std::sync::Arc;
 #[cfg(test)]
 use typecore_font::{AppFonts, DirectorySource};
 
-/// The app font set the crate's own kittests measure with, from `$SLIDEGLANCE_FONTS`.
+/// The app font set the crate's own kittests measure with, from `$TYPECORE_FONTS`.
 #[cfg(test)]
 pub(crate) fn test_app_fonts() -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+    let dir = typecore_font::env::FONTS
+        .get()
         .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set");
+        .expect("TYPECORE_FONTS names the app font set");
     Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads"))
 }
 

@@ -26,10 +26,10 @@ export function desktopLane({ binary, scratch, fonts, identity = VIEWER }) {
   execFileSync("swiftc", ["-O", join(HERE, "handlers.swift"), "-o", handlers]);
   // The system lets a virtual display be made only by a binary it has seen make one: a rebuilt
   // binary, even byte-identical, hangs in CGVirtualDisplay's initialiser. So the helper is built
-  // once into a cache that outlives the lane and kept (SLIDEGLANCE_E2E_VIRTUAL_DISPLAY names
+  // once into a cache that outlives the lane and kept (TYPESLIDES_E2E_VIRTUAL_DISPLAY names
   // another one).
   const virtualDisplay =
-    process.env.SLIDEGLANCE_E2E_VIRTUAL_DISPLAY ??
+    process.env.TYPESLIDES_E2E_VIRTUAL_DISPLAY ??
     join(homedir(), "Library", "Caches", "dev.slideglance.e2e", "virtual-display");
   if (!existsSync(virtualDisplay)) {
     mkdirSync(dirname(virtualDisplay), { recursive: true });
