@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The sibling repositories are private; the token reads them.
-      - run: git config --global url."https://x-access-token:${{ secrets.TYPEOFFICE_READ_TOKEN }}@github.com/SlideGlance/".insteadOf "https://github.com/SlideGlance/"
+      - run: git config --global url."https://x-access-token:${{ secrets.TYPEOFFICE_READ_TOKEN }}@github.com/typeoffice-dev/".insteadOf "https://github.com/typeoffice-dev/"
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@nextest
       # The canvas and viewer tests measure text with the app font set, fetched from the builder
@@ -23,7 +23,7 @@ jobs:
       - run: |
           rev=$(grep -m1 -o 'slideglance-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
           git init -q "$RUNNER_TEMP/builder"
-          git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/SlideGlance/slideglance-builder "$rev"
+          git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/typeoffice-dev/typeslides-builder "$rev"
           git -C "$RUNNER_TEMP/builder" checkout -q FETCH_HEAD
           python3 "$RUNNER_TEMP/builder/scripts/fetch-fonts.py" --dest "$RUNNER_TEMP/fonts"
           echo "TYPECORE_FONTS=$RUNNER_TEMP/fonts" >> "$GITHUB_ENV"
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: git config --global url."https://x-access-token:${{ secrets.TYPEOFFICE_READ_TOKEN }}@github.com/SlideGlance/".insteadOf "https://github.com/SlideGlance/"
+      - run: git config --global url."https://x-access-token:${{ secrets.TYPEOFFICE_READ_TOKEN }}@github.com/typeoffice-dev/".insteadOf "https://github.com/typeoffice-dev/"
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo check --target wasm32-unknown-unknown --workspace
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: git config --global url."https://x-access-token:${{ secrets.TYPEOFFICE_READ_TOKEN }}@github.com/SlideGlance/".insteadOf "https://github.com/SlideGlance/"
+      - run: git config --global url."https://x-access-token:${{ secrets.TYPEOFFICE_READ_TOKEN }}@github.com/typeoffice-dev/".insteadOf "https://github.com/typeoffice-dev/"
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v7
         with:
@@ -71,7 +71,7 @@ jobs:
           if [ -z "$chrome" ]; then echo "no Chrome on this runner: first paint not run"; exit 0; fi
           rev=$(grep -m1 -o 'slideglance-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
           git init -q "$RUNNER_TEMP/builder"
-          git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/SlideGlance/slideglance-builder "$rev"
+          git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/typeoffice-dev/typeslides-builder "$rev"
           git -C "$RUNNER_TEMP/builder" checkout -q FETCH_HEAD
           python3 "$RUNNER_TEMP/builder/scripts/fetch-fonts.py" --dest "$RUNNER_TEMP/fonts"
           node testing/web-first-paint/measure.mjs --dist "$RUNNER_TEMP/web" --fonts "$RUNNER_TEMP/fonts" \
