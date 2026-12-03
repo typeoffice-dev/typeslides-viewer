@@ -312,7 +312,7 @@ pub const APP_NAME: &str = "TypeSlides Viewer";
 /// with transparent rounded corners (the 1024 px image of `apps/desktop/packaging/AppIcon.icns`).
 pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/slideglance-icon.png");
 /// The address of the app's source repository.
-pub const REPOSITORY: &str = "https://github.com/SlideGlance/slideglance-viewer";
+pub const REPOSITORY: &str = "https://github.com/typeoffice-dev/typeslides-viewer";
 
 /// The viewer's identity: the product's ([`TYPESLIDES`]) under the viewer's name and bundle
 /// identifier, as its bundle's `Info.plist` names it.

@@ -200,7 +200,7 @@ mod tests {
         assert!(commands.iter().any(|c| matches!(
             c,
             OutputCommand::OpenUrl(open)
-                if open.url == "https://github.com/SlideGlance/slideglance-viewer" && open.new_tab
+                if open.url == "https://github.com/typeoffice-dev/typeslides-viewer" && open.new_tab
         )));
     }
 }
