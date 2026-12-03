@@ -1,4 +1,4 @@
-//! The SlideGlance viewer in the browser: a canvas filling the page, with the viewer in it.
+//! The TypeSlides viewer in the browser: a canvas filling the page, with the viewer in it.
 //!
 //! 「Open」 (the page bar's button, ⌘O and the viewer's own 「열기」, all through the command
 //! table) opens a menu of the browser's two pickers, one for a presentation folder and one for a

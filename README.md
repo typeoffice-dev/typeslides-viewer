@@ -1,4 +1,4 @@
-# SlideGlance Viewer
+# TypeSlides Viewer
 
 The deck session (the one owner of an open deck), the canvas that draws a slide on screen in view
 mode and in edit mode (no UI around it), and the viewer: the canvas in view mode, wrapped in the
@@ -30,7 +30,7 @@ times the first deck in headless Chrome.
 scripts/bundle-macos.sh --out <folder> --fonts <app font set> [--native] [--zip]
 ```
 
-writes `<folder>/SlideGlance Viewer.app`: the universal release binary (`--native` builds for this
+writes `<folder>/TypeSlides Viewer.app`: the universal release binary (`--native` builds for this
 machine only), the `Info.plist` of `apps/desktop/packaging` (the bundle name the app menu reads,
 document types for folders and PowerPoint files so the Finder's 「다음으로 열기」 reaches the app, one
 running app for all windows), the icon made from the logo, and the essential font groups with the

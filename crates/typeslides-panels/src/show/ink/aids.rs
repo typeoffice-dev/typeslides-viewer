@@ -1,4 +1,4 @@
-//! The pen's aids, SlideGlance's own and not PowerPoint's (viewer.md 「펜 보조 기능」): a line
+//! The pen's aids, TypeSlides's own and not PowerPoint's (viewer.md 「펜 보조 기능」): a line
 //! held straight and snapped to 45° steps, a stroke held still at its end made straight when it
 //! nearly is, every stroke smoothed once, a highlighter stroke over words laid on their lines,
 //! and the part of a stroke an eraser touches taken out (the segment eraser's is in

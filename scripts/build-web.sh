@@ -16,7 +16,7 @@
 #    relative "./env.js" so the page needs no import map; into index.html go the text it shows
 #    before the viewer runs (scripts/page-text.py: the viewer's `viewer-web-loading-*` and
 #    `viewer-web-startup-*` resources in every language), the module's size, which its
-#    loading bar divides the downloaded bytes by when they come compressed, and the SlideGlance
+#    loading bar divides the downloaded bytes by when they come compressed, and the TypeSlides
 #    mark it assembles (typecore-look's assets/slideglance-mark.svg);
 # 5. `<module>.br` and `<module>.gz` beside the module, which scripts/serve-web.py hands to a
 #    browser that accepts them;

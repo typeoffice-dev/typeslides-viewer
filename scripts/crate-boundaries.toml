@@ -1,4 +1,4 @@
-# Where each SlideGlance crate this repository holds or names goes when TypeCORE is cut out
+# Where each TypeSlides crate this repository holds or names goes when TypeCORE is cut out
 # (TypeCORE's scripts/crate-boundaries.py checks it). A neutral crate depends on
 # neutral crates only; a pending crate is TypeCORE's once the product crates its row lists are
 # cut from it.
