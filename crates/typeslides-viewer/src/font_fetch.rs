@@ -5,7 +5,7 @@
 use typecore_app::font_fetch;
 
 /// How the desktop's font requests name the viewer.
-pub const FONT_USER_AGENT: &str = concat!("SlideGlance-Viewer/", env!("CARGO_PKG_VERSION"));
+pub const FONT_USER_AGENT: &str = concat!("TypeSlides-Viewer/", env!("CARGO_PKG_VERSION"));
 
 /// The viewer's font fetching, which carries what follows a fetch as the identifier of the
 /// command to run ([`After::id`]).

@@ -30,7 +30,7 @@ export function desktopLane({ binary, scratch, fonts, identity = VIEWER }) {
   // another one).
   const virtualDisplay =
     process.env.TYPESLIDES_E2E_VIRTUAL_DISPLAY ??
-    join(homedir(), "Library", "Caches", "dev.slideglance.e2e", "virtual-display");
+    join(homedir(), "Library", "Caches", "dev.typeoffice.typeslides.e2e", "virtual-display");
   if (!existsSync(virtualDisplay)) {
     mkdirSync(dirname(virtualDisplay), { recursive: true });
     execFileSync("clang", ["-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "CoreGraphics", join(HERE, "virtual-display.m"), "-o", virtualDisplay]);

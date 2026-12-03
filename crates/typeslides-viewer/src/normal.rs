@@ -1,6 +1,6 @@
 //! The presentation's part of `normal`.
 
-use crate::EDITOR_PROGRAM;
+use crate::EDITOR_PROGRAMS;
 use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
     TOOLBAR_PHONE_WIDE, left_out_of_menus, pinned, shortcut_text,
@@ -491,7 +491,7 @@ impl Viewer {
                 let text = self
                     .app
                     .l10n()
-                    .message(&writer_message(writer, EDITOR_PROGRAM));
+                    .message(&writer_message(writer, EDITOR_PROGRAMS));
                 ui.add(
                     self.indicator(StatusSegment::indicator(self.app.look(), Icon::Edit, text))
                         .state(StatusState::Accent),

@@ -194,9 +194,9 @@ export function pageScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
           await web.pickFolder(deck);
-          const reading = await web.waitMark("slideglance-reading");
+          const reading = await web.waitMark("typeslides-reading");
           await web.shot(join(ctx.evidence, "web-reading.png")).catch(() => undefined);
-          const drawn = await web.waitMark("slideglance-deck-drawn");
+          const drawn = await web.waitMark("typeslides-deck-drawn");
           ctx.rec.notes.push(`reading drawn at ${Math.round(reading)} ms, the deck at ${Math.round(drawn)} ms`);
           check(reading < drawn, "the deck was drawn before the reading state");
         });
@@ -299,7 +299,7 @@ export function pageScenarios() {
           });
         });
         // 「어둡게 모드 끄기」 stored on holds the light theme under the browser's dark scheme.
-        const storage = { "SlideGlance/settings.json": JSON.stringify({ schema: 1, appearance: "light" }) };
+        const storage = { "TypeSlides/settings.json": JSON.stringify({ schema: 1, appearance: "light" }) };
         await usingPage(await WebPage.open(ctx, { storage, device: { colorScheme: "dark" } }), async (web) => {
           await web.page.evaluate(SETTLED);
           await sleep(500);
@@ -307,7 +307,7 @@ export function pageScenarios() {
           ctx.rec.notes.push(`with 「어둡게 모드 끄기」 stored under the dark scheme the page's middle is ${body.map(Math.round)}`);
           check(Math.min(...body) > 180, "the page did not read 「어둡게 모드 끄기」 from the browser's storage");
           const keys = await web.page.evaluate(() => Object.keys(localStorage));
-          check(keys.every((k) => k.startsWith("SlideGlance/")), `the page keeps ${JSON.stringify(keys)}`);
+          check(keys.every((k) => k.startsWith("TypeSlides/")), `the page keeps ${JSON.stringify(keys)}`);
         });
       },
     },

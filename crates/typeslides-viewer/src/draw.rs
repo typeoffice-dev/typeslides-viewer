@@ -340,7 +340,7 @@ impl Viewer {
             self.slides.drawing.ink.tools.ink.cancel();
             let response = ui.interact(
                 space,
-                egui::Id::unique("slideglance-draw-pan"),
+                egui::Id::unique("typeslides-draw-pan"),
                 Sense::drag(),
             );
             if response.dragged() {

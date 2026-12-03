@@ -85,7 +85,7 @@ export const drawWebScenarios = [
       await usingPage(web, async (web) => {
         const page = web.page;
         await web.pickFile(ctx.copy(ctx.decks.featurePptx, `${DECK_NAME}.pptx`));
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-faces-settled");
         await web.press("Home");
         await sleep(1500);
         const take = async (name) => readPng((await web.shot(join(ctx.evidence, `web-draw-${name}.png`))).file);

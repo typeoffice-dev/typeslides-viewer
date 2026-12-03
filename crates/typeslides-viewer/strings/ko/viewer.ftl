@@ -1,6 +1,6 @@
 # The viewer's window, views, navigation and the messages the apps around it show.
 
-viewer-window-title = SlideGlance Viewer
+viewer-window-title = TypeSlides Viewer
 
 ## Navigation and zoom
 viewer-slide-hidden = { $number } (숨김)

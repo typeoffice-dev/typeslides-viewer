@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // the web page ships; the test page's script imports them through the same rewrite
 // scripts/build-web.sh makes.
 const envScript = readFileSync(join(here, "../../apps/web/env.js"), "utf8");
-const ENV_PATH = "/__slideglance_env.js";
+const ENV_PATH = "/__typeslides_env.js";
 const require = createRequire(join(here, "../e2e/package.json"));
 const { chromium } = require("playwright-core");
 

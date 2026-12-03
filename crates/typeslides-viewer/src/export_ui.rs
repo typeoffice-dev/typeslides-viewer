@@ -225,7 +225,7 @@ fn export_dialog_body(
         None => l10n.text(VIEWER_PDF_LOCATION_CHOOSE),
     };
     let mut choose = false;
-    egui::Grid::new("slideglance-viewer-export-fields")
+    egui::Grid::new("typeslides-viewer-export-fields")
         .num_columns(2)
         .show(ui, |ui| {
             ui.add(Label::new(l10n.text(VIEWER_PDF_FILE_NAME)).tone(Tone::Secondary));

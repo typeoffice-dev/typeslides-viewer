@@ -36,7 +36,7 @@ const ERROR_SHAPES: [&str; 6] = [
 ];
 
 /// Executable names a usage line states; a name of this kind is not a code name.
-const EXECUTABLES: [&str; 1] = ["slideglance-viewer"];
+const EXECUTABLES: [&str; 1] = ["typeslides-viewer"];
 
 /// What `text`, shown in `language`, breaks. `ignore` lists the values of the variables that
 /// carry something a user wrote (a file name, a folder name): those are document content and
@@ -79,7 +79,11 @@ pub fn violations(language: Language, text: &str, ignore: &[&str]) -> Vec<String
             if text.contains(['\u{201c}', '\u{201d}', '\u{2018}', '\u{2019}']) {
                 add("curly quotes in Korean (names go in 「」)");
             }
-            if text.contains("슬라이드글랜스") || text.contains("SlideGlance 뷰어") {
+            if text.contains("슬라이드글랜스")
+                || text.contains("SlideGlance 뷰어")
+                || text.contains("타입슬라이드")
+                || text.contains("TypeSlides 뷰어")
+            {
                 add("the app name is not translated");
             }
         }

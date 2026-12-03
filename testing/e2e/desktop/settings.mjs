@@ -13,7 +13,7 @@ export const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
 
 function appData(home) {
-  const dir = join(home, "Library", "Application Support", "SlideGlance");
+  const dir = join(home, "Library", "Application Support", "TypeSlides");
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -168,7 +168,7 @@ export const settingsScenarios = [
       const home = ctx.folder("home-theme");
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
       const shot = (name) => join(ctx.evidence, `desktop-theme-${name}.png`);
-      const data = join(home, "Library", "Application Support", "SlideGlance");
+      const data = join(home, "Library", "Application Support", "TypeSlides");
       mkdirSync(data, { recursive: true });
       writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "system" }));
       const toggle = async (app, what) => {

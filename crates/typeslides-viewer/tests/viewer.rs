@@ -598,7 +598,7 @@ fn copy_checked(language: Language, message: &Message, names: &[&str]) -> String
 /// words, and the reason shown without the folder's path.
 #[test]
 fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
-    let dir = std::env::temp_dir().join("slideglance-viewer-no-such-font-folder");
+    let dir = std::env::temp_dir().join("typeslides-viewer-no-such-font-folder");
     assert!(!dir.exists(), "{} exists", dir.display());
     let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
         .expect_err("a set that reads no face is refused");
@@ -629,8 +629,7 @@ fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
 /// face either; each is answered with the same sentence, naming no font file and no folder.
 #[test]
 fn an_empty_or_unreadable_app_font_folder_is_answered_without_a_file_or_a_path() {
-    let root =
-        std::env::temp_dir().join(format!("slideglance-viewer-fonts-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("typeslides-viewer-fonts-{}", std::process::id()));
     let empty = root.join("empty");
     let junk = root.join("junk");
     std::fs::create_dir_all(&empty).unwrap();

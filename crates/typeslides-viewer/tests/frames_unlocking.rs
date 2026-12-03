@@ -133,7 +133,7 @@ fn title(h: &Harness<'static, Framed>) -> String {
 #[test]
 fn password() {
     let mut h = harness(password_state(&scratch("unlock-frame-password")));
-    assert_eq!(title(&h), "SlideGlance Viewer");
+    assert_eq!(title(&h), "TypeSlides Viewer");
     h.get_by_role_and_label(Role::Dialog, "열기 암호");
     h.get_by_label(FILE);
     let field = h.get_by_role_and_label(Role::PasswordInput, "암호");
@@ -199,7 +199,7 @@ fn wrong_password_bar() {
         Some(MessageKind::Error)
     );
     assert!(h.query_by_role(Role::PasswordInput).is_none());
-    assert_eq!(title(&h), "SlideGlance Viewer");
+    assert_eq!(title(&h), "TypeSlides Viewer");
     h.get_by_label("암호 다시 입력…");
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("unlocking_wrong_password");
@@ -221,7 +221,7 @@ fn unverified_question() {
         &["아니요", "예"],
     );
     assert_eq!(h.state().viewer.bar(), None);
-    assert_eq!(title(&h), "SlideGlance Viewer");
+    assert_eq!(title(&h), "TypeSlides Viewer");
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("unlocking_unverified");
 }

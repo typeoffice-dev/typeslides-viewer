@@ -105,10 +105,10 @@ try {
   }
 
   const started = Date.now();
-  while (!(await marks(page)).includes("slideglance-deck-drawn") && Date.now() - started < timeoutMs) {
+  while (!(await marks(page)).includes("typeslides-deck-drawn") && Date.now() - started < timeoutMs) {
     await page.waitForTimeout(250);
   }
-  if (!(await marks(page)).includes("slideglance-deck-drawn")) problems.push("the slide was never drawn");
+  if (!(await marks(page)).includes("typeslides-deck-drawn")) problems.push("the slide was never drawn");
   await settle(page, 1000);
   const scale = await page.evaluate(() => {
     const c = document.querySelector("canvas");

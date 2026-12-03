@@ -1,6 +1,6 @@
 [package]
 name = "typeslides-embed"
-description = "SlideGlance slide areas embedded in another app's interface, natively and on a web page"
+description = "TypeSlides slide areas embedded in another app's interface, natively and on a web page"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

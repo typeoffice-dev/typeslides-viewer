@@ -29,7 +29,7 @@ const PATHS = [/^\//, /^찾아본 위치: /];
 /// The app data the scenario starts the viewer with: the slide show on the added display and no
 /// presenter view, so 「현재 슬라이드부터」 puts the show there alone.
 function seedSettings(home) {
-  const dir = join(home, "Library", "Application Support", "SlideGlance");
+  const dir = join(home, "Library", "Application Support", "TypeSlides");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "settings.json"),

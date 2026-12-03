@@ -40,7 +40,7 @@ impl ShortcutSheet {
         info_page(ui, |ui| {
             let back = ui.add(Button::secondary(look, self.back)).clicked();
             ui.add(PageTitle(self.title));
-            scrolled(ui, "slideglance-viewer-shortcuts", |ui| {
+            scrolled(ui, "typeslides-viewer-shortcuts", |ui| {
                 // The content column at its full width holds the three groups side by side; a
                 // narrower one stacks them in as many columns as hold a group that wide.
                 let group_width = CONTENT_WIDTH / 3.0;

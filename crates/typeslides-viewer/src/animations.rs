@@ -395,7 +395,7 @@ impl Viewer {
         }
         let (effects, items) = self.animation_items();
         let height = ctx.content_rect().height() * 0.55;
-        let id = egui::Id::unique("slideglance-viewer animations sheet");
+        let id = egui::Id::unique("typeslides-viewer animations sheet");
         let shown = Sheet::new(id, height).show(ctx, |ui| self.animations_list(ui, &items));
         let answer = match (shown.inner, shown.closed) {
             (_, true) => Some(AnimationsAnswer::Close),

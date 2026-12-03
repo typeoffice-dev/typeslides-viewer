@@ -69,7 +69,7 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     let mut v = viewer_in(&dir);
     assert!(v.presentation().is_none());
     v.set_language(Language::English);
-    assert_eq!(v.window_title().as_str(), "SlideGlance Viewer");
+    assert_eq!(v.window_title().as_str(), "TypeSlides Viewer");
 
     v.open_path(&deck);
     support::opened(&mut v);
@@ -116,13 +116,13 @@ fn a_folder_without_the_deck_module_is_refused_and_the_shown_one_stays() {
     assert_eq!(refusal.again(), OpenAgain::Folder);
     assert_eq!(
         english(refusal),
-        "The folder “자료” is not a SlideGlance presentation and cannot be opened."
+        "The folder “자료” is not a TypeSlides presentation and cannot be opened."
     );
     let korean =
         Localizer::new(Language::Korean, &resources()).message(&refusal.message(&SLIDES_TEXTS));
     assert_eq!(
         korean.as_str(),
-        "「자료」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다."
+        "「자료」 폴더는 TypeSlides 프레젠테이션이 아니어서 열 수 없습니다."
     );
     // The presentation shown stays shown, on the slide it stood on, and the list is as it was.
     assert_eq!(v.opened(), Some((deck.as_path(), FOLDER)));

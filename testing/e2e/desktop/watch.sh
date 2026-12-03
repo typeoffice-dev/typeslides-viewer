@@ -57,7 +57,7 @@ while (( $(date +%s) < deadline )); do
     read -r rx ry <<< "${last:-$x0 $y0}"
     if (( (x - rx) ** 2 + (y - ry) ** 2 > 4 )); then
       why="the pointer moved to $x,$y from $rx,$ry"
-    elif (( front != front0 )) && [[ $exe != *slideglance-viewer* ]] \
+    elif (( front != front0 )) && [[ $exe != *typeslides-viewer* ]] \
       && ! grep -q "activate pid=$front " "$EVENTS" 2>/dev/null; then
       why="pid $front ($exe) came to the front"
     fi

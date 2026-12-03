@@ -294,7 +294,7 @@ export const inkScenarios = [
           await settle(400);
           await app.key(KEY_CODES.C, ["cmd"], "⌘C");
           await app.until("the copy's line on the clipboard", async () =>
-            execFileSync("pbpaste", { encoding: "utf8" }).startsWith("SlideGlance ink"), 10000);
+            execFileSync("pbpaste", { encoding: "utf8" }).startsWith("TypeSlides ink"), 10000);
           await app.key(KEY_CODES.V, ["cmd"], "⌘V");
           await app.until("the pasted line written into the file", async () => inkParts(file) === before + 1, 20000);
           await app.key(KEY_CODES.Delete, [], "Delete");

@@ -79,7 +79,7 @@ function installEditor(ctx, home, log) {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>fake-editor</string>
-<key>CFBundleIdentifier</key><string>dev.slideglance.editor.e2e</string>
+<key>CFBundleIdentifier</key><string>dev.typeoffice.typeslides.editor.e2e</string>
 <key>CFBundleName</key><string>SlideGlance Editor</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSEnvironment</key><dict><key>EDITOR_LOG</key><string>${log}</string></dict>

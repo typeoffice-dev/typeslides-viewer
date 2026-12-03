@@ -4,9 +4,9 @@
 #   scripts/bundle-macos.sh --out <folder> [--fonts <app font set>] [--native | --binary <file>]
 #                           [--identity <name>] [--notary-profile <name>] [--zip]
 #
-# The bundle is `<folder>/SlideGlance Viewer.app`:
+# The bundle is `<folder>/TypeSlides Viewer.app`:
 #
-# 1. Contents/MacOS/slideglance-viewer: the release binary, universal (x86_64 and arm64) unless
+# 1. Contents/MacOS/typeslides-viewer: the release binary, universal (x86_64 and arm64) unless
 #    `--native` builds for this machine only or `--binary` names one already built;
 # 2. Contents/Info.plist from apps/desktop/packaging/Info.plist.in: the bundle name, which the
 #    app menu and the Dock read, the identifier, the version from Cargo.toml, the commit as the
@@ -23,7 +23,7 @@
 #    is then notarized and stapled. Without them the app is signed ad hoc, and the script says
 #    what is missing and that the app is not notarized. No credential is ever made up.
 #
-# `--zip` writes `SlideGlance-Viewer-<commit>-macos-<universal|arch>.zip` beside the bundle.
+# `--zip` writes `TypeSlides-Viewer-<commit>-macos-<universal|arch>.zip` beside the bundle.
 # Needs cargo with the rust targets x86_64-apple-darwin and aarch64-apple-darwin (universal),
 # python 3.11 or newer (tomllib), sips, iconutil, codesign, lipo, plutil and ditto.
 set -euo pipefail
@@ -78,7 +78,7 @@ if [ -z "$binary" ]; then
   if [ "$native" = 1 ]; then
     (cd "$root" && "$cargo_bin" build --release --locked -p typeslides-viewer-desktop)
     target_dir="$("$cargo_bin" metadata --format-version 1 --no-deps --manifest-path "$root/Cargo.toml" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
-    binary="$target_dir/release/slideglance-viewer"
+    binary="$target_dir/release/typeslides-viewer"
     arch_name="$(uname -m)"
   else
     for triple in x86_64-apple-darwin aarch64-apple-darwin; do
@@ -108,20 +108,20 @@ for package in json.load(sys.stdin)["packages"]:
 lock="$typecore_root/fonts/fonts.lock"
 [ -f "$lock" ] || die "the TypeCORE checkout $typecore_root holds no fonts/fonts.lock"
 
-app="$out/SlideGlance Viewer.app"
+app="$out/TypeSlides Viewer.app"
 rm -rf "${app:?}"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/fonts"
 
 if [ -n "$binary" ]; then
-  cp "$binary" "$app/Contents/MacOS/slideglance-viewer"
+  cp "$binary" "$app/Contents/MacOS/typeslides-viewer"
 else
   lipo -create \
-    "$target_dir/x86_64-apple-darwin/release/slideglance-viewer" \
-    "$target_dir/aarch64-apple-darwin/release/slideglance-viewer" \
-    -output "$app/Contents/MacOS/slideglance-viewer"
-  strip -S "$app/Contents/MacOS/slideglance-viewer"
+    "$target_dir/x86_64-apple-darwin/release/typeslides-viewer" \
+    "$target_dir/aarch64-apple-darwin/release/typeslides-viewer" \
+    -output "$app/Contents/MacOS/typeslides-viewer"
+  strip -S "$app/Contents/MacOS/typeslides-viewer"
 fi
-chmod 755 "$app/Contents/MacOS/slideglance-viewer"
+chmod 755 "$app/Contents/MacOS/typeslides-viewer"
 
 # The Info.plist.
 sed -e "s|@VERSION@|$version|g" -e "s|@BUILD@|$build|g" "$packaging/Info.plist.in" >"$app/Contents/Info.plist"
@@ -210,8 +210,8 @@ if [ "$notarized" = 0 ]; then
 fi
 
 if [ "$zip" = 1 ]; then
-  archive="$out/SlideGlance-Viewer-${build%-dirty}-macos-$arch_name.zip"
+  archive="$out/TypeSlides-Viewer-${build%-dirty}-macos-$arch_name.zip"
   rm -f "$archive"
-  (cd "$out" && ditto -c -k --norsrc --noextattr --keepParent "SlideGlance Viewer.app" "$archive")
+  (cd "$out" && ditto -c -k --norsrc --noextattr --keepParent "TypeSlides Viewer.app" "$archive")
   echo "archive: $archive"
 fi

@@ -21,7 +21,7 @@
 <script type="module">
 // The embedding in a stage of a page that is not the whole window: the page the show checks
 // (show.mjs) call through `window.view` and read the events of through `window.events`.
-import { load } from "./slideglance.js";
+import { load } from "./typeslides.js";
 
 globalThis.events = [];
 
@@ -40,7 +40,7 @@ if (new URL(location.href).searchParams.has("camera")) {
   };
 }
 
-const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
 const links = new URL(location.href).searchParams.get("links");
 const view = await sg.create(document.querySelector("canvas"), {
   fontsUrl: "fonts/",

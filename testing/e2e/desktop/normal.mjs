@@ -72,7 +72,7 @@ export const normalScenarios = [
       for (const theme of ["light", "dark"]) {
         const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
         const home = ctx.folder(`home-notes-${theme}`);
-        const data = join(home, "Library", "Application Support", "SlideGlance");
+        const data = join(home, "Library", "Application Support", "TypeSlides");
         mkdirSync(data, { recursive: true });
         writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: theme === "dark" ? "system" : "light" }));
         await using(await start(ctx, { home, args: [deck] }), async (app) => {

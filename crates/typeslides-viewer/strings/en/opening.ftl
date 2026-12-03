@@ -5,7 +5,7 @@
 viewer-open-dialog-filter = Presentations
 
 ## What cannot be opened
-viewer-open-not-a-presentation-folder = The folder “{ $name }” is not a SlideGlance presentation and cannot be opened.
+viewer-open-not-a-presentation-folder = The folder “{ $name }” is not a TypeSlides presentation and cannot be opened.
 viewer-open-pptx = This PPTX file cannot be opened. { $reason }
 viewer-open-not-a-presentation = “{ $name }” is neither a presentation folder nor a PPTX file and cannot be opened.
 viewer-open-not-found = The presentation “{ $name }” cannot be found.

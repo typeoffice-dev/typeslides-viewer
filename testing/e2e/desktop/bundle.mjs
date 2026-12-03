@@ -14,7 +14,7 @@ import { DECK_NAME, check, menu, settle, title, waitPosition } from "./helpers.m
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const VIEWER = join(HERE, "..", "..", "..");
-const BUNDLE_NAME = "SlideGlance Viewer";
+const BUNDLE_NAME = "TypeSlides Viewer";
 
 /// The script's output, which the scenarios read the signing state from.
 function bundleScript(ctx, out) {
@@ -59,9 +59,9 @@ export const bundleScenarios = [
       const workspace = readFileSync(join(VIEWER, "Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)?.[1];
       check(info.CFBundleName === BUNDLE_NAME, `CFBundleName is ${info.CFBundleName}`);
       check(info.CFBundleDisplayName === BUNDLE_NAME, `CFBundleDisplayName is ${info.CFBundleDisplayName}`);
-      check(info.CFBundleIdentifier === "dev.slideglance.viewer", `CFBundleIdentifier is ${info.CFBundleIdentifier}`);
+      check(info.CFBundleIdentifier === "dev.typeoffice.typeslides.viewer", `CFBundleIdentifier is ${info.CFBundleIdentifier}`);
       check(info.CFBundleShortVersionString === workspace, `the bundle says ${info.CFBundleShortVersionString}, the workspace ${workspace}`);
-      check(info.CFBundleExecutable === "slideglance-viewer" && info.CFBundleIconFile === "AppIcon", "the executable or icon name is not the shipped one");
+      check(info.CFBundleExecutable === "typeslides-viewer" && info.CFBundleIconFile === "AppIcon", "the executable or icon name is not the shipped one");
       check(info.LSMultipleInstancesProhibited === true, "the bundle allows a second instance of the app");
       const types = info.CFBundleDocumentTypes.flatMap((t) => t.LSItemContentTypes ?? []);
       for (const want of ["public.folder", "org.openxmlformats.presentationml.presentation"]) {

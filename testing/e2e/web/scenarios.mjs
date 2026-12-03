@@ -241,7 +241,7 @@ export async function opened(ctx, options) {
   try {
     const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
     await web.pickFolder(deck);
-    await web.waitMark("slideglance-faces-settled");
+    await web.waitMark("typeslides-faces-settled");
     await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
     await sleep(500);
     await quiet(web);
@@ -323,11 +323,11 @@ function rowOffset(web, desktop, scale) {
   return best[1];
 }
 
-/// The domains the page marked as the ones it fetches fonts from (`slideglance-fonts-from:<domain>`).
+/// The domains the page marked as the ones it fetches fonts from (`typeslides-fonts-from:<domain>`).
 async function fontsFrom(web) {
   return Object.keys(await web.marks())
-    .filter((name) => name.startsWith("slideglance-fonts-from:"))
-    .map((name) => name.slice("slideglance-fonts-from:".length));
+    .filter((name) => name.startsWith("typeslides-fonts-from:"))
+    .map((name) => name.slice("typeslides-fonts-from:".length));
 }
 
 /// Checks that the page says it fetches its fonts from its own server, by the domain alone.
@@ -337,8 +337,8 @@ export async function fontsFromThePage(web, what) {
     throw new Error(`${what}: the page names ${JSON.stringify(from)} as where fonts come from, not 127.0.0.1`);
   }
   const at = Object.keys(await web.marks())
-    .filter((name) => name.startsWith("slideglance-fonts-at:"))
-    .map((name) => name.slice("slideglance-fonts-at:".length));
+    .filter((name) => name.startsWith("typeslides-fonts-at:"))
+    .map((name) => name.slice("typeslides-fonts-at:".length));
   if (at.length !== 1 || !/^http:\/\/127\.0\.0\.1:\d+\/fonts\/$/.test(at[0])) {
     throw new Error(`${what}: the page gives ${JSON.stringify(at)} as the address fonts come from`);
   }
@@ -365,9 +365,9 @@ export function webScenarios() {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           const picked = Date.now();
           await web.pickFolder(deck);
-          const drawn = await web.waitMark("slideglance-deck-drawn");
+          const drawn = await web.waitMark("typeslides-deck-drawn");
           const drawnShot = await web.shot(join(ctx.evidence, "web-drawn.png"));
-          const settled = await web.waitMark("slideglance-faces-settled");
+          const settled = await web.waitMark("typeslides-faces-settled");
           const settledShot = await web.shot(join(ctx.evidence, "web-settled.png"));
           const after = web.fontRequests.length - before;
           ctx.rec.notes.push(
@@ -409,7 +409,7 @@ export function webScenarios() {
           });
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(deck);
-          await web.waitMark("slideglance-deck-drawn");
+          await web.waitMark("typeslides-deck-drawn");
           await sleep(500);
           const open = await web.shot(join(ctx.evidence, "web-fonts-absent-open.png"));
           if (errorBarRows(open, 40, 160) < 20) throw new Error("the fonts error bar went when a presentation was opened");
@@ -428,13 +428,13 @@ export function webScenarios() {
         await usingPage(await WebPage.open(ctx, { slow, delay: 12000 }), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(deck);
-          await web.waitMark("slideglance-deck-drawn");
+          await web.waitMark("typeslides-deck-drawn");
           await sleep(800);
           const waiting = await web.shot(join(ctx.evidence, "web-fonts-waiting.png"));
           const before = inkShare(waiting, TITLE_BAND);
           const card = inkShare(waiting, CARD_BAND);
           const stripes = colourShare(waiting, FIRST_TILE, [0xe9, 0xe9, 0xe9]);
-          await web.waitMark("slideglance-faces-settled", 180000);
+          await web.waitMark("typeslides-faces-settled", 180000);
           await sleep(800);
           const drawn = await web.shot(join(ctx.evidence, "web-fonts-arrived.png"));
           const after = inkShare(drawn, TITLE_BAND);
@@ -519,7 +519,7 @@ export function webScenarios() {
           while (Date.now() < end) {
             const shot = await web.page.screenshot({ clip: status });
             seen.add(createHash("sha256").update(shot).digest("hex"));
-            drawn = (await web.marks())["slideglance-deck-drawn"];
+            drawn = (await web.marks())["typeslides-deck-drawn"];
             if (drawn !== undefined) break;
             await sleep(50);
           }
@@ -551,7 +551,7 @@ export function webScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const deck = japaneseDeck(ctx);
           await web.pickFolder(deck);
-          await web.waitMark("slideglance-faces-settled");
+          await web.waitMark("typeslides-faces-settled");
           await web.press("ArrowDown");
           const asked = () => web.fontRequests.filter((r) => r.path.includes("NotoSansCJKjp")).map((r) => r.path);
           let shot = null;
@@ -614,7 +614,7 @@ export function webScenarios() {
         await usingPage(await WebPage.open(ctx, { refuse }), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(deck);
-          await web.waitMark("slideglance-faces-settled");
+          await web.waitMark("typeslides-faces-settled");
           if (!refused) throw new Error("the page asked for no CJK face to refuse");
           ctx.rec.notes.push(`refused ${refused}`);
           await sleep(500);
@@ -639,7 +639,7 @@ export function webScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const first = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(first);
-          await web.waitMark("slideglance-faces-settled");
+          await web.waitMark("typeslides-faces-settled");
           const one = await digest(web);
           // 「열기」 from the keyboard opens the chooser again; another folder replaces the deck.
           const other = ctx.copy(ctx.decks.featureFolder, "feature-deck");
@@ -947,7 +947,7 @@ export function webScenarios() {
         copyFileSync(join(builder, "testing", "vrt", "cases", "playback-show", "deck.pptx"), deck);
         await usingPage(await WebPage.open(ctx), async (web) => {
           await web.pickFile(deck);
-          await web.waitMark("slideglance-deck-drawn");
+          await web.waitMark("typeslides-deck-drawn");
           await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
           await sleep(500);
           const base = await digest(web);
@@ -1010,7 +1010,7 @@ export function webScenarios() {
         const decks = mediaDecks(ctx);
         const page = await WebPage.open(ctx);
         await page.pickFile(join(decks, "plain.pptx"));
-        await page.waitMark("slideglance-deck-drawn");
+        await page.waitMark("typeslides-deck-drawn");
         await page.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
         await sleep(500);
         await usingPage(page, async (web) => {
@@ -1190,7 +1190,7 @@ export function webScenarios() {
         const centre = ([x, y, w, h]) => [left + (x + w / 2) * scale, top + (y + h / 2) * scale];
         const showOn = async (web, deck, n) => {
           await web.pickFile(join(decks, deck));
-          await web.waitMark("slideglance-deck-drawn");
+          await web.waitMark("typeslides-deck-drawn");
           await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
           await sleep(500);
           await web.press(chord(ctx, "from-start"));
@@ -1298,7 +1298,7 @@ export function webScenarios() {
     {
       id: "web/about",
       async run(ctx) {
-        // 「SlideGlance Viewer 정보」 has no key: it is reached on the settings page's side
+        // 「TypeSlides Viewer 정보」 has no key: it is reached on the settings page's side
         // menu, which is clicked where the desktop window publishes its 「정보」 row, moved by
         // the page bar's height against the title bar's.
         const layout = ctx.layout?.about;

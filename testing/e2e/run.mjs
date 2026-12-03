@@ -2,7 +2,7 @@
 // release binary through the macOS accessibility tree) and the web scenarios (the page in
 // headless Chrome through Playwright), each timed. See README.md.
 //
-//   node run.mjs --binary <release slideglance-viewer> --dist <web page folder>
+//   node run.mjs --binary <release typeslides-viewer> --dist <web page folder>
 //                --fonts <app font set> --mockup <ui-mockup.html> [--mockup ...]
 //                [--plan <plan.md>] [--out <dir>] [--take-focus]
 //                [--only features|desktop|web] [--scenario <id prefix>[,<id prefix>...]] [--write-frames]

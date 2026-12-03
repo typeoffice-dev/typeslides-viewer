@@ -122,8 +122,8 @@ try {
   check(frame?.referrerpolicy === "no-referrer", `the referrer policy: ${frame?.referrerpolicy}`);
   check(frame?.allow === "autoplay; encrypted-media; picture-in-picture", `allow: ${frame?.allow}`);
   check(frame?.srcdoc === false, "no srcdoc");
-  check(frame?.className === "slideglance-media-frame", `the frame's class: ${frame?.className}`);
-  check(frame?.layer === "slideglance-media-layer" && frame?.container, "the frame stands in the namespaced layer inside the canvas's parent");
+  check(frame?.className === "typeslides-media-frame slideglance-media-frame", `the frame's class: ${frame?.className}`);
+  check(frame?.layer === "typeslides-media-layer slideglance-media-layer" && frame?.container, "the frame stands in the namespaced layer inside the canvas's parent");
 } finally {
   await browser.close();
   server.close();

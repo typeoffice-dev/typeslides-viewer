@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>SlideGlance embedding check, hosted faces</title>
+<title>TypeSlides embedding check, hosted faces</title>
 <style>
   body { margin: 0; padding: 16px; background: #eee; }
   canvas { display: block; width: 480px; height: 270px; background: #ccc; }
@@ -11,11 +11,11 @@
 <body>
 <canvas id="a" tabindex="0"></canvas>
 <script type="module">
-  import { load } from "./slideglance.js";
+  import { load } from "./typeslides.js";
   // The check drives the embedding from outside: it calls `window.start(options, deck)` to create the
   // view with the options under test and open the deck, and works it through `window.sg`.
   window.start = async (options, deck = "deck.pptx") => {
-    const module = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+    const module = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
     const view = await module.create(document.getElementById("a"), { fontsUrl: "fonts/", ...options });
     const bytes = new Uint8Array(await (await fetch(deck)).arrayBuffer());
     const opened = await view.open(bytes, { name: "deck.pptx" });

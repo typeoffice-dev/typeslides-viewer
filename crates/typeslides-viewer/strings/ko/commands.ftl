@@ -20,7 +20,7 @@ viewer-command-next-result = 다음 결과
 viewer-command-previous-result = 이전 결과
 viewer-command-settings = 설정
     .menu = 설정…
-viewer-command-about = SlideGlance Viewer 정보
+viewer-command-about = TypeSlides Viewer 정보
 viewer-command-shortcuts = 키보드 바로 가기
     .tips = 팁
 viewer-command-close-window = 창 닫기
@@ -128,7 +128,7 @@ viewer-key-shape-click = 도형 클릭
 viewer-key-number = 번호
 
 ## The macOS menu bar: menus and the rows the system supplies
-viewer-menu-app = SlideGlance Viewer
+viewer-menu-app = TypeSlides Viewer
 viewer-menu-file = 파일
 viewer-menu-edit = 편집
 viewer-menu-view = 보기
@@ -136,10 +136,10 @@ viewer-menu-show = 슬라이드 쇼
 viewer-menu-window = 창
 viewer-menu-help = 도움말
 viewer-menu-services = 서비스
-viewer-menu-hide = SlideGlance Viewer 가리기
+viewer-menu-hide = TypeSlides Viewer 가리기
 viewer-menu-hide-others = 다른 항목 가리기
 viewer-menu-show-all = 모두 보기
-viewer-menu-quit = SlideGlance Viewer 종료
+viewer-menu-quit = TypeSlides Viewer 종료
 viewer-menu-minimize = 최소화
 viewer-menu-zoom = 확대/축소
 

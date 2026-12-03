@@ -924,7 +924,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       }
       const home = ctx.folder("home-show-after-open");
       const recent = ctx.copy(ctx.decks.featureFolder, "recent-feature");
-      const data = join(home, "Library", "Application Support", "SlideGlance");
+      const data = join(home, "Library", "Application Support", "TypeSlides");
       mkdirSync(data, { recursive: true });
       const entry = { path: recent, kind: "folder", opened: Math.floor(Date.now() / 1000) };
       writeFileSync(join(data, "recent.json"), JSON.stringify({ schema: 1, entries: [entry] }));

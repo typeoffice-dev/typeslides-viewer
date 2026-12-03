@@ -68,7 +68,7 @@ const PRESENTER_BOTTOM: [ShowSlot; 5] = [
 ];
 
 /// The viewport the slide show stands in beside the presenter view.
-pub const AUDIENCE: &str = "slideglance-audience";
+pub const AUDIENCE: &str = "typeslides-audience";
 
 /// How long the slide show window waits before it asks the presenter view for the keyboard again.
 const KEYBOARD_ASK: f64 = 0.25;
@@ -392,7 +392,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         let ctx = ui.ctx();
         let now = ctx.input(|i| i.time);
-        let asked = Id::unique("slideglance-presenter-keyboard-asked");
+        let asked = Id::unique("typeslides-presenter-keyboard-asked");
         let last = ctx.data(|d| d.get_temp::<f64>(asked));
         if last.is_some_and(|at| now - at < KEYBOARD_ASK) {
             return;

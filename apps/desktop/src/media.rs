@@ -72,7 +72,7 @@ impl Media {
             files: 0,
         };
         let spawned = thread::Builder::new()
-            .name("slideglance-media".into())
+            .name("typeslides-media".into())
             .spawn(move || worker.run(&rx));
         if let Err(e) = spawned {
             log::warn!("media: the player thread did not start: {e}");
@@ -217,7 +217,7 @@ impl Worker {
         let folder = self.folder()?;
         self.files += 1;
         let stem = folder.file_name().map_or_else(
-            || "slideglance-media".to_owned(),
+            || "typeslides-media".to_owned(),
             |n| n.to_string_lossy().into_owned(),
         );
         let path = folder.join(format!("{stem}-{}.{ext}", self.files));
@@ -509,7 +509,7 @@ fn not_media(name: &str) -> io::Error {
 /// checked after it is made.
 fn private_folder() -> io::Result<TempDir> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix("slideglance-media-");
+    builder.prefix("typeslides-media-");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -807,8 +807,8 @@ mod tests {
             "named after its folder, so no other host's player has its name"
         );
         assert!(
-            name.starts_with("slideglance-media-")
-                && name != format!("slideglance-media-{}", std::process::id())
+            name.starts_with("typeslides-media-")
+                && name != format!("typeslides-media-{}", std::process::id())
         );
         #[cfg(unix)]
         {

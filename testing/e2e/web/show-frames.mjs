@@ -43,7 +43,7 @@ async function stir(web, x, y) {
 
 async function startShow(ctx, web, deck) {
   await web.pickFile(deck);
-  await web.waitMark("slideglance-faces-settled");
+  await web.waitMark("typeslides-faces-settled");
   await web.press("Home");
   await web.press(chord(ctx, "from-start"));
   await sleep(2500);

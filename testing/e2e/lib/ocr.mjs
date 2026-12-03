@@ -15,7 +15,7 @@ const SOURCE = join(dirname(fileURLToPath(import.meta.url)), "ocr.swift");
 /// The compiled recogniser, made on first use.
 function tool() {
   const hash = createHash("sha256").update(readFileSync(SOURCE)).digest("hex").slice(0, 12);
-  const folder = join(homedir(), "Library", "Caches", "dev.slideglance.e2e");
+  const folder = join(homedir(), "Library", "Caches", "dev.typeoffice.typeslides.e2e");
   const binary = join(folder, `ocr-${hash}`);
   if (!existsSync(binary)) {
     mkdirSync(folder, { recursive: true });

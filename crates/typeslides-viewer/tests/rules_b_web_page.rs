@@ -66,7 +66,7 @@ fn the_display_is_drawn_as_viewer_md_gives_it_in_the_theme_the_settings_chose() 
         html.contains("#loading-mark { position: relative; width: min(40vmin, 160px);"),
         "the mark's width"
     );
-    let script = html.find("localStorage.getItem(\"SlideGlance/settings.json\")");
+    let script = html.find("localStorage.getItem(\"TypeSlides/settings.json\")");
     let body = html.find("<body>").expect("a body");
     assert!(
         script.is_some_and(|s| s < body),

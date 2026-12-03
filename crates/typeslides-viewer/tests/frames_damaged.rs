@@ -115,7 +115,7 @@ fn asks_repair(h: &Harness<'static, Framed>) -> bool {
 #[test]
 fn repair_question() {
     let mut h = harness(question_state(&scratch("damaged-frame-question")));
-    assert_eq!(title(&h), "SlideGlance Viewer");
+    assert_eq!(title(&h), "TypeSlides Viewer");
     h.get_by_role_and_label(Role::Dialog, "프레젠테이션 복구");
     h.get_by_label_contains(FILE);
     h.get_by_label("취소");

@@ -20,7 +20,7 @@ function app(now) {
   return a;
 }
 
-const viewer = { pid: 100, name: "slideglance-viewer" };
+const viewer = { pid: 100, name: "typeslides-viewer" };
 const other = { pid: 7, name: "Orca" };
 
 test("the viewer in front is left alone", async () => {

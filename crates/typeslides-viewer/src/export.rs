@@ -132,7 +132,7 @@ impl Viewer {
         let replace = form.replace;
         let started = self.app.export_mut().jobs.start(
             jobs::waker(ctx),
-            "slideglance-pdf-export",
+            "typeslides-pdf-export",
             total,
             move |control| run(&snapshot, &target, replace, control),
         );

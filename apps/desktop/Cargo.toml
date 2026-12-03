@@ -1,6 +1,6 @@
 [package]
 name = "typeslides-viewer-desktop"
-description = "The SlideGlance viewer on the desktop"
+description = "The TypeSlides viewer on the desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ publish = false
 workspace = true
 
 [[bin]]
-name = "slideglance-viewer"
+name = "typeslides-viewer"
 path = "src/main.rs"
 
 # Builds the menu bar on the main thread, where the system makes its menus.

@@ -51,7 +51,8 @@ use std::fmt;
 
 pub use cache::{AppliedCache, NodePath};
 pub use identity::{
-    FOLDER, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, pdf_file_name, pptx_file_name,
+    FOLDER, PPTX, PPTX_EXTENSION, PPTX_EXTENSIONS, SLIDEGLANCE, TYPESLIDES, pdf_file_name,
+    pptx_file_name,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use linked::{LinkedRead, LinkedReader};
@@ -107,13 +108,15 @@ impl fmt::Display for SlidesError {
 impl std::error::Error for SlidesError {}
 
 /// What the presentation keeps in its folder: the lock, the socket and the history under
-/// [`SLIDEGLANCE`]'s document folder, the hidden files it reads, and its browser storage names,
-/// which start with the app data folder's name in lower case.
+/// [`TYPESLIDES`]'s document folder, the hidden files it reads, and its browser storage names,
+/// which start with the app data folder's name in lower case (the earlier name's while the
+/// browser holds documents only under it).
 pub const PRESENTATION_FOLDER: DocumentFolder = DocumentFolder {
-    document_dir: SLIDEGLANCE.document_dir,
+    document_dir: TYPESLIDES.document_dir,
     earlier_dirs: DECK_FOLDER.earlier,
     kept: &KEPT_HIDDEN_FILES,
-    data_folder: SLIDEGLANCE.data_folder,
+    data_folder: TYPESLIDES.data_folder,
+    earlier_data_folders: &[SLIDEGLANCE.data_folder],
 };
 
 impl From<SlidesError> for SessionError {

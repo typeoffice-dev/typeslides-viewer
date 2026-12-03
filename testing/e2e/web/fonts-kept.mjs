@@ -1,4 +1,4 @@
-// The font groups the page's user confirmed are kept in the browser's cache `slideglance-fonts`
+// The font groups the page's user confirmed are kept in the browser's cache `typeslides-fonts`
 // and read back when the page is read again, each file checked against the lock once more
 // (viewer.md 「상태의 소유와 한도」 받은 글꼴): a file whose bytes are not the pinned file is
 // dropped from the cache and fetched anew, and a file that is the pinned one is not fetched
@@ -12,7 +12,7 @@ import { WebPage, usingPage } from "./page.mjs";
 import { accentButton, infoBar, japaneseDeck } from "./scenarios.mjs";
 
 /// The name of the browser's cache that keeps the confirmed groups.
-const CACHE = "slideglance-fonts";
+const CACHE = "typeslides-fonts";
 
 /// The paths of the files the cache holds, sorted.
 function kept(web) {
@@ -37,7 +37,7 @@ async function keptCount(web, count, ms) {
 /// which needs the group's regular file.
 async function opened(ctx, web) {
   await web.pickFolder(japaneseDeck(ctx));
-  await web.waitMark("slideglance-faces-settled");
+  await web.waitMark("typeslides-faces-settled");
   await web.press("ArrowDown");
 }
 

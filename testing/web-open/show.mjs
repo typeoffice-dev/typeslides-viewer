@@ -93,7 +93,7 @@ async function opened(page, file) {
   await settle(page, 1500);
   await page.setInputFiles("[data-open=file]", file);
   const started = Date.now();
-  while (!(await marks(page)).includes("slideglance-deck-drawn") && Date.now() - started < 120_000) {
+  while (!(await marks(page)).includes("typeslides-deck-drawn") && Date.now() - started < 120_000) {
     await page.waitForTimeout(200);
   }
   await settle(page, 800);

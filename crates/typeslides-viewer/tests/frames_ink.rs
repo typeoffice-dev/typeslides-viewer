@@ -570,7 +570,7 @@ fn copying_picked_ink_puts_a_line_on_the_platform_s_clipboard() {
             egui::OutputCommand::CopyText(t) => Some(t.clone()),
             _ => None,
         });
-    assert_eq!(copied.as_deref(), Some("SlideGlance ink: 1 strokes"));
+    assert_eq!(copied.as_deref(), Some("TypeSlides ink: 1 strokes"));
 }
 
 /// A bar docked on another edge is as big as its buttons: the frame behind them never keeps

@@ -40,9 +40,11 @@ use web_sys::{
 use crate::media::{Caption, HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
 use typecore_app::online_video::OnlineVideo;
 
-/// The class names of what the host adds to a page, namespaced so a page can style or find them.
-pub const LAYER_CLASS: &str = "slideglance-media-layer";
-pub const FRAME_CLASS: &str = "slideglance-media-frame";
+/// The class names of what the host adds to a page, namespaced so a page can style or find them:
+/// each its own name, then the name earlier versions gave it, which a page's styles may still
+/// select.
+pub const LAYER_CLASS: &str = "typeslides-media-layer slideglance-media-layer";
+pub const FRAME_CLASS: &str = "typeslides-media-frame slideglance-media-frame";
 /// The sandbox of a frame of an online video.
 pub const FRAME_SANDBOX: &str = "allow-scripts allow-same-origin allow-presentation";
 

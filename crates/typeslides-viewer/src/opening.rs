@@ -214,7 +214,7 @@ mod tests {
     /// rows are written on.
     #[test]
     fn the_recent_rows_are_dated_relative_to_today() {
-        let dir = std::env::temp_dir().join(format!("slideglance-rows-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("typeslides-rows-{}", std::process::id()));
         let deck = dir.join("분기 보고");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../typeslides-canvas/tests/deck");
         for (path, bytes) in typeslides_doc::read_folder(&source).unwrap() {
@@ -242,8 +242,7 @@ mod tests {
     /// on the next frame.
     #[test]
     fn the_start_page_redraws_its_rows_when_another_reader_read_them_first() {
-        let dir =
-            std::env::temp_dir().join(format!("slideglance-rows-read-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("typeslides-rows-read-{}", std::process::id()));
         let decks: Vec<PathBuf> = ["하나", "둘", "셋"].iter().map(|n| dir.join(n)).collect();
         for deck in &decks {
             std::fs::create_dir_all(deck).unwrap();

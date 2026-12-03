@@ -77,7 +77,7 @@ try {
   const started = Date.now();
   while (Date.now() - started < 180_000) {
     const marks = await page.evaluate(() => performance.getEntriesByType("mark").map((m) => m.name));
-    if (marks.includes("slideglance-deck-drawn")) break;
+    if (marks.includes("typeslides-deck-drawn")) break;
     await settle(page, 250);
   }
   await settle(page, 1500);

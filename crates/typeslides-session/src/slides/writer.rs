@@ -114,7 +114,7 @@ impl PackageWriter {
             done,
         });
         let thread = std::thread::Builder::new()
-            .name("slideglance-ink-writer".to_owned())
+            .name("typeslides-ink-writer".to_owned())
             .spawn({
                 let shared = Arc::clone(&shared);
                 move || run(&shared)

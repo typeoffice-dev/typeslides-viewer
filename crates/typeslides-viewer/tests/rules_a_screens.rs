@@ -137,7 +137,7 @@ fn the_viewer_depends_on_no_layout_crate_and_names_none() {
         let mut files = Vec::new();
         sources(&crates.join(member).join("src"), &mut files);
         for banned in ["layout", "text"] {
-            let krate = format!("slideglance-{banned}");
+            let krate = format!("typeslides-{banned}");
             let name = krate.replace('-', "_");
             assert!(
                 !manifest.lines().any(|l| l.trim_start().starts_with(&krate)),

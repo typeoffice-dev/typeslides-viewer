@@ -74,7 +74,7 @@ export const inkWebScenarios = [
         const page = web.page;
         await web.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.origin });
         await web.pickFile(ctx.copy(ctx.decks.featurePptx, "잉크.pptx"));
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-faces-settled");
         await web.press("Home");
         await web.press("Meta+Shift+Enter");
         await sleep(2500);

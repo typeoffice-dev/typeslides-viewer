@@ -31,7 +31,7 @@ function opened(days, hour, minute) {
 
 /// Writes the recent list of the app data under `home`.
 function seedRecent(home, entries) {
-  const dir = join(home, "Library", "Application Support", "SlideGlance");
+  const dir = join(home, "Library", "Application Support", "TypeSlides");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "recent.json"), JSON.stringify({ schema: 1, entries }));
 }
@@ -430,7 +430,7 @@ export const openingScenarios = [
       ];
       for (const [file, body, key, frame] of cases) {
         const home = ctx.folder("home-data");
-        const dir = join(home, "Library", "Application Support", "SlideGlance");
+        const dir = join(home, "Library", "Application Support", "TypeSlides");
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, file), body);
         await using(await start(ctx, { home }), async (app) => {
@@ -446,7 +446,7 @@ export const openingScenarios = [
         ["app-settings-unsaved-message", "뷰어 · 설정을 저장하지 못함", true],
       ]) {
         const home = ctx.folder("home-readonly");
-        const dir = join(home, "Library", "Application Support", "SlideGlance");
+        const dir = join(home, "Library", "Application Support", "TypeSlides");
         mkdirSync(dir, { recursive: true });
         // The settings case picks the frame's 「10」 from a stored 5, so the pick is a change.
         if (settings) writeFileSync(join(dir, "settings.json"), JSON.stringify({ schema: 1, appearance: "light", recent_count: 5 }));

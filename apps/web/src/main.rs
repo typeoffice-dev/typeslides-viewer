@@ -17,9 +17,9 @@
 //! download named after the presentation, as the desktop names its file.
 //!
 //! The page marks two moments on the browser's performance timeline for a timing harness:
-//! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
-//! `slideglance-faces-settled` when every face its builds asked for has arrived and been drawn.
-//! It also marks, once, each domain it fetches fonts from as `slideglance-fonts-from:<domain>` and its base address as `slideglance-fonts-at:<address>`
+//! `typeslides-deck-drawn` when a deck's first slide is first drawn, and
+//! `typeslides-faces-settled` when every face its builds asked for has arrived and been drawn.
+//! It also marks, once, each domain it fetches fonts from as `typeslides-fonts-from:<domain>` and its base address as `typeslides-fonts-at:<address>`
 //! (the page's own server, or the other domain its font folder names).
 //!
 //! The UI language is the one the settings chose, else the first of the browser's languages
@@ -191,7 +191,7 @@ mod web {
             if let Some((name, kind, read, total)) = inbox.reading.take() {
                 self.viewer.read_progress(&name, kind, read, total);
                 // A timing harness reads that the reading state was drawn.
-                performance_mark("slideglance-reading");
+                performance_mark("typeslides-reading");
             }
             // The frame that says the presentation is being made is drawn before it is made,
             // which holds the page until it is done.
@@ -428,10 +428,10 @@ mod web {
             if !self.fonts_marked {
                 self.fonts_marked = true;
                 for host in self.fonts.hosts() {
-                    performance_mark(&format!("slideglance-fonts-from:{host}"));
+                    performance_mark(&format!("typeslides-fonts-from:{host}"));
                 }
                 for base in self.fonts.bases() {
-                    performance_mark(&format!("slideglance-fonts-at:{base}"));
+                    performance_mark(&format!("typeslides-fonts-at:{base}"));
                 }
             }
             let Some(session) = self.viewer.session() else {
@@ -442,14 +442,14 @@ mod web {
             }
             if self.marked == Marked::Nothing {
                 self.marked = Marked::Drawn;
-                performance_mark("slideglance-deck-drawn");
+                performance_mark("typeslides-deck-drawn");
             }
             // Nothing in flight, the last arrival built, and every file of the app's own still
             // pending fetched and failed; a group the user has to confirm is not waited for.
             let settled = self.fonts.settled();
             if settled {
                 self.marked = Marked::Settled;
-                performance_mark("slideglance-faces-settled");
+                performance_mark("typeslides-faces-settled");
             }
         }
     }

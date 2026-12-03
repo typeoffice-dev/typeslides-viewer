@@ -1,6 +1,6 @@
 // Times the web viewer's first deck in headless Chrome: from navigation to the deck's first
-// slide drawn (`slideglance-deck-drawn`) and to every face it asked for arrived and drawn
-// (`slideglance-faces-settled`), and the app font bytes fetched on the way. Node only, no
+// slide drawn (`typeslides-deck-drawn`) and to every face it asked for arrived and drawn
+// (`typeslides-faces-settled`), and the app font bytes fetched on the way. Node only, no
 // packages: the browser is driven over the Chrome DevTools Protocol.
 //
 //   node measure.mjs --dist <page folder> --fonts <font folder> --deck <pptx>
@@ -153,7 +153,7 @@ async function run(cdp, origin) {
   // The page reads a file dropped on it as the open menu's file row reads the one picked, so the
   // harness names no control and no place on the screen. The page draws its canvas once the
   // module started and listens from its first frame: the file is dropped until the page has
-  // begun reading it (`slideglance-reading`).
+  // begun reading it (`typeslides-reading`).
   const bytes = readFileSync(resolve(args.deck)).toString("base64");
   const drop = `(() => {
     const data = Uint8Array.from(atob(${JSON.stringify(bytes)}), (c) => c.charCodeAt(0));
@@ -171,7 +171,7 @@ async function run(cdp, origin) {
     pickedAt = await evaluate(send, "performance.now()");
     await evaluate(send, drop);
     await sleep(2000);
-    const reading = await evaluate(send, "performance.getEntriesByName('slideglance-reading').length");
+    const reading = await evaluate(send, "performance.getEntriesByName('typeslides-reading').length");
     if (reading > 0) break;
     if (attempt >= 60) {
       if (args.shot) {
@@ -188,7 +188,7 @@ async function run(cdp, origin) {
       send,
       "Object.fromEntries(performance.getEntriesByType('mark').map(m => [m.name, m.startTime]))",
     );
-    if (marks["slideglance-faces-settled"] !== undefined) break;
+    if (marks["typeslides-faces-settled"] !== undefined) break;
     if (args.verbose) console.error(Math.round((Date.now() - started) / 1000), "s", marks, fonts.size);
     await sleep(100);
   }
@@ -200,9 +200,9 @@ async function run(cdp, origin) {
   const fontBytes = [...fonts.values()].reduce((a, b) => a + b, 0);
   return {
     picked_ms: round(pickedAt),
-    drawn_after_pick_ms: round(marks["slideglance-deck-drawn"] - pickedAt),
-    deck_drawn_ms: round(marks["slideglance-deck-drawn"]),
-    faces_settled_ms: round(marks["slideglance-faces-settled"]),
+    drawn_after_pick_ms: round(marks["typeslides-deck-drawn"] - pickedAt),
+    deck_drawn_ms: round(marks["typeslides-deck-drawn"]),
+    faces_settled_ms: round(marks["typeslides-faces-settled"]),
     font_files: fonts.size,
     font_megabytes: Math.round(fontBytes / 10_000) / 100,
   };

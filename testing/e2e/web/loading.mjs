@@ -31,7 +31,7 @@ import { gzipSync } from "node:zlib";
 import { decodePng } from "../../web-first-paint/page.mjs";
 
 
-const MODULE = "slideglance-viewer-web_bg.wasm";
+const MODULE = "typeslides-viewer-web_bg.wasm";
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",

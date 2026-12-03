@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SlideGlance Viewer</title>
+<title>TypeSlides Viewer</title>
 <style>
   /* viewer.md 「웹」 불러오는 중 and 불러오는 중의 모양: the app's empty frame, the SlideGlance mark
      assembled on it with the real progress, a thin bar and the stage, light and dark. */
@@ -106,7 +106,7 @@
   // with no settings or no storage follows the system.
   (function () {
     try {
-      var stored = JSON.parse(localStorage.getItem("SlideGlance/settings.json") || "{}");
+      var stored = JSON.parse(localStorage.getItem("TypeSlides/settings.json") || localStorage.getItem("SlideGlance/settings.json") || "{}");
       if (stored.appearance === "light" || stored.appearance === "dark") {
         document.documentElement.dataset.theme = stored.appearance;
         document.documentElement.style.colorScheme = stored.appearance;

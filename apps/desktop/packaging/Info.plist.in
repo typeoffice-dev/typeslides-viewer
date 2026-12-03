@@ -6,11 +6,11 @@
 	<key>CFBundleLocalizations</key>
 	<array><string>en</string><string>ko</string></array>
 	<key>CFBundleAllowMixedLocalizations</key><true/>
-	<key>CFBundleExecutable</key><string>slideglance-viewer</string>
+	<key>CFBundleExecutable</key><string>typeslides-viewer</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
-	<key>CFBundleIdentifier</key><string>dev.slideglance.viewer</string>
-	<key>CFBundleName</key><string>SlideGlance Viewer</string>
-	<key>CFBundleDisplayName</key><string>SlideGlance Viewer</string>
+	<key>CFBundleIdentifier</key><string>dev.typeoffice.typeslides.viewer</string>
+	<key>CFBundleName</key><string>TypeSlides Viewer</string>
+	<key>CFBundleDisplayName</key><string>TypeSlides Viewer</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
 	<key>CFBundleVersion</key><string>@BUILD@</string>
@@ -19,14 +19,14 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>© 2026 SimpleCORE Inc.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>SlideGlance Viewer plays the sounds and videos of a presentation in QuickTime Player.</string>
+	<string>TypeSlides Viewer plays the sounds and videos of a presentation in QuickTime Player.</string>
 	<!-- One running app holds a window per presentation: opening another presentation from the
 	     Finder reaches the running app, which opens a window or brings the open one forward. -->
 	<key>LSMultipleInstancesProhibited</key><true/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleTypeName</key><string>SlideGlance Presentation Folder</string>
+			<key>CFBundleTypeName</key><string>TypeSlides Presentation Folder</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Alternate</string>
 			<key>LSItemContentTypes</key>

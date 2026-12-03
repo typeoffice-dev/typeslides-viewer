@@ -63,10 +63,10 @@
   </form>
 </dialog>
 <script type="module">
-import { load } from "./slideglance.js";
+import { load } from "./typeslides.js";
 
-// The page serves the embedding's output next to it: slideglance_embed.js, its .wasm and fonts/.
-const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+// The page serves the embedding's output next to it: typeslides_embed.js, its .wasm and fonts/.
+const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
 const $ = (id) => document.getElementById(id);
 const views = [];
 

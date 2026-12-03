@@ -153,7 +153,7 @@ export const findScenarios = [
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
       for (const lang of ["ko", "en"]) {
         const h = ctx.folder(`home-narrow-${lang}`);
-        const dir = join(h, "Library", "Application Support", "SlideGlance");
+        const dir = join(h, "Library", "Application Support", "TypeSlides");
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, "language.json"), JSON.stringify({ schema: 1, language: lang }));
         const strings = lang === "en" ? ctx.en : ctx.ko;

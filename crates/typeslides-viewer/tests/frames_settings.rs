@@ -164,7 +164,7 @@ fn the_settings_pages_draw_the_title_bar_under_the_window_buttons() {
         let dir = scratch(&format!("settings-title-bar-{page:?}"));
         let h = page_at(&dir, page, Language::Korean, WINDOW);
         assert!(
-            h.query_by_label("SlideGlance Viewer").is_some(),
+            h.query_by_label("TypeSlides Viewer").is_some(),
             "{page:?} shows no window title"
         );
         let back = h.get_by_label("돌아가기").rect();
@@ -666,7 +666,7 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     v.open_page(Page::Settings(Section::About));
     let mut h = framed(v, Language::Korean, WINDOW);
     // The title bar names the window and the card names the app.
-    assert_eq!(h.query_all_by_label("SlideGlance Viewer").count(), 2);
+    assert_eq!(h.query_all_by_label("TypeSlides Viewer").count(), 2);
     h.get_by_label("버전 0.1.0-preview.23 (702c12f)");
     h.get_by_label("SimpleCORE");
     h.get_by_label("© 2026 SimpleCORE Inc.");
