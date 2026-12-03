@@ -58,7 +58,7 @@ impl Widget for NotesView {
                 // A pane lower than egui's least scrolled height keeps its own height.
                 let height = ui.available_height();
                 ScrollArea::vertical()
-                    .id_salt("slideglance-viewer notes")
+                    .id_salt("typeslides-viewer notes")
                     .auto_shrink(false)
                     .max_height(height)
                     .min_scrolled_height(height)

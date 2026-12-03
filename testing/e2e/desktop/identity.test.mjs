@@ -12,19 +12,19 @@ import { VIEWER, designatedRequirement, isLaneViewer, mockupFrames, planTasks } 
 
 const OTHER = { ...VIEWER, bundleName: "Other App E2E", bundleId: "dev.example.other.e2e", executable: "other-app", records: "others", shipped: null };
 
-const viewerLine = "/x/scratch/desktop/SlideGlance Viewer E2E.app/Contents/MacOS/slideglance-viewer --deck a";
+const viewerLine = "/x/scratch/desktop/TypeSlides Viewer E2E.app/Contents/MacOS/typeslides-viewer --deck a";
 const otherLine = "/x/scratch/desktop/Other App E2E.app/Contents/MacOS/other-app";
 
 test("the viewer's lane knows its own command lines and the shipped bundle it makes", () => {
   assert.ok(isLaneViewer(viewerLine));
-  assert.ok(isLaneViewer("/x/scratch/001-bundle/SlideGlance Viewer.app/Contents/MacOS/slideglance-viewer"));
+  assert.ok(isLaneViewer("/x/scratch/001-bundle/TypeSlides Viewer.app/Contents/MacOS/typeslides-viewer"));
   assert.ok(!isLaneViewer(otherLine));
 });
 
 test("another app's lane knows its command lines and never the viewer's", () => {
   assert.ok(isLaneViewer(otherLine, OTHER));
   assert.ok(!isLaneViewer(viewerLine, OTHER));
-  assert.ok(!isLaneViewer("/x/scratch/001-bundle/SlideGlance Viewer.app/Contents/MacOS/slideglance-viewer", OTHER));
+  assert.ok(!isLaneViewer("/x/scratch/001-bundle/TypeSlides Viewer.app/Contents/MacOS/typeslides-viewer", OTHER));
 });
 
 test("the designated requirement names the identity's bundle identifier", () => {

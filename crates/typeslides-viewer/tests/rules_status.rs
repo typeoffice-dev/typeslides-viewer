@@ -20,7 +20,7 @@ use typecore_app::opening::OpeningCore;
 use typecore_font::InstalledFonts;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use typeslides_viewer::EDITOR_PROGRAM;
+use typeslides_viewer::EDITOR_PROGRAMS;
 use typeslides_viewer::{Viewer, resources};
 
 /// A family installed nowhere and absent from the app font set.
@@ -101,7 +101,7 @@ fn the_indicators_stand_in_the_tables_order_and_only_while_they_hold() {
         .to_owned();
     let writing = {
         let holder = h.state().viewer.writer().expect("a writer holds the lock");
-        l10n.message(&writer_message(holder, EDITOR_PROGRAM))
+        l10n.message(&writer_message(holder, EDITOR_PROGRAMS))
             .as_str()
             .to_owned()
     };

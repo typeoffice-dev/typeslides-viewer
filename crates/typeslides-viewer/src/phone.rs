@@ -38,7 +38,7 @@ impl Viewer {
             return;
         }
         let before = self.slides.deck_view.slide;
-        let id = Id::unique("slideglance-viewer drawer");
+        let id = Id::unique("typeslides-viewer drawer");
         let answer = Drawer::new(id).show(ctx, |ui| self.slide_list(ui, false));
         if answer.closed || self.slides.deck_view.slide != before {
             self.slides.drawer_open = false;
@@ -51,7 +51,7 @@ impl Viewer {
             return;
         }
         let height = ctx.content_rect().height() * SHEET_SHARE;
-        let id = Id::unique("slideglance-viewer notes sheet");
+        let id = Id::unique("typeslides-viewer notes sheet");
         let answer = Sheet::new(id, height).show(ctx, |ui| self.notes_body(ui));
         if answer.closed {
             self.slides.notes_sheet_open = false;

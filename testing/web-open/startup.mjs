@@ -32,7 +32,7 @@ const broken = mkdtempSync(join(tmpdir(), "sg-web-startup-"));
 let server;
 try {
   cpSync(args.dist, broken, { recursive: true, dereference: false, verbatimSymlinks: true });
-  const module = join(broken, "slideglance-viewer-web_bg.wasm");
+  const module = join(broken, "typeslides-viewer-web_bg.wasm");
   writeFileSync(module, "this is no WebAssembly module");
   for (const copy of [".br", ".gz"]) rmSync(module + copy, { force: true });
   server = await serve(broken, args.fonts);
@@ -60,7 +60,7 @@ try {
       }
       const text = await page.textContent("#startup-failure");
       const reason = (await page.textContent("#startup-reason")).trim();
-      if (!text.includes("SlideGlance Viewer")) problems.push(`${name}: the message names no viewer: ${text}`);
+      if (!text.includes("TypeSlides Viewer")) problems.push(`${name}: the message names no viewer: ${text}`);
       if (!reason) problems.push(`${name}: the message gives no reason`);
     } finally {
       await browser.close();

@@ -227,7 +227,7 @@ async fn remove_private(name: &str) -> bool {
             .await
             .unwrap()
             .unchecked_into();
-    let decks: FileSystemDirectoryHandle = JsFuture::from(root.get_directory_handle("slideglance"))
+    let decks: FileSystemDirectoryHandle = JsFuture::from(root.get_directory_handle("typeslides"))
         .await
         .unwrap()
         .unchecked_into();
@@ -257,7 +257,7 @@ async fn k_edits_and_k_opens_leave_nothing_held() {
     assert!(seen.is_empty(), "the session's own writes are no change");
     drop(s);
     let key = format!(
-        "slideglance-lock-holder:slideglance-deck:local:{}",
+        "typeslides-lock-holder:typeslides-deck:local:{}",
         folder.name()
     );
     for _ in 0..5 {

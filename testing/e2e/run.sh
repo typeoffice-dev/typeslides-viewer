@@ -40,7 +40,7 @@ if [[ ! -d "$HERE/node_modules/playwright-core" || "$(cat "$HERE/node_modules/.l
   print -r -- "$LOCK_HASH" > "$HERE/node_modules/.lane-lock"
 fi
 node "$HERE/run.mjs" \
-  --binary "$TARGET/release/slideglance-viewer" \
+  --binary "$TARGET/release/typeslides-viewer" \
   --dist "$DIST" \
   --fonts "$TYPECORE_FONTS" \
   --out "$OUT" \

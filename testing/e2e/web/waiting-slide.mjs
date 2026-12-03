@@ -33,7 +33,7 @@ export const waitingSlideScenarios = [
           await web.press(chord(ctx, "from-start"));
           await sleep(100);
         }
-        const settled = async () => "slideglance-faces-settled" in (await web.marks());
+        const settled = async () => "typeslides-faces-settled" in (await web.marks());
         let card = 0;
         let waiting = 0;
         const end = Date.now() + 20000;

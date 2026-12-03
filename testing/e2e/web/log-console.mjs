@@ -18,8 +18,8 @@ export const logConsoleScenarios = [
         const lines = [];
         web.page.on("console", (m) => lines.push({ type: m.type(), text: m.text() }));
         await web.pickFile(deck);
-        await web.waitMark("slideglance-deck-drawn");
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-deck-drawn");
+        await web.waitMark("typeslides-faces-settled");
         await sleep(500);
         await web.press(chord(ctx, "from-start"));
         await sleep(2500);

@@ -18,7 +18,7 @@ const MENU_ROW = (index) => [40, 4 + 14 + 28 * index];
 /// A point where no element is on every slide of the quarterly deck, in slide px.
 const EMPTY = [15, 705];
 
-const MARKER = "slideglance-e2e-marker";
+const MARKER = "typeslides-e2e-marker";
 
 /// The settings page's content column is 960 wide in the middle of what the side menu (200) leaves.
 const SIDE = 200;
@@ -65,7 +65,7 @@ export const hidingScenarios = [
       await usingPage(web, async (web) => {
         await web.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.origin });
         await web.pickFolder(ctx.copy(ctx.decks.quarterly, DECK_NAME));
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-faces-settled");
         await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
         await sleep(500);
         const first = await web.shot(join(ctx.evidence, "web-hide-open.png"));

@@ -5,8 +5,8 @@ and every other feature is a call. The contract is `docs/design/embedding.md` in
 (「프레임 없는 뷰어」).
 
 ```js
-import { load } from "./slideglance.js";                       // testing/embed/slideglance.js
-const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+import { load } from "./typeslides.js";                       // testing/embed/typeslides.js
+const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
 const view = await sg.create(canvas, { fontsUrl: "fonts/", language: "en" });
 view.onEvent((event) => console.log(event.type, event));       // state, prompt, refused, opened, ...
 await view.open(bytes, { name: "deck.pptx" });                  // resolves with { slides }
@@ -16,8 +16,8 @@ console.log(view.state().slide, await view.commands());
 ```
 
 - One canvas is one instance of the module, with a deck and a viewer of its own; the page keeps one
-  compiled module (`slideglance.js`).
-- A command is the identifier of a row of the viewer's command table (`slideglance-viewer`'s
+  compiled module (`typeslides.js`).
+- A command is the identifier of a row of the viewer's command table (`typeslides-viewer`'s
   `commands.rs`); `view.commands()` lists the ones a frameless viewer runs, with the keys they
   have. A question the viewer would ask in a dialog (password, integrity, repair, keep ink,
   fonts) is a `prompt` event, answered with `run("answer-password", { password })` and the like,

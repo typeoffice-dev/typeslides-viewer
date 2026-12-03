@@ -1,5 +1,5 @@
 {
-  "name": "slideglance-web-open-check",
+  "name": "typeslides-web-open-check",
   "private": true,
   "type": "module",
   "description": "Checks that the web viewer opens a PPTX file picked or dropped, in headless Chrome",

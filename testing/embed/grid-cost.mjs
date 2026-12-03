@@ -154,7 +154,7 @@ async function viewerRun(browser, dist) {
     await web.page.reload();
     await web.page.locator("canvas").waitFor({ timeout: 120_000 });
     await web.pickFile(args.deck);
-    await web.waitMark("slideglance-deck-drawn", 600_000);
+    await web.waitMark("typeslides-deck-drawn", 600_000);
     await sleep(Number(args.wait ?? 2000));
     const clip = { x: 0, y: 137, width: SORTER.width, height: SORTER.height };
     return await measure(web.page, clip, () => web.press("Meta+2"));

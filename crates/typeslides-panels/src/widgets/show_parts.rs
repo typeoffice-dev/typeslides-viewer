@@ -226,7 +226,7 @@ impl ShowTools {
         };
         let corner = self.corner(button * lines + gap * (lines - 1.0) + 2.0 * padding);
         // The bar shows and hides at once, as PowerPoint's slide show controls do.
-        Area::new(Id::unique("slideglance-show-tools"))
+        Area::new(Id::unique("typeslides-show-tools"))
             .fade_in(false)
             .order(Order::Foreground)
             .pivot(Align2::LEFT_BOTTOM)

@@ -28,13 +28,13 @@ viewer-link-remote-hint = The viewer opens linked files on this computer only.
 ## Actions the viewer does not run
 viewer-link-program-title = The program is not run
 viewer-link-program = This link is set to run the program “{ $name }”.
-viewer-link-program-hint = SlideGlance Viewer does not run programs from a presentation’s links.
+viewer-link-program-hint = TypeSlides Viewer does not run programs from a presentation’s links.
 viewer-link-macro-title = The macro is not run
 viewer-link-macro = This link is set to run the macro “{ $name }”.
-viewer-link-macro-hint = SlideGlance Viewer does not run macros.
+viewer-link-macro-hint = TypeSlides Viewer does not run macros.
 viewer-link-verb-title = The object’s action is not run
 viewer-link-verb = This link is set to run an action of an embedded object.
-viewer-link-verb-hint = An object’s actions run in the app that made the object. SlideGlance Viewer does not run them.
+viewer-link-verb-hint = An object’s actions run in the app that made the object. TypeSlides Viewer does not run them.
 viewer-link-ok = OK
 
 ## A presentation a link plays as a show of its own

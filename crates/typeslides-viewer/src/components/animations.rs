@@ -175,7 +175,7 @@ impl<'a> AnimationList<'a> {
                 return;
             }
             ScrollArea::vertical()
-                .id_salt("slideglance-viewer animations")
+                .id_salt("typeslides-viewer animations")
                 .auto_shrink(false)
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;

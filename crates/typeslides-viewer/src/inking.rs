@@ -46,7 +46,7 @@ use typeslides_panels::show::strokes::{InkColor, ShowInk, Stroke, Width};
 use typeslides_panels::show::{keep_ink_body, keep_ink_spec};
 
 /// What the text a copy of ink puts on the platform's clipboard starts with.
-pub(crate) const INK_CLIPBOARD_TEXT: &str = "SlideGlance ink";
+pub(crate) const INK_CLIPBOARD_TEXT: &str = "TypeSlides ink";
 
 /// What a frameless viewer's host is told of how the session answered an ink edit.
 fn ink_event(slide: Option<usize>, result: &Result<InkSaved, SessionError>) -> FrameEvent {

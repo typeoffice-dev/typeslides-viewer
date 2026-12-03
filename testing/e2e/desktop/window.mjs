@@ -41,7 +41,7 @@ export const windowScenarios = [
         check(quit, "no 「종료」 row in the app menu");
         await app.quit(quit);
       });
-      const kept = JSON.parse(readFileSync(join(home, "Library", "Application Support", "SlideGlance", "viewer-window.json"), "utf8"));
+      const kept = JSON.parse(readFileSync(join(home, "Library", "Application Support", "TypeSlides", "viewer-window.json"), "utf8"));
       ctx.rec.notes.push(`viewer-window.json: ${JSON.stringify(kept)}`);
       await using(await start(ctx, { home, size: null }), async (app) => {
         await settle(600);
@@ -121,7 +121,7 @@ export const windowScenarios = [
       };
       // The light theme the mockup's frames draw, whatever the system's appearance.
       const home = ctx.folder("home-windows");
-      const data = join(home, "Library", "Application Support", "SlideGlance");
+      const data = join(home, "Library", "Application Support", "TypeSlides");
       mkdirSync(data, { recursive: true });
       writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "light" }));
       await using(await start(ctx, { home, args: [deck, pptx], size: null }), async (app) => {

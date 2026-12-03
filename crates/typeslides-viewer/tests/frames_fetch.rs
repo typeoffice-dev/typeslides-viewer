@@ -300,7 +300,7 @@ fn settings_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'
 /// Japanese Gothic group, as the mockup shows it; tests running at once link the same files and
 /// none removes them.
 fn settings_fetched() -> PathBuf {
-    let fetched = PathBuf::from("/tmp/slideglance-viewer-frames/fetched");
+    let fetched = PathBuf::from("/tmp/typeslides-viewer-frames/fetched");
     std::fs::create_dir_all(&fetched).unwrap();
     for file in ["NotoSansCJKjp-Regular.otf", "NotoSansCJKjp-Bold.otf"] {
         let link = fetched.join(file);

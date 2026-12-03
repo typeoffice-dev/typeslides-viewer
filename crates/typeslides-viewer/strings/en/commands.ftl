@@ -20,7 +20,7 @@ viewer-command-next-result = Find Next
 viewer-command-previous-result = Find Previous
 viewer-command-settings = Settings
     .menu = Settings…
-viewer-command-about = About SlideGlance Viewer
+viewer-command-about = About TypeSlides Viewer
 viewer-command-shortcuts = Keyboard Shortcuts
     .tips = Tips
 viewer-command-close-window = Close Window
@@ -128,7 +128,7 @@ viewer-key-shape-click = Click a shape
 viewer-key-number = Number
 
 ## The macOS menu bar: menus and the rows the system supplies
-viewer-menu-app = SlideGlance Viewer
+viewer-menu-app = TypeSlides Viewer
 viewer-menu-file = File
 viewer-menu-edit = Edit
 viewer-menu-view = View
@@ -136,10 +136,10 @@ viewer-menu-show = Slide Show
 viewer-menu-window = Window
 viewer-menu-help = Help
 viewer-menu-services = Services
-viewer-menu-hide = Hide SlideGlance Viewer
+viewer-menu-hide = Hide TypeSlides Viewer
 viewer-menu-hide-others = Hide Others
 viewer-menu-show-all = Show All
-viewer-menu-quit = Quit SlideGlance Viewer
+viewer-menu-quit = Quit TypeSlides Viewer
 viewer-menu-minimize = Minimize
 viewer-menu-zoom = Zoom
 

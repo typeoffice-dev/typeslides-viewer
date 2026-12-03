@@ -2,7 +2,7 @@
 //! driven by calls (`docs/design/embedding.md` in slideglance-builder, 「프레임 없는 뷰어」).
 //!
 //! ```js
-//! import init, { createView } from "./slideglance_embed.js";
+//! import init, { createView } from "./typeslides_embed.js";
 //! await init();
 //! const view = await createView(canvas, { fontsUrl: "fonts/", language: "en" });
 //! view.onEvent((e) => console.log(e.type, e));      // state, prompt, refused, opened, ...
@@ -12,7 +12,7 @@
 //! ```
 //!
 //! One canvas is one instance of the module: the page keeps one compiled module and makes a
-//! view for each canvas (`slideglance.js`).
+//! view for each canvas (`typeslides.js`).
 
 use std::sync::Arc;
 

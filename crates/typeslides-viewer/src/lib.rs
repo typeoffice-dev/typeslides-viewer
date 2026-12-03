@@ -176,7 +176,7 @@ use typecore_panels::unlocking::UnlockingTexts;
 use typecore_registry::BuildProgress;
 use typeslides_doc::ENTRY;
 use typeslides_panels::unlocking::UNLOCKING_TEXTS;
-use typeslides_session::SLIDEGLANCE;
+use typeslides_session::TYPESLIDES;
 use typeslides_session::{FOLDER, PPTX, SlidesSession};
 
 use crate::keys::{
@@ -307,21 +307,21 @@ impl DerefMut for Viewer {
 }
 
 /// The app's name. It is the product's name and is never translated.
-pub const APP_NAME: &str = "SlideGlance Viewer";
+pub const APP_NAME: &str = "TypeSlides Viewer";
 /// The app's icon: the logo drawn at 1024 px inside the 100 px margin of a macOS app icon,
 /// with transparent rounded corners (the 1024 px image of `apps/desktop/packaging/AppIcon.icns`).
 pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/slideglance-icon.png");
 /// The address of the app's source repository.
 pub const REPOSITORY: &str = "https://github.com/SlideGlance/slideglance-viewer";
 
-/// The viewer's identity: the product's ([`SLIDEGLANCE`]) under the viewer's name and bundle
+/// The viewer's identity: the product's ([`TYPESLIDES`]) under the viewer's name and bundle
 /// identifier, as its bundle's `Info.plist` names it.
 pub const VIEWER: AppIdentity = AppIdentity {
-    name: "SlideGlance Viewer",
-    bundle_id: "dev.slideglance.viewer",
+    name: "TypeSlides Viewer",
+    bundle_id: "dev.typeoffice.typeslides.viewer",
     log_stem: "viewer",
     window_document: "viewer-window.json",
-    ..SLIDEGLANCE
+    ..TYPESLIDES
 };
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -356,12 +356,13 @@ const INK_BAR: u8 = 2;
 /// The bar that says where a pasted location leads.
 const LOCATOR_BAR: u8 = 3;
 
-/// The program file name the SlideGlance editor writes into the lock file it holds: the status
-/// bar calls it 「편집기」 in the UI language.
-pub const EDITOR_PROGRAM: &str = "slideglance";
+/// The program file names the editor writes into the lock file it holds, its own and the one
+/// earlier versions wrote: the status bar calls it 「편집기」 in the UI language.
+pub const EDITOR_PROGRAMS: &[&str] = &["typeslides-editor", "slideglance"];
 
-/// The name of the browser's cache that keeps the font groups the user confirmed on the web.
-pub const WEB_FONT_CACHE: &str = "slideglance-fonts";
+/// The names of the browser's cache that keeps the font groups the user confirmed on the web:
+/// its own, then the one earlier versions kept them under.
+pub const WEB_FONT_CACHE: &[&str] = &["typeslides-fonts", "slideglance-fonts"];
 
 /// The presentation's keys of the app's sentences.
 pub static SLIDES_TEXTS: AppTexts = AppTexts {

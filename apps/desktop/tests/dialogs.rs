@@ -86,7 +86,7 @@ fn the_open_dialog_is_shown_once_and_answers_the_window_that_asked() {
     }
     assert_eq!(system.asked.borrow().len(), 1);
 
-    let chosen = std::env::temp_dir().join("slideglance-dialogs-test");
+    let chosen = std::env::temp_dir().join("typeslides-dialogs-test");
     *system.answer.0.borrow_mut() = Some(Some(chosen.clone()));
     assert_eq!(
         dialogs.update(&ctx, |_| true),

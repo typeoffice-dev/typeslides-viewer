@@ -399,7 +399,7 @@ fn a_failed_export_over_a_deck_that_never_built_says_so_instead_of_starting() {
 #[test]
 fn a_page_that_cannot_be_written_is_named_by_its_slide_in_the_deck_not_by_its_page() {
     let root =
-        std::env::temp_dir().join(format!("slideglance-export-numbers-{}", std::process::id()));
+        std::env::temp_dir().join(format!("typeslides-export-numbers-{}", std::process::id()));
     if root.exists() {
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -562,7 +562,7 @@ fn the_bars_of_the_export_fit_their_window_in_every_language() {
 
 /// The canvas's test deck copied into `dir` as the presentation folder `name`.
 fn scratch(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("slideglance-{name}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("typeslides-{name}-{}", std::process::id()));
     if root.exists() {
         std::fs::remove_dir_all(&root).unwrap();
     }

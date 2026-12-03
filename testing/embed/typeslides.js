@@ -1,7 +1,7 @@
 // Loads the embedding's WebAssembly once and makes a view for each canvas of a page.
 //
-//   import { load } from "./slideglance.js";
-//   const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+//   import { load } from "./typeslides.js";
+//   const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
 //   const view = await sg.create(canvas, { fontsUrl: "fonts/", language: "en" });
 //
 // One canvas is one instance of the module with a memory of its own; they share the compiled

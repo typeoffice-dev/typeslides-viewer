@@ -42,8 +42,8 @@ export const lineWipeScenarios = [
       writeFileSync(entry, source);
       await usingPage(await WebPage.open(ctx, { viewport: { width: 1280, height: 800 } }), async (web) => {
         await web.pickFolder(deck);
-        await web.waitMark("slideglance-deck-drawn");
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-deck-drawn");
+        await web.waitMark("typeslides-faces-settled");
         await sleep(500);
         await web.press(chord(ctx, "from-start"));
         await sleep(2500);

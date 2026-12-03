@@ -1,5 +1,5 @@
 {
-  "name": "slideglance-embed-check",
+  "name": "typeslides-embed-check",
   "private": true,
   "type": "module",
   "description": "Checks the embedding's views on a page in headless Chrome",

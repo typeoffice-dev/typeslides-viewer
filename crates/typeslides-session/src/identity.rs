@@ -2,11 +2,12 @@
 //! one recent list and their settings in, the folder a presentation keeps its lock and history
 //! in, the stem of an exported file when the presentation has no name, the files they open, the
 //! kinds of entry their recent list records, and the names an export takes. Each app builds its
-//! own identity from [`SLIDEGLANCE`] with its name and bundle identifier.
+//! own identity from [`TYPESLIDES`] with its name and bundle identifier.
 
-use typecore_apphost::identity::AppIdentity;
+use typecore_apphost::identity::{AppIdentity, EarlierIdentity};
 use typecore_apphost::names::{PDF_EXTENSION, file_stem};
 use typecore_apphost::recent::RecentKind;
+use typeslides_doc::DECK_FOLDER;
 
 /// The folder inside a presentation folder that holds the write lock, the watch socket and the
 /// history, as a literal, for the paths written under it (`concat!(document_dir!(), "/lock")`).
@@ -40,19 +41,26 @@ pub const PPTX_EXTENSIONS: [&str; 9] = [
 /// The extension a PPTX file name ends in.
 pub const PPTX_EXTENSION: &str = ".pptx";
 
-/// The identity the viewer and the editor share; each app takes it with its own name and
-/// bundle identifier (`AppIdentity { name, bundle_id, ..SLIDEGLANCE }`).
-pub const SLIDEGLANCE: AppIdentity = AppIdentity {
-    name: "SlideGlance",
-    bundle_id: "dev.slideglance",
+/// Where the product kept its data under its earlier name, SlideGlance: read while the product
+/// keeps none of its own (the app data documents, the fetched fonts, the browser's documents).
+pub const SLIDEGLANCE: EarlierIdentity = EarlierIdentity {
     data_folder: "SlideGlance",
+    document_dir: DECK_FOLDER.earlier[0],
+};
+
+/// The identity the viewer and the editor share; each app takes it with its own name and
+/// bundle identifier (`AppIdentity { name, bundle_id, ..TYPESLIDES }`).
+pub const TYPESLIDES: AppIdentity = AppIdentity {
+    name: "TypeSlides",
+    bundle_id: "dev.typeoffice.typeslides",
+    data_folder: "TypeSlides",
     document_dir: document_dir!(),
     default_stem: "deck",
     open_extensions: &PPTX_EXTENSIONS,
     recent_kinds: &[FOLDER, PPTX],
-    earlier: &[],
-    log_stem: "slideglance",
-    window_document: "slideglance-window.json",
+    earlier: &[SLIDEGLANCE],
+    log_stem: "typeslides",
+    window_document: "typeslides-window.json",
 };
 
 /// The name a PDF exported from the presentation named `presentation` takes: the
@@ -60,14 +68,14 @@ pub const SLIDEGLANCE: AppIdentity = AppIdentity {
 /// alike.
 #[must_use]
 pub fn pdf_file_name(presentation: &str) -> String {
-    format!("{}{PDF_EXTENSION}", file_stem(&SLIDEGLANCE, presentation))
+    format!("{}{PDF_EXTENSION}", file_stem(&TYPESLIDES, presentation))
 }
 
 /// The name the PPTX package of the presentation named `presentation` takes: the presentation's
 /// name ([`file_stem`]) and [`PPTX_EXTENSION`].
 #[must_use]
 pub fn pptx_file_name(presentation: &str) -> String {
-    format!("{}{PPTX_EXTENSION}", file_stem(&SLIDEGLANCE, presentation))
+    format!("{}{PPTX_EXTENSION}", file_stem(&TYPESLIDES, presentation))
 }
 
 #[cfg(test)]

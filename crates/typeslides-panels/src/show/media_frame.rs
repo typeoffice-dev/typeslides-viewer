@@ -323,7 +323,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let bookmarks = show.playback.media_bookmarks(&state.id);
             let (pressed, hovered) = MediaBar::new(
                 self.look,
-                Id::unique(("slideglance-media-bar", spid.as_str())),
+                Id::unique(("typeslides-media-bar", spid.as_str())),
                 rect,
                 screen,
                 &names,
@@ -477,7 +477,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 continue;
             };
             CaptionLine::new(*rect, text)
-                .show(ctx, Id::unique(("slideglance-caption", spid.as_str())));
+                .show(ctx, Id::unique(("typeslides-caption", spid.as_str())));
         }
     }
 }

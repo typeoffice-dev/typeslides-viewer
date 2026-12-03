@@ -9,7 +9,7 @@
 // - folder (with `--folder`): the menu's folder row opens the folder picker, and the
 //   presentation folder chosen there is read and its first slide drawn.
 //
-// A presentation counts as drawn when the page marked `slideglance-deck-drawn` and the slide area
+// A presentation counts as drawn when the page marked `typeslides-deck-drawn` and the slide area
 // differs from the empty page in at least a fifth of its pixels. Each way prints whether it
 // passed and why not; the check exits 1 when one failed, after writing the screenshot of the
 // moment it failed when `--shot` names a file.
@@ -79,13 +79,13 @@ async function drawn(page) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const names = await marks(page);
-    if (names.includes("slideglance-faces-settled")) return true;
-    if (names.includes("slideglance-deck-drawn") && Date.now() - started > timeoutMs / 2) {
+    if (names.includes("typeslides-faces-settled")) return true;
+    if (names.includes("typeslides-deck-drawn") && Date.now() - started > timeoutMs / 2) {
       return true;
     }
     await page.waitForTimeout(200);
   }
-  return (await marks(page)).includes("slideglance-deck-drawn");
+  return (await marks(page)).includes("typeslides-deck-drawn");
 }
 
 /** A page of the viewer, loaded, its errors collected into `errors` and the files it could not

@@ -746,7 +746,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                 Key::message("viewer-open-not-a-presentation-folder"),
                 Args::new().text("name", "분기 보고"),
             ),
-            "「분기 보고」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다.",
+            "「분기 보고」 폴더는 TypeSlides 프레젠테이션이 아니어서 열 수 없습니다.",
         ),
         (
             Message::new(

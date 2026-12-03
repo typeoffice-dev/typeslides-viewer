@@ -148,9 +148,9 @@ pub enum Bar {
 impl Bar {
     fn id(self) -> Id {
         match self {
-            Bar::Controls => Id::unique("slideglance-show-tools"),
-            Bar::Ink => Id::unique("slideglance-ink-tools"),
-            Bar::View => Id::unique("slideglance-view-tools"),
+            Bar::Controls => Id::unique("typeslides-show-tools"),
+            Bar::Ink => Id::unique("typeslides-ink-tools"),
+            Bar::View => Id::unique("typeslides-view-tools"),
         }
     }
 
@@ -663,7 +663,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 InkBarItem::Dot => {
                     let (color, width) = self.ink_dot();
                     // Whether the picker was open in the last frame: the button draws pressed.
-                    let open_key = Id::unique("slideglance-ink-picker-open");
+                    let open_key = Id::unique("typeslides-ink-picker-open");
                     let open = ui
                         .ctx()
                         .data(|d| d.get_temp::<bool>(open_key))

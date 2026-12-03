@@ -116,7 +116,7 @@ async function mirror(fonts, missing = () => false) {
 /// A home folder whose app data names `url` as the mirror the groups are fetched from.
 function homeWithMirror(ctx, name, url) {
   const home = ctx.folder(name);
-  const data = join(home, "Library", "Application Support", "SlideGlance");
+  const data = join(home, "Library", "Application Support", "TypeSlides");
   mkdirSync(data, { recursive: true });
   writeFileSync(join(data, "font-origin.json"), JSON.stringify({ schema: 1, mirror: url }));
   return home;

@@ -1,4 +1,4 @@
-//! `slideglance-viewer [<presentation folder or PPTX file>]`: the viewer in a desktop window.
+//! `typeslides-viewer [<presentation folder or PPTX file>]`: the viewer in a desktop window.
 //! Without an argument it shows the start page: the open dialog, the drop sentence and the
 //! recent presentations, kept in the app data folder the editor shares. A presentation folder
 //! is shown as its writer changes it on disk, without taking the write lock, so whoever writes
@@ -80,7 +80,7 @@ fn main() -> RunResult {
         ..NativeOptions::default()
     };
     eframe::run_native(
-        "slideglance-viewer",
+        "typeslides-viewer",
         options,
         Box::new(move |creation| {
             // A failure leaves the Finder's documents unopened in a running app, which goes to
@@ -201,8 +201,9 @@ mod desktop {
     /// The window's inner size when no place is kept for it.
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
 
-    /// The bundle name of the viewer's editor app.
-    const EDITOR_APP: &str = "SlideGlance Editor.app";
+    /// The bundle names of the viewer's editor app: its own, then the one earlier versions were
+    /// installed under.
+    const EDITOR_APPS: &[&str] = &["TypeSlides Editor.app", "SlideGlance Editor.app"];
 
     /// What opens a file or presentation a show's link names, once the person confirmed it: the
     /// app the system gives its kind.
@@ -290,7 +291,7 @@ mod desktop {
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
-        viewer.set_editor_host(Arc::new(Editor::new(EDITOR_APP)));
+        viewer.set_editor_host(Arc::new(Editor::new(EDITOR_APPS)));
         viewer.set_link_host(Arc::new(Links));
         viewer.set_display_host(Arc::new(Displays));
         viewer.set_media_host(Arc::new(Media::new()));
@@ -307,7 +308,7 @@ mod desktop {
     pub fn app_log() -> Option<AppLog> {
         let data = AppData::system(VIEWER)?;
         AppLog::install(&VIEWER, data.dir())
-            .map_err(|why| eprintln!("slideglance-viewer: the app's log is not written: {why}"))
+            .map_err(|why| eprintln!("typeslides-viewer: the app's log is not written: {why}"))
             .ok()
     }
 
@@ -354,7 +355,7 @@ mod tests {
     /// egui's own.
     #[test]
     fn the_window_carries_the_slideglance_icon() {
-        let viewport = super::desktop::viewport("SlideGlance Viewer", &WindowPlaces::default());
+        let viewport = super::desktop::viewport("TypeSlides Viewer", &WindowPlaces::default());
         let icon = viewport.icon.expect("the window has an icon");
         assert_eq!((icon.width, icon.height), (1024, 1024));
         assert_eq!(icon.rgba.len(), 1024 * 1024 * 4);

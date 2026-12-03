@@ -772,7 +772,7 @@ impl<'a> ShowGrid<'a> {
         let mut shown = 0..0;
         let mut slide = self.slide.take();
         ScrollArea::vertical()
-            .id_salt("slideglance-show-grid")
+            .id_salt("typeslides-show-grid")
             .show(ui, |ui| {
                 let heading_galley = ui.painter().layout_no_wrap(
                     self.heading.as_str().to_owned(),

@@ -63,7 +63,7 @@ export const selectScenarios = [
           const node = await app.waitFor({ role: "AXImage", name }, `the slide's node 「${name}」`);
           const rect = node.frame;
           const at = (p) => onSlide(rect, p);
-          const marker = "slideglance-e2e-marker";
+          const marker = "typeslides-e2e-marker";
           const copy = async (what) => {
             setPasteboard(marker);
             await app.key(KEY_C, ["cmd"]);

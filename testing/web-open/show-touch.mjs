@@ -112,7 +112,7 @@ try {
   if (!chooser) throw new Error("a tap on the open button opened no picker");
   await chooser.setFiles(resolve(args.pptx));
   const started = Date.now();
-  while (!(await marks(page)).includes("slideglance-deck-drawn") && Date.now() - started < timeoutMs) {
+  while (!(await marks(page)).includes("typeslides-deck-drawn") && Date.now() - started < timeoutMs) {
     await page.waitForTimeout(250);
   }
   await settle(page, 1000);

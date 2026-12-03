@@ -205,7 +205,7 @@ export async function openDeck(t, file) {
   if (!chooser) throw new Error("a tap on 「열기」 opened no picker");
   await chooser.setFiles(file ?? framePptx(t.ctx));
   await t.page.waitForFunction(
-    () => performance.getEntriesByType("mark").some((m) => m.name === "slideglance-deck-drawn"),
+    () => performance.getEntriesByType("mark").some((m) => m.name === "typeslides-deck-drawn"),
     null,
     { timeout: 300000, polling: 250 },
   );
@@ -318,7 +318,7 @@ export const touchScenarios = [
           await holds(t, frame, "the fonts held back by the server", bars(t.size));
           release();
           await t.page.waitForFunction(
-            () => performance.getEntriesByType("mark").some((m) => m.name === "slideglance-deck-drawn"),
+            () => performance.getEntriesByType("mark").some((m) => m.name === "typeslides-deck-drawn"),
             null,
             { timeout: 300000, polling: 250 },
           );
@@ -564,7 +564,7 @@ export const touchScenarios = [
       for (const [size, height, storage] of [
         ["L", STATUS, undefined],
         ["P", STATUS, undefined],
-        ["L", STATUS_LARGE, { "SlideGlance/settings.json": JSON.stringify({ schema: 1, status_bar: "large" }) }],
+        ["L", STATUS_LARGE, { "TypeSlides/settings.json": JSON.stringify({ schema: 1, status_bar: "large" }) }],
       ]) {
         await using(await touchPage(ctx, size, { safe: SAFE, storage }), async (t) => {
           await openDeck(t);

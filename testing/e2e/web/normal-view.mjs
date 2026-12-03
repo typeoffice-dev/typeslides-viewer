@@ -213,7 +213,7 @@ async function openOnIpad(ctx, pptx) {
     }
     if (!chooser) throw new Error("a tap on 「열기」 opened no picker");
     await chooser.setFiles(pptx);
-    await markWhileMoving(page, "slideglance-deck-drawn", 300000);
+    await markWhileMoving(page, "typeslides-deck-drawn", 300000);
     return { page, errors, close };
   } catch (e) {
     await close();
@@ -249,7 +249,7 @@ export function normalViewScenarios() {
         const rows = { x: 0, y: 0, width: VIEWPORT.width - 40, height: VIEWPORT.height };
         await usingPage(await WebPage.open(ctx), async (web) => {
           await web.pickFolder(ctx.copy(ctx.decks.featureFolder, "feature-deck"));
-          await web.waitMark("slideglance-deck-drawn", 300000);
+          await web.waitMark("typeslides-deck-drawn", 300000);
           await web.press(chord(ctx, "from-start"));
           await settled(web.page);
           await web.press(chord(ctx, "all-slides"));
@@ -344,7 +344,7 @@ export function normalViewScenarios() {
           const page = web.page;
           const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
           await web.pickFolder(deck);
-          await markWhileMoving(page, "slideglance-deck-drawn", 300000);
+          await markWhileMoving(page, "typeslides-deck-drawn", 300000);
           await settled(page);
           // Every frame's start, from the page's own animation frames.
           await page.evaluate(() => {
@@ -417,7 +417,7 @@ export function normalViewScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(deck);
-          await markWhileMoving(web.page, "slideglance-faces-settled", 120000);
+          await markWhileMoving(web.page, "typeslides-faces-settled", 120000);
           await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
           await settled(web.page);
           const shot = await web.shot(join(ctx.evidence, "web-normal-fit.png"));

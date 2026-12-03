@@ -7,7 +7,7 @@
 // recogniser over a screenshot of a page that publishes no tree. Nothing here imports
 // Playwright: the caller hands in its browser.
 //
-//   import { desktopLane, App, VIEWER } from "<slideglance-viewer>/testing/e2e/driver.mjs";
+//   import { desktopLane, App, VIEWER } from "<typeslides-viewer>/testing/e2e/driver.mjs";
 //   const lane = desktopLane({ binary, scratch, fonts, identity: { ...VIEWER, bundleName: "…", … } });
 //   const app = await App.start({ lane, home });
 

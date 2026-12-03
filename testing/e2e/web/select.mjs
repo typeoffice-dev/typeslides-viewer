@@ -23,7 +23,7 @@ const TEXT_REASON =
 /// menu's top left is the pointer, its rows 28 points tall under a 4 point margin.
 const MENU_ROW = (index) => [40, 4 + 14 + 28 * index];
 
-const MARKER = "slideglance-e2e-marker";
+const MARKER = "typeslides-e2e-marker";
 
 /// A point where no element is on every slide of the quarterly deck, its bottom left corner, in
 /// slide px: the slide's menu opening there has its one row under the pointer.
@@ -83,7 +83,7 @@ export const selectScenarios = [
         await web.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.origin });
         const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
         await web.pickFolder(deck);
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-faces-settled");
         await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
         await sleep(500);
         const first = await web.shot(join(ctx.evidence, "web-select-open.png"));

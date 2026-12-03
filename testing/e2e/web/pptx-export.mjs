@@ -50,7 +50,7 @@ async function waitBar(web, ctx, slug, want, ms = 30000) {
 async function openFile(ctx, file) {
   const web = await WebPage.open(ctx);
   await web.pickFile(file);
-  await web.waitMark("slideglance-faces-settled");
+  await web.waitMark("typeslides-faces-settled");
   await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
   await sleep(1500);
   return web;
@@ -146,7 +146,7 @@ export const pptxExportScenarios = [
         await web.shot(join(ctx.evidence, "web-pptx-password.png"));
         await web.page.keyboard.type(PASSWORD);
         await web.page.keyboard.press("Enter");
-        await web.waitMark("slideglance-faces-settled");
+        await web.waitMark("typeslides-faces-settled");
         await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
         await sleep(1500);
         await ink(web, ctx, "failure");

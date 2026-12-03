@@ -14,7 +14,7 @@ import { VIEWER, laneExecutable } from "./identity.mjs";
 /// The folder of the records of `identity`'s lane, one file per launched pid (cached beside the
 /// virtual display).
 function folder(identity) {
-  return join(homedir(), "Library", "Caches", "dev.slideglance.e2e", identity.records);
+  return join(homedir(), "Library", "Caches", "dev.typeoffice.typeslides.e2e", identity.records);
 }
 
 /// Whether the process `pid` exists.

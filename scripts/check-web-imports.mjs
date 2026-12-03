@@ -3,7 +3,7 @@
 //   node scripts/check-web-imports.mjs <page folder>
 //
 // The module's imports (WebAssembly.Module.imports) come from two places: wasm-bindgen's glue
-// script beside it (`./slideglance-viewer-web_bg.js`, which the generated script fills in) and
+// script beside it (`./typeslides-viewer-web_bg.js`, which the generated script fills in) and
 // the page's env.js (the `env` module, which build-web.sh rewrites to "./env.js"). Every `env`
 // import must be a function env.js exports, and env.js must export nothing the module does not
 // import; a module with any other import source would not start in the page. Prints each

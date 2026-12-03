@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use typecore_apphost::app_data::AppData;
 use typecore_apphost::recent::{RECENT_FILE, RecentList};
-use typeslides_session::{FOLDER, PPTX, PRESENTATION_FOLDER, SLIDEGLANCE};
+use typeslides_session::{FOLDER, PPTX, PRESENTATION_FOLDER, SLIDEGLANCE, TYPESLIDES};
 
 /// The file as the viewer writes it.
 fn written() -> Vec<u8> {
@@ -19,7 +19,7 @@ fn written() -> Vec<u8> {
 /// An empty app data folder of `name` for this run.
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "slideglance-recent-file-{name}-{}",
+        "typeslides-recent-file-{name}-{}",
         std::process::id()
     ));
     if dir.exists() {
@@ -33,7 +33,7 @@ fn scratch(name: &str) -> PathBuf {
 fn a_recent_list_the_viewer_writes_reads_to_its_entries_and_is_written_again_byte_for_byte() {
     let dir = scratch("read");
     std::fs::write(dir.join(RECENT_FILE), written()).unwrap();
-    let loaded = AppData::new(SLIDEGLANCE, dir.clone()).load::<RecentList>();
+    let loaded = AppData::new(TYPESLIDES, dir.clone()).load::<RecentList>();
     assert!(loaded.fallback.is_none(), "{:?}", loaded.fallback);
     let entries = loaded.value.entries();
     assert_eq!(entries.len(), 2);
@@ -51,7 +51,7 @@ fn a_recent_list_the_viewer_writes_reads_to_its_entries_and_is_written_again_byt
     assert_eq!(entries[1].opened, 1_760_940_100);
 
     let again = scratch("again");
-    AppData::new(SLIDEGLANCE, again.clone())
+    AppData::new(TYPESLIDES, again.clone())
         .save(&loaded.value)
         .unwrap();
     assert_eq!(std::fs::read(again.join(RECENT_FILE)).unwrap(), written());
@@ -59,17 +59,24 @@ fn a_recent_list_the_viewer_writes_reads_to_its_entries_and_is_written_again_byt
     std::fs::remove_dir_all(&again).unwrap();
 }
 
-/// The names the product's data is kept under: the app data folder (and the browser's app data keys, `SlideGlance/<name>`), the folder a presentation
+/// The names the product's data is kept under: the app data folder (and the browser's app data keys, `TypeSlides/<name>`), the folder a presentation
 /// keeps its lock in, and the browser's storage names.
 #[test]
 fn the_product_keeps_its_data_under_its_names() {
+    assert_eq!(TYPESLIDES.data_folder, "TypeSlides");
+    assert_eq!(TYPESLIDES.earlier, [SLIDEGLANCE]);
     assert_eq!(SLIDEGLANCE.data_folder, "SlideGlance");
-    assert_eq!(SLIDEGLANCE.document_dir, ".typeslides");
-    assert_eq!(SLIDEGLANCE.default_stem, "deck");
+    assert_eq!(SLIDEGLANCE.document_dir, ".slideglance");
+    assert_eq!(TYPESLIDES.document_dir, ".typeslides");
+    assert_eq!(TYPESLIDES.default_stem, "deck");
     assert_eq!(PRESENTATION_FOLDER.lock_file(), ".typeslides/lock");
-    assert_eq!(PRESENTATION_FOLDER.storage_prefix(), "slideglance");
+    assert_eq!(PRESENTATION_FOLDER.storage_prefix(), "typeslides");
     assert_eq!(
-        SLIDEGLANCE
+        PRESENTATION_FOLDER.earlier_storage_prefixes(),
+        ["slideglance"]
+    );
+    assert_eq!(
+        TYPESLIDES
             .recent_kinds
             .iter()
             .map(|kind| (kind.name, kind.folder))
