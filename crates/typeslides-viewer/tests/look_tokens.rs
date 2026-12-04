@@ -39,6 +39,7 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
         ("글자", vec![p.ink, p.ink_2, p.ink_3]),
         ("노트 글자", vec![p.notes_ink]),
         ("패널 · 창", vec![p.panel, p.pane]),
+        ("절 머리글", vec![p.section_band]),
         ("선", vec![p.line, p.line_soft]),
         ("포인터 아래 · 누름", vec![p.hover, p.pressed]),
         ("보기 단추 켜짐", vec![p.on, p.on_ink]),
