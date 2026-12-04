@@ -15,8 +15,8 @@
 // The embedding with nothing around its canvas: the page the viewer's own web page is compared
 // with (parity.mjs), the canvas filling the page as the viewer's does.
 import { load } from "./typeslides.js";
-const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
-const view = await sg.create(document.querySelector("canvas"), { fontsUrl: "fonts/" });
+const typeslides = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
+const view = await typeslides.create(document.querySelector("canvas"), { fontsUrl: "fonts/" });
 globalThis.views = [view];
 </script>
 </body>

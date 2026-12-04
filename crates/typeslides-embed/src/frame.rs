@@ -1,5 +1,5 @@
 //! The embedding in a browser page: the viewer run without its frame on a `<canvas>` of the page,
-//! driven by calls (`docs/design/embedding.md` in slideglance-builder, 「프레임 없는 뷰어」).
+//! driven by calls (`docs/design/embedding.md` in typeslides-builder, 「프레임 없는 뷰어」).
 //!
 //! ```js
 //! import init, { createView } from "./typeslides_embed.js";

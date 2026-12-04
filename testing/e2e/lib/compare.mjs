@@ -25,7 +25,7 @@ function cells(image, scale, width, height, cell, ox = 0, oy = 0) {
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       let sr = 0;
-      let sg = 0;
+      let sumG = 0;
       let sb = 0;
       let n = 0;
       const y0 = Math.round((r * cell + oy) * scale);
@@ -37,14 +37,14 @@ function cells(image, scale, width, height, cell, ox = 0, oy = 0) {
           // Transparent pixels (a window's rounded corner) read as white, as the mockup's
           // page behind its frame is.
           sr += image.data[i] * a + 255 * (1 - a);
-          sg += image.data[i + 1] * a + 255 * (1 - a);
+          sumG += image.data[i + 1] * a + 255 * (1 - a);
           sb += image.data[i + 2] * a + 255 * (1 - a);
           n++;
         }
       }
       const k = (r * cols + c) * 3;
       out[k] = sr / Math.max(n, 1);
-      out[k + 1] = sg / Math.max(n, 1);
+      out[k + 1] = sumG / Math.max(n, 1);
       out[k + 2] = sb / Math.max(n, 1);
     }
   }

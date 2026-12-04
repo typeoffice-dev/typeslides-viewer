@@ -138,7 +138,7 @@ fn the_shared_picture_cache_is_keyed_by_content_and_the_fonts_change_reaches_eve
     let face_dir = dir.join("installed");
     std::fs::create_dir_all(&face_dir).unwrap();
     let (_, face) = support::live::font_deck(&scratch("rules-c-windows-face"), "unused");
-    std::fs::copy(&face, face_dir.join("SlideglanceTest-MtxSample.ttf")).unwrap();
+    std::fs::copy(&face, face_dir.join("TypecoreTest-MtxSample.ttf")).unwrap();
     let installed = Arc::new(InstalledFonts::in_directories(vec![face_dir.clone()]));
     let images = Arc::new(ImageCache::new(IMAGE_BUDGET));
 
@@ -170,7 +170,7 @@ fn the_shared_picture_cache_is_keyed_by_content_and_the_fonts_change_reaches_eve
 
     // The installed font goes: one event, and each window draws again the slide set in it.
     let (a_before, b_before) = (a.cost(), b.cost());
-    std::fs::remove_file(face_dir.join("SlideglanceTest-MtxSample.ttf")).unwrap();
+    std::fs::remove_file(face_dir.join("TypecoreTest-MtxSample.ttf")).unwrap();
     assert!(installed.refresh(), "the listing changed");
     a.viewer.installed_fonts_changed();
     b.viewer.installed_fonts_changed();

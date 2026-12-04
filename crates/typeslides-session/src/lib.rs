@@ -30,7 +30,7 @@
 //! # Embedding API
 //!
 //! An app that shows a deck in its own interface (`typeslides-embed`,
-//! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
+//! `docs/design/embedding.md` in typeslides-builder) uses these, kept across releases and
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Session`], [`SessionThread`]
 //! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Change`], [`Saved`], [`InkSaved`] and [`Waker`].
 

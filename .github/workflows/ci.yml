@@ -21,7 +21,7 @@ jobs:
       # The canvas and viewer tests measure text with the app font set, fetched from the builder
       # commit Cargo.toml pins.
       - run: |
-          rev=$(grep -m1 -o 'slideglance-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
+          rev=$(grep -m1 -o 'typeslides-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
           git init -q "$RUNNER_TEMP/builder"
           git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/typeoffice-dev/typeslides-builder "$rev"
           git -C "$RUNNER_TEMP/builder" checkout -q FETCH_HEAD
@@ -69,7 +69,7 @@ jobs:
         run: |
           chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
           if [ -z "$chrome" ]; then echo "no Chrome on this runner: first paint not run"; exit 0; fi
-          rev=$(grep -m1 -o 'slideglance-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
+          rev=$(grep -m1 -o 'typeslides-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
           git init -q "$RUNNER_TEMP/builder"
           git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/typeoffice-dev/typeslides-builder "$rev"
           git -C "$RUNNER_TEMP/builder" checkout -q FETCH_HEAD

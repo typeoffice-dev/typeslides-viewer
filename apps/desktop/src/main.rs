@@ -203,7 +203,7 @@ mod desktop {
 
     /// The bundle names of the viewer's editor app: its own, then the one earlier versions were
     /// installed under.
-    const EDITOR_APPS: &[&str] = &["TypeSlides Editor.app", "SlideGlance Editor.app"];
+    const EDITOR_APPS: &[&str] = &["TypeSlides Editor.app", "TypeSlides Editor.app"];
 
     /// What opens a file or presentation a show's link names, once the person confirmed it: the
     /// app the system gives its kind.
@@ -354,7 +354,7 @@ mod tests {
     /// The window carries the TypeSlides icon, so eframe sets it as the app's icon in place of
     /// egui's own.
     #[test]
-    fn the_window_carries_the_slideglance_icon() {
+    fn the_window_carries_the_app_icon() {
         let viewport = super::desktop::viewport("TypeSlides Viewer", &WindowPlaces::default());
         let icon = viewport.icon.expect("the window has an icon");
         assert_eq!((icon.width, icon.height), (1024, 1024));

@@ -492,7 +492,7 @@ fn a_presentation_on_a_mount_that_is_not_local_is_asked_about() {
     else {
         return;
     };
-    let target = mount.on.join("sg-not-there").join("other.pptx");
+    let target = mount.on.join("typeslides-not-there").join("other.pptx");
     let dir = folder("rules-linked-not-local");
     let host = Arc::new(Recording::default());
     let link = format!("file://{}", target.display());

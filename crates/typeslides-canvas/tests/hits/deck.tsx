@@ -5,7 +5,7 @@ import Handles from "./slides/handles";
 import Locks from "./slides/locks";
 
 // Shapes laid out as PowerPoint 16.114 was read clicking among them
-// (slideglance-builder testing/powerpoint-probes/screen-readings, readings 4 and 7), on a
+// (typeslides-builder testing/powerpoint-probes/screen-readings, readings 4 and 7), on a
 // 13.333 by 7.5 in slide, the handles edit mode takes presses on, and the locks and table
 // cells it answers.
 export default (

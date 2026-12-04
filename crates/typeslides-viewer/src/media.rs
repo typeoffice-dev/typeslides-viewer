@@ -182,7 +182,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_linked_file_plays_only_when_it_and_its_target_are_of_the_kind() {
-        let dir = std::env::temp_dir().join(format!("sg-media-links-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("typeslides-media-links-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("made");
         let dir = std::fs::canonicalize(&dir).expect("resolves");

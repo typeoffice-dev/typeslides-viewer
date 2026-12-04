@@ -21,7 +21,7 @@ shift 2
 LIMIT=6
 if [[ ${1:-} == --limit ]]; then LIMIT=$2; shift 2; fi
 [[ ${1:-} == -- ]] && shift
-PROBE=$(mktemp -d "${TMPDIR:-/tmp}/sg-watch.XXXXXX")/probe
+PROBE=$(mktemp -d "${TMPDIR:-/tmp}/typeslides-watch.XXXXXX")/probe
 swiftc -O "$HERE/probe.swift" -o "$PROBE"
 export TYPESLIDES_E2E_EVENTS=$EVENTS
 idle() { ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'; }

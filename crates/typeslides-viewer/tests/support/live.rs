@@ -229,7 +229,7 @@ pub fn replace_in(root: &Path, name: &str, from: &str, to: &str) {
 }
 
 /// The face the canvas's test deck is set in.
-pub const DECK_FACE: &str = "Slideglance Test Mtx Sample";
+pub const DECK_FACE: &str = "Typecore Test Mtx Sample";
 
 /// The canvas's test deck copied into `dir` as the folder `name`, set in Calibri, with the
 /// `words` slide's one line (its aside) in [`DECK_FACE`] alone and the face's file taken out of the deck's
@@ -253,8 +253,8 @@ pub fn font_deck(dir: &Path, name: &str) -> (PathBuf, PathBuf) {
             &format!("<P><R font={{{{ latin: \"{DECK_FACE}\" }}}}>One line</R></P>"),
         );
     std::fs::write(&words, text).unwrap();
-    let file = dir.join("SlideglanceTest-MtxSample.ttf");
-    std::fs::rename(deck.join("fonts/SlideglanceTest-MtxSample.ttf"), &file).unwrap();
+    let file = dir.join("TypecoreTest-MtxSample.ttf");
+    std::fs::rename(deck.join("fonts/TypecoreTest-MtxSample.ttf"), &file).unwrap();
     (deck, file)
 }
 

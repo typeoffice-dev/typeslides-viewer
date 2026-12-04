@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Makes the code-signing identity "SlideGlance E2E" in the login keychain, once per Mac. The
+# Makes the code-signing identity "TypeSlides E2E" in the login keychain, once per Mac. The
 # desktop scenarios sign their scratch app bundle with it on every run (desktop/app.mjs), so that
 # macOS sees the same client across builds and keeps the permissions the person gave it (the
 # Automation prompt for QuickTime Player, for one). The private key is made in a folder of its own,
@@ -7,7 +7,7 @@
 # Importing the key into the login keychain, and the first `codesign` use of it, ask the person
 # for the keychain password once.
 set -eu
-NAME="SlideGlance E2E"
+NAME="TypeSlides E2E"
 if security find-identity -p codesigning | grep -q "\"$NAME\""; then
   echo "the identity \"$NAME\" already exists"
   exit 0

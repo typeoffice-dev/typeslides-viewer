@@ -103,9 +103,9 @@ export function fromRight(size, n) {
 /// The deck `folder` exported to PPTX by the builder's CLI as `name` under `kept`, once per lane.
 function exported(ctx, kept, folder, name) {
   if (ctx[kept] && existsSync(ctx[kept])) return ctx[kept];
-  if (!ctx.sg) throw new Error(ctx.sgMissing);
+  if (!ctx.cli) throw new Error(ctx.cliMissing);
   const out = join(ctx.folder(`${kept}-deck`), name);
-  execFileSync(ctx.sg, ["export", folder, out], {
+  execFileSync(ctx.cli, ["export", folder, out], {
     env: { ...process.env, TYPECORE_FONTS: ctx.fonts },
     stdio: "pipe",
   });
@@ -153,7 +153,7 @@ export async function changedFrom(page, before, what, ms = 20000) {
 
 /// The page in WebKit at `size` on its descriptor, its stops in `close`. `safe` puts that many
 /// points of safe area under the page, as an iPad's home indicator does: WebKit's headless page
-/// reports none, so the page's `--sg-safe-bottom` (which index.html reads from
+/// reports none, so the page's `--typeslides-safe-bottom` (which index.html reads from
 /// `env(safe-area-inset-bottom)`) is set in its place. `storage` is the browser storage the page
 /// finds.
 export async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
@@ -172,7 +172,7 @@ export async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
     await context.addInitScript((px) => {
       document.addEventListener("DOMContentLoaded", () => {
         const style = document.createElement("style");
-        style.textContent = `:root { --sg-safe-bottom: ${px}px; }`;
+        style.textContent = `:root { --typeslides-safe-bottom: ${px}px; }`;
         document.head.appendChild(style);
       });
     }, safe);

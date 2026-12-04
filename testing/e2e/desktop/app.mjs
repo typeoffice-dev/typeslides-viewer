@@ -31,7 +31,7 @@ import { alive, reap, record } from "./registry.mjs";
 /// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
 /// stays in that keychain, never in a repository or a release.
 
-export const SIGNING_IDENTITY = "SlideGlance E2E";
+export const SIGNING_IDENTITY = "TypeSlides E2E";
 
 /// How long the launcher may take to start a viewer (it gives up after 60 s itself).
 const LAUNCH_TIMEOUT_MS = 75000;

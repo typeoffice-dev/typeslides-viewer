@@ -184,7 +184,8 @@ mod tests {
     /// none, and one that is gone is told by its kind.
     #[test]
     fn every_presentation_package_kind_is_a_pptx_file() {
-        let dir = std::env::temp_dir().join(format!("sg-viewer-kinds-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("typeslides-viewer-kinds-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for extension in [
             "pptx", "PPTM", "ppsx", "ppsm", "Potx", "potm", "ppt", "PPS", "Pot",

@@ -1,13 +1,13 @@
 # typeslides-embed
 
 The viewer without its frame on a `<canvas>` of another app's web page: only the slide area is drawn,
-and every other feature is a call. The contract is `docs/design/embedding.md` in slideglance-builder
+and every other feature is a call. The contract is `docs/design/embedding.md` in typeslides-builder
 (「프레임 없는 뷰어」).
 
 ```js
 import { load } from "./typeslides.js";                       // testing/embed/typeslides.js
-const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
-const view = await sg.create(canvas, { fontsUrl: "fonts/", language: "en" });
+const typeslides = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
+const view = await typeslides.create(canvas, { fontsUrl: "fonts/", language: "en" });
 view.onEvent((event) => console.log(event.type, event));       // state, prompt, refused, opened, ...
 await view.open(bytes, { name: "deck.pptx" });                  // resolves with { slides }
 // await view.open(bytes, { name: "deck.pptx", start: 4 });     // slide 5 first; view.built() when the rest is built

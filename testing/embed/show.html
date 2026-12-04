@@ -40,16 +40,16 @@ if (new URL(location.href).searchParams.has("camera")) {
   };
 }
 
-const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
+const typeslides = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
 const links = new URL(location.href).searchParams.get("links");
-const view = await sg.create(document.querySelector("canvas"), {
+const view = await typeslides.create(document.querySelector("canvas"), {
   fontsUrl: "fonts/",
   language: "en",
   ...(links ? { links } : {}),
 });
 view.onEvent((event) => globalThis.events.push(event));
 globalThis.view = view;
-globalThis.sg = sg;
+globalThis.typeslides = typeslides;
 globalThis.views = [view];
 
 // The click that starts a show, as a host writes it: everything the browser wants a person's

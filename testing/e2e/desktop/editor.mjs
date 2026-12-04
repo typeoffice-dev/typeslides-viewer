@@ -15,7 +15,7 @@ import { dirname } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DECK_NAME = "분기 보고";
-const EDITOR_APP = "SlideGlance Editor.app";
+const EDITOR_APP = "TypeSlides Editor.app";
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
 
@@ -80,7 +80,7 @@ function installEditor(ctx, home, log) {
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>fake-editor</string>
 <key>CFBundleIdentifier</key><string>dev.typeoffice.typeslides.editor.e2e</string>
-<key>CFBundleName</key><string>SlideGlance Editor</string>
+<key>CFBundleName</key><string>TypeSlides Editor</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSEnvironment</key><dict><key>EDITOR_LOG</key><string>${log}</string></dict>
 <key>CFBundleDocumentTypes</key><array><dict>

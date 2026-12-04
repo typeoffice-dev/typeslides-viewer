@@ -37,7 +37,7 @@ const WINDOW: (f32, f32) = (1280.0, 800.0);
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
 
 /// The face the canvas's test deck names.
-const DECK_FACE: &str = "Slideglance Test Mtx Sample";
+const DECK_FACE: &str = "Typecore Test Mtx Sample";
 
 struct State {
     viewer: Viewer,
@@ -159,7 +159,7 @@ fn a_removed_font_draws_its_slides_again() {
     support::opened(&mut viewer);
     let mut h = harness_in(viewer, Language::Korean, WINDOW);
     assert_eq!(h.state().viewer.font_report().installed.len(), 1);
-    std::fs::remove_file(dir.join("installed/SlideglanceTest-MtxSample.ttf")).unwrap();
+    std::fs::remove_file(dir.join("installed/TypecoreTest-MtxSample.ttf")).unwrap();
     assert!(installed.refresh(), "the listing changed");
     h.state_mut().viewer.installed_fonts_changed();
     support::opened(&mut h.state_mut().viewer);

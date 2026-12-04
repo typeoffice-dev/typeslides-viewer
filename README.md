@@ -6,7 +6,7 @@ viewer's UI.
 
 It builds on [TypeCORE](https://github.com/typeoffice-dev/typecore), the shared library whose
 crates (`typecore-*`: the look, the canvas, the shared panels, the app layer and the desktop,
-web and embedded shells among them) the viewer's own crates extend, and on `slideglance-builder`,
+web and embedded shells among them) the viewer's own crates extend, and on `typeslides-builder`,
 each pinned to one commit in `Cargo.toml`. Checked out beside them under one folder, that
 folder's `.cargo/config.toml` patches the pins to the sibling checkouts. The app font set the
 tests measure with is fetched by TypeCORE's `scripts/fetch-fonts.py`.

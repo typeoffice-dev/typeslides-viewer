@@ -38,7 +38,7 @@ export const skippedScenarios = [
   {
     id: "desktop/show-skipped-element",
     async run(ctx) {
-      if (!ctx.sg) throw new Error(ctx.sgMissing);
+      if (!ctx.cli) throw new Error(ctx.cliMissing);
       const decks = mediaDecks(ctx);
       const file = join(ctx.folder("skipped-element"), `${DECK_NAME}.pptx`);
       execFileSync("python3", ["-I", join(HERE, "..", "web", "skipped_element_deck.py"), join(decks, "quarterly.pptx"), file], { stdio: "pipe" });

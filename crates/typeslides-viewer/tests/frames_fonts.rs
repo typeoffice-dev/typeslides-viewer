@@ -45,7 +45,7 @@ const WINDOW: (f32, f32) = (1280.0, 800.0);
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
 
 /// The face the canvas's test deck names, in its `fonts/`.
-const DECK_FACE: &str = "Slideglance Test Mtx Sample";
+const DECK_FACE: &str = "Typecore Test Mtx Sample";
 
 /// A family installed nowhere and absent from the app font set.
 const ABSENT: &str = "Pretendard";

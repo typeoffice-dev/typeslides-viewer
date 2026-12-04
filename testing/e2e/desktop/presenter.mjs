@@ -109,8 +109,8 @@ export async function showOnMainDisplay(ctx, app) {
   const auto = ctx.t("viewer-settings-show-display-auto");
   const items = await app.until("the connected displays listed", async () => {
     const all = await app.all({ role: "AXMenuItem" });
-    const named = all.filter((n) => n.title && n.title !== auto && n.title !== "SlideGlance E2E");
-    return named.length && all.some((n) => n.title === "SlideGlance E2E") ? named : null;
+    const named = all.filter((n) => n.title && n.title !== auto && n.title !== "TypeSlides E2E");
+    return named.length && all.some((n) => n.title === "TypeSlides E2E") ? named : null;
   });
   await app.press({ role: "AXMenuItem", name: items[0].title });
   await waitData(app, "settings.json", (v) => v.show_display?.named === items[0].title, "settings.json to name the main display for the show");

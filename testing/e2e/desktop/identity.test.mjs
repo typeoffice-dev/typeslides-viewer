@@ -28,7 +28,7 @@ test("another app's lane knows its command lines and never the viewer's", () => 
 });
 
 test("the designated requirement names the identity's bundle identifier", () => {
-  assert.match(designatedRequirement("ABCD"), /identifier "dev\.typeslides\.viewer\.e2e"/);
+  assert.match(designatedRequirement("ABCD"), /identifier "dev\.typeoffice\.typeslides\.viewer\.e2e"/);
   assert.match(designatedRequirement("ABCD", OTHER.bundleId), /identifier "dev\.example\.other\.e2e" and certificate leaf = H"abcd"/);
 });
 

@@ -63,7 +63,7 @@ async function framesWith(options) {
   await page.goto(`${base}/hosted.html`);
   await page.waitForFunction(() => window.pageReady, null, { timeout: 120_000 });
   await page.evaluate(([o]) => window.start({ onlineVideo: o }, "online.pptx"), [options]);
-  await page.evaluate(() => window.sg.view.run("from-start"));
+  await page.evaluate(() => window.typeslides.view.run("from-start"));
   await page.waitForTimeout(1500);
   const rect = await page.evaluate(() => {
     const r = document.getElementById("a").getBoundingClientRect();

@@ -32,8 +32,8 @@ fn deck() -> Files {
     let mut files = read_folder(&root).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
-    assert!(theme.contains("Slideglance Test Mtx Sample"));
-    let theme = theme.replace("Slideglance Test Mtx Sample", "Calibri");
+    assert!(theme.contains("Typecore Test Mtx Sample"));
+    let theme = theme.replace("Typecore Test Mtx Sample", "Calibri");
     files.insert("theme.ts".to_string(), theme.into_bytes());
     files
 }

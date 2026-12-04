@@ -531,7 +531,7 @@ fn pptx_gone() {
 fn the_writer_is_named_while_it_holds_the_lock() {
     let dir = scratch("frame-build-writer");
     let deck = deck_in(&dir, "분기 보고");
-    let lock = hold_lock(&deck, "slideglance");
+    let lock = hold_lock(&deck, "typeslides-editor");
     let mut h = harness(opened(&dir, &deck));
     h.run();
     h.get_by_label("편집기에서 고치는 중");
@@ -541,10 +541,10 @@ fn the_writer_is_named_while_it_holds_the_lock() {
     until(&mut h.state_mut().viewer, |v| {
         v.presentation().is_some() && v.writer().is_none()
     });
-    let other = hold_lock(&deck, "sg");
+    let other = hold_lock(&deck, "typeslides");
     until(&mut h.state_mut().viewer, |v| v.writer().is_some());
     h.run();
-    h.get_by_label("sg에서 고치는 중");
+    h.get_by_label("typeslides에서 고치는 중");
     drop(other);
 }
 

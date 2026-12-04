@@ -35,7 +35,7 @@ terminal granted Accessibility and Screen Recording. Playwright is `playwright-c
 drives the installed Chrome and downloads no browser.
 
 The desktop scenarios sign their scratch app bundle (`TypeSlides Viewer E2E.app`) on every run with the
-code-signing identity "SlideGlance E2E" of the login keychain, a fixed identifier and a designated
+code-signing identity "TypeSlides E2E" of the login keychain, a fixed identifier and a designated
 requirement that names the certificate, not the code's hash; macOS therefore sees the same client
 across builds and keeps what the person allowed it once (the Automation prompt for QuickTime
 Player). `desktop/signing-identity.sh` makes the identity once per Mac; a run without it fails
@@ -52,7 +52,7 @@ rule that 「시스템 설정 따르기」 follows the system is the kittest
 
 The scenarios that need a second display (the presenter view beside the slide show, the links
 pressed in a show held to their whole-screen frames) add one for as long as they run:
-`desktop/virtual-display.m`, built once into `~/Library/Caches/dev.slideglance.e2e/` and kept there (the system lets only a binary it has seen make a virtual display make one again), adds a 1600 x 900 point display at scale 1
+`desktop/virtual-display.m`, built once into `~/Library/Caches/dev.typeoffice.typeslides.e2e/` and kept there (the system lets only a binary it has seen make a virtual display make one again), adds a 1600 x 900 point display at scale 1
 through CoreGraphics' virtual display classes and removes it when the scenario ends or the lane
 stops it. The link scenario writes its decks from the frame deck: the builder's CLI exports it to
 PPTX and `desktop/link_decks.py` writes one copy per link, its third slide covered by a clear
@@ -102,7 +102,7 @@ AXValue, AXFocused, AXSize and AXPosition, keys posted to the app's process, and
 captured by its window number (`screencapture -l`), never the screen. It moves the pointer only to scroll: AppKit gives a scroll
 only to the window under the session's pointer, so `scroll` warps the pointer to the point,
 posts the scroll events and warps it back. `desktop/launch.swift` starts the binary wrapped in a scratch app bundle
-(`dev.slideglance.viewer.e2e`) with `HOME` pointed at a scratch folder, so every scenario's app
+(`dev.typeoffice.typeslides.viewer.e2e`) with `HOME` pointed at a scratch folder, so every scenario's app
 data (recent list, settings, language, window places) is its own.
 
 eframe runs no UI pass while its window is fully covered (it runs only `App::logic`), and
@@ -126,7 +126,7 @@ Menus are pressed through the tree and never opened on screen. 「Finder에서 �
 saved PDF and 「내보낸 뒤 파일 열기」 are checked present and not pressed: they hand the file to the
 Finder and the system's PDF app.
 
-Every viewer the lane launches is recorded by pid in `~/Library/Caches/dev.slideglance.e2e/viewers`
+Every viewer the lane launches is recorded by pid in `~/Library/Caches/dev.typeoffice.typeslides.e2e/viewers`
 (`desktop/registry.mjs`) and ended only after `ps` shows its command line to be the scratch bundle's
 executable. After each scenario, whatever its result, the viewers it left running are ended and named
 in its notes (a scenario also ends at `--scenario-timeout` ms, 600000 by default); a launch that

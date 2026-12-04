@@ -259,7 +259,7 @@ export default (
     async run(ctx) {
       // The editor holds the folder's write lock: 「편집기에서 고치는 중」 while it does.
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
-      const holder = await holdLock(deck, "slideglance");
+      const holder = await holdLock(deck, "typeslides-editor");
       try {
         await using(await start(ctx, { args: [deck] }), async (app) => {
           await waitPosition(ctx, app, 1);

@@ -1,4 +1,4 @@
-# Deterministic output: the same calls are refused here as in TypeCORE and slideglance-builder (their
+# Deterministic output: the same calls are refused here as in TypeCORE and typeslides-builder (their
 # clippy.toml, and docs/design/architecture.md in the builder). A transcendental function is computed by the `libm` crate
 # on every target, never by std, whose float methods call the platform math library (macOS
 # libsystem_m natively, Rust's own libm in wasm32) and differ in the last bits. `sqrt`, `mul_add`,

@@ -9,7 +9,7 @@
 #
 # 1. the module, with the `web-release` profile (fat LTO, one codegen unit, opt-level "z",
 #    no debug data, symbols stripped, panics abort) and simd128, which the raster engine runs at
-#    on wasm32 (slideglance-builder's Cargo.toml, the `vello_cpu` note);
+#    on wasm32 (typeslides-builder's Cargo.toml, the `vello_cpu` note);
 # 2. wasm-bindgen's web output, without the name and producers sections;
 # 3. wasm-opt -Oz over the module (binaryen 133), with the module's target features;
 # 4. the page: index.html and env.js, the generated script's `env` import rewritten to the
@@ -21,7 +21,7 @@
 # 5. `<module>.br` and `<module>.gz` beside the module, which scripts/serve-web.py hands to a
 #    browser that accepts them;
 # 6. `fonts/`: a link to the font folder when one is named (the app font set, which
-#    slideglance-builder/scripts/fetch-fonts.py fetches).
+#    typeslides-builder/scripts/fetch-fonts.py fetches).
 #
 # The size of the module after each step is printed in bytes. Needs cargo, wasm-bindgen (the
 # version Cargo.lock pins), wasm-opt, brotli and gzip on PATH; the wasm32 C build takes a clang

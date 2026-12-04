@@ -33,9 +33,9 @@ export function onSlide(rect, p) {
 
 /// The answer of `typeslides layout <deck> --at <text> --json` for the locator `text`.
 function at(ctx, deck, text) {
-  if (!ctx.sg) throw new Error(ctx.sgMissing);
+  if (!ctx.cli) throw new Error(ctx.cliMissing);
   return JSON.parse(
-    execFileSync(ctx.sg, ["layout", deck, "--at", text, "--json"], { maxBuffer: 64 << 20 }).toString(),
+    execFileSync(ctx.cli, ["layout", deck, "--at", text, "--json"], { maxBuffer: 64 << 20 }).toString(),
   );
 }
 
