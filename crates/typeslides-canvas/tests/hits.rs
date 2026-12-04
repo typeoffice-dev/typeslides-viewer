@@ -1,5 +1,5 @@
 //! Edit mode's presses over a built deck laid out as PowerPoint 16.114 was read clicking among
-//! shapes (slideglance-builder `testing/powerpoint-probes/screen-readings`, readings 4, 5 and
+//! shapes (typeslides-builder `testing/powerpoint-probes/screen-readings`, readings 4, 5 and
 //! 7), at the reading's 83 screen points an inch: what one press selects among overlapping
 //! shapes and near lines, a group's two levels, the handles of a turned shape and of a
 //! connector, and that a drawing made for edit mode draws what view mode draws.

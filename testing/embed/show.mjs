@@ -6,7 +6,7 @@
 // host lets it and off with the view.
 //
 //   (cd .. && npm ci) && node show.mjs --dist <page folder> --fonts <app font folder> \
-//       --deck <show_deck.py's pptx> --sg <builder typeslides binary> --quarterly <builder testing/decks/quarterly> \
+//       --deck <show_deck.py's pptx> --cli <builder typeslides binary> --quarterly <builder testing/decks/quarterly> \
 //       [--chrome <binary>]
 
 import { execFileSync } from "node:child_process";
@@ -26,7 +26,7 @@ const args = Object.fromEntries(
     return pairs;
   }, []),
 );
-for (const required of ["dist", "fonts", "deck", "sg", "quarterly"]) {
+for (const required of ["dist", "fonts", "deck", "cli", "quarterly"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
 
@@ -40,7 +40,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // The media decks of the end-to-end lane (testing/e2e/desktop/media_decks.py) are written from the
 // quarterly deck exported by the builder's CLI.
 const decks = mkdtempSync(join(tmpdir(), "show-media-"));
-execFileSync(args.sg, ["export", args.quarterly, join(decks, "quarterly.pptx")], {
+execFileSync(args.cli, ["export", args.quarterly, join(decks, "quarterly.pptx")], {
   env: { ...process.env, TYPECORE_FONTS: args.fonts },
   stdio: "pipe",
 });

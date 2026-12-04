@@ -32,7 +32,7 @@ fn deck() -> Files {
     let mut files = read_folder(&root).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     for (path, from, to) in [
-        ("theme.ts", "Slideglance Test Mtx Sample", "Calibri"),
+        ("theme.ts", "Typecore Test Mtx Sample", "Calibri"),
         ("slides/words.tsx", "One line", "한 줄 One line"),
     ] {
         let text = String::from_utf8(files[path].clone()).unwrap();

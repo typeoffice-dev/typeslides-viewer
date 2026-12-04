@@ -3,7 +3,7 @@
 # neutral crates only; a pending crate is TypeCORE's once the product crates its row lists are
 # cut from it.
 public = true
-git_owners = ["SlideGlance", "typeoffice-dev"]
+git_owners = ["typeoffice-dev"]
 
 neutral = [
     "typecore-color",

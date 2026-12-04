@@ -42,7 +42,7 @@ export const failedSlideScenarios = [
   {
     id: "web/show-failed-slide-change",
     async run(ctx) {
-      if (!ctx.sg) throw new Error(ctx.sgMissing);
+      if (!ctx.cli) throw new Error(ctx.cliMissing);
       const decks = mediaDecks(ctx);
       const deck = join(ctx.folder("failed-slide"), "failed.pptx");
       execFileSync("python3", ["-I", join(HERE, "failed_slide_deck.py"), join(decks, "quarterly.pptx"), deck], { stdio: "pipe" });

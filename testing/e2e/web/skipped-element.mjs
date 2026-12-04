@@ -42,7 +42,7 @@ export function whiteIn(image, { x, y, w, h }) {
 
 /// The PPTX deck whose show has one element no frame can draw, made in the scenario's own folder.
 export function skippedDeck(ctx) {
-  if (!ctx.sg) throw new Error(ctx.sgMissing);
+  if (!ctx.cli) throw new Error(ctx.cliMissing);
   const decks = mediaDecks(ctx);
   const deck = join(ctx.folder("skipped-element"), "skipped.pptx");
   execFileSync("python3", ["-I", join(HERE, "skipped_element_deck.py"), join(decks, "quarterly.pptx"), deck], { stdio: "pipe" });

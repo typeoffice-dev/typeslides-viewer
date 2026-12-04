@@ -194,7 +194,7 @@ async function check(name, browser, contextOptions, origin, big, problems) {
   }
 }
 
-const scratch = mkdtempSync(join(tmpdir(), "sg-web-show-"));
+const scratch = mkdtempSync(join(tmpdir(), "typeslides-web-show-"));
 const big = join(scratch, "large.pptx");
 // 100 MB the page reads in pieces before it finds it is no PPTX package.
 writeFileSync(big, Buffer.alloc(100 << 20));

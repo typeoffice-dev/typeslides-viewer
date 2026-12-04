@@ -53,7 +53,7 @@ typecore-session = { git = "https://github.com/typeoffice-dev/typecore", rev = "
 typecore-text = { git = "https://github.com/typeoffice-dev/typecore", rev = "694ca980704d9d0451202d78fc4c680584522ff3" }
 typecore-units = { git = "https://github.com/typeoffice-dev/typecore", rev = "694ca980704d9d0451202d78fc4c680584522ff3" }
 typecore-web = { git = "https://github.com/typeoffice-dev/typecore", rev = "694ca980704d9d0451202d78fc4c680584522ff3" }
-# slideglance-builder, pinned to one commit, patched the same way.
+# typeslides-builder, pinned to one commit, patched the same way.
 typeslides-model = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "9a02bf13a1bf19549072c12b124209dc8abb5def" }
 typeslides-doc = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "9a02bf13a1bf19549072c12b124209dc8abb5def" }
 typeslides-text = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "9a02bf13a1bf19549072c12b124209dc8abb5def" }

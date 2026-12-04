@@ -28,7 +28,7 @@ if (readFileSync(join(args.dist, "index.html"), "utf8").includes("importmap")) {
   problems.push("index.html uses an import map");
 }
 
-const broken = mkdtempSync(join(tmpdir(), "sg-web-startup-"));
+const broken = mkdtempSync(join(tmpdir(), "typeslides-web-startup-"));
 let server;
 try {
   cpSync(args.dist, broken, { recursive: true, dereference: false, verbatimSymlinks: true });

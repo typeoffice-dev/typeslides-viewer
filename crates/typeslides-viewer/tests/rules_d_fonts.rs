@@ -20,7 +20,7 @@ const K: usize = 6;
 
 /// The font file's place in the deck folder.
 fn in_fonts(root: &Path) -> PathBuf {
-    root.join("fonts").join("SlideglanceTest-MtxSample.ttf")
+    root.join("fonts").join("TypecoreTest-MtxSample.ttf")
 }
 
 /// Puts the font file `face` in the deck folder's `fonts/`.

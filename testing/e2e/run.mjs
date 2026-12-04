@@ -134,7 +134,7 @@ function builderRoot() {
 
 /// The builder's CLI the playback scenario renders with: TYPESLIDES_CLI, else a build in the
 /// builder checkout's target folder.
-function findSg(builder) {
+function findCli(builder) {
   const named = process.env.TYPESLIDES_CLI;
   if (named) {
     if (!existsSync(named)) throw new Error(`TYPESLIDES_CLI names ${named}, which does not exist`);
@@ -299,8 +299,8 @@ async function main() {
     browser,
     decks,
     /// The builder's CLI, or the reason there is none.
-    sg: findSg(builder),
-    sgMissing: `no build of the builder's CLI: run \`cargo build --release -p typeslides-cli\` in ${builder} or set TYPESLIDES_CLI to an typeslides binary`,
+    cli: findCli(builder),
+    cliMissing: `no build of the builder's CLI: run \`cargo build --release -p typeslides-cli\` in ${builder} or set TYPESLIDES_CLI to a typeslides binary`,
     /// A new empty folder of this lane's scratch.
     folder(name) {
       const dir = join(scratch, `${String(++made).padStart(3, "0")}-${name}`);

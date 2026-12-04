@@ -24,8 +24,8 @@ export const corporateTheme: OfficeStyleSheetProps = {
     },
     fontScheme: {
       name: "Corporate",
-      majorFont: { latin: { typeface: "Slideglance Test Mtx Sample" }, ea: { typeface: "" }, cs: { typeface: "" } },
-      minorFont: { latin: { typeface: "Slideglance Test Mtx Sample" }, ea: { typeface: "" }, cs: { typeface: "" } },
+      majorFont: { latin: { typeface: "Typecore Test Mtx Sample" }, ea: { typeface: "" }, cs: { typeface: "" } },
+      minorFont: { latin: { typeface: "Typecore Test Mtx Sample" }, ea: { typeface: "" }, cs: { typeface: "" } },
     },
     fmtScheme: {
       name: "Corporate",

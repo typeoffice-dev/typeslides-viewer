@@ -1178,7 +1178,7 @@ fn a_slide_waiting_for_its_faces_is_drawn_once_they_arrive() {
     files.insert(
         "theme.ts".into(),
         theme
-            .replace("Slideglance Test Mtx Sample", "Calibri")
+            .replace("Typecore Test Mtx Sample", "Calibri")
             .into_bytes(),
     );
     let source = ArrivingSource::new();

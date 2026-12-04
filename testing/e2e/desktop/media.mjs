@@ -117,13 +117,13 @@ export async function walkToLaterBookmark(ctx, app) {
 /// builder's CLI into a folder of the run, once.
 export function mediaDecks(ctx) {
   if (ctx.mediaDecks) return ctx.mediaDecks;
-  if (!ctx.sg) throw new StepError(ctx.sgMissing);
+  if (!ctx.cli) throw new StepError(ctx.cliMissing);
   const decks = ctx.folder("media-decks");
   const source = ctx.copy(ctx.decks.quarterly, DECK_NAME);
   const pptx = join(decks, "quarterly.pptx");
   // The desktop lane carries the font set in its lane, the web lane in the scenario's context.
   const fonts = ctx.lane?.fonts ?? ctx.fonts;
-  execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, TYPECORE_FONTS: fonts }, stdio: "pipe" });
+  execFileSync(ctx.cli, ["export", source, pptx], { env: { ...process.env, TYPECORE_FONTS: fonts }, stdio: "pipe" });
   execFileSync("python3", ["-I", join(HERE, "media_decks.py"), pptx, decks], { stdio: "pipe" });
   ctx.mediaDecks = decks;
   return decks;

@@ -258,11 +258,11 @@ fn the_fonts_of_the_slides_drawn_stay_one_a_slide() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
     let mut files = typeslides_doc::read_folder(&root).unwrap();
     let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
-    assert!(theme.contains("Slideglance Test Mtx Sample"));
+    assert!(theme.contains("Typecore Test Mtx Sample"));
     files.insert(
         "theme.ts".to_string(),
         theme
-            .replace("Slideglance Test Mtx Sample", "Pretendard")
+            .replace("Typecore Test Mtx Sample", "Pretendard")
             .into_bytes(),
     );
     let s = Session::view_files(files, ENTRY, Some(app_fonts()));

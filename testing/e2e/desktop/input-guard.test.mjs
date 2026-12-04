@@ -17,7 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /// Answers each request of `requests` from the dry driver over the process `pid` (with `env`
 /// added), and the lines it wrote to standard error.
 async function ask(pid, requests, env = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "sg-input-guard-"));
+  const dir = mkdtempSync(join(tmpdir(), "typeslides-input-guard-"));
   try {
     const binary = join(dir, "ax-driver");
     execFileSync("swiftc", ["-O", join(HERE, "ax-driver.swift"), "-o", binary]);

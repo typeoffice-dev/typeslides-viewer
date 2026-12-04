@@ -173,20 +173,20 @@ function region(image, scale, slide, rect) {
 
 const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-/// The settled picture of every step of the first `slides` slides of the deck `source`, as sg
+/// The settled picture of every step of the first `slides` slides of the deck `source`, as typeslides
 /// draws them ten seconds into each step: `states.get("<slide>:<step>")` is the picture's hash,
 /// `steps.get(slide)` the slide's step count (typeslides names it when a step past the last is asked).
 /// Two steps with the same hash change no pixel once their animations end.
 function settledSteps(ctx, source, slides, folder) {
-  const sg = ctx.sg;
-  check(sg, ctx.sgMissing);
+  const cli = ctx.cli;
+  check(cli, ctx.cliMissing);
   mkdirSync(folder, { recursive: true });
   const pptx = join(folder, "deck.pptx");
-  execFileSync(sg, ["export", source, pptx], { stdio: "pipe" });
+  execFileSync(cli, ["export", source, pptx], { stdio: "pipe" });
   const steps = new Map();
   for (let n = 1; n <= slides; n++) {
     try {
-      execFileSync(sg, ["render", pptx, "--out", join(folder, "probe"), "--format", "png", "--at", `${n},9999,0`], { stdio: "pipe" });
+      execFileSync(cli, ["render", pptx, "--out", join(folder, "probe"), "--format", "png", "--at", `${n},9999,0`], { stdio: "pipe" });
     } catch (e) {
       const m = /has (\d+) step/.exec(String(e.stderr ?? e.message));
       if (m) steps.set(n, Number(m[1]));
@@ -198,7 +198,7 @@ function settledSteps(ctx, source, slides, folder) {
   for (const [n, count] of steps) for (let k = 0; k < count; k++) args.push("--at", `${n},${k},10000`);
   const out = join(folder, "settled");
   rmSync(out, { recursive: true, force: true });
-  execFileSync(sg, ["render", pptx, "--out", out, "--format", "png", ...args], { stdio: "pipe", maxBuffer: 1 << 28 });
+  execFileSync(cli, ["render", pptx, "--out", out, "--format", "png", ...args], { stdio: "pipe", maxBuffer: 1 << 28 });
   const states = new Map();
   for (const file of readdirSync(out)) {
     const m = /^slide-(\d+)-step-(\d+)-10000ms\.png$/.exec(file);
@@ -224,7 +224,7 @@ async function showAndStep(ctx, app, name, evidence, source) {
   // The window takes the screen in an animation; the picture is read once it stands.
   await settle(name.endsWith("-quick") ? 0 : 1500);
   const whole = (shot) => cells(shot.image, shot.scale, [0, 0, shot.frame[2], shot.frame[3]], CELL);
-  const plan = settledSteps(ctx, source, 14, join(evidence, `${name}-sg`));
+  const plan = settledSteps(ctx, source, 14, join(evidence, `${name}-typeslides`));
   const slideShown = async (from) => {
     for (let n = from; n < from + 4; n++) {
       if (await app.find({ role: "AXImage", name: ctx.t("viewer-slides-shown", { number: n }) })) return n;
@@ -311,8 +311,8 @@ export const playbackScenarios = [
   {
     id: "desktop/show-playback",
     async run(ctx) {
-      const sg = ctx.sg;
-      check(sg, ctx.sgMissing);
+      const cli = ctx.cli;
+      check(cli, ctx.cliMissing);
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const vrt = join(builder, "testing", "vrt", "cases", "playback-authoring");
       const dir = ctx.folder("playback");
@@ -325,7 +325,7 @@ export const playbackScenarios = [
       // slide 2, every 20 ms, at the slide's own size.
       const refs = join(dir, "refs");
       const times = Array.from({ length: 51 }, (_, i) => i * 20);
-      execFileSync(sg, [
+      execFileSync(cli, [
         "render", deck, "--out", refs, "--format", "png", "--scale", "1",
         ...times.flatMap((t) => ["--at", `1,2,${t}`]),
         ...times.flatMap((t) => ["--transition", `2,${t}`]),
@@ -476,8 +476,8 @@ export const playbackScenarios = [
     // playback's frame at its end, and not the box at rest.
     id: "desktop/show-colour",
     async run(ctx) {
-      const sg = ctx.sg;
-      check(sg, ctx.sgMissing);
+      const cli = ctx.cli;
+      check(cli, ctx.cliMissing);
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const dir = ctx.folder("colour");
       const deck = join(dir, "colours.pptx");
@@ -499,7 +499,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       const evidence = join(ctx.evidence, "colour");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
-      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
+      execFileSync(cli, ["render", deck, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
       const before = readPng(join(refs, "slide-1-step-1-0ms.png"));
       const after = readPng(join(refs, "slide-1-step-1-1000ms.png"));
       const slidePx = [after.width, after.height];
@@ -565,8 +565,8 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
     // slide at rest is.
     id: "desktop/show-morph-units",
     async run(ctx) {
-      const sg = ctx.sg;
-      check(sg, ctx.sgMissing);
+      const cli = ctx.cli;
+      check(cli, ctx.cliMissing);
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const dir = ctx.folder("morph");
       const deck = join(dir, "morph.pptx");
@@ -599,7 +599,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       const fonts = { ...process.env, TYPECORE_FONTS: ctx.lane.fonts };
       // The frames of each morph at every half second of its 6 s, drawn from the deck the show plays.
       const MORPH_TIMES = Array.from({ length: 11 }, (_, i) => 500 + i * 500);
-      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1",
+      execFileSync(cli, ["render", deck, "--out", refs, "--format", "png", "--scale", "1",
         ...MORPH_TIMES.flatMap((t) => ["--transition", "10", String(t), "--transition", "12", String(t)]),
         "--at", "9,0,0", "--at", "10,0,0", "--at", "11,0,0", "--at", "12,0,0"], { env: fonts });
       const ref = (name) => readPng(join(refs, `${name}.png`));
@@ -641,7 +641,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
             files.push(file);
           }
           ctx.rec.notes.push(`${name}: ${files.length} captures in ${Date.now() - began} ms`);
-          // Each capture is given to the nearest of sg's frames of the morph; the captures inside the
+          // Each capture is given to the nearest of the frames typeslides draws of the morph; the captures inside the
           // morph are those nearer one of them than to either slide at rest.
           let best = null;
           let inside = 0;
@@ -662,8 +662,8 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
               if (!best || nearest.mean < best.toFrame.mean) best = { toFrame: nearest, toBefore, toAfter };
             }
           }
-          ctx.rec.notes.push(`${name}: ${inside} of ${files.length} captures are nearer a frame of the morph than a slide at rest${best ? `; the nearest differs from sg's frame at ${best.toFrame.t} ms by ${best.toFrame.mean.toFixed(2)} levels, from the outgoing slide by ${best.toBefore.mean.toFixed(2)} and the incoming one by ${best.toAfter.mean.toFixed(2)}` : ""}`);
-          check(inside >= 1, `${name}: no capture is nearer a frame of sg's morph than the slides at rest (${files.length} captures)`);
+          ctx.rec.notes.push(`${name}: ${inside} of ${files.length} captures are nearer a frame of the morph than a slide at rest${best ? `; the nearest differs from the frame typeslides draws at ${best.toFrame.t} ms by ${best.toFrame.mean.toFixed(2)} levels, from the outgoing slide by ${best.toBefore.mean.toFixed(2)} and the incoming one by ${best.toAfter.mean.toFixed(2)}` : ""}`);
+          check(inside >= 1, `${name}: no capture is nearer a frame of the morph typeslides draws than the slides at rest (${files.length} captures)`);
           await app.key(KEY_CODES.Escape, [], "Esc");
         }));
       }

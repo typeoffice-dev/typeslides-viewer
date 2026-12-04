@@ -39,7 +39,8 @@ fn a_viewed_pptx_inflates_its_picture_from_the_package_and_releases_it_past_the_
 /// for; a package held in memory reaches none.
 #[test]
 fn a_viewed_pptx_file_reads_its_linked_files_from_beside_it() {
-    let dir = std::env::temp_dir().join(format!("sg-session-linked-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("typeslides-session-linked-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let pptx = typeslides_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();

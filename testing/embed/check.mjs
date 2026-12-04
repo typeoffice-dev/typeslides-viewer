@@ -117,7 +117,7 @@ const bad = await inPage('try { await views[0].setHostedFonts("not an index"); r
 check(bad === "bad-arguments", "a bad hosted index is refused: bad-arguments");
 const badLinks = await inPage(`
   const canvas = document.createElement("canvas");
-  try { await sg.create(canvas, { fontsUrl: "fonts/", links: "everywhere" }); return "ran"; } catch (e) { return e.code; }`);
+  try { await typeslides.create(canvas, { fontsUrl: "fonts/", links: "everywhere" }); return "ran"; } catch (e) { return e.code; }`);
 check(badLinks === "bad-arguments", "a links option other than host or open is refused: bad-arguments");
 
 // What the deck holds: its facts, the outline, the notes with their runs, and the `deck` event.

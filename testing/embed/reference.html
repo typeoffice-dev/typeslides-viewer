@@ -66,7 +66,7 @@
 import { load } from "./typeslides.js";
 
 // The page serves the embedding's output next to it: typeslides_embed.js, its .wasm and fonts/.
-const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
+const typeslides = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
 const $ = (id) => document.getElementById(id);
 const views = [];
 
@@ -131,7 +131,7 @@ async function addView() {
   const canvas = document.createElement("canvas");
   canvas.tabIndex = 0;
   $("views").append(canvas);
-  const view = await sg.create(canvas, { fontsUrl: "fonts/" });
+  const view = await typeslides.create(canvas, { fontsUrl: "fonts/" });
   views.push(view);
   view.onEvent((event) => {
     if (event.type === "state") {
@@ -209,7 +209,7 @@ $("second").onchange = async (e) => {
 };
 await addView();
 globalThis.views = views;
-globalThis.sg = sg;
+globalThis.typeslides = typeslides;
 </script>
 </body>
 </html>

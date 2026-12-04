@@ -7,7 +7,7 @@
 # simd128 as the web viewer builds it), wasm-bindgen's web output with its `env` import pointed
 # at apps/web's env.js, the loader (typeslides.js) and the reference host page
 # (reference.html) beside it, and `fonts/`: a link to the font folder when one is named (the app
-# font set, which slideglance-builder/scripts/fetch-fonts.py fetches). Needs cargo and
+# font set, which typeslides-builder/scripts/fetch-fonts.py fetches). Needs cargo and
 # wasm-bindgen (the version Cargo.lock pins) on PATH and the wasm32 C toolchain the viewer's
 # CLAUDE.md names.
 set -euo pipefail

@@ -11,7 +11,7 @@
 //! # Embedding API
 //!
 //! An app that draws its own interface and shows slides in areas of it (`typeslides-embed`,
-//! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
+//! `docs/design/embedding.md` in typeslides-builder) uses these, kept across releases and
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Canvas`], [`CanvasState`],
 //! [`SlideCache`], [`DrawnSlide`], [`DrawnNotes`], and [`Playing`], with the shared canvas's
 //! `CanvasOutput`, `Mode`, `Highlight`, `HighlightArea`, `Overlay`, `OverlayStyle`,

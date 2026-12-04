@@ -593,7 +593,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn a_file_link_asks_with_its_whole_path_or_says_why_not() {
-        let dir = std::env::temp_dir().join(format!("sg-links-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("typeslides-links-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let dir = std::fs::canonicalize(&dir).expect("resolved");
         std::fs::write(dir.join("notes.txt"), "x").expect("written");

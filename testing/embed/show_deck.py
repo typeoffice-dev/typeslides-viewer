@@ -113,7 +113,7 @@ export default (
 
 
 def main():
-    sg, out = sys.argv[1], sys.argv[2]
+    cli, out = sys.argv[1], sys.argv[2]
     work = tempfile.mkdtemp(prefix="show-deck-")
     try:
         folder = os.path.join(work, "deck")
@@ -125,7 +125,7 @@ def main():
                 f.write(source)
         with open(os.path.join(folder, "deck.tsx"), "w", encoding="utf-8") as f:
             f.write(DECK)
-        subprocess.run([sg, "export", folder, out], check=True, env=os.environ)
+        subprocess.run([cli, "export", folder, out], check=True, env=os.environ)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

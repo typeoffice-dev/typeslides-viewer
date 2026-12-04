@@ -188,11 +188,7 @@ pub fn japanese_deck_in(dir: &Path, name: &str) -> PathBuf {
     std::fs::remove_dir_all(deck.join("fonts")).unwrap();
     let theme = deck.join("theme.ts");
     let text = std::fs::read_to_string(&theme).unwrap();
-    std::fs::write(
-        &theme,
-        text.replace("Slideglance Test Mtx Sample", "Calibri"),
-    )
-    .unwrap();
+    std::fs::write(&theme, text.replace("Typecore Test Mtx Sample", "Calibri")).unwrap();
     let words = deck.join("slides/words.tsx");
     let text = std::fs::read_to_string(&words).unwrap();
     assert!(text.contains("<P>Costs held.</P>"));
@@ -232,8 +228,8 @@ pub fn installed_in(dir: &Path) -> (PathBuf, Arc<InstalledFonts>) {
     let fonts = dir.join("installed");
     std::fs::create_dir_all(&fonts).unwrap();
     std::fs::rename(
-        deck.join("fonts/SlideglanceTest-MtxSample.ttf"),
-        fonts.join("SlideglanceTest-MtxSample.ttf"),
+        deck.join("fonts/TypecoreTest-MtxSample.ttf"),
+        fonts.join("TypecoreTest-MtxSample.ttf"),
     )
     .unwrap();
     (deck, Arc::new(InstalledFonts::in_directories(vec![fonts])))

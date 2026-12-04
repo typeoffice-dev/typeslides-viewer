@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
     signal(SIGINT, stop);
     CGVirtualDisplayDescriptor *descriptor = [[CGVirtualDisplayDescriptor alloc] init];
     descriptor.queue = dispatch_get_main_queue();
-    descriptor.name = @"SlideGlance E2E";
+    descriptor.name = @"TypeSlides E2E";
     descriptor.maxPixelsWide = width;
     descriptor.maxPixelsHigh = height;
     // A 96 dpi panel: 0.2646 mm a pixel.

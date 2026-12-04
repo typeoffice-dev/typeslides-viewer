@@ -15,7 +15,7 @@
 # 3. Contents/Resources/AppIcon.icns, made from the logo (crates/typeslides-viewer/assets);
 # 4. Contents/Resources/fonts: the files of the essential groups of the app font set and the
 #    license texts, each checked against the SHA-256 the builder's fonts/fonts.lock pins. The
-#    set comes from `--fonts` or $TYPECORE_FONTS (slideglance-builder/scripts/fetch-fonts.py
+#    set comes from `--fonts` or $TYPECORE_FONTS (typeslides-builder/scripts/fetch-fonts.py
 #    fetches it); the lock is the one of the builder commit Cargo.toml pins;
 # 5. the signature. With a "Developer ID Application" identity in the keychain (or `--identity`)
 #    the app is signed with the hardened runtime and apps/desktop/packaging/entitlements.plist;

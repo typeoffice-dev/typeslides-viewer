@@ -33,7 +33,7 @@ function seedSettings(home) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "settings.json"),
-    JSON.stringify({ schema: 1, appearance: "light", show_display: { named: "SlideGlance E2E" }, presenter_view: false }),
+    JSON.stringify({ schema: 1, appearance: "light", show_display: { named: "TypeSlides E2E" }, presenter_view: false }),
   );
 }
 
@@ -134,13 +134,13 @@ export const linkScenarios = [
   {
     id: "desktop/show-links",
     async run(ctx) {
-      if (!ctx.sg) throw new StepError(ctx.sgMissing);
+      if (!ctx.cli) throw new StepError(ctx.cliMissing);
       const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
       try {
         const decks = ctx.folder("link-decks");
         const frame = ctx.copy(ctx.decks.frame, DECK_NAME);
         const pptx = join(decks, `${DECK_NAME}.pptx`);
-        execFileSync(ctx.sg, ["export", frame, pptx], { env: { ...process.env, TYPECORE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
+        execFileSync(ctx.cli, ["export", frame, pptx], { env: { ...process.env, TYPECORE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
         execFileSync("python3", ["-I", join(HERE, "link_decks.py"), pptx, decks], { stdio: "pipe" });
         // The presentations the linked decks name: the frame deck itself, and bytes no package
         // holds.

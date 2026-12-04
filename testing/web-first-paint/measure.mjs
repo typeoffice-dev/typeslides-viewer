@@ -33,7 +33,7 @@ const mbps = args.mbps ? Number(args.mbps) : undefined;
 const timeoutMs = Number(args.timeout ?? 600) * 1000;
 
 async function launch() {
-  const profile = mkdtempSync(join(tmpdir(), "sg-first-paint-"));
+  const profile = mkdtempSync(join(tmpdir(), "typeslides-first-paint-"));
   const browser = spawn(
     chrome,
     [

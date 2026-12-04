@@ -1,8 +1,8 @@
 // Loads the embedding's WebAssembly once and makes a view for each canvas of a page.
 //
 //   import { load } from "./typeslides.js";
-//   const sg = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
-//   const view = await sg.create(canvas, { fontsUrl: "fonts/", language: "en" });
+//   const typeslides = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
+//   const view = await typeslides.create(canvas, { fontsUrl: "fonts/", language: "en" });
 //
 // One canvas is one instance of the module with a memory of its own; they share the compiled
 // module, so a second canvas costs an instantiation and not a compilation. The glue script is

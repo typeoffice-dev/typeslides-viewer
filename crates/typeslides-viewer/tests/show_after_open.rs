@@ -157,7 +157,7 @@ fn calibri_deck() -> Files {
     let mut files = read_folder(&root).unwrap();
     files.retain(|path, _| !path.starts_with("fonts/"));
     let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
-    let theme = theme.replace("Slideglance Test Mtx Sample", "Calibri");
+    let theme = theme.replace("Typecore Test Mtx Sample", "Calibri");
     files.insert("theme.ts".to_string(), theme.into_bytes());
     files
 }

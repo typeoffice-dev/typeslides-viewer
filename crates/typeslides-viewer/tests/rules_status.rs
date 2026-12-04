@@ -77,7 +77,7 @@ fn left_of(h: &Harness<'static, Framed>, name: &str) -> f32 {
 fn the_indicators_stand_in_the_tables_order_and_only_while_they_hold() {
     let dir = scratch("rules-status-order");
     let (deck, installed) = two_font_indicators(&dir);
-    let lock = hold_lock(&deck, "slideglance");
+    let lock = hold_lock(&deck, "typeslides-editor");
     let mut viewer = viewer_in(&dir);
     viewer.set_app_fonts(Some(fonts_with(installed)));
     viewer.open_path(&deck);

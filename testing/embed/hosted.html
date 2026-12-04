@@ -13,13 +13,13 @@
 <script type="module">
   import { load } from "./typeslides.js";
   // The check drives the embedding from outside: it calls `window.start(options, deck)` to create the
-  // view with the options under test and open the deck, and works it through `window.sg`.
+  // view with the options under test and open the deck, and works it through `window.typeslides`.
   window.start = async (options, deck = "deck.pptx") => {
     const module = await load({ glue: "./typeslides_embed.js", wasm: "./typeslides_embed_bg.wasm" });
     const view = await module.create(document.getElementById("a"), { fontsUrl: "fonts/", ...options });
     const bytes = new Uint8Array(await (await fetch(deck)).arrayBuffer());
     const opened = await view.open(bytes, { name: "deck.pptx" });
-    window.sg = { view, slides: opened.slides };
+    window.typeslides = { view, slides: opened.slides };
     return opened.slides;
   };
   window.pageReady = true;

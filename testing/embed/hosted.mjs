@@ -36,7 +36,7 @@ for (const required of ["dist", "fonts", "hosted"]) {
 }
 
 /** The host's file for Calibri: a fixture face carrying Calibri's names. */
-const CALIBRI = "SlideglanceTest-Shape-Calibri-Regular.ttf";
+const CALIBRI = "TypecoreTest-Shape-Calibri-Regular.ttf";
 const entry = (file, families = ["Calibri"]) => ({
   families,
   bold: false,
@@ -114,7 +114,7 @@ async function open(name, options, slide = 0) {
   await page.goto(url);
   await page.waitForFunction(() => window.pageReady, null, { timeout: 120_000 });
   await page.evaluate((o) => window.start(o), options);
-  if (slide) await page.evaluate((i) => window.sg.view.goTo(i), slide);
+  if (slide) await page.evaluate((i) => window.typeslides.view.goTo(i), slide);
   return { page, requests, context };
 }
 
@@ -128,7 +128,7 @@ try {
   const baseA = await picture(base.page);
   const baseCarlito = fonts(base.requests).filter((p) => /carlito/i.test(p));
   check(baseCarlito.length === 1, `base: Carlito requested ${baseCarlito.length} times`);
-  await base.page.evaluate(() => window.sg.view.goTo(1));
+  await base.page.evaluate(() => window.typeslides.view.goTo(1));
   const baseB = await picture(base.page);
   await base.context.close();
 
@@ -146,21 +146,21 @@ try {
     count(on.requests, "/fonts/Carlito-Regular.ttf") <= 1,
     "hosted: Carlito was requested more than once",
   );
-  await on.page.evaluate(() => window.sg.view.goTo(1));
+  await on.page.evaluate(() => window.typeslides.view.goTo(1));
   check((await picture(on.page)) === baseB, "hosted: the family the index lacks is drawn otherwise");
-  const listed = await on.page.evaluate(() => window.sg.view.fetchedFonts());
+  const listed = await on.page.evaluate(() => window.typeslides.view.fetchedFonts());
   check(
     listed.includes(`/hosted/${CALIBRI}`) && listed.length === new Set(listed).size,
     `hosted: fetchedFonts lists ${JSON.stringify(listed)}`,
   );
   // The domains the view fetches fonts from: the page's own server, once, as a bare domain.
-  const hosts = await on.page.evaluate(() => window.sg.view.fontHosts());
+  const hosts = await on.page.evaluate(() => window.typeslides.view.fontHosts());
   check(
     JSON.stringify(hosts) === JSON.stringify(["127.0.0.1"]),
     `hosted: fontHosts lists ${JSON.stringify(hosts)}`,
   );
   // The base address of the fonts folder, whole and without a file name.
-  const origins = await on.page.evaluate(() => window.sg.view.fontOrigins());
+  const origins = await on.page.evaluate(() => window.typeslides.view.fontOrigins());
   check(
     origins.length === 2 &&
       /^http:\/\/127\.0\.0\.1:\d+\/fonts\/$/.test(origins[0]) &&
@@ -201,13 +201,13 @@ try {
   const swap = await open("swap", { hosted: [] });
   const first = await picture(swap.page);
   check(first === baseA, "swap: an empty index changes the slide");
-  await swap.page.evaluate((i) => window.sg.view.setHostedFonts(i), index);
+  await swap.page.evaluate((i) => window.typeslides.view.setHostedFonts(i), index);
   const second = await changed(swap.page, first);
   check(second === onA, "swap: the slide was not drawn in the host's face after setHostedFonts");
-  await swap.page.evaluate((i) => window.sg.view.setHostedFonts(i), index);
+  await swap.page.evaluate((i) => window.typeslides.view.setHostedFonts(i), index);
   await settle(swap.page);
   check(count(swap.requests, `/hosted/${CALIBRI}`) === 1, "swap: the same index fetched the file again");
-  await swap.page.evaluate(() => window.sg.view.setHostedFonts([]));
+  await swap.page.evaluate(() => window.typeslides.view.setHostedFonts([]));
   const third = await changed(swap.page, second);
   check(third === baseA, "swap: dropping the index did not draw the slide in Carlito again");
   check(count(swap.requests, `/hosted/${CALIBRI}`) === 1, "swap: the file was fetched again");

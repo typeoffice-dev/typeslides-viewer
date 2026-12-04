@@ -416,7 +416,7 @@ fn the_timeline_tokens_are_the_mockups() {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .ancestors()
                 .nth(3)
-                .map(|root| root.join("slideglance-editor/docs/design/ui-mockup.html"))
+                .map(|root| root.join("typeslides-editor/docs/design/ui-mockup.html"))
         })
         .filter(|path| path.is_file());
     let Some(page) = page else {
@@ -458,7 +458,7 @@ fn the_animation_tokens_are_the_mockups() {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .ancestors()
                 .nth(3)
-                .map(|root| root.join("slideglance-editor/docs/design/ui-mockup.html"))
+                .map(|root| root.join("typeslides-editor/docs/design/ui-mockup.html"))
         })
         .filter(|path| path.is_file());
     let Some(page) = page else {
