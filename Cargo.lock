@@ -6314,8 +6314,8 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "typeslides-author"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "oxc",
  "schemars",
@@ -6361,8 +6361,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-doc"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "base64",
  "libm",
@@ -6414,8 +6414,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-lang"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "schemars",
  "serde",
@@ -6441,8 +6441,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-model"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "quick-xml 0.42.0",
  "typecore-color",
@@ -6493,8 +6493,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-playback"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "libm",
  "typecore-color",
@@ -6512,8 +6512,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-pptx"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "aes",
  "base64",
@@ -6536,8 +6536,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-registry"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "libm",
  "quick-xml 0.42.0",
@@ -6557,8 +6557,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-render"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "libm",
  "typecore-color",
@@ -6578,8 +6578,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-script"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "typecore-registry",
  "typecore-script",
@@ -6623,8 +6623,8 @@ dependencies = [
 
 [[package]]
 name = "typeslides-text"
-version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7da3a4642e52f8195ded4e3448468c4e41718084#7da3a4642e52f8195ded4e3448468c4e41718084"
+version = "0.1.0-preview.17"
+source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=a781c037753c9d8369a5b0609e035992ad155189#a781c037753c9d8369a5b0609e035992ad155189"
 dependencies = [
  "icu_provider_blob",
  "icu_segmenter",
