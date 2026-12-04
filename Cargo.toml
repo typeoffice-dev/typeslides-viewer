@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/*"]
 
 [workspace.package]
-version = "0.1.0-preview.23"
+version = "0.1.0-preview.24"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
@@ -16,10 +16,10 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-typeslides-session = { path = "crates/typeslides-session", version = "0.1.0-preview.23" }
-typeslides-viewer = { path = "crates/typeslides-viewer", version = "0.1.0-preview.23" }
-typeslides-canvas = { path = "crates/typeslides-canvas", version = "0.1.0-preview.23" }
-typeslides-panels = { path = "crates/typeslides-panels", version = "0.1.0-preview.23" }
+typeslides-session = { path = "crates/typeslides-session", version = "0.1.0-preview.24" }
+typeslides-viewer = { path = "crates/typeslides-viewer", version = "0.1.0-preview.24" }
+typeslides-canvas = { path = "crates/typeslides-canvas", version = "0.1.0-preview.24" }
+typeslides-panels = { path = "crates/typeslides-panels", version = "0.1.0-preview.24" }
 # TypeCORE, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches it to the sibling checkout.
 typecore-about-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "bacfa2fd8e6a3a380f0217738dd0e8b98a23a12d" }
