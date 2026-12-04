@@ -38,8 +38,10 @@ The desktop scenarios sign their scratch app bundle (`TypeSlides Viewer E2E.app`
 code-signing identity "TypeSlides E2E" of the login keychain, a fixed identifier and a designated
 requirement that names the certificate, not the code's hash; macOS therefore sees the same client
 across builds and keeps what the person allowed it once (the Automation prompt for QuickTime
-Player). `desktop/signing-identity.sh` makes the identity once per Mac; a run without it fails
-naming that script, and never falls back to an ad-hoc signature.
+Player). `desktop/signing-identity.sh` makes the identity once per Mac. A Mac that made it under
+its earlier name, "SlideGlance E2E", signs with that one until the identity is made again (read
+for one release); the run log names the identity used (「ℹ signed … with the identity "…"」). A
+run with neither fails naming that script, and never falls back to an ad-hoc signature.
 
 The playback scenario renders with the builder's CLI: `TYPESLIDES_CLI` when set, else `typeslides` under
 the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
