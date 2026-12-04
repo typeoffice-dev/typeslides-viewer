@@ -12,7 +12,19 @@
 //   const app = await App.start({ lane, home });
 
 export { VIEWER, laneExecutable } from "./desktop/identity.mjs";
-export { App, SIGNING_IDENTITY, StepError, alive, bundle, designatedRequirement, fits, identityHash, mainNumber } from "./desktop/app.mjs";
+export {
+  App,
+  SIGNING_IDENTITIES,
+  SIGNING_IDENTITY,
+  StepError,
+  alive,
+  bundle,
+  designatedRequirement,
+  fits,
+  identityHash,
+  mainNumber,
+  signingIdentity,
+} from "./desktop/app.mjs";
 export { desktopLane } from "./desktop/lane.mjs";
 export { commandLine, forget, isLaneViewer, leftRunning, reap, record } from "./desktop/registry.mjs";
 export { compareBlocks } from "./lib/compare.mjs";

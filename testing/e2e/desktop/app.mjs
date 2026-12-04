@@ -33,6 +33,12 @@ import { alive, reap, record } from "./registry.mjs";
 
 export const SIGNING_IDENTITY = "TypeSlides E2E";
 
+/// The identities a run signs with, the first the keychain holds: the identity's own name, then
+/// "SlideGlance E2E", the name `signing-identity.sh` gave it before the products were renamed,
+/// which a Mac made it under keeps until the identity is made again. The earlier name is read for
+/// one release.
+export const SIGNING_IDENTITIES = [SIGNING_IDENTITY, "SlideGlance E2E"];
+
 /// How long the launcher may take to start a viewer (it gives up after 60 s itself).
 const LAUNCH_TIMEOUT_MS = 75000;
 
@@ -70,15 +76,17 @@ export function bundle(binary, dir, identity = VIEWER) {
 </dict></plist>
 `,
   );
-  sign(app, identity.bundleId);
+  const used = sign(app, identity.bundleId);
+  console.log(`ℹ signed ${identity.bundleName}.app with the identity "${used}"`);
   return app;
 }
 
-/// The SHA-1 hash of the signing identity's certificate, from the login keychain. Throws, naming
-/// how to make the identity, when it is not there: an ad-hoc signature is never used instead, as
-/// it gives the bundle a new identity on every build and macOS asks again for each permission
-/// (the Automation prompt for QuickTime Player among them).
-export function identityHash() {
+/// The signing identity a run uses, the first of [`SIGNING_IDENTITIES`] the login keychain holds:
+/// its name and the SHA-1 hash of its certificate. Throws, naming how to make the identity, when
+/// none is there: an ad-hoc signature is never used instead, as it gives the bundle a new
+/// identity on every build and macOS asks again for each permission (the Automation prompt for
+/// QuickTime Player among them).
+export function signingIdentity() {
   let listed;
   try {
     listed = execFileSync("/usr/bin/security", ["find-identity", "-p", "codesigning"], {
@@ -87,15 +95,20 @@ export function identityHash() {
   } catch (e) {
     throw new Error(`the keychain's code-signing identities cannot be listed: ${e.message}`);
   }
-  const line = listed.split("\n").find((l) => l.includes(`"${SIGNING_IDENTITY}"`));
-  const hash = line?.match(/\b([0-9A-F]{40})\b/)?.[1];
-  if (!hash) {
-    throw new Error(
-      `no code-signing identity "${SIGNING_IDENTITY}" in the login keychain; run ` +
-        `testing/e2e/desktop/signing-identity.sh once (the desktop scenarios are not run with an ad-hoc signature)`,
-    );
+  const lines = listed.split("\n");
+  for (const name of SIGNING_IDENTITIES) {
+    const hash = lines.find((l) => l.includes(`"${name}"`))?.match(/\b([0-9A-F]{40})\b/)?.[1];
+    if (hash) return { name, hash };
   }
-  return hash;
+  throw new Error(
+    `no code-signing identity "${SIGNING_IDENTITY}" in the login keychain; run ` +
+      `testing/e2e/desktop/signing-identity.sh once (the desktop scenarios are not run with an ad-hoc signature)`,
+  );
+}
+
+/// The SHA-1 hash of the certificate of the identity a run signs with ([`signingIdentity`]).
+export function identityHash() {
+  return signingIdentity().hash;
 }
 
 /// The designated requirement of a scratch bundle identified `bundleId` (the viewer's unless
@@ -106,9 +119,10 @@ export function designatedRequirement(hash, bundleId = VIEWER.bundleId) {
 }
 
 /// Signs `app` with the signing identity, the fixed identifier `bundleId` and the
-/// certificate-based designated requirement, and checks the result; throws when any step fails.
+/// certificate-based designated requirement, and checks the result; answers the identity's name,
+/// and throws when any step fails.
 function sign(app, bundleId) {
-  const hash = identityHash();
+  const { name, hash } = signingIdentity();
   try {
     execFileSync(
       "/usr/bin/codesign",
@@ -133,10 +147,11 @@ function sign(app, bundleId) {
     }
   } catch (e) {
     const why = e.killed
-      ? `codesign did not finish in ${SIGN_TIMEOUT_MS} ms (a keychain prompt for the "${SIGNING_IDENTITY}" key is waiting; allow it once)`
+      ? `codesign did not finish in ${SIGN_TIMEOUT_MS} ms (a keychain prompt for the "${name}" key is waiting; allow it once)`
       : `${e.stderr ?? ""}${e.message}`.trim();
-    throw new Error(`signing ${app} with "${SIGNING_IDENTITY}" failed: ${why}`);
+    throw new Error(`signing ${app} with "${name}" failed: ${why}`);
   }
+  return name;
 }
 
 /// The accessibility driver over the app `pid`: one request per line, one answer per line.
