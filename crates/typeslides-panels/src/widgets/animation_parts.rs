@@ -522,13 +522,15 @@ impl<'a> EffectSettings<'a> {
         let enabled = self.enabled;
         let mut answer = None;
         ui.add_space(8.0);
-        if detail.side.is_some() {
-            FoldSection::new(
-                self.look,
-                ui.scope_id().with("fx options"),
-                n.options.clone(),
-            )
-            .show(ui, |ui| {
+        // 「효과 옵션」 stands over 「타이밍」 for every effect, as PowerPoint 16.114's pane draws
+        // it; it holds the direction list of an effect that takes a side.
+        FoldSection::new(
+            self.look,
+            ui.scope_id().with("fx options"),
+            n.options.clone(),
+        )
+        .show(ui, |ui| {
+            if detail.side.is_some() {
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.label(RichText::new(n.from.as_str()));
                     let options: Vec<(usize, ScreenText)> =
@@ -545,8 +547,8 @@ impl<'a> EffectSettings<'a> {
                         answer = Some(EffectChange::Side(side));
                     }
                 });
-            });
-        }
+            }
+        });
         FoldSection::new(self.look, ui.scope_id().with("fx timing"), n.timing.clone())
             .open_at_first(true)
             .show(ui, |ui| {
