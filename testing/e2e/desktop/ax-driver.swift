@@ -265,8 +265,7 @@ let overlayPoll: useconds_t = 200_000
 let overlayReport: TimeInterval = 10
 
 /// How long the points must stay clear after a Dock overlay went before the event is posted: an
-/// overlay that has just left the window list still takes a press posted at once (a slide list
-/// press after the 3 s overlay of a launch was lost three times in one run, 2026-12-05).
+/// overlay that has just left the window list still takes a press posted at once.
 let overlaySettle: useconds_t = 400_000
 
 /// The seconds the request waited for Dock overlays, which its answer gives as `waited`.
