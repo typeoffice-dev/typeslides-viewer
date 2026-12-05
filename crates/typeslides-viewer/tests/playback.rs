@@ -168,6 +168,25 @@ fn still(ctx: &Context, v: &mut Viewer, ms: &mut u32) -> Option<Duration> {
     }
 }
 
+/// The frame at `ms` once nothing is being drawn ahead: a drawing in flight, or one that has
+/// just landed, asks for the frame that shows it, which is no frame the show asked for (the
+/// show's count stays), so the frame is drawn again at the same time until neither holds, as
+/// [`still`] waits. A frame the show asks for is returned at once.
+fn drawn_ahead_at(ctx: &Context, v: &mut Viewer, ms: u32) -> FullOutput {
+    let drawing = Instant::now() + Duration::from_secs(60);
+    loop {
+        let counted = v.show_frames_asked();
+        let out = frame_at(ctx, v, ms, Vec::new());
+        let drawn_ahead = v.canvas().cache().ahead_count().1 > 0
+            || (asked(&out).is_some() && v.show_frames_asked() == counted);
+        if drawn_ahead && Instant::now() < drawing {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        }
+        return out;
+    }
+}
+
 fn asked(out: &FullOutput) -> Option<Duration> {
     let delay = out.viewport_output.get(&ViewportId::ROOT)?.repaint_delay;
     (delay != Duration::MAX).then_some(delay)
@@ -871,7 +890,7 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     );
     let asked_before = v.show_frames_asked().unwrap();
     for ms in [ms + 50, ms + 150, ms + 5000] {
-        let out = frame_at(&ctx, &mut v, ms, Vec::new());
+        let out = drawn_ahead_at(&ctx, &mut v, ms);
         assert_eq!(
             asked(&out),
             None,
