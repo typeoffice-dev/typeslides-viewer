@@ -97,6 +97,7 @@ viewer-diagnostic = { $code ->
     [lint-convenience-first] A convenience component could write this.
     [lint-library-first] A library component could write this.
     [lint-map-key] Elements made from a list have no key.
+    [import-renamed] A module imports a package by its earlier name.
    *[other] The source has a problem.
 }
 viewer-element-area = { $area ->
