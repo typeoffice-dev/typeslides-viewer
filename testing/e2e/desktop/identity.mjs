@@ -13,6 +13,11 @@ export const VIEWER = Object.freeze({
   executable: "typeslides-viewer",
   /// The folder under `~/Library/Application Support` the app keeps its data in.
   appData: "TypeSlides",
+  /// The settings document a launch writes into the app data when it is absent, so the app
+  /// draws light by its own setting (「어둡게 모드 끄기」 on) while the system stays dark.
+  lightSettings: { file: "settings.json", text: JSON.stringify({ schema: 1, appearance: "light" }) },
+  /// The stem of the app's log files in the app data's `logs` folder (`<stem>_rCURRENT.log`).
+  logStem: "viewer",
   /// The folder under the lane's cache the launched pids are recorded in.
   records: "viewers",
   /// The shipped bundle the `desktop/bundle` scenario makes in a folder of the lane's scratch

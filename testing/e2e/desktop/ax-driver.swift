@@ -264,6 +264,11 @@ let overlayLimit: TimeInterval = 30
 let overlayPoll: useconds_t = 200_000
 let overlayReport: TimeInterval = 10
 
+/// How long the points must stay clear after a Dock overlay went before the event is posted: an
+/// overlay that has just left the window list still takes a press posted at once (a slide list
+/// press after the 3 s overlay of a launch was lost three times in one run, 2026-12-05).
+let overlaySettle: useconds_t = 400_000
+
 /// The seconds the request waited for Dock overlays, which its answer gives as `waited`.
 var overlayWaited: TimeInterval = 0
 
@@ -301,6 +306,7 @@ func refusal(at points: [CGPoint]) -> String? {
     let started = Date()
     var result: String?
     var waitedHere = false
+    var settled = false
     var reported = false
     while true {
         let found = check(points)
@@ -318,6 +324,11 @@ func refusal(at points: [CGPoint]) -> String? {
             result = why
         } else if case .refused(let why) = found {
             result = why
+        } else if waitedHere && !settled {
+            // Clear once after an overlay: read again after the settle before posting.
+            settled = true
+            usleep(overlaySettle)
+            continue
         }
         break
     }

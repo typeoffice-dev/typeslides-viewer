@@ -86,17 +86,17 @@ test("a Dock overlay over the point is waited out, posting nothing meanwhile, th
   const absent = spawn("/bin/sleep", ["60"]);
   try {
     // The stand-in list finds the overlay on its first three reads (0.2 s apart), then the app's
-    // window under the point.
+    // window under the point, read once more after the 0.4 s settle before the event goes.
     const { answers, stderr } = await ask(
       absent.pid,
       [{ op: "pointer", x: 400, y: 300, click: true }],
       { TYPESLIDES_E2E_DRY_FRONT: "1000", TYPESLIDES_E2E_DRY_OVERLAY: "3" },
     );
     assert.equal(answers[0].ok, true, answers[0].error);
-    assert.ok(answers[0].waited >= 0.5 && answers[0].waited < 2, `waited ${answers[0].waited}`);
+    assert.ok(answers[0].waited >= 0.9 && answers[0].waited < 2.5, `waited ${answers[0].waited}`);
     const lines = stderr.trim().split("\n");
     // The wait is written before anything is posted, with its length.
-    assert.match(lines[0], /^waited 0\.\d s for the Dock's overlay at 400\.0,300\.0$/);
+    assert.match(lines[0], /^waited [12]\.\d s for the Dock's overlay at 400\.0,300\.0$/);
     assert.ok(lines.slice(1).every((l) => l.startsWith("would post")), stderr);
   } finally {
     absent.kill();
