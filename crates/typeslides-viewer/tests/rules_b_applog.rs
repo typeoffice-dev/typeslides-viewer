@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use support::{pptx_in, scratch, viewer_in};
 use typecore_app::AppCore;
-use typecore_app::app_log::{AppLog, log_file};
 use typecore_app::hosts::HostsCore;
 use typecore_app::opening::OpeningCore;
+use typecore_apphost::app_log::{AppLog, log_file};
 use typeslides_viewer::VIEWER;
 use typeslides_viewer::Viewer;
 
