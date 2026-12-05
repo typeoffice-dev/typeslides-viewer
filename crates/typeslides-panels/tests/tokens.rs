@@ -505,6 +505,10 @@ fn the_animation_tokens_are_the_mockups() {
     if !rule(".va-row .va-n").contains(&format!("width: {}", px(animations::STEP_WIDTH))) {
         failures.push("the step column is not the token's".to_owned());
     }
+    // The add list stands as tall as a row (EffectAddList draws it at the row's height).
+    if !rule(".vae-add").contains(&format!("height: {}", px(animations::ROW_HEIGHT))) {
+        failures.push("the add list is not a row's height".to_owned());
+    }
     if !rule(".va-row svg").contains(&format!("width: {}", px(animations::ROW_ICON))) {
         failures.push("the row icon is not the token's".to_owned());
     }
