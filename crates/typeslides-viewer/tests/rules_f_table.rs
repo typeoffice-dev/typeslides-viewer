@@ -34,8 +34,9 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The builder checkout this workspace builds against.
-fn builder() -> PathBuf {
+/// The checkout this workspace builds `package` from: the builder's for `typeslides-model`,
+/// TypeCORE's for `typecore-model`.
+fn checkout_of(package: &str) -> PathBuf {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").to_string());
     let out = Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--offline"])
@@ -45,9 +46,9 @@ fn builder() -> PathBuf {
     let metadata: Value = serde_json::from_slice(&out.stdout).expect("JSON");
     let manifest = metadata["packages"]
         .as_array()
-        .and_then(|p| p.iter().find(|p| p["name"] == "typeslides-model"))
+        .and_then(|p| p.iter().find(|p| p["name"] == package))
         .and_then(|p| p["manifest_path"].as_str())
-        .expect("typeslides-model");
+        .unwrap_or_else(|| panic!("the workspace depends on {package}"));
     PathBuf::from(manifest)
         .ancestors()
         .nth(3)
@@ -146,7 +147,9 @@ fn every_answer_the_table_says_exists_is_defined() {
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps"),
         &mut files,
     );
-    sources(&builder().join("crates"), &mut files);
+    // The answers the viewer reads from its siblings: the builder's and TypeCORE's crates.
+    sources(&checkout_of("typeslides-model").join("crates"), &mut files);
+    sources(&checkout_of("typecore-model").join("crates"), &mut files);
     let text: String = files
         .iter()
         .map(|f| std::fs::read_to_string(f).unwrap_or_default())
