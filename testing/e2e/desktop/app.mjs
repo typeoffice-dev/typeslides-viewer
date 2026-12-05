@@ -20,8 +20,10 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
@@ -214,6 +216,15 @@ export class App {
     if (!existsSync(join(data, settings.file))) {
       mkdirSync(data, { recursive: true });
       writeFileSync(join(data, settings.file), settings.text);
+    }
+    // The app's log names the keyboard input source the system holds, read from the user's
+    // HIToolbox preferences under HOME; the scratch HOME links the person's own file (read only
+    // by the app), so the line names the source the lane selected.
+    const prefs = join(home, "Library", "Preferences");
+    const sources = join(userInfo().homedir, "Library", "Preferences", "com.apple.HIToolbox.plist");
+    if (existsSync(sources) && !existsSync(join(prefs, "com.apple.HIToolbox.plist"))) {
+      mkdirSync(prefs, { recursive: true });
+      symlinkSync(sources, join(prefs, "com.apple.HIToolbox.plist"));
     }
     // The app's log writes what it did with an input (TYPECORE_LOG=info): a step waits on
     // those lines (`untilLogged`), and the runner copies the log into the evidence.
