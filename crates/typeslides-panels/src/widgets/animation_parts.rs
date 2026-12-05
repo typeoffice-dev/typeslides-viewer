@@ -11,7 +11,7 @@ use egui::{
 };
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
-use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
+use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, dropdown};
 use typecore_look::widgets::{Dropdown, FoldSection, TextField, ToolbarButton};
 use typecore_look::{Icon, IconSize, Look};
 use typeslides_model::effects::{EffectClass, EffectStart};
@@ -410,7 +410,10 @@ impl<'a> EffectTools<'a> {
                 ),
             ];
             for (tool, icon, name, state) in order {
-                let button = ToolbarButton::icon_only(self.look, icon, name.clone());
+                // The button draws itself dimmed when it cannot be pressed (its icon at 35 %);
+                // the place it stands in reports it disabled and shows the reason on hover.
+                let button =
+                    ToolbarButton::icon_only(self.look, icon, name.clone()).enabled(state.is_ok());
                 let response = ui.add_enabled(state.is_ok(), button);
                 let response = match state {
                     Err(Some(why)) => response.on_disabled_hover_text(why.as_str()),
@@ -454,7 +457,8 @@ impl<'a> EffectAddList<'a> {
         self
     }
 
-    /// Draws the list across the row; the place of the preset chosen.
+    /// Draws the list across the row, as tall as a row of the effect list (mockup `.vae-add`);
+    /// the place of the preset chosen.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
         let options: Vec<(usize, ScreenText)> = self.presets.iter().cloned().enumerate().collect();
         Dropdown::new(
@@ -464,6 +468,7 @@ impl<'a> EffectAddList<'a> {
             0,
             ui.available_width(),
         )
+        .size(a::ROW_HEIGHT, dropdown::RADIUS)
         .shown(self.name.clone())
         .enabled(self.enabled)
         .show(ui)

@@ -9,6 +9,7 @@ mod harness;
 
 use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use harness::{State, click, harness_of, state};
 use typecore_canvas::Answers;
 use typecore_canvas::OverlayStyle;
@@ -170,6 +171,10 @@ fn a_click_inside_linked_text_puts_the_caret_at_its_nearer_edge_and_the_overlay_
     assert_eq!(mark[0].kind, LinkKind::Variable);
     assert_eq!(mark[0].lines.len(), 1, "one line a run on one line");
     assert!(mark[0].label.is_none(), "no label while the caret is away");
+    assert!(
+        h.query_by_label("변수 · 비용").is_none(),
+        "nothing reads a label not drawn"
+    );
     let inside = on_char(h.state(), 1, 0.5);
     click(&mut h, inside, Modifiers::NONE);
     assert_eq!(caret(&h), TextPos::new(1, 0));
@@ -180,5 +185,9 @@ fn a_click_inside_linked_text_puts_the_caret_at_its_nearer_edge_and_the_overlay_
         h.state().overlay.linked[0].label.as_deref(),
         Some("변수 · 비용"),
         "the label while the caret stands beside the run"
+    );
+    assert!(
+        h.query_by_label("변수 · 비용").is_some(),
+        "a screen reader reads the label drawn over the run"
     );
 }
