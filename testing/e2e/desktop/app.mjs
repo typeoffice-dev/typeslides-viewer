@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -209,11 +210,14 @@ export class App {
     // The mockup frames are light and the system stays dark: the app draws light by its own
     // setting (「어둡게 모드 끄기」 on) unless the scenario wrote its own settings first.
     const data = join(home, "Library", "Application Support", lane.identity.appData);
-    if (!existsSync(join(data, "settings.json"))) {
+    const settings = lane.identity.lightSettings;
+    if (!existsSync(join(data, settings.file))) {
       mkdirSync(data, { recursive: true });
-      writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "light" }));
+      writeFileSync(join(data, settings.file), settings.text);
     }
-    const environment = { HOME: home, TYPECORE_FONTS: lane.fonts, ...env };
+    // The app's log writes what it did with an input (TYPECORE_LOG=info): a step waits on
+    // those lines (`untilLogged`), and the runner copies the log into the evidence.
+    const environment = { HOME: home, TYPECORE_FONTS: lane.fonts, TYPECORE_LOG: "info", ...env };
     const before = lane.front();
     const launchArgs = [lane.app];
     for (const [k, v] of Object.entries(environment)) launchArgs.push("--env", `${k}=${v}`);
@@ -545,6 +549,33 @@ export class App {
     // Ended by its pid after its command line has been read back as the lane's app.
     await reap(this.pid, this.lane.identity);
     this.lane.started.delete(this.pid);
+  }
+
+  /// The app's log as its files in the app data's `logs` folder hold it now, the file being
+  /// written last; "" when there is none.
+  logText() {
+    const folder = join(this.home, "Library", "Application Support", this.lane.identity.appData, "logs");
+    if (!existsSync(folder)) return "";
+    const stem = `${this.lane.identity.logStem}_r`;
+    return readdirSync(folder)
+      .filter((f) => f.startsWith(stem) && f.endsWith(".log"))
+      .sort((a, b) => (a.includes("CURRENT") ? 1 : b.includes("CURRENT") ? -1 : a.localeCompare(b)))
+      .map((f) => readFileSync(join(folder, f), "utf8"))
+      .join("");
+  }
+
+  /// Where the log ends now: a later `untilLogged` reads only the lines written after it.
+  logMark() {
+    return this.logText().length;
+  }
+
+  /// Waits, `ms` at most, until the app has written a line matching `pattern` after `mark`
+  /// (`logMark`); resolves to that line. Fails naming `what`.
+  async untilLogged(what, pattern, mark = 0, ms = 10000) {
+    return this.until(what, async () => {
+      const lines = this.logText().slice(mark).split("\n");
+      return lines.find((l) => pattern.test(l)) ?? null;
+    }, ms);
   }
 
   /// A file of the app data folder, or null when it is not there.
