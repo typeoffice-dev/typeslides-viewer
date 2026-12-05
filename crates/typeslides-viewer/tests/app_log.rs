@@ -9,9 +9,9 @@ mod support;
 use std::fs;
 use std::path::Path;
 
-use typecore_app::app_log::{AppLog, LOG_FILES_KEPT, log_file};
 use typecore_app::window_place::{WindowPlaces, WindowTracker};
 use typecore_apphost::app_data::AppData;
+use typecore_apphost::app_log::{AppLog, LOG_FILES_KEPT, log_file};
 use typeslides_viewer::VIEWER;
 
 /// The file bound the test installs the log with, small enough to roll it over many times.
