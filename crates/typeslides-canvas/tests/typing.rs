@@ -61,6 +61,22 @@ fn ime_asked(h: &Harness<'static, State>) -> bool {
     h.output().platform_output.ime.is_some()
 }
 
+/// Whether a composition of `text` begun where there is nothing to write into is ended in the
+/// frame it arrives: the input method stays asked for while the canvas holds the keyboard, and
+/// a stray composition is interrupted at once.
+fn stray_ended(h: &mut Harness<'static, State>, text: &str) -> bool {
+    h.event(Event::Ime(ImeEvent::Preedit {
+        text: text.into(),
+        active_range_chars: None,
+    }));
+    h.step();
+    h.output()
+        .platform_output
+        .ime
+        .as_ref()
+        .is_some_and(|ime| ime.should_interrupt_composition)
+}
+
 fn at(offset: usize) -> TextSpan {
     TextSpan {
         start: TextPos::new(0, offset),
@@ -151,8 +167,8 @@ fn a_composition_over_a_selected_shape_asks_for_nothing_until_its_commit() {
 #[test]
 fn typing_over_several_selected_elements_writes_nothing() {
     let mut h = with_selected(&[bare(), worded()]);
-    assert!(!ime_asked(&h));
     type_text(&mut h, "a");
+    assert!(stray_ended(&mut h, "ㄱ"));
     assert!(h.state().intents.is_empty(), "{:?}", h.state().intents);
     assert!(h.state().canvas.edit.editing.is_none());
 }
@@ -162,9 +178,11 @@ fn typing_over_a_shape_its_owner_names_locked_writes_nothing() {
     let mut h = with_selected(&[bare()]);
     h.state_mut().canvas.edit.locked = vec![bare()];
     h.run();
-    assert!(!ime_asked(&h), "no input method over a locked shape");
     type_text(&mut h, "a");
-    preedit(&mut h, "ㄱ");
+    assert!(
+        stray_ended(&mut h, "ㄱ"),
+        "no composition over a locked shape"
+    );
     assert!(h.state().intents.is_empty(), "{:?}", h.state().intents);
     assert!(h.state().canvas.edit.editing.is_none());
 }
