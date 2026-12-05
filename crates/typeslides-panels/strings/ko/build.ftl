@@ -97,6 +97,7 @@ viewer-diagnostic = { $code ->
     [lint-convenience-first] 간편 컴포넌트로 쓸 수 있는 내용입니다.
     [lint-library-first] 라이브러리 컴포넌트로 쓸 수 있는 내용입니다.
     [lint-map-key] 목록으로 만든 요소에 키가 없습니다.
+    [import-renamed] 예전 이름의 패키지를 가져옵니다.
    *[other] 원문에 문제가 있습니다.
 }
 viewer-element-area = { $area ->
