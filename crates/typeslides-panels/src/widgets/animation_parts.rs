@@ -7,7 +7,7 @@
 use crate::tokens::animations as a;
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Id, Layout, Pos2, Rect, Response, RichText,
-    Role, Sense, Stroke, Ui, Widget, WidgetInfo, pos2, vec2,
+    Role, Sense, Stroke, Ui, UiBuilder, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
@@ -203,7 +203,7 @@ impl Widget for EffectItemRow<'_> {
         }
         let painter = ui.painter();
         let mid = rect.center().y;
-        painter.text(
+        let step_rect = painter.text(
             pos2(rect.left() + 6.0, mid),
             egui::Align2::LEFT_CENTER,
             item.step.to_string(),
@@ -286,6 +286,16 @@ impl Widget for EffectItemRow<'_> {
         response.widget_info(move || {
             WidgetInfo::selected(Role::ListItem, true, selected, name.clone())
         });
+        // The click step painted at the row's start is read where it is drawn, under the row's
+        // node; it senses no press.
+        let step = item.step.to_string();
+        ui.new_child(
+            UiBuilder::new()
+                .max_rect(step_rect)
+                .accessibility_parent(response.id),
+        )
+        .interact(step_rect, response.id.with("step"), Sense::hover())
+        .widget_info(move || WidgetInfo::labeled(Role::Label, true, &step));
         // The mark painted after the name is the row's description to screen readers.
         if let Some(mark) = &item.preserved {
             let description = mark.as_str().to_owned();
