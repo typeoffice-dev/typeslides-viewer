@@ -542,7 +542,8 @@ impl<'a> EffectSettings<'a> {
         .show(ui, |ui| {
             if detail.side.is_some() {
                 ui.add_enabled_ui(enabled, |ui| {
-                    ui.label(RichText::new(n.from.as_str()));
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    field_label(ui, &n.from);
                     let options: Vec<(usize, ScreenText)> =
                         n.sides.iter().cloned().enumerate().collect();
                     let chosen = detail.side.unwrap_or(2);
@@ -552,7 +553,8 @@ impl<'a> EffectSettings<'a> {
                         options,
                         chosen,
                         ui.available_width(),
-                    );
+                    )
+                    .size(a::FIELD_HEIGHT, a::FIELD_RADIUS);
                     if let Some(side) = dropdown.show(ui) {
                         answer = Some(EffectChange::Side(side));
                     }
@@ -563,7 +565,10 @@ impl<'a> EffectSettings<'a> {
             .open_at_first(true)
             .show(ui, |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
-                    ui.label(RichText::new(n.start.as_str()));
+                    // Each field stands under its label, the label 4 below what is above it
+                    // and 2 above the field (mockup `.vae-body label`).
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    field_label(ui, &n.start);
                     let starts = [EffectStart::Click, EffectStart::With, EffectStart::After];
                     let options: Vec<(EffectStart, ScreenText)> = starts
                         .iter()
@@ -578,11 +583,11 @@ impl<'a> EffectSettings<'a> {
                         chosen,
                         ui.available_width(),
                     )
+                    .size(a::FIELD_HEIGHT, a::FIELD_RADIUS)
                     .enabled(enabled);
                     if let Some(start) = dropdown.show(ui) {
                         answer = Some(EffectChange::Start(start));
                     }
-                    ui.add_space(4.0);
                     let delay = SecondsField::new(
                         self.look,
                         ui.scope_id().with(("fx delay", detail.index)),
@@ -592,7 +597,6 @@ impl<'a> EffectSettings<'a> {
                     if let Some(v) = delay.show(ui) {
                         answer = Some(EffectChange::Delay(v.unwrap_or(0.0)));
                     }
-                    ui.add_space(4.0);
                     let duration = SecondsField::new(
                         self.look,
                         ui.scope_id().with(("fx duration", detail.index)),
@@ -606,6 +610,14 @@ impl<'a> EffectSettings<'a> {
             });
         answer
     }
+}
+
+/// A section field's label: 4 below what stands above it and 2 above its field (mockup
+/// `.vae-body label`).
+fn field_label(ui: &mut Ui, name: &ScreenText) {
+    ui.add_space(a::LABEL_ABOVE);
+    ui.label(RichText::new(name.as_str()));
+    ui.add_space(a::LABEL_BELOW);
 }
 
 /// A field of seconds under its label (mockup `vaeField`): the text being typed is kept in egui's
@@ -639,14 +651,15 @@ impl<'a> SecondsField<'a> {
             name,
             value,
         } = self;
-        ui.label(RichText::new(name.as_str()));
+        field_label(ui, name);
         let shown = format!("{value}");
         let mut text = ui
             .ctx()
             .data_mut(|d| d.get_temp::<String>(key))
             .unwrap_or_else(|| shown.clone());
         let width = ui.available_width();
-        let response = ui.add(TextField::new(look, &mut text, name.clone(), width));
+        let response = ui
+            .add(TextField::new(look, &mut text, name.clone(), width).box_height(a::FIELD_HEIGHT));
         let committed = response.lost_focus();
         if response.has_focus() || response.changed() {
             ui.ctx().data_mut(|d| d.insert_temp(key, text.clone()));

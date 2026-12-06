@@ -533,6 +533,12 @@ pub mod animations {
     pub const ROW_GAP: f32 = 6.0;
     /// The pane's row text.
     pub const ROW_TEXT: f32 = 12.5;
+    /// A field of the pane's sections and the space above and below its label (mockup
+    /// `.vae-field`: 28 high, corners 4; `.vae-body label`: 4 above, 2 below).
+    pub const FIELD_HEIGHT: f32 = 28.0;
+    pub const FIELD_RADIUS: u8 = 4;
+    pub const LABEL_ABOVE: f32 = 4.0;
+    pub const LABEL_BELOW: f32 = 2.0;
     /// The colour of an effect's icon by its class: an entrance green, an emphasis yellow, an
     /// exit red, a motion path blue, and grey for the rest.
     pub const ENTRANCE: Color32 = Color32::from_rgb(0x10, 0x7C, 0x10);

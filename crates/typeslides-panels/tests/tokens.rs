@@ -509,6 +509,23 @@ fn the_animation_tokens_are_the_mockups() {
     if !rule(".vae-add").contains(&format!("height: {}", px(animations::ROW_HEIGHT))) {
         failures.push("the add list is not a row's height".to_owned());
     }
+    // A section's field and its label (EffectSettings draws them with these tokens).
+    if !rule(".vae-field").contains(&format!("height: {}", px(animations::FIELD_HEIGHT))) {
+        failures.push("a section field is not the token's height".to_owned());
+    }
+    if !rule(".vae-field").contains(&format!(
+        "border-radius: {}",
+        px(f32::from(animations::FIELD_RADIUS))
+    )) {
+        failures.push("a section field's corners are not the token's".to_owned());
+    }
+    if !rule(".vae-fold .vae-body label").contains(&format!(
+        "margin: {} 0 {}",
+        px(animations::LABEL_ABOVE),
+        px(animations::LABEL_BELOW)
+    )) {
+        failures.push("a section label's space is not the tokens'".to_owned());
+    }
     if !rule(".va-row svg").contains(&format!("width: {}", px(animations::ROW_ICON))) {
         failures.push("the row icon is not the token's".to_owned());
     }
