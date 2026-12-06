@@ -87,10 +87,10 @@ fn pixels_are_what_the_screen_would_show_of_the_slide_at_that_width() {
     );
     assert_eq!(
         (pixels.width, pixels.height),
-        (image.size[0], image.size[1])
+        (image.width(), image.height())
     );
     let want: Vec<u8> = image
-        .pixels
+        .pixels()
         .iter()
         .flat_map(|p| p.to_srgba_unmultiplied())
         .collect();

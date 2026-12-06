@@ -754,7 +754,7 @@ fn uploaded(ctx: &Context, viewer: &mut Viewer) -> Vec<Vec<u8>> {
                 let ImageData::Color(image) = &delta.image;
                 pictures.push((
                     *id,
-                    image.pixels.iter().flat_map(|p| p.to_array()).collect(),
+                    image.pixels().iter().flat_map(|p| p.to_array()).collect(),
                 ));
             }
         }

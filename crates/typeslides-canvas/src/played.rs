@@ -1268,7 +1268,7 @@ impl PlayedCache {
                         let (picture, kept, bytes) = match answer? {
                             None => (None, None, 0),
                             Some((pixels, image)) => {
-                                let bytes = image.pixels.len() * 4 * if keep { 2 } else { 1 };
+                                let bytes = image.pixels().len() * 4 * if keep { 2 } else { 1 };
                                 // Past the budget the pixels landed are let go.
                                 if live + waiting + bytes > budget {
                                     slot.layers.clear();

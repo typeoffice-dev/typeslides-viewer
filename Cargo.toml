@@ -64,9 +64,9 @@ typeslides-playback = { git = "https://github.com/typeoffice-dev/typeslides-buil
 typeslides-author = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "4801ae740d8f446aa5863ff38c8f772882ecbf9a" }
 typeslides-lang = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "4801ae740d8f446aa5863ff38c8f772882ecbf9a" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
-egui = "0.37"
-eframe = "0.37"
-egui_kittest = "0.37"
+egui = "0.38"
+eframe = "0.38"
+egui_kittest = "0.38"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 wasm-bindgen-test = "0.3.79"
 # JSON, and `cargo metadata` read by the tests that read TypeCORE's sources.
