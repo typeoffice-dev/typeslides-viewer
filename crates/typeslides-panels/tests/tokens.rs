@@ -14,6 +14,10 @@ mod tables;
 #[path = "../../typeslides-viewer/tests/support/viewer_md.rs"]
 mod viewer_md;
 
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use egui::Color32;
 use tables::{colors, expect, hex, names, number, percent, place, row, section, tables};
 use typecore_look::IconSize;
@@ -406,24 +410,11 @@ fn the_timeline_tokens_are_viewer_mds() {
 }
 
 /// The timeline tokens against the editor's mockup, the source of their values: the `--tl-*`
-/// variables of the page named by `TYPESLIDES_UI_MOCKUP`, or of the editor checkout beside
-/// this repository's parent folder when it stands there.
+/// variables of the editor's mockup ([`ui_mockup`]).
 #[test]
 fn the_timeline_tokens_are_the_mockups() {
-    let page = std::env::var_os("TYPESLIDES_UI_MOCKUP")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .ancestors()
-                .nth(3)
-                .map(|root| root.join("typeslides-editor/docs/design/ui-mockup.html"))
-        })
-        .filter(|path| path.is_file());
-    let Some(page) = page else {
-        eprintln!("no ui-mockup.html: set TYPESLIDES_UI_MOCKUP to compare the timeline tokens");
-        return;
-    };
-    let html = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
+    let page = ui_mockup();
+    let html = fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
     let variable = |name: &str| -> Vec<Color32> {
         let at = html
             .find(&format!("{name}:"))
@@ -447,25 +438,31 @@ fn the_timeline_tokens_are_the_mockups() {
     }
 }
 
+/// The editor's mockup: `TYPESLIDES_UI_MOCKUP`, else the editor's checkout beside this one in
+/// the workspace, found from this crate up through its parent folders (a worktree stands deeper
+/// than the checkout). A test that compares with it fails when neither is there: a comparison
+/// that cannot run checks nothing.
+fn ui_mockup() -> PathBuf {
+    const PAGE: &str = "typeslides-editor/docs/design/ui-mockup.html";
+    if let Some(page) = env::var_os("TYPESLIDES_UI_MOCKUP") {
+        return PathBuf::from(page);
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|folder| folder.join(PAGE))
+        .find(|page| page.is_file())
+        .unwrap_or_else(|| {
+            panic!("no {PAGE} above this crate: set TYPESLIDES_UI_MOCKUP to the editor's mockup")
+        })
+}
+
 /// The animation display's tokens against the editor's mockup, where its frames draw them: the
 /// order tag's box and colours and the pane row's sizes and class colours (`.va-tag`, `.va-row`,
 /// `VA_COLORS` of the mockup's animation part).
 #[test]
 fn the_animation_tokens_are_the_mockups() {
-    let page = std::env::var_os("TYPESLIDES_UI_MOCKUP")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .ancestors()
-                .nth(3)
-                .map(|root| root.join("typeslides-editor/docs/design/ui-mockup.html"))
-        })
-        .filter(|path| path.is_file());
-    let Some(page) = page else {
-        eprintln!("no ui-mockup.html: set TYPESLIDES_UI_MOCKUP to compare the animation tokens");
-        return;
-    };
-    let html = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
+    let page = ui_mockup();
+    let html = fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
     let rule = |selector: &str| -> String {
         let at = html
             .find(&format!("{selector} {{"))
