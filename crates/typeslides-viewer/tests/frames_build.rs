@@ -602,10 +602,19 @@ fn a_picture_that_does_not_decode_leaves_its_slide_drawn() {
     assert!(h.state().viewer.slide_problem().is_none());
     // The box is marked: its icon's red cross is on the screen.
     let image = h.render().expect("the harness renders");
-    let crossed = image
-        .pixels()
-        .any(|p| p.0[0] > 220 && (60..=90).contains(&p.0[1]) && (50..=80).contains(&p.0[2]));
-    assert!(crossed, "the mark's cross is drawn");
+    let cross =
+        |p: &Rgba<u8>| p.0[0] > 220 && (60..=90).contains(&p.0[1]) && (50..=80).contains(&p.0[2]);
+    // The slide shown stands right of the slide list.
+    let slide = h.get_by_label("슬라이드 1").rect();
+    let (on_list, on_slide) = image.enumerate_pixels().filter(|(_, _, p)| cross(p)).fold(
+        (false, false),
+        |(l, s), (x, _, _)| match (x as f32) < slide.left() {
+            true => (true, s),
+            false => (l, true),
+        },
+    );
+    assert!(on_slide, "the mark's cross is drawn on the slide");
+    assert!(on_list, "and on its preview in the slide list");
     assert_eq!(
         h.query_all_by_label("슬라이드 1을 그리지 못했습니다")
             .count(),
