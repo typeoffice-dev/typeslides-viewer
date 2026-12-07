@@ -16,13 +16,14 @@ use egui::Context;
 use typeslides_session::SlidesSession;
 
 use egui_kittest::kittest::{NodeT, Queryable};
-use typecore_l10n::Language;
+use typecore_l10n::{Language, Localizer};
 
 use typecore_pdf::{PdfError, Undrawn, UndrawnKind};
 
 use super::left_out;
 use crate::commands::Command;
-use crate::{PdfExportError, Viewer};
+use crate::pdf::unshown_mark;
+use crate::{PdfExportError, Viewer, resources};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::export::ExportCause;
@@ -763,5 +764,77 @@ fn the_download_dialog_starts_from_the_settings_and_exports_under_the_name_typed
         v.slides.pdf = Some(v.export_pdf(form.hidden));
         assert_eq!(&v.take_pdf().unwrap().unwrap().pdf, expected);
         assert_eq!(v.pdf_name().as_deref(), Some("분기.pdf"));
+    }
+}
+
+/// The PDF's mark of a picture that cannot be shown is the shared words in the UI language, in
+/// a face the app ships that draws every one of them, with the look's icon; an exported deck
+/// holding such a picture writes the box with the mark and tells it among what it left out.
+#[test]
+fn a_picture_that_cannot_be_shown_is_marked_in_the_pdf_in_the_ui_language() {
+    let fonts = common::app_fonts();
+    for (language, words) in [
+        (Language::Korean, "그림을 표시할 수 없습니다."),
+        (Language::English, "The picture can't be displayed."),
+    ] {
+        let l10n = Localizer::new(language, &resources());
+        let mark = unshown_mark(Some(&fonts), language, &l10n).expect("a mark");
+        assert_eq!(mark.words, words);
+        assert!(
+            words
+                .chars()
+                .all(|c| c == ' ' || mark.face.glyph_index(c).is_some()),
+            "{language:?}: the face draws every character"
+        );
+        assert!(
+            mark.icon
+                .as_ref()
+                .is_some_and(|icon| !icon.items.is_empty()),
+            "the look's icon reads"
+        );
+    }
+    let root = std::env::temp_dir().join("typeslides-viewer-unshown-pdf");
+    let _ = std::fs::remove_dir_all(&root);
+    let copy = root.join("deck");
+    copy_tree(&deck(), &copy);
+    std::fs::create_dir_all(copy.join("img")).unwrap();
+    std::fs::write(copy.join("img/bad.png"), [7u8; 64]).unwrap();
+    let slide = copy.join("slides/words.tsx");
+    let text = std::fs::read_to_string(&slide)
+        .unwrap()
+        .replace(
+            "import { Notes, P, Slide, TextBox, Title }",
+            "import { Notes, P, Picture, Slide, TextBox, Title }",
+        )
+        .replace(
+            "      <Title>Quarterly report</Title>\n",
+            "      <Title>Quarterly report</Title>\n      <Picture key=\"bad\" src=\"img/bad.png\" geometry=\"rect\" frame={{ x: \"14cm\", y: \"8cm\", width: \"8cm\", height: \"6cm\" }} />\n",
+        );
+    std::fs::write(&slide, text).unwrap();
+    let v = Viewer::new(Session::view(&copy, Some(fonts)).unwrap());
+    let out = v
+        .export_pdf(false)
+        .expect("the export goes on past the picture");
+    assert!(
+        out.undrawn
+            .iter()
+            .any(|u| u.page == 1 && u.kind == UndrawnKind::Picture),
+        "{:?}",
+        out.undrawn
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// `from` copied whole to `to`.
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
     }
 }
