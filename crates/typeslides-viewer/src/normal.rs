@@ -58,6 +58,7 @@ use typecore_look::widgets::{
     context_menu, status_group,
 };
 use typecore_panels::PanelEnv;
+use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
 use typecore_panels::shown::Shown;
 use typecore_panels::status::{StatusAnswer, StatusCell, ZoomCell, ZoomStep};
 use typecore_render::RenderError;
@@ -755,12 +756,14 @@ impl Viewer {
             self.slides.deck_view.slide,
         );
         let playing = self.preview_drawn();
+        let unshown = self.app.l10n().text(PANELS_PAGE_PICTURE_UNSHOWN);
         let canvas = Canvas::new(
             SlideDrawer::new(&deck_now, &options),
             self.slides.deck_view.slide,
         )
         .mode(Mode::Read)
         .label(label.as_str())
+        .unshown(unshown.as_str())
         .reading(self.slides.settings.announce)
         .without_zoom_keys()
         .fit_margin(self.app.placement(self.slides.find_bar, FIT_MARGIN).margin)
