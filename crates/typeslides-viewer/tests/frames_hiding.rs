@@ -163,12 +163,13 @@ fn a_folder_another_program_writes_is_left_as_it_is_with_a_warning() {
     assert_eq!(source(&deck, "slides/words.tsx"), written);
 }
 
-fn memory_viewer() -> Viewer {
+/// A viewer over the canvas's deck read into memory, its app data in the scratch folder `name`.
+fn memory_viewer(name: &str) -> Viewer {
     let files = typeslides_doc::read_folder(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../typeslides-canvas/tests/deck"),
     )
     .unwrap();
-    let mut v = viewer_in(&scratch("hide-memory-data"));
+    let mut v = viewer_in(&scratch(name));
     v.open(Session::view_files(files, ENTRY, None));
     v
 }
@@ -176,7 +177,7 @@ fn memory_viewer() -> Viewer {
 #[test]
 fn a_presentation_in_memory_is_hidden_there_and_says_so_once() {
     let ctx = Context::default();
-    let mut v = memory_viewer();
+    let mut v = memory_viewer("hide-memory-once");
     assert!(v.run(&ctx, Command::Product(ViewerCommand::HideSlide)));
     assert_eq!(hidden(&v), vec![0, 2]);
     let bar = v.bar().unwrap();
@@ -300,7 +301,7 @@ fn locked_snapshot() {
 #[test]
 fn memory_snapshot() {
     let ctx = Context::default();
-    let mut v = memory_viewer();
+    let mut v = memory_viewer("hide-memory-snapshot");
     v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
     harness(v).snapshot("hide_memory");
 }
@@ -335,7 +336,7 @@ fn every_hiding_frame_fits_in_every_language() {
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("locked bar, {language:?}"));
 
-        let mut v = memory_viewer();
+        let mut v = memory_viewer(&format!("hide-memory-fits-{language:?}"));
         v.run(&ctx, Command::Product(ViewerCommand::HideSlide));
         let h = harness_in(v, language);
         pseudo::assert_fits(h.output(), screen, &format!("memory bar, {language:?}"));

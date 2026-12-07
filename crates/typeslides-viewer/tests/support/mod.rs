@@ -4,12 +4,13 @@
 //! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
-use std::sync::Arc;
-use std::thread::sleep;
+use std::sync::{Arc, Mutex};
+use std::thread::{ThreadId, current, sleep};
 use std::time::{Duration, Instant};
 use typecore_app::AppCore;
 use typecore_panels::keys::PANELS_ZOOM_SLIDER;
@@ -95,8 +96,24 @@ pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {
     drawn::settle(h, viewer);
 }
 
-/// A folder of its own for the test `name`, emptied first.
+/// The scratch folders handed out in this run of the test binary, each with the test (its
+/// thread) that holds it.
+static TAKEN: Mutex<BTreeMap<String, ThreadId>> = Mutex::new(BTreeMap::new());
+
+/// A folder of its own for the test `name`, emptied first. The tests of a binary run side by
+/// side, each on its own thread, so a name belongs to the test that asked for it first: another
+/// test asking for it would empty the folder under the first. The same test may ask again.
 pub fn scratch(name: &str) -> PathBuf {
+    let me = current().id();
+    let holder = *TAKEN
+        .lock()
+        .expect("no test panicked holding the names")
+        .entry(name.to_owned())
+        .or_insert(me);
+    assert_eq!(
+        holder, me,
+        "the scratch folder {name} is another test's already"
+    );
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     if dir.exists() {
         std::fs::remove_dir_all(&dir).unwrap();

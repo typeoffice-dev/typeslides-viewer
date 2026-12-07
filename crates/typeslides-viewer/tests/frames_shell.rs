@@ -22,6 +22,7 @@ mod pseudo;
 mod support;
 
 use std::path::Path;
+use std::thread::current;
 use typecore_panels::keys::PANELS_STATUS_LANGUAGE;
 use typeslides_panels::keys::VIEWER_NOTES_PANE_NAME;
 
@@ -199,7 +200,9 @@ fn stage(h: &Harness<'_, State>, language: Language, width: f32, full_field: f32
 /// The widest window, every 10 points from the mockup's down to [`NARROWEST`], at which each
 /// stage first shows in `language`; the stages show in their order as the window narrows.
 fn stage_widths(language: Language) -> Vec<(Stage, f32)> {
-    let dir = scratch(&format!("shell-stages-{language:?}"));
+    // Each test that measures the stages measures them in a folder of its own.
+    let test = current().name().unwrap_or("main").to_owned();
+    let dir = scratch(&format!("shell-stages-{language:?}-{test}"));
     let mut found: Vec<(Stage, f32)> = Vec::new();
     let mut width = WINDOW.0;
     let mut h = harness_in(deck_viewer(&dir), language, WINDOW);
