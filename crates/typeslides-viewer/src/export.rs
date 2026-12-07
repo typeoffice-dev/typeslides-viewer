@@ -1,7 +1,7 @@
 //! The presentation's part of `export`.
 
 use crate::Viewer;
-use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
+use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides, unshown_mark};
 use egui::Context;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ use typecore_app::hosts::ExportDialog;
 use typecore_app::hosts::ViewerDialog;
 use typecore_app::jobs::{self, JobControl};
 use typecore_panels::shown::Shown;
-use typecore_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
+use typecore_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind, UnshownMark};
 use typeslides_canvas::DeckFonts;
 use typeslides_model::deck::Deck;
 use typeslides_panels::SlidesShownOf;
@@ -94,6 +94,7 @@ impl Viewer {
         };
         Ok(PdfSnapshot {
             notices: Notices::of(self.app.l10n(), built.deck.slides.len()),
+            unshown: unshown_mark(session.fonts(), self.app.language(), self.app.l10n()),
             deck: Arc::clone(&built.deck),
             fonts,
             hidden,
@@ -157,6 +158,8 @@ pub struct PdfSnapshot {
     hidden: bool,
     /// What a page says in place of a slide waiting for a font group not fetched.
     notices: Notices,
+    /// How a picture that cannot be shown is marked in its box.
+    unshown: Option<UnshownMark>,
 }
 
 impl PdfSnapshot {
@@ -193,6 +196,7 @@ impl PdfSnapshot {
             &self.fonts.options(),
             &slides,
             &self.notices,
+            self.unshown.as_ref(),
             step,
         )
     }

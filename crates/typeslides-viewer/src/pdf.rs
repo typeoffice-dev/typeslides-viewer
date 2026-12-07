@@ -9,9 +9,15 @@
 use std::fmt;
 use std::sync::Arc;
 
+use typecore_color::Rgb;
+use typecore_font::{AppFonts, FontStyle};
 use typecore_l10n::{Args, Language, Localizer, Message};
+use typecore_look::fonts::{LATIN, cjk_first};
+use typecore_look::palette::LIGHT;
+use typecore_look::{Icon, IconSize};
 use typecore_panels::shown::Shown;
-use typecore_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
+use typecore_panels::unshown::unshown_words;
+use typecore_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, UnshownMark, export};
 use typecore_render::RenderError;
 use typeslides_model::deck::{Deck, Slide};
 use typeslides_model::read_part;
@@ -152,6 +158,29 @@ fn notice_page(
     render_slide(&copy, index, options)
 }
 
+/// How the PDF marks a picture that cannot be shown inside its box: the shared words in the UI
+/// `language`, set in the face the app ships for that language's UI (Noto Sans CJK KR for
+/// Korean and English, `typecore_look::fonts::cjk_first`, else Selawik), and the look's
+/// picture-off icon in the mark's ink. `None` when the app's font set reads neither face.
+pub(crate) fn unshown_mark(
+    app: Option<&Arc<AppFonts>>,
+    language: Language,
+    l10n: &Localizer,
+) -> Option<UnshownMark> {
+    let app = app?;
+    let face = app
+        .face(cjk_first(language), FontStyle::default())
+        .or_else(|| app.face(LATIN, FontStyle::default()))?;
+    let (grid, svg) = Icon::ImageOff.design(IconSize::S14);
+    let ink = LIGHT.unshown_icon;
+    Some(UnshownMark {
+        words: unshown_words(l10n).to_string(),
+        face,
+        icon: UnshownMark::icon_from_svg(svg, f64::from(grid)),
+        ink: Rgb::new(ink.r(), ink.g(), ink.b()),
+    })
+}
+
 /// The deck's `slides` drawn, one page each, and written as one PDF document. A slide whose
 /// text waits for a font group not fetched is drawn as the page `notices` says in its place.
 /// `step` is told how many slides are drawn after each one and answers whether to go on.
@@ -165,6 +194,7 @@ pub(crate) fn build_pdf(
     options: &RenderOptions<'_>,
     slides: &[usize],
     notices: &Notices,
+    unshown: Option<&UnshownMark>,
     step: &mut dyn FnMut(usize) -> bool,
 ) -> Result<PdfOutput, PdfExportError> {
     let mut drawn: Vec<(usize, Rendered)> = Vec::with_capacity(slides.len());
@@ -195,7 +225,11 @@ pub(crate) fn build_pdf(
             ..PdfPage::new(&r.list, r.faces.as_slice())
         })
         .collect();
-    export(&pages, &PdfOptions::default()).map_err(PdfExportError::Pdf)
+    let options = PdfOptions {
+        unshown: unshown.cloned(),
+        ..PdfOptions::default()
+    };
+    export(&pages, &options).map_err(PdfExportError::Pdf)
 }
 
 impl PdfExportError {
@@ -255,7 +289,15 @@ impl Viewer {
         };
         let slides = exported_slides(deck, hidden);
         let notices = Notices::of(self.app.l10n(), deck.slides.len());
-        build_pdf(deck, &fonts.options(), &slides, &notices, &mut |_| true)
+        let mark = unshown_mark(session.fonts(), self.app.language(), self.app.l10n());
+        build_pdf(
+            deck,
+            &fonts.options(),
+            &slides,
+            &notices,
+            mark.as_ref(),
+            &mut |_| true,
+        )
     }
 
     /// The export the viewer's 「Export PDF」 made, once; the app saves it where it saves
