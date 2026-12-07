@@ -3,6 +3,8 @@
 
 mod support;
 
+use std::time::Duration;
+
 use egui::{Pos2, Rect, pos2, vec2};
 use support::{KITTEST_MARGIN, framed_stepping, scratch, viewer_in};
 use typecore_app::opening::OpeningCore;
@@ -73,13 +75,23 @@ fn a_show_draws_the_gif_frame_the_time_since_the_slide_started_reaches() {
             _ => '?',
         }
     };
+    // The picture is decoded off the frame: the frames wait for it to land, a while of the
+    // machine's time and not of the show's.
+    let mut landed = false;
+    for _ in 0..200 {
+        h.step();
+        if colour(&mut h) != '?' {
+            landed = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(landed, "the picture lands");
     let mut seen = String::new();
     for _ in 0..16 {
         h.step();
         seen.push(colour(&mut h));
     }
-    // The picture lands after the first frames.
-    let seen = seen.trim_start_matches('?').to_owned();
     assert!(
         seen.len() >= 8 && seen.contains('r') && seen.contains('b') && !seen.contains('?'),
         "the picture is drawn in both frames' colours: {seen}"
