@@ -78,6 +78,24 @@ fn until(ctx: &Context, viewer: &mut Viewer, what: &str, done: impl Fn(&Viewer) 
     frame(ctx, viewer);
 }
 
+/// Frames until the canvas asks for no slide on two frames in a row: a frame after a slide
+/// lands asks for the slides beside it, so one quiet frame is not yet rest.
+fn rest(ctx: &Context, viewer: &mut Viewer) {
+    let end = Instant::now() + Duration::from_secs(120);
+    let mut quiet = 0;
+    while quiet < 2 {
+        assert!(Instant::now() < end, "the canvas never came to rest");
+        frame(ctx, viewer);
+        quiet = match viewer.canvas().cache().ahead_count() {
+            (0, 0) => quiet + 1,
+            _ => {
+                sleep(Duration::from_millis(5));
+                0
+            }
+        };
+    }
+}
+
 #[test]
 fn a_group_is_fetched_only_once_confirmed_and_draws_only_its_slides_again() {
     let dir = support::scratch("fonts-fetch-confirm");
@@ -124,7 +142,8 @@ fn a_group_is_fetched_only_once_confirmed_and_draws_only_its_slides_again() {
     assert_eq!(v.missing_fonts().len(), 1);
 
     // 「받기」 on the slide's card fetches the group; its arrival draws the first slide again
-    // and no other.
+    // and no other. The slides drawn ahead before it land first, so the count starts at rest.
+    rest(&ctx, &mut v);
     let before = v.canvas().cache().work().drawn;
     v.fetch_missing_fonts();
     let generation = store.generation();
