@@ -22,7 +22,7 @@ use typecore_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
     SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark, dark_menu, dialog, dropdown, errors,
     field, icon, keys, list, menu, message, page, picker, popover, preview, progress, recent,
-    settings, status, swatch, table, text, toolbar, window, zoom,
+    settings, status, swatch, table, text, toolbar, unshown, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -80,6 +80,11 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
         ),
         ("숨긴 슬라이드 표시", vec![p.hidden_plate]),
         ("스크롤 막대", vec![p.scroll_thumb]),
+        ("창 스크롤 막대", vec![p.pane_scroll_thumb]),
+        (
+            "그릴 수 없는 그림",
+            vec![p.unshown_border, p.unshown_icon, p.unshown_ink],
+        ),
     ]
 }
 
@@ -173,6 +178,24 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
                 format!("글자 {}", number(text::BODY)),
                 hex(LIGHT.chrome),
+            ],
+        ),
+        (
+            &["창", "그릴 수 없는 그림"],
+            vec![
+                format!("테두리 {}", number(unshown::BORDER_WIDTH)),
+                format!(
+                    "왼쪽 위에서 {} 안쪽에 아이콘 {}",
+                    number(unshown::INSET),
+                    number(unshown::ICON)
+                ),
+                format!("왼쪽에서 {}부터", number(unshown::WORDS_LEFT)),
+                format!("오른쪽 {}를 남기고", number(unshown::WORDS_RIGHT)),
+                format!("글자 {}", number(unshown::WORDS_SIZE)),
+                hex(LIGHT.unshown_ink),
+                format!("줄 간격 {}", number(unshown::WORDS_LINE)),
+                hex(LIGHT.unshown_border),
+                hex(LIGHT.unshown_icon),
             ],
         ),
         (

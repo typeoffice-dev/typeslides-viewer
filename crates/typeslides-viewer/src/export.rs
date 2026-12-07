@@ -254,6 +254,7 @@ fn left_out(undrawn: &[Undrawn]) -> Vec<LeftOut> {
     [
         (UndrawnKind::Text, LeftOutKind::Text),
         (UndrawnKind::SvgPicture, LeftOutKind::SvgPicture),
+        (UndrawnKind::Picture, LeftOutKind::Picture),
     ]
     .into_iter()
     .filter_map(|(drawn_kind, kind)| {

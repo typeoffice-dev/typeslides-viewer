@@ -473,6 +473,11 @@ fn what_the_document_left_out_is_grouped_by_kind_with_its_pages_in_order() {
             kind: UndrawnKind::SvgPicture,
             count: 1,
         },
+        Undrawn {
+            page: 2,
+            kind: UndrawnKind::Picture,
+            count: 2,
+        },
     ];
     assert_eq!(
         left_out(&undrawn),
@@ -484,6 +489,10 @@ fn what_the_document_left_out_is_grouped_by_kind_with_its_pages_in_order() {
             LeftOut {
                 kind: LeftOutKind::SvgPicture,
                 pages: vec![4]
+            },
+            LeftOut {
+                kind: LeftOutKind::Picture,
+                pages: vec![2]
             },
         ]
     );
@@ -507,12 +516,16 @@ fn the_bar_of_a_partly_saved_pdf_reads_in_english_with_the_same_pages() {
                 kind: LeftOutKind::SvgPicture,
                 pages: vec![4],
             },
+            LeftOut {
+                kind: LeftOutKind::Picture,
+                pages: vec![2],
+            },
         ],
     });
     let bar = v.export_bar().unwrap();
     assert_eq!(
         v.app.l10n().message(&bar.message).as_str(),
-        "Saved the file \u{201c}q.pdf\u{201d} in the Docs folder. Some text on page 3 \u{b7} page 5 is drawn as outlines only, so it cannot be selected or searched in the PDF. Part of an SVG picture on page 4 could not be drawn."
+        "Saved the file \u{201c}q.pdf\u{201d} in the Docs folder. Some text on page 3 \u{b7} page 5 is drawn as outlines only, so it cannot be selected or searched in the PDF. Part of an SVG picture on page 4 could not be drawn. A picture on page 2 could not be read and is drawn as a bordered box."
     );
 }
 
