@@ -29,7 +29,7 @@ use typecore_look::pace::ask_next_frame;
 use typecore_look::tokens::dark::BAR_HEIGHT;
 use typecore_look::wheel::{Pages, Turn, WheelPager};
 use typecore_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
-use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
+use typecore_panels::unshown::{unshown_mark, unshown_words};
 use typecore_render::RenderError;
 use typeslides_canvas::{Canvas, PlayedScene, SlideDrawer};
 use typeslides_playback::{
@@ -1096,11 +1096,11 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         };
         let (page, played) = self.canvas.split();
         let scene = PlayedScene::new(playing, played);
-        let unshown = self.l10n.text(PANELS_PAGE_PICTURE_UNSHOWN);
+        let unshown = unshown_words(self.l10n);
         let canvas = Canvas::new(SlideDrawer::new(&deck, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
-            .unshown(unshown.as_str())
+            .unshown(unshown_mark(self.look, ui.ctx(), unshown.as_str()))
             .ahead();
         let canvas = match main {
             true => canvas.label(label.as_str()).reading(self.prefs.announce),

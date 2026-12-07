@@ -600,10 +600,9 @@ fn a_picture_that_does_not_decode_leaves_its_slide_drawn() {
         "the presentation builds"
     );
     assert!(h.state().viewer.slide_problem().is_none());
-    // The box is marked: its icon's red cross is on the screen.
+    // The box is marked: its icon, drawn in the mark's red, is on the screen.
     let image = h.render().expect("the harness renders");
-    let cross =
-        |p: &Rgba<u8>| p.0[0] > 220 && (60..=90).contains(&p.0[1]) && (50..=80).contains(&p.0[2]);
+    let cross = |p: &Rgba<u8>| p.0[0] > 200 && p.0[1] < 170 && p.0[2] < 170 && p.0[0] - p.0[1] > 60;
     // The slide shown stands right of the slide list.
     let slide = h.get_by_label("슬라이드 1").rect();
     let (on_list, on_slide) = image.enumerate_pixels().filter(|(_, _, p)| cross(p)).fold(

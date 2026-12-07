@@ -6,7 +6,7 @@ use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use typecore_canvas::unshown;
+use typecore_canvas::{UnshownMark, unshown};
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
 use typecore_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET, BADGE_PADDING, BADGE_TEXT};
@@ -58,7 +58,7 @@ pub struct SlideTile<'a> {
     states: Vec<ScreenText>,
     draggable: bool,
     unshown: Vec<Rect>,
-    unshown_words: Option<&'a str>,
+    unshown_mark: Option<UnshownMark<'a>>,
 }
 
 impl<'a> SlideTile<'a> {
@@ -82,7 +82,7 @@ impl<'a> SlideTile<'a> {
             states: Vec::new(),
             draggable: false,
             unshown: Vec::new(),
-            unshown_words: None,
+            unshown_mark: None,
         }
     }
 
@@ -95,11 +95,11 @@ impl<'a> SlideTile<'a> {
     }
 
     /// The boxes of the pictures on the slide that cannot be shown, as shares of the preview
-    /// (`PageCache::unshown_by`), marked as the canvas marks them, with `words` written in each.
+    /// (`PageCache::unshown_by`), marked with `mark` as the canvas marks them.
     #[must_use]
-    pub fn unshown(mut self, frames: Vec<Rect>, words: &'a str) -> Self {
+    pub fn unshown(mut self, frames: Vec<Rect>, mark: UnshownMark<'a>) -> Self {
         self.unshown = frames;
-        self.unshown_words = Some(words);
+        self.unshown_mark = Some(mark);
         self
     }
 
@@ -289,7 +289,7 @@ impl Widget for SlideTile<'_> {
                 };
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 painter.image(texture, picture, uv, tint);
-                unshown::paint(painter, picture, &self.unshown, self.unshown_words);
+                unshown::paint(painter, picture, &self.unshown, self.unshown_mark.as_ref());
             }
             self.marks(ui, picture);
             let painter = ui.painter();
