@@ -31,6 +31,7 @@ use typecore_look::widgets::{
     SectionedList, context_menu_items,
 };
 use typecore_panels::PanelEnv;
+use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
 use typecore_render::RenderError;
 use typeslides_model::deck::Deck;
 
@@ -444,6 +445,7 @@ pub fn slide_list<R: Copy>(
     let mut drag_started: Option<usize> = None;
     let (canvas, picked, changed, find) =
         (&mut view.canvas, &view.picked, &view.changed, &view.find);
+    let unshown_words = l10n.text(PANELS_PAGE_PICTURE_UNSHOWN);
     let response = list.show(ui, |ui, row| {
         let index = row.index;
         let ahead =
@@ -456,6 +458,7 @@ pub fn slide_list<R: Copy>(
             failed,
             no_font,
         } = tile_parts(ahead, |groups| env.waits.waits_for_user(groups));
+        let unshown = picture.map_or_else(Vec::new, |t| canvas.cache().unshown_by(t).to_vec());
         let hidden = !shown_in_show(deck, index);
         let hits = find.hits_on(index);
         let just_changed = changed.holds(&deck.slides[index].key);
@@ -489,6 +492,7 @@ pub fn slide_list<R: Copy>(
             .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
             .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
             .states(states)
+            .unshown(unshown, unshown_words.as_str())
             .draggable(editing.is_some());
         let response = ui.add(tile);
         if response.drag_started() {

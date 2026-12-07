@@ -24,12 +24,12 @@ use typecore_canvas::Prepared;
 use typecore_canvas::Zoom;
 use typecore_draw::{Jump, Link, NodeKey};
 use typecore_l10n::{Args, ScreenText};
-use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
 use typecore_look::gesture::SwipeReader;
 use typecore_look::pace::ask_next_frame;
 use typecore_look::tokens::dark::BAR_HEIGHT;
 use typecore_look::wheel::{Pages, Turn, WheelPager};
 use typecore_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
+use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
 use typecore_render::RenderError;
 use typeslides_canvas::{Canvas, PlayedScene, SlideDrawer};
 use typeslides_playback::{

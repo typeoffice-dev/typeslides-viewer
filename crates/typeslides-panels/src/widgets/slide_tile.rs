@@ -6,6 +6,7 @@ use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
+use typecore_canvas::unshown;
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
 use typecore_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET, BADGE_PADDING, BADGE_TEXT};
@@ -56,6 +57,8 @@ pub struct SlideTile<'a> {
     changed: Option<ScreenText>,
     states: Vec<ScreenText>,
     draggable: bool,
+    unshown: Vec<Rect>,
+    unshown_words: Option<&'a str>,
 }
 
 impl<'a> SlideTile<'a> {
@@ -78,6 +81,8 @@ impl<'a> SlideTile<'a> {
             changed: None,
             states: Vec::new(),
             draggable: false,
+            unshown: Vec::new(),
+            unshown_words: None,
         }
     }
 
@@ -86,6 +91,15 @@ impl<'a> SlideTile<'a> {
     #[must_use]
     pub fn draggable(mut self, yes: bool) -> Self {
         self.draggable = yes;
+        self
+    }
+
+    /// The boxes of the pictures on the slide that cannot be shown, as shares of the preview
+    /// (`PageCache::unshown_by`), marked as the canvas marks them, with `words` written in each.
+    #[must_use]
+    pub fn unshown(mut self, frames: Vec<Rect>, words: &'a str) -> Self {
+        self.unshown = frames;
+        self.unshown_words = Some(words);
         self
     }
 
@@ -275,6 +289,7 @@ impl Widget for SlideTile<'_> {
                 };
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 painter.image(texture, picture, uv, tint);
+                unshown::paint(painter, picture, &self.unshown, self.unshown_words);
             }
             self.marks(ui, picture);
             let painter = ui.painter();

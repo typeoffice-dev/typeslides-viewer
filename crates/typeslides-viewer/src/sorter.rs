@@ -19,6 +19,7 @@ use typecore_look::Icon;
 use typecore_look::tokens::list::{SECTION_HEIGHT, SECTION_INSET};
 use typecore_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use typecore_panels::FontWaits;
+use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
 use typecore_panels::shown::Shown;
 use typeslides_panels::SlidesShownOf;
 use typeslides_panels::keys::VIEWER_SLIDES_STATE_PENDING;
@@ -128,6 +129,7 @@ impl Viewer {
         let copy = self.enabled(Command::Product(ViewerCommand::CopySlideLocation));
         let downloads = self.app.font_downloads();
         let waits = |groups: &[String]| downloads.waits_for_user(groups);
+        let unshown_words = self.app.l10n().text(PANELS_PAGE_PICTURE_UNSHOWN);
         let form = self.form();
         let (canvas, l10n, chosen) = (
             &mut self.slides.deck_view.canvas,
@@ -175,6 +177,8 @@ impl Viewer {
                         failed,
                         no_font,
                     } = tile_parts(ahead, waits);
+                    let unshown =
+                        picture.map_or_else(Vec::new, |t| canvas.cache().unshown_by(t).to_vec());
                     let hidden = !shown_in_show(deck, index);
                     let number = index as f64 + 1.0;
                     let label = match hidden {
@@ -190,6 +194,7 @@ impl Viewer {
                             .no_font(no_font.then_some(look))
                             .chosen(index == chosen || chosen_set.contains(&index))
                             .hidden(hidden)
+                            .unshown(unshown, unshown_words.as_str())
                             .states(
                                 pending
                                     .then(|| l10n.text(VIEWER_SLIDES_STATE_PENDING))
