@@ -24,6 +24,7 @@ use typecore_canvas::Prepared;
 use typecore_canvas::Zoom;
 use typecore_draw::{Jump, Link, NodeKey};
 use typecore_l10n::{Args, ScreenText};
+use typecore_panels::keys::PANELS_PAGE_PICTURE_UNSHOWN;
 use typecore_look::gesture::SwipeReader;
 use typecore_look::pace::ask_next_frame;
 use typecore_look::tokens::dark::BAR_HEIGHT;
@@ -1095,9 +1096,11 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         };
         let (page, played) = self.canvas.split();
         let scene = PlayedScene::new(playing, played);
+        let unshown = self.l10n.text(PANELS_PAGE_PICTURE_UNSHOWN);
         let canvas = Canvas::new(SlideDrawer::new(&deck, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
+            .unshown(unshown.as_str())
             .ahead();
         let canvas = match main {
             true => canvas.label(label.as_str()).reading(self.prefs.announce),

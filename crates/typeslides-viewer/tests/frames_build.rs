@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use image::{ImageFormat, Rgba, RgbaImage};
 use support::{common, deck_in, hold_lock, pptx_in, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
@@ -564,4 +565,50 @@ fn every_build_frame_fits_in_every_language() {
             }
         }
     });
+}
+
+/// A picture whose file does not decode past its header leaves its slide drawn: its box is marked as a picture
+/// that cannot be shown, and the slide is no failed slide (PowerPoint 16.114 draws such a slide
+/// with the box marked, measured).
+#[test]
+fn a_picture_that_does_not_decode_leaves_its_slide_drawn() {
+    let dir = scratch("frame-build-undecodable-picture");
+    let deck = deck_in(&dir, "분기 보고");
+    std::fs::create_dir_all(deck.join("img")).unwrap();
+    // A PNG cut after its header: its size reads, its pixels do not.
+    let mut png = Vec::new();
+    RgbaImage::from_pixel(40, 30, Rgba([0, 120, 200, 255]))
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .unwrap();
+    std::fs::write(deck.join("img/bad.png"), &png[..40]).unwrap();
+    let slide = deck.join("slides/words.tsx");
+    edit(
+        &slide,
+        "import { Notes, P, Slide, TextBox, Title }",
+        "import { Notes, P, Picture, Slide, TextBox, Title }",
+    );
+    edit(
+        &slide,
+        "      <Title>Quarterly report</Title>\n",
+        "      <Title>Quarterly report</Title>\n      <Picture key=\"bad\" src=\"img/bad.png\" geometry=\"rect\" frame={{ x: \"14cm\", y: \"8cm\", width: \"8cm\", height: \"6cm\" }} />\n",
+    );
+    let mut h = harness(opened(&dir, &deck));
+    support::settle(&mut h, |s| &s.viewer);
+    assert_eq!(
+        h.state().viewer.presentation().map(|d| d.slides.len()),
+        Some(3),
+        "the presentation builds"
+    );
+    assert!(h.state().viewer.slide_problem().is_none());
+    // The box is marked: its icon's red cross is on the screen.
+    let image = h.render().expect("the harness renders");
+    let crossed = image
+        .pixels()
+        .any(|p| p.0[0] > 220 && (60..=90).contains(&p.0[1]) && (50..=80).contains(&p.0[2]));
+    assert!(crossed, "the mark's cross is drawn");
+    assert_eq!(
+        h.query_all_by_label("슬라이드 1을 그리지 못했습니다")
+            .count(),
+        0
+    );
 }
