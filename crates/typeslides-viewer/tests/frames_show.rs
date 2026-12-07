@@ -29,6 +29,7 @@ use support::show::{FRAME_SCREEN, key, long_show, point, press, run, show, viewe
 use support::{Framed, settle};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
+use typecore_look::tokens::scroll;
 use typeslides_viewer::View;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::{ViewerCommand, ViewerCommands};
@@ -257,8 +258,9 @@ fn grid_scroll_bar_drags() {
     run(&mut h, Command::Product(ViewerCommand::AllSlides));
     settle(&mut h, |s| &s.viewer);
     assert!(!on_screen(&h, LAST));
-    // The bar stands at the screen's right edge, its handle at the top while the grid is.
-    let x = SCREEN.0 - 3.0;
+    // The bar stands the scroll margin in from the screen's right edge, its handle at the top
+    // while the grid is; the press lands in the handle's middle.
+    let x = SCREEN.0 - scroll::MARGIN - scroll::WIDTH / 2.0;
     point(&mut h, pos2(x, 20.0));
     press(&mut h, pos2(x, 20.0), true);
     for i in 1..=10 {
