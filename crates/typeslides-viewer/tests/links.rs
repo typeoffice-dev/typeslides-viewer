@@ -16,12 +16,13 @@ use egui::{
 use typecore_app::AppCore;
 use typecore_app::refusal::RefusalCore;
 use typecore_font::AppFonts;
+use typecore_l10n::{Args, Localizer, Message};
 use typecore_package::deferred::PackageOrigin;
 use typecore_session::Session;
 use typeslides_doc::{ENTRY, read_folder};
 use typeslides_session::SlidesSession;
 use typeslides_viewer::frameless::FrameEvent;
-use typeslides_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
+use typeslides_viewer::{DESKTOP_READ_LIMITS, View, Viewer, keys, resources};
 
 fn app() -> Arc<AppFonts> {
     support::common::app_fonts()
@@ -397,12 +398,14 @@ fn a_frameless_viewer_opens_no_web_link_unless_the_host_says_so() {
 /// A press on `package`'s link shows a dialog saying `lines` (resource keys with their arguments
 /// in the viewer's language) and leaves the show on its slide; Escape closes it and the show
 /// stays.
-fn told_and_not_run(package: Vec<u8>, lines: &[typecore_l10n::Message]) {
+fn told_and_not_run(package: Vec<u8>, lines: &[Message]) {
     let (ctx, mut v) = shown_package(package, false, None);
     let out = press(&ctx, &mut v);
     assert_eq!(v.showing(), Some(0), "the press did not step the show");
-    let l10n = typecore_l10n::Localizer::new(v.language(), &typeslides_viewer::resources());
-    let words = texts(&out);
+    let l10n = Localizer::new(v.language(), &resources());
+    // A wrapped text breaks its lines where a space stood (the space that ends a line hangs
+    // past the edge), so the words are read with each line break as the space it replaced.
+    let words: Vec<String> = texts(&out).iter().map(|t| t.replace('\n', " ")).collect();
     for line in lines {
         let said = l10n.message(line);
         assert!(
@@ -431,8 +434,6 @@ fn told_and_not_run(package: Vec<u8>, lines: &[typecore_l10n::Message]) {
 /// its own words, and the show stays.
 #[test]
 fn a_program_link_and_an_object_action_link_are_told_and_not_run() {
-    use typecore_l10n::{Args, Message};
-    use typeslides_viewer::keys;
     let program = link_package(
         r#"r:id="rIdRun" action="ppaction://program""#,
         Some(
