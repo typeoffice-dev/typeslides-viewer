@@ -11,15 +11,17 @@ use typeslides_doc::DeckModel;
 mod common;
 mod harness;
 
-use egui::{Key, Modifiers, Pos2, vec2};
+use egui::Rect as ScreenRect;
+use egui::{Key, Modifiers, Pos2, pos2, vec2};
+use egui_kittest::Harness;
 use harness::{
-    click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
+    State, click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
 };
 use typecore_canvas::Answers;
 use typecore_canvas::{Editing, Intent, Mode, Overlay};
 use typecore_canvas::{PageTransform, Zoom};
 use typecore_draw::Rect;
-use typeslides_canvas::SlideCache;
+use typeslides_canvas::{Canvas, SlideCache, SlideDrawer};
 
 fn centre(t: &PageTransform, r: Rect) -> Pos2 {
     t.to_screen(r.x + r.width / 2.0, r.y + r.height / 2.0)
@@ -456,4 +458,30 @@ fn a_drag_with_option_or_control_held_copies_and_with_neither_moves() {
             other => panic!("{modifiers:?}: {other:?}"),
         }
     }
+}
+
+/// A slide edit mode cannot draw is still placed, by the size the cache or the deck knows for
+/// it, so its host stands the failure card there: a slide the deck does not have is placed at
+/// the centre with no size.
+#[test]
+fn a_slide_that_cannot_be_drawn_is_placed_where_it_would_stand() {
+    let state = harness::state(Mode::Edit, 99, false);
+    let mut h = Harness::builder()
+        .with_size(vec2(1280.0, 720.0))
+        .build_ui_state(
+            |ui, s: &mut (State, Option<ScreenRect>, bool)| {
+                let deck = &DeckModel::of(s.0.session.built().unwrap()).deck;
+                let options = s.0.fonts.edit_options();
+                let out = Canvas::new(SlideDrawer::new(deck, &options), s.0.index)
+                    .mode(Mode::Edit)
+                    .show(ui, &mut s.0.canvas);
+                s.1 = out.page;
+                s.2 = out.error.is_some();
+            },
+            (state, None, false),
+        );
+    h.run();
+    assert!(h.state().2, "the slide is not drawn");
+    let page = h.state().1.expect("the slide is placed");
+    assert_eq!(page.center(), pos2(640.0, 360.0), "{page:?}");
 }
