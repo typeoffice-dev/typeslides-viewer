@@ -309,8 +309,13 @@ const FRAMES: &[(&str, MakeFrame)] = &[
 ];
 
 fn frame(name: &str) -> Harness<'static, Framed> {
+    frame_in(name, &format!("frame-{name}"))
+}
+
+/// The frame `name` over the scratch folder `dir`, for a second test of the same frame.
+fn frame_in(name: &str, dir: &str) -> Harness<'static, Framed> {
     let (_, make) = FRAMES.iter().find(|(n, _)| *n == name).unwrap();
-    make(&scratch(&format!("frame-{name}")), Language::Korean, WINDOW)
+    make(&scratch(dir), Language::Korean, WINDOW)
 }
 
 #[test]
@@ -788,7 +793,7 @@ fn the_license_list_draws_the_rows_in_view_only() {
 /// Escape closes the list a dropdown has open before it closes the page.
 #[test]
 fn escape_closes_the_open_list_before_the_page() {
-    let mut h = frame("settings_language_list");
+    let mut h = frame_in("settings_language_list", "escape-language-list");
     h.get_by_label("English");
     h.key_press(egui::Key::Escape);
     h.run();

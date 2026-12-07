@@ -217,7 +217,7 @@ fn the_edit_pane_fits_in_every_language() {
 /// The frames of edit mode's pane over the frame deck (`support::animated_frame_deck`), held to
 /// the mockup's texts: a viewer that is told it edits, the animation display on.
 fn edit_frame(frame: &str, slide: usize) -> Harness<'static, Framed> {
-    let dir = scratch(&format!("anim-edit-frame-{slide}"));
+    let dir = scratch(&format!("anim-edit-frame-{frame}"));
     let root = support::animated_frame_deck(&dir);
     let mut v = support::viewer_in(&dir);
     v.open_path(&root);
