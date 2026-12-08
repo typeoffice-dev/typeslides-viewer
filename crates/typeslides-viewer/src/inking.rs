@@ -11,11 +11,11 @@
 
 use std::sync::Arc;
 
-use egui::{Context, Pos2, Rect, Response, Ui, pos2};
+use egui::{Context, Pos2, Rect, Response, Ui};
 use typecore_canvas::PageTransform;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::{DialogOutcome, MenuKind, MessageKind};
-use typecore_model::ink::{InkPoint, InkRasterOp, InkTrace};
+use typecore_model::ink::InkTrace;
 use typecore_session::Saved;
 use typecore_session::SessionError;
 use typeslides_doc::InkEditError;
@@ -29,10 +29,7 @@ use typeslides_session::{InkSaved, SlidesError};
 use crate::components::InkPick;
 use crate::frameless::{FrameEvent, InkTarget};
 use crate::hosts::SlidesDialog;
-use crate::ink_edit::{
-    EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, erase_segments, erase_traces,
-    recoloured, rewidthed,
-};
+use crate::ink_edit::{InkEditor, PICK_REACH_PX};
 use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SIGNATURE_DROPPED,
 };
@@ -40,6 +37,7 @@ use crate::{Viewer, reason};
 use typeslides_panels::show::Picked;
 pub(crate) use typeslides_panels::show::ink::geometry::slide_height_emu;
 use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
+use typeslides_panels::show::ink::saved;
 use typeslides_panels::show::ink::select::{Dragging, HANDLE_REACH, start};
 use typeslides_panels::show::platform::now_ms;
 use typeslides_panels::show::strokes::{InkColor, ShowInk, Stroke, Width};
@@ -284,19 +282,12 @@ impl Viewer {
                     }
                 }
             },
-            |traces, indices| {
-                for i in indices.iter().rev() {
-                    if *i < traces.len() {
-                        traces.remove(*i);
-                    }
-                }
-            },
+            saved::delete,
         )
     }
 
     /// Gives the strokes picked the colour at `index` of the pen's colours, a highlighter's too.
     pub(crate) fn recolour_picked(&mut self, index: usize) -> bool {
-        let rgb = rgb_of(InkColor::Menu(index));
         let picked = self.slides.ink.picks.picked.clone();
         self.change_strokes(
             &picked,
@@ -307,13 +298,7 @@ impl Viewer {
                     }
                 }
             },
-            |traces, indices| {
-                for i in indices {
-                    if let Some(t) = traces.get_mut(*i) {
-                        t.brush = recoloured(&t.brush, rgb);
-                    }
-                }
-            },
+            |traces, indices| saved::recolour(traces, indices, index),
         )
     }
 
@@ -329,13 +314,7 @@ impl Viewer {
                     }
                 }
             },
-            |traces, indices| {
-                for i in indices {
-                    if let Some(t) = traces.get_mut(*i) {
-                        t.brush = rewidthed(&t.brush, width);
-                    }
-                }
-            },
+            |traces, indices| saved::rewidth(traces, indices, width),
         )
     }
 
@@ -360,18 +339,7 @@ impl Viewer {
                     }
                 }
             },
-            |traces, indices| {
-                for i in indices {
-                    if let Some(t) = traces.get_mut(*i) {
-                        for p in &mut t.points {
-                            let at =
-                                map(pos2((p.x / EMU_PER_PX) as f32, (p.y / EMU_PER_PX) as f32));
-                            p.x = f64::from(at.x) * EMU_PER_PX;
-                            p.y = f64::from(at.y) * EMU_PER_PX;
-                        }
-                    }
-                }
-            },
+            |traces, indices| saved::transform(traces, indices, map),
         )
     }
 
@@ -409,17 +377,13 @@ impl Viewer {
         let mut on_deck = InkEditor::picked_deck_of(picked);
         on_deck.sort();
         if let (Some((slide, _, _)), Some(d)) = (on_deck.first().cloned(), self.deck_arc()) {
+            let picks: Vec<(String, usize)> = on_deck
+                .iter()
+                .filter(|(s, _, _)| *s == slide)
+                .map(|(_, asset, i)| (asset.clone(), *i))
+                .collect();
             changed |= self.slides.ink.change_parts(&d, slide, |parts| {
-                for (asset, traces) in parts.iter_mut() {
-                    let indices: Vec<usize> = on_deck
-                        .iter()
-                        .filter(|(s, a, _)| *s == slide && a == asset)
-                        .map(|(_, _, i)| *i)
-                        .collect();
-                    if !indices.is_empty() {
-                        deck(traces, &indices);
-                    }
-                }
+                saved::change_picked(parts, &picks, deck);
                 Vec::new()
             });
         }
@@ -473,32 +437,6 @@ impl Viewer {
     /// were copied from.
     pub(crate) fn paste_ink(&mut self) -> bool {
         let slide = self.showing().unwrap_or(self.slides.deck_view.slide);
-        let offset = match self.slides.ink.clip_slide == Some(slide) {
-            true => PASTE_OFFSET_EMU,
-            false => 0.0,
-        };
-        // The strokes were drawn now, one after another as they were before.
-        let now = now_ms();
-        let first = self
-            .slides
-            .ink
-            .clipboard
-            .iter()
-            .filter_map(|t| t.at)
-            .min_by(f64::total_cmp);
-        let moved = |t: &InkTrace| InkTrace {
-            brush: t.brush.clone(),
-            at: Some(now + t.at.zip(first).map_or(0.0, |(at, first)| at - first)),
-            points: t
-                .points
-                .iter()
-                .map(|p| InkPoint {
-                    x: p.x + offset,
-                    y: p.y + offset,
-                    pressure: p.pressure,
-                })
-                .collect(),
-        };
         let Some(deck) = self.deck_arc() else {
             return false;
         };
@@ -510,13 +448,8 @@ impl Viewer {
             self.ink_full();
             return false;
         }
-        let (marks, pens): (Vec<InkTrace>, Vec<InkTrace>) = self
-            .slides
-            .ink
-            .clipboard
-            .iter()
-            .map(moved)
-            .partition(|t| t.brush.raster_op == InkRasterOp::MaskPen);
+        let same_slide = self.slides.ink.clip_slide == Some(slide);
+        let [marks, pens] = saved::pasted(&self.slides.ink.clipboard, same_slide, now_ms());
         self.slides.ink.add_parts(slide, vec![marks, pens])
     }
 
@@ -531,11 +464,7 @@ impl Viewer {
         reach: f32,
     ) {
         self.slides.ink.change_parts(deck, slide, |parts| {
-            for (_, traces) in parts.iter_mut() {
-                if let Some(left) = erase_traces(traces, path, reach) {
-                    *traces = left;
-                }
-            }
+            saved::erase_part(parts, path, reach);
             Vec::new()
         });
     }
@@ -552,7 +481,7 @@ impl Viewer {
         reach: f32,
     ) {
         self.slides.ink.change_parts(deck, slide, |parts| {
-            erase_segments(parts, path, reach);
+            saved::erase_segments(parts, path, reach);
             Vec::new()
         });
     }
@@ -566,19 +495,7 @@ impl Viewer {
         picks: &[(String, usize)],
     ) {
         self.slides.ink.change_parts(deck, slide, |parts| {
-            for (asset, traces) in parts.iter_mut() {
-                let mut gone: Vec<usize> = picks
-                    .iter()
-                    .filter(|(a, _)| a == asset)
-                    .map(|(_, t)| *t)
-                    .collect();
-                gone.sort_unstable_by(|a, b| b.cmp(a));
-                for trace in gone {
-                    if trace < traces.len() {
-                        traces.remove(trace);
-                    }
-                }
-            }
+            saved::erase_strokes(parts, picks);
             Vec::new()
         });
     }
