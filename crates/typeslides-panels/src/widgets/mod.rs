@@ -4,6 +4,7 @@
 //!
 //! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
+//!   [`DropMark`] is the line between two tiles of the sorter where slides dragged drop.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
 //! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`],
@@ -77,7 +78,9 @@ pub use show_parts::{
     BarMetrics, BarScale, EndScreen, ShowToolButton, ShowTools, TriggerSpot, allocate_item,
     named_extra,
 };
-pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height};
+pub use slide_tile::{
+    DropMark, NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height,
+};
 
 use typecore_panels::widgets::PanelWidget;
 
@@ -85,8 +88,8 @@ use typecore_panels::widgets::PanelWidget;
 pub const CATALOGUE: &[PanelWidget] = &[
     PanelWidget {
         widget: "SlideTile",
-        parts: &["NumberPlace"],
-        mockup: "vwThumbs (.vw-thumbs .th) and the sorter's tiles",
+        parts: &["NumberPlace", "DropMark"],
+        mockup: "vwThumbs (.vw-thumbs .th), the sorter's tiles and its drop mark (evSorterGrid)",
     },
     PanelWidget {
         widget: "PendingSlide",
