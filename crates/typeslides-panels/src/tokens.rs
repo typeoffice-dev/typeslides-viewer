@@ -539,6 +539,11 @@ pub mod animations {
     pub const FIELD_RADIUS: u8 = 4;
     pub const LABEL_ABOVE: f32 = 4.0;
     pub const LABEL_BELOW: f32 = 2.0;
+    /// The space above each folded section, and the space between a section's body and the
+    /// pane's sides when the sections stand across the pane's whole width (mockup `.vae-fold`:
+    /// 8 above; `.vae-body`: 14 at the sides).
+    pub const SECTION_GAP: f32 = 8.0;
+    pub const SECTION_BODY_INSET: i8 = 14;
     /// The colour of an effect's icon by its class: an entrance green, an emphasis yellow, an
     /// exit red, a motion path blue, and grey for the rest.
     pub const ENTRANCE: Color32 = Color32::from_rgb(0x10, 0x7C, 0x10);

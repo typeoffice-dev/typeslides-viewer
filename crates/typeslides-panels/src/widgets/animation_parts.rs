@@ -6,8 +6,8 @@
 
 use crate::tokens::animations as a;
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, Id, Layout, Pos2, Rect, Response, RichText,
-    Role, Sense, Stroke, Ui, UiBuilder, Widget, WidgetInfo, pos2, vec2,
+    Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
+    Response, RichText, Role, Sense, Stroke, Ui, UiBuilder, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
@@ -499,13 +499,16 @@ pub enum EffectChange {
 
 /// The folded sections of a selected effect (mockup `vaeFold`, `vaeField`): 「효과 옵션」 with
 /// the direction list for an effect that takes a side, and 「타이밍」 with the start list and the
-/// delay and duration fields.
+/// delay and duration fields. Each section stands [`a::SECTION_GAP`] below what is above it; a
+/// header's chevron stands the fold's padding in from the space the sections are given.
 #[derive(Debug)]
 pub struct EffectSettings<'a> {
     look: &'a Look,
     names: &'a EffectEditNames,
     detail: &'a EffectDetail,
     enabled: bool,
+    /// The space between a section's body and the sides of the space the sections are given.
+    body_inset: i8,
 }
 
 impl<'a> EffectSettings<'a> {
@@ -522,7 +525,16 @@ impl<'a> EffectSettings<'a> {
             names,
             detail,
             enabled,
+            body_inset: 0,
         }
+    }
+
+    /// The sections given the pane's whole width, as the editor's pane places them (mockup
+    /// `.ea-pane`): each body stands [`a::SECTION_BODY_INSET`] in from the pane's sides.
+    #[must_use]
+    pub fn across_pane(mut self) -> Self {
+        self.body_inset = a::SECTION_BODY_INSET;
+        self
     }
 
     /// Draws the sections; the change committed.
@@ -531,7 +543,8 @@ impl<'a> EffectSettings<'a> {
         let n = self.names;
         let enabled = self.enabled;
         let mut answer = None;
-        ui.add_space(8.0);
+        let inset = Margin::symmetric(self.body_inset, 0);
+        ui.add_space(a::SECTION_GAP);
         // 「효과 옵션」 stands over 「타이밍」 for every effect, as PowerPoint 16.114's pane draws
         // it; it holds the direction list of an effect that takes a side.
         FoldSection::new(
@@ -540,72 +553,77 @@ impl<'a> EffectSettings<'a> {
             n.options.clone(),
         )
         .show(ui, |ui| {
-            if detail.side.is_some() {
-                ui.add_enabled_ui(enabled, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    field_label(ui, &n.from);
-                    let options: Vec<(usize, ScreenText)> =
-                        n.sides.iter().cloned().enumerate().collect();
-                    let chosen = detail.side.unwrap_or(2);
-                    let dropdown = Dropdown::new(
-                        self.look,
-                        n.from.clone(),
-                        options,
-                        chosen,
-                        ui.available_width(),
-                    )
-                    .size(a::FIELD_HEIGHT, a::FIELD_RADIUS);
-                    if let Some(side) = dropdown.show(ui) {
-                        answer = Some(EffectChange::Side(side));
-                    }
-                });
-            }
+            Frame::new().inner_margin(inset).show(ui, |ui| {
+                if detail.side.is_some() {
+                    ui.add_enabled_ui(enabled, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        field_label(ui, &n.from);
+                        let options: Vec<(usize, ScreenText)> =
+                            n.sides.iter().cloned().enumerate().collect();
+                        let chosen = detail.side.unwrap_or(2);
+                        let dropdown = Dropdown::new(
+                            self.look,
+                            n.from.clone(),
+                            options,
+                            chosen,
+                            ui.available_width(),
+                        )
+                        .size(a::FIELD_HEIGHT, a::FIELD_RADIUS);
+                        if let Some(side) = dropdown.show(ui) {
+                            answer = Some(EffectChange::Side(side));
+                        }
+                    });
+                }
+            });
         });
+        ui.add_space(a::SECTION_GAP);
         FoldSection::new(self.look, ui.scope_id().with("fx timing"), n.timing.clone())
             .open_at_first(true)
             .show(ui, |ui| {
-                ui.add_enabled_ui(enabled, |ui| {
-                    // Each field stands under its label, the label 4 below what is above it
-                    // and 2 above the field (mockup `.vae-body label`).
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    field_label(ui, &n.start);
-                    let starts = [EffectStart::Click, EffectStart::With, EffectStart::After];
-                    let options: Vec<(EffectStart, ScreenText)> = starts
-                        .iter()
-                        .copied()
-                        .zip(n.starts.iter().cloned())
-                        .collect();
-                    let chosen = starts.iter().position(|s| *s == detail.start).unwrap_or(0);
-                    let dropdown = Dropdown::new(
-                        self.look,
-                        n.start.clone(),
-                        options,
-                        chosen,
-                        ui.available_width(),
-                    )
-                    .size(a::FIELD_HEIGHT, a::FIELD_RADIUS)
-                    .enabled(enabled);
-                    if let Some(start) = dropdown.show(ui) {
-                        answer = Some(EffectChange::Start(start));
-                    }
-                    let delay = SecondsField::new(
-                        self.look,
-                        ui.scope_id().with(("fx delay", detail.index)),
-                        &n.delay,
-                        detail.delay,
-                    );
-                    if let Some(v) = delay.show(ui) {
-                        answer = Some(EffectChange::Delay(v.unwrap_or(0.0)));
-                    }
-                    let duration = SecondsField::new(
-                        self.look,
-                        ui.scope_id().with(("fx duration", detail.index)),
-                        &n.duration,
-                        detail.duration.unwrap_or(0.0),
-                    );
-                    if let Some(v) = duration.show(ui) {
-                        answer = Some(EffectChange::Duration(v));
-                    }
+                Frame::new().inner_margin(inset).show(ui, |ui| {
+                    ui.add_enabled_ui(enabled, |ui| {
+                        // Each field stands under its label, the label 4 below what is above it
+                        // and 2 above the field (mockup `.vae-body label`).
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        field_label(ui, &n.start);
+                        let starts = [EffectStart::Click, EffectStart::With, EffectStart::After];
+                        let options: Vec<(EffectStart, ScreenText)> = starts
+                            .iter()
+                            .copied()
+                            .zip(n.starts.iter().cloned())
+                            .collect();
+                        let chosen = starts.iter().position(|s| *s == detail.start).unwrap_or(0);
+                        let dropdown = Dropdown::new(
+                            self.look,
+                            n.start.clone(),
+                            options,
+                            chosen,
+                            ui.available_width(),
+                        )
+                        .size(a::FIELD_HEIGHT, a::FIELD_RADIUS)
+                        .enabled(enabled);
+                        if let Some(start) = dropdown.show(ui) {
+                            answer = Some(EffectChange::Start(start));
+                        }
+                        let delay = SecondsField::new(
+                            self.look,
+                            ui.scope_id().with(("fx delay", detail.index)),
+                            &n.delay,
+                            detail.delay,
+                        );
+                        if let Some(v) = delay.show(ui) {
+                            answer = Some(EffectChange::Delay(v.unwrap_or(0.0)));
+                        }
+                        let duration = SecondsField::new(
+                            self.look,
+                            ui.scope_id().with(("fx duration", detail.index)),
+                            &n.duration,
+                            detail.duration.unwrap_or(0.0),
+                        );
+                        if let Some(v) = duration.show(ui) {
+                            answer = Some(EffectChange::Duration(v));
+                        }
+                    });
                 });
             });
         answer
