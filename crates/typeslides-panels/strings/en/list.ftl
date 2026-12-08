@@ -8,3 +8,5 @@ viewer-slides-state-hits = { $count ->
         [one] 1 result
        *[other] { $count } results
     }
+# A hidden slide's number under its picture in the sorter.
+viewer-slide-hidden = { $number } (hidden)

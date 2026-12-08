@@ -3,7 +3,6 @@
 viewer-window-title = TypeSlides Viewer
 
 ## Navigation and zoom
-viewer-slide-hidden = { $number } (hidden)
 viewer-hide-failed = The slides could not be hidden or shown. { $reason }
 viewer-signature-dropped = This file was digitally signed, and this change altered a part the signature covers, so the signature was removed.
 viewer-hide-memory = This presentation is not saved to a file, so hidden slides go back as they were when this window closes.

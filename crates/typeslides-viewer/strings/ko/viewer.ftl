@@ -3,7 +3,6 @@
 viewer-window-title = TypeSlides Viewer
 
 ## Navigation and zoom
-viewer-slide-hidden = { $number } (숨김)
 viewer-hide-failed = 슬라이드를 숨기거나 표시하지 못했습니다. { $reason }
 viewer-signature-dropped = 이 파일은 디지털 서명이 있고, 이 변경으로 서명 대상 파트가 바뀌어 서명을 제거했습니다.
 viewer-hide-memory = 이 프레젠테이션은 파일에 저장되지 않으므로 숨긴 슬라이드는 이 창을 닫으면 원래대로 돌아갑니다.

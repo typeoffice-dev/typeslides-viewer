@@ -34,6 +34,7 @@ pub mod reason;
 mod sections;
 pub mod show;
 mod shown;
+mod sorter;
 mod start;
 mod status;
 pub mod tokens;
@@ -65,6 +66,7 @@ pub use list::{
 pub use notes::{NotesAnswer, NotesPane, POINTS_PER_PX, notes_body, notes_pane};
 pub use sections::{SlideRun, slide_runs};
 pub use shown::{ShownBuilt, SlidesShown, SlidesShownOf};
+pub use sorter::{SorterAnswer, SorterKey, slide_sorter, sorter_key};
 pub use start::{recent_texts, start_texts};
 pub use status::{error_count, status_bar};
 pub use view::{DeckView, Panel, Rebuilt};
