@@ -120,6 +120,12 @@ pub(crate) trait InkOps: Sized {
         &mut self,
         slides: &[(usize, &[InkEdit])],
     ) -> Result<(Vec<Change>, Vec<InkChange>), SessionError>;
+    /// The changes of [`InkOps::set_ink_of_slides`], not made: refused for a session that only
+    /// views its deck, a slide named twice taking both lists of edits in order.
+    fn edited_ink_changes(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<(Vec<Change>, Vec<InkChange>), SessionError>;
     #[cfg(not(target_arch = "wasm32"))]
     fn write_ink_in_background(&mut self, done: Waker);
     #[cfg(not(target_arch = "wasm32"))]
@@ -233,6 +239,17 @@ impl InkOps for Session {
         &mut self,
         slides: &[(usize, &[InkEdit])],
     ) -> Result<Vec<String>, SessionError> {
+        let (changes, made) = self.edited_ink_changes(slides)?;
+        if !changes.is_empty() {
+            self.edit_changes(&changes)?;
+        }
+        Ok(made.into_iter().flat_map(|c| c.added).collect())
+    }
+
+    fn edited_ink_changes(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<(Vec<Change>, Vec<InkChange>), SessionError> {
         if self.is_viewing() {
             return Err(SessionError::Viewing);
         }
@@ -246,11 +263,7 @@ impl InkOps for Session {
         }
         let slides: Vec<(usize, &[InkEdit])> =
             merged.iter().map(|(s, e)| (*s, e.as_slice())).collect();
-        let (changes, made) = self.ink_changes(&slides)?;
-        if !changes.is_empty() {
-            self.edit_changes(&changes)?;
-        }
-        Ok(made.into_iter().flat_map(|c| c.added).collect())
+        self.ink_changes(&slides)
     }
 
     fn ink_changes(

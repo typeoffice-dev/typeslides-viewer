@@ -14,7 +14,7 @@ use typecore_registry::BuildProgress;
 use typecore_session::BrowserFolder;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_session::Waker;
-use typecore_session::{Completion, Session, SessionError};
+use typecore_session::{Change, Completion, Session, SessionError};
 use typeslides_doc::{ChangeWork, InkEdit, SlideKeys};
 use typeslides_pptx::Written;
 
@@ -256,6 +256,15 @@ pub trait SlidesSession: Sized {
         slides: &[(usize, &[InkEdit])],
     ) -> Result<Vec<String>, SessionError>;
 
+    /// The changes of the files each slide's ink edits make, as [`Session::set_ink_of_slides`]
+    /// makes them, without making them: for an owner that makes them one step of its own history
+    /// (the editor's command table). Refused as [`Session::set_ink_of_slides`] refuses, with
+    /// nothing changed, a session that only views its deck included.
+    fn ink_edit_changes(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<Vec<Change>, SessionError>;
+
     /// Writes the ink of the PPTX file the session views on a thread of its own from now on:
     /// [`Session::set_slide_ink`] answers once the sources take the edit and the slide is
     /// built, and `done` is called, from the writer's thread, after each write. What a deck
@@ -482,6 +491,13 @@ impl SlidesSession for Session {
         slides: &[(usize, &[InkEdit])],
     ) -> Result<Vec<String>, SessionError> {
         InkOps::set_ink_of_slides(self, slides)
+    }
+
+    fn ink_edit_changes(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<Vec<Change>, SessionError> {
+        InkOps::edited_ink_changes(self, slides).map(|(changes, _)| changes)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
