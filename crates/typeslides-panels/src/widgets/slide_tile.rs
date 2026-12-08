@@ -349,6 +349,24 @@ impl Widget for SlideTile<'_> {
     }
 }
 
+/// The line that marks where slides dragged over the sorter drop (viewer.md 「치수」 여러
+/// 슬라이드 · 끌어 놓을 자리): `rect` on the screen, filled in the accent colour, clipped to the
+/// grid's visible part `clip`.
+#[derive(Clone, Copy, Debug)]
+pub struct DropMark {
+    pub rect: Rect,
+    pub clip: Rect,
+}
+
+impl DropMark {
+    /// Draws the mark over what `ui` drew.
+    pub fn paint(self, ui: &Ui) {
+        ui.painter()
+            .with_clip_rect(self.clip)
+            .rect_filled(self.rect, 0.0, colors(ui).accent);
+    }
+}
+
 /// The place of a slide whose picture is still being drawn, `rect` large: hatched as a
 /// pending preview is (viewer.md 「상태와 문구」 빌드하는 중).
 #[derive(Debug)]

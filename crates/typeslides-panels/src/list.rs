@@ -193,6 +193,9 @@ pub struct SorterState {
     pub motion: ListMotion,
     /// Its columns in its last frame, which its up and down keys step by.
     pub columns: usize,
+    /// What is being dragged, from the press that started the drag until the pointer is let
+    /// go.
+    pub dragging: Option<Dragging>,
 }
 
 impl Default for SorterState {
@@ -200,6 +203,7 @@ impl Default for SorterState {
         SorterState {
             motion: ListMotion::default(),
             columns: 1,
+            dragging: None,
         }
     }
 }
@@ -245,6 +249,28 @@ pub fn targets_of(picked: &BTreeSet<usize>, shown: usize) -> BTreeSet<usize> {
         true => BTreeSet::from([shown]),
         false => picked.clone(),
     }
+}
+
+/// The slides a drag that started on `slide` carries: the slides the slide menu acts on
+/// ([`targets_of`]) when `slide` is one of them, else `slide` alone.
+pub(crate) fn dragged_slides(
+    picked: &BTreeSet<usize>,
+    shown: usize,
+    slide: usize,
+) -> BTreeSet<usize> {
+    let targets = targets_of(picked, shown);
+    match targets.contains(&slide) {
+        true => targets,
+        false => BTreeSet::from([slide]),
+    }
+}
+
+/// The section a dragged section is dropped before when a list answers the place before its
+/// run `run` of `runs`: the first named section from that run on, none for after the last.
+pub(crate) fn section_before(runs: &[SlideRun], run: usize) -> Option<usize> {
+    runs[run.min(runs.len())..]
+        .iter()
+        .find_map(|run| run.section)
 }
 
 /// One row of a menu the app gives a panel: the app's identifier for it and the row as the menu
@@ -572,11 +598,11 @@ fn edited<R: Copy>(
         escaped,
     } = edits;
     if let Some(slide) = drag_started {
-        let targets = targets_of(&view.picked, chosen);
-        view.list.dragging = Some(Dragging::Slides(match targets.contains(&slide) {
-            true => targets,
-            false => BTreeSet::from([slide]),
-        }));
+        view.list.dragging = Some(Dragging::Slides(dragged_slides(
+            &view.picked,
+            chosen,
+            slide,
+        )));
     }
     if let Some(section) = response
         .header_drag
@@ -607,9 +633,7 @@ fn edited<R: Copy>(
             (Dragging::Section(section), Some(ListPlace::Section(run))) => {
                 answers.push(SlideListAnswer::MoveSection {
                     section,
-                    before: runs[run.min(runs.len())..]
-                        .iter()
-                        .find_map(|run| run.section),
+                    before: section_before(runs, run),
                 });
             }
             _ => {}

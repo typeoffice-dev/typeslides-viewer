@@ -11,7 +11,9 @@ use egui::Ui;
 use typecore_look::Icon;
 use typecore_look::widgets::{Notice, Surface, WindowLayout};
 use typecore_panels::PanelEnv;
-use typeslides_panels::{SlidesShownOf, SorterAnswer, SorterKey, slide_sorter, sorter_key};
+use typeslides_panels::{
+    SlidesShownOf, SorterAnswer, SorterKey, SorterOptions, slide_sorter, sorter_key,
+};
 
 use crate::Viewer;
 use crate::commands::ViewerCommand;
@@ -77,7 +79,11 @@ impl Viewer {
             form: self.form(),
             waits: self.app.font_downloads(),
         };
-        let answers = slide_sorter(ui, shown, &mut self.slides.deck_view, &env, &menu);
+        let options = SorterOptions {
+            menu: &menu,
+            editing: false,
+        };
+        let answers = slide_sorter(ui, shown, &mut self.slides.deck_view, &env, &options);
         let ctx = ui.ctx().clone();
         // A slide opened is the frame's last answer to act on: it leaves the sorter.
         let opened = answers.iter().rev().find_map(|a| match a {
@@ -90,7 +96,11 @@ impl Viewer {
                     self.pick_slide(slide, modifiers);
                 }
                 SorterAnswer::Menu { slide, row } => self.tile_menu_pressed(&ctx, slide, row),
-                SorterAnswer::Pick { .. } | SorterAnswer::Open(_) => {}
+                // The viewer drags nothing: it gives the sorter no editing.
+                SorterAnswer::Pick { .. }
+                | SorterAnswer::Open(_)
+                | SorterAnswer::Reorder { .. }
+                | SorterAnswer::MoveSection { .. } => {}
             }
         }
         if let Some(index) = opened {
