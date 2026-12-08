@@ -1154,6 +1154,51 @@ fn ink_kept_on_several_slides_is_one_step_and_each_slide_as_kept_alone() {
     equals_full_build(&s);
 }
 
+/// The changes a keep makes, asked for without making them, are the ones the keep makes: an
+/// owner that makes them one step of its own history writes the same files. Asking changes
+/// nothing, and a session that views its deck is refused as the keep is.
+#[test]
+fn the_changes_of_a_keep_are_asked_for_without_making_them() {
+    let first = [InkEdit::Add {
+        traces: vec![stroke(2_540_160.0)],
+    }];
+    let second = [InkEdit::Add {
+        traces: vec![stroke(3_810_240.0)],
+    }];
+    let slides = [(0, &first[..]), (1, &second[..])];
+    let mut s = Session::from_files(imported(), ENTRY, None);
+    let (steps, work) = (s.history().entries().len(), s.work());
+    let changes = s.ink_edit_changes(&slides).unwrap();
+    assert!(!changes.is_empty());
+    assert_eq!(parts(s.built()), vec![0, 0], "asking keeps nothing");
+    assert_eq!(s.history().entries().len(), steps);
+    assert_eq!(s.work(), work, "asking builds nothing");
+    s.edit_changes(&changes).unwrap();
+    assert_eq!(parts(s.built()), vec![1, 1]);
+    equals_full_build(&s);
+
+    let mut kept = Session::from_files(imported(), ENTRY, None);
+    kept.set_ink_of_slides(&slides).unwrap();
+    let mut paths: Vec<&str> = s.files().paths();
+    paths.sort_unstable();
+    let mut kept_paths: Vec<&str> = kept.files().paths();
+    kept_paths.sort_unstable();
+    assert_eq!(paths, kept_paths);
+    for path in paths {
+        assert_eq!(
+            s.files().read(path).unwrap().to_vec(),
+            kept.files().read(path).unwrap().to_vec(),
+            "{path}"
+        );
+    }
+
+    let mut viewer = Session::view_files(imported(), ENTRY, None);
+    assert!(matches!(
+        viewer.ink_edit_changes(&slides),
+        Err(SessionError::Viewing)
+    ));
+}
+
 /// A keep one slide of which cannot take changes nothing, and a session that views its deck
 /// keeps ink slide by slide.
 #[test]
