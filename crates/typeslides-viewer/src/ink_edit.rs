@@ -24,17 +24,14 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use egui::{Pos2, Rect};
-use typecore_model::ink::{InkBrush, InkPoint, InkRasterOp, InkTrace};
+use typecore_model::ink::InkTrace;
 use typeslides_doc::InkEdit;
 use typeslides_model::deck::Deck;
 use typeslides_render::{PlacedInk, slide_inks};
 
-use typeslides_panels::show::ink::aids::{erased, swept, touches};
+use typeslides_panels::show::ink::aids::{swept, touches};
 pub(crate) use typeslides_panels::show::ink::geometry::{EMU_PER_PX, PICK_REACH_PX, px_points};
-use typeslides_panels::show::ink::kept::{HIGHLIGHTER_EMU, PEN_EMU};
-use typeslides_panels::show::ink::segments::{Sheet, WORK_LIMIT, bounds_of};
 use typeslides_panels::show::strokes::MAX_STROKES;
-use typeslides_panels::show::strokes::Width;
 use typeslides_panels::show::{InkPicks, Picked, SavedInk};
 
 /// The most steps the window undoes, and the most it redoes.
@@ -53,10 +50,6 @@ pub(crate) const HISTORY_POINTS: usize = 1 << 20;
 
 /// The most the part eraser's path may step between two points, in slide pixels.
 const ERASE_STEP_PX: f32 = 3.0;
-
-/// How far strokes pasted onto the slide they were copied from move down and right: half a
-/// centimetre, in EMU.
-pub(crate) const PASTE_OFFSET_EMU: f64 = 180_000.0;
 
 /// A content part as one side of a step: its file (none until the session names the file of a
 /// part it adds) and its strokes, placed on the slide in EMU.
@@ -916,151 +909,6 @@ fn push_bounded(list: &mut Vec<Step>, step: Step) {
     }
 }
 
-/// A trace the part eraser works on: the trace, its points in slide pixels once an eraser came
-/// near, and the box they lie in.
-struct Worked {
-    trace: InkTrace,
-    px: Option<Vec<Pos2>>,
-    bounds: Rect,
-    half: f32,
-}
-
-impl Worked {
-    fn new(trace: InkTrace, bounds: Rect) -> Worked {
-        let half = (trace.brush.width.max(trace.brush.height) / EMU_PER_PX / 2.0) as f32;
-        Worked {
-            trace,
-            px: None,
-            bounds,
-            half,
-        }
-    }
-}
-
-/// The trace through `points` (slide pixels) with the brush and time of `trace`.
-fn trace_along(trace: &InkTrace, points: &[Pos2]) -> InkTrace {
-    InkTrace {
-        brush: trace.brush.clone(),
-        at: trace.at,
-        points: points
-            .iter()
-            .map(|p| InkPoint {
-                x: f64::from(p.x) * EMU_PER_PX,
-                y: f64::from(p.y) * EMU_PER_PX,
-                pressure: None,
-            })
-            .collect(),
-    }
-}
-
-/// `traces` with the part of each that an eraser passing the places `path` (slide pixels)
-/// reaching `reach` takes, what is left of each a trace of its own; `None` when it touches none.
-/// A trace is read only for the places its box lies within reach of, and the box is worked out
-/// once, so a long path over many long strokes costs what the strokes near the path hold.
-pub(crate) fn erase_traces(
-    traces: &[InkTrace],
-    path: &[Pos2],
-    reach: f32,
-) -> Option<Vec<InkTrace>> {
-    let mut items: Vec<Worked> = traces
-        .iter()
-        .map(|t| Worked::new(t.clone(), bounds_of(&px_points(t))))
-        .collect();
-    let mut touched = false;
-    for at in path {
-        let mut next: Vec<Worked> = Vec::with_capacity(items.len());
-        for mut item in items {
-            if !item.bounds.expand(reach + item.half).contains(*at) {
-                next.push(item);
-                continue;
-            }
-            let px = item.px.take().unwrap_or_else(|| px_points(&item.trace));
-            match erased(&px, *at, reach + item.half) {
-                Some(pieces) => {
-                    touched = true;
-                    next.extend(pieces.into_iter().map(|piece| {
-                        let bounds = bounds_of(&piece);
-                        Worked::new(trace_along(&item.trace, &piece), bounds)
-                    }));
-                }
-                None => {
-                    item.px = Some(px);
-                    next.push(item);
-                }
-            }
-        }
-        items = next;
-    }
-    touched.then(|| items.into_iter().map(|i| i.trace).collect())
-}
-
-/// Takes from every trace of `parts` (each a file and its traces, placed in EMU) the segment an
-/// eraser passing the places `path` (slide pixels) reaching `reach` touches: the stretch between
-/// the places the trace crosses the other traces of every part. The trace is replaced by what
-/// lies either side, each a trace of its own with the trace's brush. Says whether any went.
-pub(crate) fn erase_segments(
-    parts: &mut [(String, Vec<InkTrace>)],
-    path: &[Pos2],
-    reach: f32,
-) -> bool {
-    let traces: Vec<&InkTrace> = parts.iter().flat_map(|(_, t)| t.iter()).collect();
-    let mut sheet = Sheet::new(
-        traces
-            .iter()
-            .map(|t| {
-                let half = (t.brush.width.max(t.brush.height) / EMU_PER_PX / 2.0) as f32;
-                (px_points(t), half)
-            })
-            .collect(),
-        WORK_LIMIT,
-    );
-    let mut touched = false;
-    for at in path {
-        touched |= sheet.erase(*at, reach);
-    }
-    if !touched {
-        return false;
-    }
-    let mut index = 0;
-    for (_, traces) in parts.iter_mut() {
-        let mut out = Vec::with_capacity(traces.len());
-        for trace in traces.iter() {
-            match sheet.left(index) {
-                Some(runs) => out.extend(runs.into_iter().map(|run| trace_along(trace, run))),
-                None => out.push(trace.clone()),
-            }
-            index += 1;
-        }
-        *traces = out;
-    }
-    true
-}
-
-/// A brush with the colour `rgb`, the pen's and the highlighter's alike.
-pub(crate) fn recoloured(brush: &InkBrush, rgb: [u8; 3]) -> InkBrush {
-    InkBrush {
-        color: rgb,
-        ..brush.clone()
-    }
-}
-
-/// A brush of the width `width`: the pen or the highlighter PowerPoint keeps, scaled.
-pub(crate) fn rewidthed(brush: &InkBrush, width: Width) -> InkBrush {
-    let factor = f64::from(width.factor());
-    match brush.raster_op {
-        InkRasterOp::CopyPen => InkBrush {
-            width: PEN_EMU * factor,
-            height: PEN_EMU * factor,
-            ..brush.clone()
-        },
-        InkRasterOp::MaskPen => InkBrush {
-            width: HIGHLIGHTER_EMU.0 * factor,
-            height: HIGHLIGHTER_EMU.1 * factor,
-            ..brush.clone()
-        },
-    }
-}
-
 impl SavedInk for InkEditor {
     fn has_clip(&self) -> bool {
         !self.clipboard.is_empty()
@@ -1108,9 +956,7 @@ impl SavedInk for InkEditor {
 #[cfg(test)]
 mod tests {
     use egui::pos2;
-    use typecore_model::ink::InkTip;
-    use typeslides_panels::show::ink::kept::{MOUSE_PRESSURE, brush_of, kept_parts};
-    use typeslides_panels::show::strokes::{HIGHLIGHTER_YELLOW, InkColor, Nib, Stroke};
+    use typecore_model::ink::{InkBrush, InkPoint};
 
     use super::*;
 
@@ -1476,106 +1322,5 @@ mod tests {
                 }
             ]
         );
-    }
-
-    #[test]
-    fn a_trace_from_a_crafted_file_erases_in_bounded_work() {
-        // Points a hostile file may place: past f32's range once in pixels, and a reach far
-        // smaller than the stroke.
-        let mut far = trace(0.0);
-        far.points[1].x = 1.0e300;
-        far.points.push(InkPoint {
-            x: -1.0e300,
-            y: 1.0e300,
-            pressure: None,
-        });
-        let out = erase_traces(&[far], &[pos2(0.0, 0.0)], 1.0e-9);
-        let points: usize = out.iter().flatten().map(|t| t.points.len()).sum();
-        assert!(points <= 8, "{points}");
-        assert!(
-            out.iter()
-                .flatten()
-                .flat_map(|t| &t.points)
-                .all(|p| p.x.is_finite() && p.y.is_finite())
-        );
-    }
-
-    #[test]
-    fn an_eraser_leaves_what_it_does_not_cover_as_traces_of_their_own() {
-        let traces = vec![trace(0.0)];
-        let out = erase_traces(&traces, &[pos2(50.0, 0.0)], 2.0).unwrap();
-        assert_eq!(out.len(), 2);
-        assert!(erase_traces(&traces, &[pos2(50.0, 40.0)], 2.0).is_none());
-    }
-
-    #[test]
-    fn a_show_s_strokes_are_kept_as_powerpoint_keeps_them() {
-        let pen = Stroke {
-            nib: Nib::Pen,
-            color: InkColor::Menu(0),
-            width: Width::Thick,
-            points: vec![pos2(0.5, 0.25)],
-            force: Vec::new(),
-            at: Some(1_793_409_431_413.0),
-        };
-        let highlighter = Stroke {
-            nib: Nib::Highlighter,
-            color: HIGHLIGHTER_YELLOW,
-            width: Width::Medium,
-            points: vec![pos2(0.1, 0.1), pos2(0.4, 0.1)],
-            at: Some(1_793_409_433_247.0),
-            ..pen.clone()
-        };
-        let rgb = |c: InkColor| match c {
-            InkColor::Rgb(r, g, b) => [r, g, b],
-            InkColor::Menu(_) => [1, 2, 3],
-        };
-        let parts = kept_parts(&[pen, highlighter], 6_858_000.0, rgb);
-        // The highlighter's part first, then the pen's.
-        assert_eq!(parts.len(), 2);
-        assert_eq!(parts[0][0].brush.raster_op, InkRasterOp::MaskPen);
-        assert_eq!(parts[0][0].brush.color, [0xFF, 0xFF, 0x00]);
-        assert_eq!(parts[0][0].points[0].pressure, None);
-        // Each stroke is kept with the time it was started at.
-        assert_eq!(parts[0][0].at, Some(1_793_409_433_247.0));
-        let pen = &parts[1][0];
-        assert_eq!(pen.at, Some(1_793_409_431_413.0));
-        assert_eq!(pen.points[0].x, 3_429_000.0);
-        assert_eq!(pen.points[0].y, 1_714_500.0);
-        assert_eq!(pen.points[0].pressure, Some(MOUSE_PRESSURE));
-        assert_eq!(pen.brush.color, [1, 2, 3]);
-        assert!((pen.brush.width - 2.0 * PEN_EMU).abs() < 1e-6);
-    }
-
-    /// The highlighter is kept as PowerPoint keeps it: a rectangle tip of 0.08819 by 0.35278 cm
-    /// in `#FFFF00` that masks what is under it, fitted to no curve, and the thin and thick
-    /// widths are half and twice that size.
-    #[test]
-    fn the_highlighter_is_kept_at_its_measured_size_and_thin_and_thick_scale_it() {
-        let stroke = |width: Width| Stroke {
-            nib: Nib::Highlighter,
-            color: HIGHLIGHTER_YELLOW,
-            width,
-            points: vec![pos2(0.1, 0.1), pos2(0.4, 0.1)],
-            force: Vec::new(),
-            at: None,
-        };
-        let rgb = [0xFF, 0xFF, 0x00];
-        let medium = brush_of(&stroke(Width::Medium), rgb);
-        assert!((medium.width - 0.08819 * 360_000.0).abs() < 1e-6);
-        assert!((medium.height - 0.35278 * 360_000.0).abs() < 1e-6);
-        assert_eq!(medium.color, rgb);
-        assert_eq!(medium.tip, InkTip::Rectangle);
-        assert_eq!(medium.raster_op, InkRasterOp::MaskPen);
-        assert!(!medium.fit_to_curve && !medium.ignore_pressure);
-        let thin = brush_of(&stroke(Width::Thin), rgb);
-        let thick = brush_of(&stroke(Width::Thick), rgb);
-        assert!((thin.width - 0.5 * medium.width).abs() < 1e-6);
-        assert!((thin.height - 0.5 * medium.height).abs() < 1e-6);
-        assert!((thick.width - 2.0 * medium.width).abs() < 1e-6);
-        assert!((thick.height - 2.0 * medium.height).abs() < 1e-6);
-        // A kept stroke given another width is scaled the same way.
-        assert_eq!(rewidthed(&medium, Width::Thin).width, thin.width);
-        assert_eq!(rewidthed(&medium, Width::Thick).height, thick.height);
     }
 }
