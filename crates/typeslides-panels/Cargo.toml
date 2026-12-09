@@ -58,6 +58,7 @@ egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 
 [dev-dependencies]
 serde_json.workspace = true
+typecore-ooxml.workspace = true
 # The fit check the show widgets' gallery reads its frames with in every language.
 typecore-look = { workspace = true, features = ["fit"] }
 typecore-text.workspace = true

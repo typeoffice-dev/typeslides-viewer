@@ -10,6 +10,8 @@
 //! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`], [`EffectDragGhost`],
 //!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
 //!   controls, which the viewer's pane and the editor's pane each compose.
+//! - [`CommentMarker`]: the mark a comment thread puts on the slide while 검토 › 「메모 표시」's
+//!   markers are shown, which a press makes the active thread.
 //! - The show's bars and layers (viewer.md 「쇼와 발표자 보기」): [`ShowBar`], [`BarGrip`],
 //!   [`InkDotButton`] and [`BarRule`], the two toolbars along a screen edge, placed by the show's
 //!   bar settings; [`InkLayer`], the ink and the laser pointer over the slide;
@@ -31,6 +33,7 @@
 )]
 
 mod animation_parts;
+mod comment_marker;
 mod ink;
 mod media_bar;
 mod notes_view;
@@ -59,6 +62,7 @@ pub use animation_parts::{
     EffectItem, EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField,
     class_color, class_icon, tag_places,
 };
+pub use comment_marker::CommentMarker;
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use notes_view::NotesView;
 pub use presenter::PresenterLayout;
@@ -105,6 +109,11 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "AnimationTag",
         parts: &[],
         mockup: "vaTags (79-viewer-animations.js)",
+    },
+    PanelWidget {
+        widget: "CommentMarker",
+        parts: &[],
+        mockup: "cmMarks (90-review-comment-marks.js)",
     },
     PanelWidget {
         widget: "EffectItemRow",

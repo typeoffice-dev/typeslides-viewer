@@ -14,14 +14,15 @@
 
 use std::sync::Arc;
 
-use egui::{Context, Theme, Ui};
+use egui::{Context, Rect as Rect2, Theme, Ui};
 use jiff::civil::DateTime as CivilDateTime;
 use jiff::tz::TimeZone;
-use typecore_canvas::Highlight;
+use typecore_canvas::{Highlight, PageTransform};
 use typecore_draw::{NodeKey, Rect};
 use typecore_l10n::{Args, DateTime, parse_date_time};
 use typecore_look::tokens::window::COMMENTS_WIDTH;
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
+use typecore_render::units::EMU_PER_PX;
 use typeslides_canvas::DrawnSlide;
 use typeslides_doc::body_text;
 use typeslides_model::deck::{Deck, Slide};
@@ -29,6 +30,7 @@ use typeslides_model::schema::{p, p188};
 
 use crate::SlidesShownOf;
 use crate::keys::{VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE};
+use crate::widgets::CommentMarker;
 use crate::{DeckView, Panel};
 use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
@@ -288,6 +290,92 @@ fn find_element(
     None
 }
 
+/// A comment marker placed over the slide: the thread a press makes active, its screen box, and
+/// whether it is the stack of the comments with no place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedMarker {
+    pub thread: usize,
+    pub rect: Rect2,
+    pub stacked: bool,
+}
+
+/// Page px in an eighth of a point, the unit of a legacy comment's place (PowerPoint 16.114,
+/// measured: 760 of them move its marker 95 points).
+const LEGACY_PER_PX: f64 = 8.0 * 72.0 / 96.0;
+
+/// The markers of the comment threads of `slide`, the slide shown in `view`, placed by the
+/// slide's screen transform `t`: one bubble for each thread at its comment's place, resolved ones
+/// included, in the order the pane lists them; one stack for the modern comments with no place,
+/// inside the slide's top right corner, which stands for the first of them. Read from the
+/// slide's own comment records only, so a frame costs as many markers as the slide has threads
+/// and an edit redraws the markers of its own slide.
+/// None before the canvas has drawn the slide.
+#[must_use]
+pub fn comment_markers(view: &DeckView, slide: &Slide, t: &PageTransform) -> Vec<PlacedMarker> {
+    let Some(drawn) = view.canvas.cache().kept(&slide.key, view.slide) else {
+        return Vec::new();
+    };
+    // The threads stand in slide order: the slide's first is found without a walk over the deck.
+    let threads = &view.comments.threads;
+    let first = threads.partition_point(|th| th.page < view.slide);
+    if threads.get(first).is_none_or(|th| th.page != view.slide) {
+        return Vec::new();
+    }
+    let mut placed = place_markers(slide, first, t, drawn.size());
+    placed.retain(|m| m.thread < view.comments.threads.len());
+    placed
+}
+
+/// The markers of `slide`'s threads, the first of them the pane's thread `first`, placed by `t`
+/// on a slide `size` page px large.
+fn place_markers(
+    slide: &Slide,
+    first: usize,
+    t: &PageTransform,
+    size: (f64, f64),
+) -> Vec<PlacedMarker> {
+    let mut placed = Vec::new();
+    let mut unplaced = None;
+    for (i, c) in slide.comments.iter().enumerate() {
+        let at = c.pos.as_deref().and_then(|p| Some((p.x?.0, p.y?.0)));
+        match at {
+            Some((x, y)) => placed.push(PlacedMarker {
+                thread: first + i,
+                rect: CommentMarker::place(
+                    t.to_screen(x as f64 / EMU_PER_PX, y as f64 / EMU_PER_PX),
+                ),
+                stacked: false,
+            }),
+            None => {
+                unplaced.get_or_insert(first + i);
+            }
+        }
+    }
+    let modern = slide.comments.len();
+    for (i, c) in slide.legacy_comments.iter().enumerate() {
+        let Some((x, y)) = c.pos.as_deref().and_then(|p| Some((p.x?.0, p.y?.0))) else {
+            continue;
+        };
+        placed.push(PlacedMarker {
+            thread: first + modern + i,
+            rect: CommentMarker::place(
+                t.to_screen(x as f64 / LEGACY_PER_PX, y as f64 / LEGACY_PER_PX),
+            ),
+            stacked: false,
+        });
+    }
+    if let Some(thread) = unplaced {
+        let (w, h) = size;
+        let page = Rect2::from_min_max(t.to_screen(0.0, 0.0), t.to_screen(w, h));
+        placed.push(PlacedMarker {
+            thread,
+            rect: CommentMarker::stack_place(page),
+            stacked: true,
+        });
+    }
+    placed
+}
+
 /// The comments pane at the right of `layout`, when open and the deck has comments; what was
 /// pressed in it. The app applies the answer: `Close`, `Previous`, `Next` and `Thread` through
 /// the view state ([`DeckView::step_thread`], [`DeckView::show_thread`]).
@@ -408,6 +496,21 @@ impl DeckView {
         }
     }
 
+    /// Makes the thread `i` the active one, as a press on its marker does: its card is lit and
+    /// scrolled into view; the slide stays and nothing on it is outlined (PowerPoint 16.114,
+    /// measured).
+    pub fn activate_thread(&mut self, i: usize) {
+        if i < self.comments.threads.len() {
+            self.comments.current = Some(i);
+            self.comments.reveal = true;
+        }
+    }
+
+    /// No thread is active any more, as a press on the slide away from the markers leaves it.
+    pub fn deactivate_thread(&mut self) {
+        self.comments.current = None;
+    }
+
     /// Shows the thread `i`: its slide, and the element it points at outlined for a moment.
     pub fn show_thread(&mut self, shown: &Shown, i: usize) {
         let Some(thread) = self.comments.threads.get(i).cloned() else {
@@ -458,6 +561,8 @@ impl DeckView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use typecore_model::schema::a;
+    use typecore_ooxml::Emu;
 
     #[test]
     fn a_modern_comments_time_in_utc_is_shown_in_the_zone() {
@@ -476,6 +581,83 @@ mod tests {
             parse_date_time("2026-10-01T09:00:00")
         );
         assert_eq!(shown_date_time("어제", &seoul), None);
+    }
+
+    fn point(x: i64, y: i64) -> Option<Box<a::Point2D>> {
+        Some(Box::new(a::Point2D {
+            x: Some(Emu(x)),
+            y: Some(Emu(y)),
+            ..Default::default()
+        }))
+    }
+
+    /// A slide with a modern comment at (1 in, 1 in), a legacy one at (40, 40) in eighths of a
+    /// point, and two modern comments with no place.
+    fn slide() -> Slide {
+        Slide {
+            comments: vec![
+                p188::Comment::default(),
+                p188::Comment {
+                    pos: point(914_400, 914_400),
+                    ..Default::default()
+                },
+                p188::Comment::default(),
+            ],
+            legacy_comments: vec![p::Comment {
+                pos: point(40, 40),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_marker_stands_by_its_comments_place_at_the_same_screen_size_at_every_zoom() {
+        let first = 4;
+        for scale in [0.5, 1.0, 2.0] {
+            let t = PageTransform {
+                origin: egui::pos2(100.0, 50.0),
+                scale,
+            };
+            let placed = place_markers(&slide(), first, &t, (1280.0, 720.0));
+            let modern = placed.iter().find(|m| m.thread == first + 1);
+            let at = t.to_screen(96.0, 96.0);
+            assert_eq!(
+                modern.map(|m| m.rect),
+                Some(CommentMarker::place(at)),
+                "{scale}"
+            );
+            let legacy = placed.iter().find(|m| m.thread == first + 3);
+            // 40 eighths of a point are 5 points, 6.67 page px.
+            let at = t.to_screen(40.0 / LEGACY_PER_PX, 40.0 / LEGACY_PER_PX);
+            assert_eq!(legacy.map(|m| m.rect), Some(CommentMarker::place(at)));
+            assert_eq!(
+                legacy.map(|m| m.rect.size()),
+                Some(CommentMarker::size(false))
+            );
+            let stack: Vec<_> = placed.iter().filter(|m| m.stacked).collect();
+            assert_eq!(stack.len(), 1, "one stack for the comments with no place");
+            assert_eq!(
+                stack[0].thread, first,
+                "the stack stands for the first of them"
+            );
+            let page = egui::Rect::from_min_max(t.to_screen(0.0, 0.0), t.to_screen(1280.0, 720.0));
+            assert_eq!(stack[0].rect, CommentMarker::stack_place(page));
+            assert_eq!(placed.len(), 3);
+        }
+    }
+
+    #[test]
+    fn a_marker_box_is_left_of_its_place_and_its_tip_below_it() {
+        let r = CommentMarker::place(egui::pos2(200.0, 100.0));
+        assert_eq!(r.min.x, 200.0 - crate::tokens::comments::PLACE_LEFT);
+        assert_eq!(r.max.y, 100.0 + crate::tokens::comments::PLACE_BELOW);
+        let s = CommentMarker::stack_place(egui::Rect::from_min_max(
+            egui::pos2(0.0, 0.0),
+            egui::pos2(960.0, 540.0),
+        ));
+        assert_eq!(s.max.x, 960.0 - crate::tokens::comments::STACK_INSET);
+        assert_eq!(s.min.y, 0.0);
     }
 
     #[test]

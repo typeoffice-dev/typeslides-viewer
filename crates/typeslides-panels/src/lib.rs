@@ -53,8 +53,8 @@ pub use animations::{
 };
 pub use build_errors::{SlidePlaces, build_errors};
 pub use comments::{
-    DeckComments, ShownZone, comments_body, comments_pane, element_found, element_key,
-    has_comments, threads,
+    DeckComments, PlacedMarker, ShownZone, comment_markers, comments_body, comments_pane,
+    element_found, element_key, has_comments, threads,
 };
 pub use find::{Find, Hit, HitPlace, find_results};
 pub use l10n::{RESOURCES, keys};

@@ -33,6 +33,7 @@ use crate::widgets::ShowToolButton;
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
     ("viewer_notes_view", &["NotesView"]),
+    ("viewer_comment_markers", &["CommentMarker"]),
     ("viewer_show_ink", &["InkLayer"]),
     ("viewer_blank_screen", &["BlankScreen"]),
     ("viewer_show_grid", &["ShowGrid"]),
@@ -646,6 +647,7 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
         include_str!("slide_tile.rs"),
         include_str!("notes_view.rs"),
         include_str!("animation_parts.rs"),
+        include_str!("comment_marker.rs"),
         include_str!("show_bar.rs"),
         include_str!("show_layers.rs"),
         include_str!("show_parts.rs"),
@@ -674,4 +676,23 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
             "{name} is defined in the widget module but not in its CATALOGUE"
         );
     }
+}
+
+#[test]
+fn comment_markers_snapshot() {
+    use super::CommentMarker;
+    let mut h = harness(260.0, 90.0, |ui, s| {
+        let name = || s.l10n.text(Key::message("viewer-comments-marker-hint"));
+        Frame::new().fill(Color32::WHITE).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 24.0;
+                ui.add(CommentMarker::new(name()));
+                ui.add(CommentMarker::new(name()).active(true));
+                ui.add(CommentMarker::new(name()).stacked(true));
+                ui.add(CommentMarker::new(name()).stacked(true).active(true));
+            });
+        });
+    });
+    h.snapshot("viewer_comment_markers");
 }
