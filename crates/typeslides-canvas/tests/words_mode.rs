@@ -1,0 +1,244 @@
+//! Words mode over the typing deck: a press on a body, an empty one included, enters its words
+//! with no element selected and no handle or frame drawn; typing and an input method's
+//! composition write through the same words as edit mode; outside the words no key and no drag
+//! acts; and every intent handed back is a replace or the words edited.
+
+mod common;
+mod harness;
+
+use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2};
+use egui_kittest::Harness;
+use harness::{State, click, frame_of, harness_of, state_of};
+use typecore_canvas::{Editing, Intent, Mode};
+use typecore_draw::NodeKey;
+use typecore_text::editing::{TextPos, TextSpan};
+
+/// The shape stating no words.
+fn bare() -> NodeKey {
+    NodeKey::new("typing/0").unwrap()
+}
+
+/// The shape whose words are 「Hello」.
+fn worded() -> NodeKey {
+    NodeKey::new("typing/1").unwrap()
+}
+
+/// The shape whose words are one empty paragraph.
+fn empty() -> NodeKey {
+    NodeKey::new("typing/2").unwrap()
+}
+
+/// The typing deck in words mode, drawn once.
+fn words_mode() -> Harness<'static, State> {
+    let mut h = harness_of(state_of("tests/typing", Mode::Words, 0, true));
+    h.run();
+    h
+}
+
+/// The screen point at the middle of the element `key`'s frame.
+fn middle(h: &Harness<'static, State>, key: &NodeKey) -> Pos2 {
+    let r = frame_of(h.state(), key);
+    h.state()
+        .transform
+        .unwrap()
+        .to_screen(r.x + r.width / 2.0, r.y + r.height / 2.0)
+}
+
+fn key(h: &mut Harness<'static, State>, k: Key, modifiers: Modifiers) {
+    h.event_modifiers(
+        Event::Key {
+            key: k,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        },
+        modifiers,
+    );
+    h.run();
+}
+
+fn drag(h: &mut Harness<'static, State>, from: Pos2, to: Pos2) {
+    h.hover_at(from);
+    h.run();
+    h.event(Event::PointerButton {
+        pos: from,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.run();
+    h.hover_at(to);
+    h.run();
+    h.event(Event::PointerButton {
+        pos: to,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    h.run();
+}
+
+fn at(offset: usize) -> TextSpan {
+    TextSpan {
+        start: TextPos::new(0, offset),
+        end: TextPos::new(0, offset),
+    }
+}
+
+fn editing(key: NodeKey) -> Intent {
+    Intent::Text(Some(Editing { key, cell: None }))
+}
+
+/// Whether no handle, no outline and no frame of an element is drawn.
+fn nothing_framed(h: &Harness<'static, State>) -> bool {
+    let o = &h.state().overlay;
+    o.handles.is_empty() && o.outlines.is_empty() && o.editing.is_none()
+}
+
+#[test]
+fn a_press_on_an_empty_body_enters_its_words_with_nothing_selected_or_framed() {
+    let mut h = words_mode();
+    let at_empty = middle(&h, &empty());
+    click(&mut h, at_empty, Modifiers::NONE);
+    assert_eq!(h.state().intents, [editing(empty())]);
+    assert!(h.state().canvas.edit.selected.is_empty());
+    assert!(nothing_framed(&h), "{:?}", h.state().overlay);
+    assert!(h.state().overlay.caret.is_some(), "the caret is drawn");
+    h.state_mut().intents.clear();
+    h.event(Event::Text("a".into()));
+    h.run();
+    assert_eq!(
+        h.state().intents,
+        [Intent::Replace {
+            key: empty(),
+            cell: None,
+            range: at(0),
+            text: "a".into(),
+            steps: None,
+        }]
+    );
+}
+
+#[test]
+fn a_press_on_a_shape_stating_no_words_enters_the_body_its_first_letter_starts() {
+    let mut h = words_mode();
+    let at_bare = middle(&h, &bare());
+    click(&mut h, at_bare, Modifiers::NONE);
+    assert_eq!(h.state().intents, [editing(bare())]);
+    h.state_mut().intents.clear();
+    h.event(Event::Text("b".into()));
+    h.run();
+    assert_eq!(
+        h.state().intents,
+        [Intent::Replace {
+            key: bare(),
+            cell: None,
+            range: at(0),
+            text: "b".into(),
+            steps: None,
+        }]
+    );
+}
+
+#[test]
+fn outside_words_no_key_and_no_drag_acts_on_an_element() {
+    let mut h = words_mode();
+    let from = middle(&h, &worded());
+    let to = from + egui::vec2(80.0, 60.0);
+    // A press enters the words; Escape leaves them and selects nothing.
+    click(&mut h, from, Modifiers::NONE);
+    key(&mut h, Key::Escape, Modifiers::NONE);
+    assert_eq!(h.state().intents, [editing(worded()), Intent::Text(None)]);
+    assert!(h.state().canvas.edit.selected.is_empty());
+    assert!(nothing_framed(&h));
+    h.state_mut().intents.clear();
+    for (k, m) in [
+        (Key::Delete, Modifiers::NONE),
+        (Key::Backspace, Modifiers::NONE),
+        (Key::ArrowRight, Modifiers::NONE),
+        (Key::ArrowUp, Modifiers::SHIFT),
+        (Key::ArrowLeft, Modifiers::ALT),
+        (Key::Tab, Modifiers::NONE),
+        (Key::A, Modifiers::COMMAND),
+        (Key::Enter, Modifiers::NONE),
+        (Key::Escape, Modifiers::NONE),
+    ] {
+        key(&mut h, k, m);
+        assert_eq!(h.state().intents, [], "{k:?} {m:?}");
+    }
+    // A drag from the words selects words; it moves nothing.
+    drag(&mut h, from, to);
+    assert!(
+        h.state()
+            .intents
+            .iter()
+            .all(|i| matches!(i, Intent::Text(_))),
+        "{:?}",
+        h.state().intents
+    );
+    assert!(h.state().canvas.edit.selected.is_empty());
+    assert!(nothing_framed(&h));
+}
+
+#[test]
+fn every_intent_is_a_replace_or_the_words_edited() {
+    let mut h = words_mode();
+    let on_worded = middle(&h, &worded());
+    let on_empty = middle(&h, &empty());
+    click(&mut h, on_worded, Modifiers::NONE);
+    h.event(Event::Text("x".into()));
+    h.run();
+    key(&mut h, Key::Backspace, Modifiers::NONE);
+    key(&mut h, Key::ArrowLeft, Modifiers::NONE);
+    key(&mut h, Key::Tab, Modifiers::NONE);
+    drag(&mut h, on_worded, on_empty);
+    click(&mut h, on_empty, Modifiers::NONE);
+    key(&mut h, Key::Escape, Modifiers::NONE);
+    key(&mut h, Key::Delete, Modifiers::NONE);
+    let intents = &h.state().intents;
+    assert!(!intents.is_empty());
+    assert!(
+        intents
+            .iter()
+            .all(|i| matches!(i, Intent::Replace { .. } | Intent::Text(_))),
+        "{intents:?}"
+    );
+}
+
+#[test]
+fn a_composition_asks_for_nothing_until_its_commit_hands_one_replace() {
+    let mut h = words_mode();
+    let at_empty = middle(&h, &empty());
+    click(&mut h, at_empty, Modifiers::NONE);
+    h.state_mut().intents.clear();
+    assert!(
+        h.output().platform_output.ime.is_some(),
+        "the input method is asked for while words are edited"
+    );
+    for text in ["ㄱ", "가"] {
+        h.event(Event::Ime(ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        }));
+        h.run();
+    }
+    assert!(h.state().intents.is_empty(), "{:?}", h.state().intents);
+    assert!(!h.state().overlay.composition.is_empty(), "underlined");
+    h.event(Event::Ime(ImeEvent::Commit("가".into())));
+    h.run();
+    let [
+        Intent::Replace {
+            key,
+            range,
+            text,
+            steps,
+            ..
+        },
+    ] = h.state().intents.as_slice()
+    else {
+        panic!("{:?}", h.state().intents)
+    };
+    assert_eq!((key, *range, text.as_str()), (&empty(), at(0), "가"));
+    assert!(steps.is_some(), "a composition's replace carries its steps");
+}

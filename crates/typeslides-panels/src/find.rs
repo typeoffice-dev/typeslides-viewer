@@ -128,7 +128,13 @@ impl DeckView {
         failures: &mut Vec<SearchFailure>,
     ) {
         let pane = self.notes.options();
-        match self.canvas.notes.drawn(deck, slide, &pane, options) {
+        let options = self.notes.drawn_with(*options);
+        match self
+            .canvas
+            .notes
+            .cache_mut()
+            .drawn(deck, slide, &pane, &options)
+        {
             Ok(notes) => {
                 let found = notes.text().search(&self.find.query);
                 for (nth, found) in found.into_iter().enumerate() {

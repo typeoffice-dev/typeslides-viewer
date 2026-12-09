@@ -154,7 +154,10 @@ fn one_edit_redraws_one_slide_through_the_panels_in_a_deck_of_20_and_of_200() {
             Arc::clone(shown.font_files()),
             Arc::clone(shown.slide_keys()),
         );
-        let (drawn, notes) = (view.canvas.cache().work().drawn, view.canvas.notes.work());
+        let (drawn, notes) = (
+            view.canvas.cache().work().drawn,
+            view.canvas.notes.cache().work(),
+        );
         let work = s.change_work();
 
         let (all, dropped) = edit(&mut s, &mut shown, &mut view, n / 2, "Slide edited");
@@ -171,7 +174,7 @@ fn one_edit_redraws_one_slide_through_the_panels_in_a_deck_of_20_and_of_200() {
             "{n} slides: the find draws the edited slide again, and no other"
         );
         assert_eq!(
-            view.canvas.notes.work() - notes,
+            view.canvas.notes.cache().work() - notes,
             1,
             "{n} slides: the edited slide's notes are drawn again, and no other's"
         );

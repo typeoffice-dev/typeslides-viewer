@@ -1,4 +1,5 @@
-//! The notes of the slide shown, as the canvas drew them (mockup `vwNotes`, `.notes.ro`).
+//! The notes of the slide shown, as the canvas drew them (mockup `vwNotes`, `.notes.ro`), or
+//! typed into on the canvas.
 
 use crate::tokens::window::NOTES_INSET;
 use crate::tokens::window::NOTES_TEXT;
@@ -37,6 +38,30 @@ impl NotesView {
             picture: Some((texture, size, k, marks)),
             empty: None,
         }
+    }
+
+    /// The notes typed into: `show` draws them (the canvas over them, in words mode) in a box
+    /// `size` points large at the top of the pane named `name`, scrolled when taller than the
+    /// pane; answers what `show` answers.
+    pub fn typed<R>(
+        ui: &mut Ui,
+        name: ScreenText,
+        size: Vec2,
+        show: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        // A pane lower than egui's least scrolled height keeps its own height.
+        let height = ui.available_height();
+        let out = ScrollArea::vertical()
+            .id_salt("typeslides-viewer notes")
+            .auto_shrink(false)
+            .max_height(height)
+            .min_scrolled_height(height)
+            .show(ui, |ui| ui.allocate_ui(size, show));
+        let name = name.as_str().to_owned();
+        out.inner
+            .response
+            .widget_info(move || WidgetInfo::labeled(Role::Document, true, name.clone()));
+        out.inner.inner
     }
 
     /// The pane named `name` saying `line`: the slide has no notes.

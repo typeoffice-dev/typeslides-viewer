@@ -1,26 +1,33 @@
 //! The speaker notes pane under the slide in the normal view (viewer.md 「창 구성」 발표자 노트 창,
-//! 「공용 패널」): the notes of the slide shown, read only, set by
+//! 「공용 패널」, 「노트 입력」): the notes of the slide shown, set by
 //! `typeslides_render::render_notes_pane` at the pane's width and drawn by the canvas's notes
-//! cache, with the find's notes hits marked. The pane is resized at its top edge; its size and the
-//! width the notes are set at are view state the panel keeps itself, and the find searches the
-//! notes at that width again when it changes.
+//! cache, with the find's notes hits marked. Read only unless the app makes the pane editable
+//! ([`NotesPane::editable`]); then the notes are drawn on the shared canvas in words mode
+//! (`typecore_canvas::Mode::Words`), whose caret, selection and input method are a slide's, and
+//! the pane answers the canvas's intents for the app to apply. The pane is resized at its top
+//! edge; its size and the width the notes are set at are view state the panel keeps itself, and
+//! the find searches the notes at that width again when it changes.
 //!
-//! What one edit does through the pane: the build that carries it has the canvas drop that slide's
-//! notes ([`crate::DeckView::rebuilt`]); when that slide is shown, its notes are set and drawn once
-//! again, and the other slides' notes drawings stay.
+//! What one edit does through the pane: a letter typed is one replace the app applies, and the
+//! canvas draws the notes' body alone with the letter until its build lands; the build that
+//! carries it has the canvas drop that slide's notes ([`crate::DeckView::rebuilt`]); when that
+//! slide is shown, its notes are set and drawn once again, and the other slides' notes drawings
+//! stay.
 //!
-//! Bound: the canvas's notes cache ([`typeslides_canvas::NOTES_LIMIT`] drawings, one picture).
+//! Bound: the canvas's notes cache (the picture cache's drawings and pictures).
 
 use std::sync::Arc;
 
 use crate::tokens::window::NOTES_TEXT;
 use crate::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use egui::{Ui, vec2};
+use typecore_canvas::{Intent, Mode, Zoom};
 use typecore_color::{ResolvedColor, Rgb};
 use typecore_look::palette::{LIGHT, colors};
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typecore_panels::PanelEnv;
-use typeslides_render::NotesPaneOptions;
+use typeslides_canvas::{NotesCanvas, NotesPaneDrawer};
+use typeslides_render::{NotesPaneOptions, RenderOptions};
 
 use crate::SlidesShownOf;
 use crate::keys::{VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
@@ -49,6 +56,9 @@ pub struct NotesPane {
     /// The colour the notes' words are drawn in: the theme's notes ink in the last frame that
     /// drew the pane, every run colour alike, as PowerPoint draws its notes pane.
     pub ink: Rgb,
+    /// Whether the notes are typed into: an app that edits the deck sets it, and the pane then
+    /// draws the notes on the canvas in words mode and answers its intents.
+    pub editable: bool,
 }
 
 impl Default for NotesPane {
@@ -58,6 +68,7 @@ impl Default for NotesPane {
             height: NOTES_HEIGHT,
             width: FIRST_WIDTH,
             ink: ink_of(LIGHT.notes_ink.to_array()),
+            editable: false,
         }
     }
 }
@@ -76,15 +87,31 @@ impl NotesPane {
             inset: f64::from(NOTES_INSET / POINTS_PER_PX),
             font_size_pt: f64::from(NOTES_TEXT),
             font_family: None,
-            font_family_ea: None,
             colour: Some(ResolvedColor::opaque(self.ink)),
+        }
+    }
+
+    /// `options` asking what the pane's canvas asks of the notes' drawing: their edit geometry
+    /// while they are typed into, so the pane, its size and the find share one drawing a slide.
+    #[must_use]
+    pub fn drawn_with<'a>(&self, options: RenderOptions<'a>) -> RenderOptions<'a> {
+        RenderOptions {
+            edit_geometry: options.edit_geometry || self.editable,
+            ..options
         }
     }
 }
 
-/// What the notes pane answers: the slides the find could not draw when it searched the notes
-/// again at a new width, `None` when it did not search.
-pub type NotesAnswer = Option<Vec<SearchFailure>>;
+/// What the notes pane answers.
+#[derive(Debug, Default)]
+pub struct NotesAnswer {
+    /// The slides the find could not draw when it searched the notes again at a new width,
+    /// `None` when it did not search.
+    pub searched: Option<Vec<SearchFailure>>,
+    /// What the editable pane's canvas asks of the app: the replaces of the notes' words and
+    /// the words edited ([`Intent::Replace`], [`Intent::Text`]); none while read only.
+    pub intents: Vec<Intent>,
+}
 
 /// The notes pane at the bottom of `layout`'s body, when open and the deck has slides: as high
 /// as its edge was dragged, or `fixed` high (the height a portrait window leaves under the
@@ -98,7 +125,7 @@ pub fn notes_pane(
 ) -> NotesAnswer {
     let slides = shown.built().map_or(0, |b| b.deck.slides.len());
     if !view.notes.open || slides == 0 {
-        return None;
+        return NotesAnswer::default();
     }
     if let Some(height) = fixed {
         return layout.pane(Edge::Bottom, height, Surface::Panel, |ui| {
@@ -131,11 +158,11 @@ pub fn notes_body(
     let width = f64::from(ui.available_width() / POINTS_PER_PX)
         .round()
         .max(1.0);
-    let mut answer = None;
+    let mut answer = NotesAnswer::default();
     if (width - view.notes.width).abs() >= 1.0 {
         view.notes.width = width;
         // The notes hits' boxes are where the notes stand at the width searched at.
-        answer = Some(view.search_notes_again(Some(shown)));
+        answer.searched = Some(view.search_notes_again(Some(shown)));
     }
     // A theme switch sets the notes again in the other theme's ink; the notes cache keys its
     // drawings by the pane options, so each slide's notes are drawn again once.
@@ -145,11 +172,19 @@ pub fn notes_body(
     };
     view.drew(Panel::Notes, shown);
     let deck = Arc::clone(&built.deck);
-    let options = fonts.options();
+    let options = view.notes.drawn_with(match view.notes.editable {
+        true => fonts.edit_options(),
+        false => fonts.options(),
+    });
     let pane = view.notes.options();
     let scale = f64::from(POINTS_PER_PX * ui.ctx().pixels_per_point());
     let slide = view.slide;
-    let (has_text, size) = match view.canvas.notes.drawn(&deck, slide, &pane, &options) {
+    let (has_text, size) = match view
+        .canvas
+        .notes
+        .cache_mut()
+        .drawn(&deck, slide, &pane, &options)
+    {
         Ok(drawn) => (drawn.has_text, drawn.size()),
         Err(_) => (false, (0.0, 0.0)),
     };
@@ -157,12 +192,31 @@ pub fn notes_body(
     let marks = view.notes_marks(ui.ctx().theme());
     let l10n = env.l10n;
     let name = l10n.text(VIEWER_NOTES_PANE_NAME);
+    // A slide with a notes page is typed into on the canvas; one without stays read only.
+    let typed = view.notes.editable && deck.slides.get(slide).is_some_and(|s| s.notes.is_some());
+    if typed {
+        let state = &mut view.canvas.notes;
+        state.zoom = Zoom::Scale(POINTS_PER_PX);
+        state.highlights = marks;
+        answer.intents = NotesView::typed(ui, name, points, |ui| {
+            NotesCanvas::new(NotesPaneDrawer::new(&deck, &options, &pane), slide)
+                .mode(Mode::Words)
+                .zoom(Zoom::Scale(POINTS_PER_PX))
+                .without_zoom_keys()
+                .show(ui, state)
+                .intents
+        });
+        return answer;
+    }
     let notes = match has_text {
-        true => match view
-            .canvas
-            .notes
-            .picture(ui.ctx(), &deck, slide, &pane, &options, scale)
-        {
+        true => match view.canvas.notes.cache_mut().picture(
+            ui.ctx(),
+            &deck,
+            slide,
+            &pane,
+            &options,
+            scale,
+        ) {
             Ok((texture, _)) => NotesView::picture(name, texture, points, POINTS_PER_PX, marks),
             Err(_) => NotesView::empty(name, l10n.text(VIEWER_NOTES_EMPTY_MESSAGE)),
         },

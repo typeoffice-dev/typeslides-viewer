@@ -48,9 +48,9 @@ impl Viewer {
     }
 
     /// The find searched the notes again at the pane's new width: the marks follow, and a slide
-    /// it could not draw is told.
+    /// it could not draw is told. The viewer's pane is read only, so it answers no intent.
     fn notes_answered(&mut self, answer: NotesAnswer) {
-        if let Some(failures) = answer {
+        if let Some(failures) = answer.searched {
             self.searched(failures);
         }
     }

@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 
 use typecore_registry::part::PartChanges;
 
-use crate::notes::NotesCache;
+use crate::notes::NotesState;
 use crate::notes_page::NotesPageState;
 use crate::played::PlayedCache;
 use crate::slide_cache::SlideCache;
@@ -18,8 +18,8 @@ use typecore_canvas::canvas::PageState;
 #[derive(Default)]
 pub struct CanvasState {
     page: PageState<SlideCache>,
-    /// The notes of the slides as the notes pane shows them.
-    pub notes: NotesCache,
+    /// The notes pane's state: its edit state, and the notes of the slides as it shows them.
+    pub notes: NotesState,
     /// The notes page view's state: its zoom, scroll and edit state, and the notes pages of
     /// the slides as it shows them.
     pub notes_page: NotesPageState,
