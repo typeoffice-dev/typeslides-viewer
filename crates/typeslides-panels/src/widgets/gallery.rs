@@ -21,9 +21,10 @@ use typecore_look::{Look, tokens};
 use typeslides_model::effects::{EffectClass, EffectStart};
 
 use super::{
-    AnimationTag, BlankScreen, CATALOGUE, EffectAddList, EffectDetail, EffectItem, EffectItemRow,
-    EffectSettings, EffectTools, GridSlide, InkLayer, NotesView, NumberPlace, PendingSlide,
-    SecondsField, ShowGrid, ShowMenuRow, SlideTile, show_menu, test_app_fonts, test_resources,
+    AnimationTag, BlankScreen, CATALOGUE, EffectAddList, EffectDetail, EffectDragGhost, EffectItem,
+    EffectItemRow, EffectSettings, EffectTools, GridSlide, InkLayer, NotesView, NumberPlace,
+    PendingSlide, SecondsField, ShowGrid, ShowMenuRow, SlideTile, show_menu, test_app_fonts,
+    test_resources,
 };
 use crate::effect_edit_names;
 use crate::widgets::ShowToolButton;
@@ -67,6 +68,7 @@ const GALLERY: &[(&str, &[&str])] = &[
             "EffectItemRow",
             "EffectTools",
             "EffectAddList",
+            "EffectDragGhost",
             "EffectSettings",
             "SecondsField",
         ],
@@ -310,9 +312,16 @@ fn animation_parts_snapshot() {
                             .show(ui);
                         ui.add_space(8.0);
                         ui.spacing_mut().item_spacing.y = 0.0;
+                        let top = ui.cursor().top();
                         for item in &items {
                             ui.add(EffectItemRow::new(&s.look, item).hint(&hint));
                         }
+                        // A drag carrying the first row, held over the rows' middle.
+                        let rows = egui::Rect::from_x_y_ranges(
+                            ui.min_rect().x_range(),
+                            top..=ui.cursor().top(),
+                        );
+                        EffectDragGhost::new(&s.look, &items[0]).show(ui, rows, rows.center().y);
                     });
                     ui.vertical(|ui| {
                         ui.set_width(300.0);

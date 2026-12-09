@@ -7,7 +7,7 @@
 //!   [`DropMark`] is the line between two tiles of the sorter where slides dragged drop.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
-//! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`],
+//! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`], [`EffectDragGhost`],
 //!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
 //!   controls, which the viewer's pane and the editor's pane each compose.
 //! - The show's bars and layers (viewer.md 「쇼와 발표자 보기」): [`ShowBar`], [`BarGrip`],
@@ -120,6 +120,11 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "EffectAddList",
         parts: &[],
         mockup: "vaeAdd (79-viewer-animations-edit.js)",
+    },
+    PanelWidget {
+        widget: "EffectDragGhost",
+        parts: &[],
+        mockup: "eaPane's dragged row (.ea-ghost, 93-editor-animation-pane.js)",
     },
     PanelWidget {
         widget: "EffectSettings",
