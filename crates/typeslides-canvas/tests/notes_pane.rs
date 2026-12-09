@@ -163,9 +163,15 @@ struct Pane {
     state: NotesState,
     intents: Vec<Intent>,
     transform: Option<PageTransform>,
+    index: usize,
 }
 
 fn harness() -> Harness<'static, Pane> {
+    harness_on(0)
+}
+
+/// The notes pane of the slide at `index` on the canvas in words mode.
+fn harness_on(index: usize) -> Harness<'static, Pane> {
     let session = session();
     let fonts = DeckFonts::new(&deck(&session), session.files(), session.fonts()).unwrap();
     let pane_state = Pane {
@@ -174,6 +180,7 @@ fn harness() -> Harness<'static, Pane> {
         state: NotesState::default(),
         intents: Vec::new(),
         transform: None,
+        index,
     };
     let mut h = Harness::builder()
         .with_step_dt(0.25)
@@ -183,7 +190,7 @@ fn harness() -> Harness<'static, Pane> {
                 let deck = &DeckModel::of(p.session.built().unwrap()).deck;
                 let options = p.fonts.edit_options();
                 let pane = pane(800.0 / 0.75);
-                let out = NotesCanvas::new(NotesPaneDrawer::new(deck, &options, &pane), 0)
+                let out = NotesCanvas::new(NotesPaneDrawer::new(deck, &options, &pane), p.index)
                     .mode(Mode::Words)
                     .zoom(Zoom::Scale(0.75))
                     .without_zoom_keys()
@@ -205,9 +212,9 @@ fn on_body(h: &Harness<'static, Pane>) -> Pos2 {
     let drawn = p
         .state
         .cache()
-        .kept(deck.slides[0].key.as_str(), 0)
+        .kept(deck.slides[p.index].key.as_str(), p.index)
         .expect("the notes are drawn");
-    let frame = Rect::covering(drawn.element(&body(&deck, 0)).unwrap().corners()).unwrap();
+    let frame = Rect::covering(drawn.element(&body(&deck, p.index)).unwrap().corners()).unwrap();
     p.transform
         .unwrap()
         .to_screen(frame.x + 12.0, frame.y + 12.0)
@@ -260,4 +267,46 @@ fn a_press_on_the_notes_enters_their_body_and_a_letter_is_one_replace_of_its_wor
             "{intent:?}"
         );
     }
+}
+
+/// A slide without notes: the pane draws the empty body its first letter gives it, a press
+/// anywhere inside that body enters it with the caret at its start, and a letter typed is one
+/// replace of its words.
+#[test]
+fn a_press_on_the_empty_notes_of_a_slide_without_notes_enters_them() {
+    let mut h = harness_on(1);
+    let deck = deck(&h.state().session);
+    assert!(deck.slides[1].notes.is_none(), "the slide has no notes");
+    let at = on_body(&h);
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    h.run();
+    let key = body(&deck, 1);
+    let editing = h.state().state.edit.editing.clone();
+    assert!(
+        editing
+            .as_ref()
+            .is_some_and(|e| e.key == key && e.selection().is_empty()),
+        "the press enters the empty body: {editing:?}"
+    );
+    h.event(Event::Text("x".into()));
+    h.run();
+    let replaces: Vec<_> = h
+        .state()
+        .intents
+        .iter()
+        .filter_map(|i| match i {
+            Intent::Replace { key, text, .. } => Some((key.clone(), text.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(replaces, [(key, "x".to_owned())], "{:?}", h.state().intents);
 }

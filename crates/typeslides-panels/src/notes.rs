@@ -30,7 +30,10 @@ use typeslides_canvas::{NotesCanvas, NotesPaneDrawer};
 use typeslides_render::{NotesPaneOptions, RenderOptions};
 
 use crate::SlidesShownOf;
-use crate::keys::{VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
+use crate::keys::{
+    VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_PROMPT,
+    VIEWER_NOTES_RESIZE_NAME,
+};
 use crate::widgets::NotesView;
 use crate::{DeckView, Panel};
 use typecore_panels::find::SearchFailure;
@@ -193,12 +196,14 @@ pub fn notes_body(
     let l10n = env.l10n;
     let name = l10n.text(VIEWER_NOTES_PANE_NAME);
     // A slide with a notes page is typed into on the canvas; one without stays read only.
-    let typed = view.notes.editable && deck.slides.get(slide).is_some_and(|s| s.notes.is_some());
-    if typed {
+    // An editable pane is typed into on the canvas, a slide without notes from its empty body.
+    if view.notes.editable {
         let state = &mut view.canvas.notes;
         state.zoom = Zoom::Scale(POINTS_PER_PX);
         state.highlights = marks;
-        answer.intents = NotesView::typed(ui, name, points, |ui| {
+        let prompt =
+            (!has_text && state.edit.editing.is_none()).then(|| l10n.text(VIEWER_NOTES_PROMPT));
+        answer.intents = NotesView::typed(ui, name, points, prompt, |ui| {
             NotesCanvas::new(NotesPaneDrawer::new(&deck, &options, &pane), slide)
                 .mode(Mode::Words)
                 .zoom(Zoom::Scale(POINTS_PER_PX))
