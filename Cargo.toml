@@ -42,6 +42,7 @@ typecore-lang = { git = "https://github.com/typeoffice-dev/typecore", rev = "870
 typecore-layout = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }
 typecore-look = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }
 typecore-model = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }
+typecore-ooxml = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }
 typecore-package = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }
 typecore-panels = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }
 typecore-pdf = { git = "https://github.com/typeoffice-dev/typecore", rev = "8703d603def23f7b1a484b6585f0e27faedd5437" }

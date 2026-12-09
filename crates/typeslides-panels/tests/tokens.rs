@@ -23,7 +23,7 @@ use tables::{colors, expect, hex, names, number, percent, place, row, section, t
 use typecore_look::IconSize;
 use typecore_look::palette::LIGHT;
 use typecore_look::tokens::{dark, list, status, text};
-use typeslides_panels::tokens::{animations, presenter, show, slides, timeline, window};
+use typeslides_panels::tokens::{animations, comments, presenter, show, slides, timeline, window};
 use viewer_md::viewer_md;
 
 /// The sizes and colours of the presentation's parts against the rows of 「치수」 and 「창 구성」
@@ -39,6 +39,33 @@ fn the_presentation_size_tokens_are_viewer_mds() {
             vec![
                 format!("너비 {}", number(window::SLIDE_LIST_WIDTH)),
                 hex(LIGHT.panel),
+            ],
+        ),
+        (
+            &["창", "메모 표식"],
+            vec![
+                format!(
+                    "상자 {} × {}",
+                    number(comments::MARKER_WIDTH),
+                    number(comments::MARKER_HEIGHT)
+                ),
+                format!("둥근 모서리 {}", comments::MARKER_RADIUS),
+                format!(
+                    "{}~{} 사이에서 {} 내려간다",
+                    number(comments::TAIL_LEFT),
+                    number(comments::TAIL_RIGHT),
+                    number(comments::TAIL)
+                ),
+                format!("왼쪽 {}에 상자 왼쪽", number(comments::PLACE_LEFT)),
+                format!("아래 {}에 꼬리 끝", number(comments::PLACE_BELOW)),
+                format!(
+                    "오른쪽 {}, 위 {}씩",
+                    number(comments::STACK_STEP_X),
+                    number(comments::STACK_STEP_Y)
+                ),
+                format!("오른쪽 끝에서 {} 안쪽", number(comments::STACK_INSET)),
+                hex(comments::FILL),
+                hex(comments::EDGE),
             ],
         ),
         (

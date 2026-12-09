@@ -574,3 +574,33 @@ pub mod animations {
         color: Color32::from_black_alpha(46),
     };
 }
+
+/// The comment markers on the slide (viewer.md 「치수」 창 · 메모 표식, PowerPoint 16.114,
+/// measured): their size in screen points at every zoom, where they stand by the comment's place,
+/// and their colours.
+pub mod comments {
+    use egui::Color32;
+
+    /// A marker's box, its width, height and corner radius.
+    pub const MARKER_WIDTH: f32 = 25.0;
+    pub const MARKER_HEIGHT: f32 = 21.0;
+    pub const MARKER_RADIUS: u8 = 3;
+    /// Its tail, from the box's bottom between these distances from the box's left, down this
+    /// far to its tip under the first of them.
+    pub const TAIL_LEFT: f32 = 7.5;
+    pub const TAIL_RIGHT: f32 = 15.0;
+    pub const TAIL: f32 = 5.5;
+    /// Where a marker stands: its box's left this far left of the comment's place, its tip this
+    /// far below it.
+    pub const PLACE_LEFT: f32 = 4.4;
+    pub const PLACE_BELOW: f32 = 3.3;
+    /// The marker of the comments with no place: three bubbles, each behind the one before it
+    /// this far right and up, standing this far in from the slide's right edge at its top.
+    pub const STACK_STEP_X: f32 = 5.5;
+    pub const STACK_STEP_Y: f32 = 6.0;
+    pub const STACK_INSET: f32 = 1.0;
+    /// A marker's fill and edge. The active thread's marker is filled in the accent's soft
+    /// colour with an accent edge.
+    pub const FILL: Color32 = Color32::from_rgb(0xFA, 0xFA, 0xFA);
+    pub const EDGE: Color32 = Color32::from_rgb(0x3D, 0x3D, 0x3D);
+}
