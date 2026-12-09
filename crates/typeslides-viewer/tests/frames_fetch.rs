@@ -328,27 +328,44 @@ fn korean(key: Key) -> String {
         .to_owned()
 }
 
+/// The frame does not change how a waiting slide is drawn: the framed and the frameless
+/// viewer draw it alike, pixel for pixel. The frameless window is sized so its slide stands
+/// where the framed one does, since the renderer may blend a glyph's edge a level apart when
+/// the same picture is drawn a whole pixel elsewhere.
 #[test]
 fn a_slide_waiting_for_a_font_group_is_drawn_alike_with_and_without_the_frame() {
+    let slide_label = Localizer::new(Language::Korean, &resources())
+        .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", 1.0))
+        .as_str()
+        .to_owned();
     let mut images = Vec::new();
+    let mut size = WINDOW;
+    let mut framed_at = None;
     for (name, frameless) in [("framed", false), ("frameless", true)] {
         let dir = scratch(&format!("frame-fetch-card-{name}"));
         let mut viewer = opened(&dir, Gated::new(0, false));
         viewer.set_frameless(frameless);
         viewer.set_zoom(Some(0.5));
-        let mut h = harness_in(viewer, Language::Korean, WINDOW);
+        let mut h = harness_in(viewer, Language::Korean, size);
         until(&mut h, "the confirmation", |v| v.bar().is_some());
-        let slide = h
-            .get_by_label(
-                Localizer::new(Language::Korean, &resources())
-                    .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", 1.0))
-                    .as_str(),
-            )
-            .rect();
+        let slide = h.get_by_label(&slide_label).rect();
+        if let Some(at) = framed_at {
+            assert_eq!(
+                slide.min, at,
+                "the frameless slide stands where the framed one does"
+            );
+        }
         let image = h.render().expect("the harness renders");
         let (x, y) = (slide.min.x.round() as u32, slide.min.y.round() as u32);
         let (w, hh) = (slide.width().round() as u32, slide.height().round() as u32);
         images.push(image::imageops::crop_imm(&image, x, y, w, hh).to_image());
+        // The frameless viewer centres its slide in the window: a window as wide and as high
+        // as the framed slide's place doubled puts it at the same point.
+        size = (
+            2.0 * slide.min.x + slide.width(),
+            2.0 * slide.min.y + slide.height(),
+        );
+        framed_at = Some(slide.min);
     }
     let best = support::differing_within_a_pixel(&images[0], &images[1]);
     assert_eq!(
