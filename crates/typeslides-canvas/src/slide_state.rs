@@ -1,12 +1,14 @@
 //! What a presentation's canvas keeps between frames ([`CanvasState`]): the canvas's own state
-//! ([`PageState`]), the notes of the slides as the notes pane shows them, and the show's played
-//! slides, dropped together when a build changes a slide.
+//! ([`PageState`]), the notes of the slides as the notes pane shows them, their notes pages as
+//! the notes page view shows them, and the show's played slides, dropped together when a build
+//! changes a slide.
 
 use std::ops::{Deref, DerefMut};
 
 use typecore_registry::part::PartChanges;
 
 use crate::notes::NotesCache;
+use crate::notes_page::NotesPageCache;
 use crate::played::PlayedCache;
 use crate::slide_cache::SlideCache;
 use typecore_canvas::canvas::PageState;
@@ -18,6 +20,8 @@ pub struct CanvasState {
     page: PageState<SlideCache>,
     /// The notes of the slides as the notes pane shows them.
     pub notes: NotesCache,
+    /// The notes pages of the slides as the notes page view shows them.
+    pub notes_page: NotesPageCache,
     played: PlayedCache,
 }
 
@@ -28,6 +32,7 @@ impl CanvasState {
         self.page.invalidate(changes);
         self.played.invalidate(changes);
         self.notes.invalidate(changes);
+        self.notes_page.invalidate(changes);
     }
 
     /// Lets go of what a show held and no other view needs: the played slides and the pictures

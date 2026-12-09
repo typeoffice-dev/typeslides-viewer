@@ -1,7 +1,7 @@
 //! A presentation's canvas: the shared canvas (`typecore_canvas::canvas::Canvas`) over the
 //! deck's slides ([`Canvas`], drawn by a [`SlideDrawer`] and kept in the [`SlideCache`]), the
 //! show's played slides ([`PlayedScene`], [`PlayedCache`]), the notes pane's notes
-//! ([`NotesCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the slide's
+//! ([`NotesCache`]), the notes page view's pages ([`NotesPageCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the slide's
 //! reading order and layout, and the state a presentation keeps beside the canvas's own
 //! ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
 //! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every other
@@ -28,6 +28,7 @@ mod fonts;
 mod layer_pixels;
 mod layouts;
 mod notes;
+mod notes_page;
 mod played;
 mod slide_cache;
 mod slide_drawn;
@@ -40,6 +41,7 @@ mod slide_surface;
 pub use fonts::DeckFonts;
 pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
+pub use notes_page::{NOTES_PAGE_LIMIT, NotesPageCache};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing,
 };
