@@ -309,6 +309,68 @@ impl Widget for EffectItemRow<'_> {
     }
 }
 
+/// The row a drag carries over the effect list while the pointer holds it: the dragged effect's
+/// class icon and name in a lifted, see-through box standing on the pointer's height (mockup
+/// `.ea-ghost`). It is a state of the list, so a screen reader reads it as a label of its own,
+/// named as the row it carries.
+#[derive(Debug)]
+pub struct EffectDragGhost<'a> {
+    look: &'a Look,
+    item: &'a EffectItem,
+}
+
+impl<'a> EffectDragGhost<'a> {
+    /// The ghost of `item`'s row.
+    #[must_use]
+    pub fn new(look: &'a Look, item: &'a EffectItem) -> Self {
+        EffectDragGhost { look, item }
+    }
+
+    /// Draws the ghost across `rows` (the rows' extent in the list), its middle at height `y`,
+    /// over the rows and without taking room in the list. Its node is a label named as the row.
+    pub fn show(self, ui: &mut Ui, rows: Rect, y: f32) -> Response {
+        let p = colors(ui);
+        let rect = Rect::from_min_max(
+            pos2(rows.left() + a::GHOST_LEFT, y - a::ROW_HEIGHT / 2.0),
+            pos2(rows.right() - a::GHOST_RIGHT, y + a::ROW_HEIGHT / 2.0),
+        );
+        let see = |c: Color32| c.gamma_multiply(a::GHOST_OPACITY);
+        let radius = CornerRadius::same(a::GHOST_RADIUS);
+        let painter = ui.painter();
+        painter.add(a::GHOST_SHADOW.as_shape(rect, radius));
+        painter.rect_filled(rect, radius, see(p.accent_soft));
+        let mid = rect.center().y;
+        let side = a::ROW_ICON;
+        let x = rect.left() + a::GHOST_PAD;
+        self.look.paint_icon(
+            ui,
+            class_icon(self.item.class),
+            IconSize::S16,
+            pos2(x, mid - side / 2.0),
+            see(p.ink),
+            true,
+        );
+        let galley = ui.painter().layout_no_wrap(
+            self.item.text.clone(),
+            FontId::new(a::ROW_TEXT, FontFamily::Proportional),
+            see(p.ink),
+        );
+        ui.painter().galley(
+            pos2(x + side + a::ROW_GAP, mid - galley.size().y / 2.0),
+            galley,
+            see(p.ink),
+        );
+        let name = self.item.text.clone();
+        let response = ui.interact(
+            rect,
+            Id::unique("typeslides-panels effect drag ghost"),
+            Sense::hover(),
+        );
+        response.widget_info(move || WidgetInfo::labeled(Role::Label, true, &name));
+        response
+    }
+}
+
 /// The sides an effect that takes a `from` offers, in the order the direction list shows them.
 pub const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 
