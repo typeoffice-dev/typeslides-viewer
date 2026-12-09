@@ -20,6 +20,8 @@ use typeslides_render::RenderOptions;
 #[derive(Clone)]
 pub struct DeckFonts {
     chain: FontChain,
+    /// Whether the deck's ink is left undrawn ([`RenderOptions::hide_ink`]).
+    hide_ink: bool,
 }
 
 impl DeckFonts {
@@ -52,7 +54,10 @@ impl DeckFonts {
         faces: &mut DocumentFaces,
     ) -> Result<Self, LayoutFailure> {
         let chain = FontChain::with_faces(&DeckEmbedded(deck), files, app, faces)?;
-        Ok(DeckFonts { chain })
+        Ok(DeckFonts {
+            chain,
+            hide_ink: false,
+        })
     }
 
     /// The deck's font chain.
@@ -82,11 +87,25 @@ impl DeckFonts {
         self.chain.set_linked(linked);
     }
 
+    /// Whether the deck's ink is left undrawn.
+    #[must_use]
+    pub fn hides_ink(&self) -> bool {
+        self.hide_ink
+    }
+
+    /// Leaves the deck's ink undrawn (`true`) or draws it, from the next drawing. What the
+    /// canvas keeps was drawn the way before; the caller drops it
+    /// ([`crate::CanvasState::invalidate`]) when it changed.
+    pub fn set_hide_ink(&mut self, hide: bool) {
+        self.hide_ink = hide;
+    }
+
     /// The options a slide is drawn with ([`FontChain::text`]).
     #[must_use]
     pub fn options(&self) -> RenderOptions<'_> {
         RenderOptions {
             linked: self.chain.linked(),
+            hide_ink: self.hide_ink,
             ..RenderOptions::default()
         }
         .with_text(self.chain.text())
@@ -99,6 +118,7 @@ impl DeckFonts {
     pub fn edit_options(&self) -> RenderOptions<'_> {
         RenderOptions {
             linked: self.chain.linked(),
+            hide_ink: self.hide_ink,
             ..RenderOptions::default()
         }
         .with_text(self.chain.edit_text())
