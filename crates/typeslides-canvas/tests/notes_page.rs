@@ -78,11 +78,7 @@ fn a_page_is_drawn_once_and_again_only_for_the_slide_an_edit_changed() {
         "an edit of another slide keeps this page"
     );
     draw(&mut cache, &s, 1);
-    assert_eq!(
-        cache.work().drawn,
-        3,
-        "the slide edited is drawn again"
-    );
+    assert_eq!(cache.work().drawn, 3, "the slide edited is drawn again");
 
     // Typing in the first slide's notes draws its page again alone.
     insert(
