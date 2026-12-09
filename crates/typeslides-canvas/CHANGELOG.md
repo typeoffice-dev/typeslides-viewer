@@ -28,6 +28,12 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- `CanvasState::notes_page` is the notes page view's own `PageState` (`NotesPageState`): the view
+  draws on the shared canvas (`NotesPageCanvas`, over `NotesPageDrawer` and the `NotesPageCache`),
+  so edit mode's caret, selection and input method work over the page's body placeholder.
+  `NotesPageCache::drawn` answers the page's `DrawnSlide`; `NotesPageCache::picture`,
+  `NotesPageCache::work` and `NOTES_PAGE_LIMIT` are gone (the picture cache's own `work` and
+  budget stand for them). Call `NotesPageCache::follow` with the deck before the view draws.
 - The canvas's own state is `PageState`; `CanvasState` holds it (reached through `Deref`) beside
   `notes` and the show's played slides, and keeps `invalidate` and `release_show` over all three.
   `Canvas::show`, `Canvas::prepare` and the rest take `&mut PageState` (a `&mut CanvasState`
