@@ -443,7 +443,7 @@ export const commandScenarios = [
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
         await app.key(chords(ctx, "reading")[0].code, chords(ctx, "reading")[0].mods);
-        await waitShown(ctx, app, "Reading", "the reading view after ⌘4");
+        await waitShown(ctx, app, "Reading", "the reading view after ⌘5");
         // Its white title bar and the window both name the view and the presentation.
         const want = ctx.t("viewer-reading-title", { name: DECK_NAME });
         await app.waitFor({ role: "AXStaticText", value: want }, `the title bar's 「${want}」`);
