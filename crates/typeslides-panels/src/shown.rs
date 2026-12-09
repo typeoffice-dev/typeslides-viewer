@@ -3,7 +3,8 @@
 //! ([`DeckFonts`]), made for every build through the faces kept by content ([`DocumentFaces`]), so
 //! only a font whose content changed is parsed again; and the section runs ([`SlideRun`]), made
 //! again only when the slide key index changed or the deck's sections differ from the build
-//! before.
+//! before. Whether the deck's ink is drawn ([`SlidesShownOf::set_hide_ink`]) is kept across
+//! builds and given to every build's faces.
 //!
 //! Bound: one build's deck, faces and runs, replaced by the next build's; the faces of the deck's
 //! own fonts as [`DocumentFaces`] bounds them.
@@ -45,6 +46,8 @@ pub struct SlidesShown {
     runs_keys: Option<Arc<SlideKeys>>,
     /// How many times the section runs were made, the first included.
     runs_made: u64,
+    /// Whether the deck's ink is left undrawn, which every build's [`DeckFonts`] takes.
+    hide_ink: bool,
 }
 
 impl ShownPart for SlidesShown {
@@ -52,6 +55,7 @@ impl ShownPart for SlidesShown {
         let before = self.built.take();
         self.built = snapshot.deck().cloned().map(|deck| ShownBuilt { deck });
         let language = self.ui_language;
+        let hide_ink = self.hide_ink;
         let (files, app, linked) = (
             &snapshot.font_files,
             snapshot.fonts.as_ref(),
@@ -62,6 +66,7 @@ impl ShownPart for SlidesShown {
             DeckFonts::with_faces(&built.deck, &**files, app, faces).map(|mut fonts| {
                 fonts.set_ui_language(language);
                 fonts.set_linked(linked);
+                fonts.set_hide_ink(hide_ink);
                 fonts
             })
         });
@@ -124,6 +129,13 @@ pub trait SlidesShownOf {
 
     /// The slide key index of the build shown.
     fn slide_keys(&self) -> &Arc<SlideKeys>;
+
+    /// Whether the deck's ink is left undrawn.
+    fn hides_ink(&self) -> bool;
+
+    /// Leaves the deck's ink undrawn (`true`) or draws it, from the next drawing and in every
+    /// build after; whether it changed, in which case the caller drops what the canvas drew.
+    fn set_hide_ink(&mut self, hide: bool) -> bool;
 }
 
 impl SlidesShownOf for Shown {
@@ -136,6 +148,7 @@ impl SlidesShownOf for Shown {
             runs: Arc::from([]),
             runs_keys: None,
             runs_made: 0,
+            hide_ink: false,
         };
         Shown::with_part(snapshot, Box::new(part), &SlidePlaces)
     }
@@ -176,5 +189,23 @@ impl SlidesShownOf for Shown {
 
     fn slide_keys(&self) -> &Arc<SlideKeys> {
         self.snapshot().slide_keys()
+    }
+
+    fn hides_ink(&self) -> bool {
+        self.part::<SlidesShown>().is_some_and(|p| p.hide_ink)
+    }
+
+    fn set_hide_ink(&mut self, hide: bool) -> bool {
+        let Some(part) = self.part_mut::<SlidesShown>() else {
+            return false;
+        };
+        if part.hide_ink == hide {
+            return false;
+        }
+        part.hide_ink = hide;
+        if let Some(Ok(fonts)) = &mut part.fonts {
+            fonts.set_hide_ink(hide);
+        }
+        true
     }
 }
