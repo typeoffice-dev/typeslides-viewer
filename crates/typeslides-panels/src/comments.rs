@@ -267,7 +267,7 @@ pub fn comments_pane(
     }
     view.drew(Panel::Comments, shown);
     layout.pane(Edge::Right, COMMENTS_WIDTH, Surface::Pane, |ui| {
-        comments_list(ui, shown, &mut *view, env, true, None)
+        comments_list(ui, shown, &mut *view, env, true, None, false)
     })
 }
 
@@ -277,19 +277,22 @@ pub fn comments_pane(
 /// it, applied as [`comments_pane`]'s answer is (a host's header answers the close). An app that
 /// writes comments gives its `writer`: the pane then draws 「새 메모」 and the card of the comment
 /// being written ([`DeckView::start_comment`]), and answers `NewComment`, `Post` and `Cancel`.
+/// An app that deletes comments (`deletes`) gets 「삭제」 under the thread selected, which answers
+/// `DeleteThread`.
 pub fn comments_body(
     ui: &mut Ui,
     shown: &Shown,
     view: &mut DeckView,
     env: &PanelEnv<'_>,
     writer: Option<CommentWriter<'_>>,
+    deletes: bool,
 ) -> Option<CommentsAnswer> {
     let writing = writer.is_some() && view.comments.draft.is_some();
     if !view.comments.open || (view.comments.threads.is_empty() && !writing) {
         return None;
     }
     view.drew(Panel::Comments, shown);
-    comments_list(ui, shown, view, env, false, writer)
+    comments_list(ui, shown, view, env, false, writer, deletes)
 }
 
 /// The pane's header (when `header`), its 「이전」 · 「다음」 and the threads' cards, each placed
@@ -301,6 +304,7 @@ fn comments_list(
     env: &PanelEnv<'_>,
     header: bool,
     writer: Option<CommentWriter<'_>>,
+    deletes: bool,
 ) -> Option<CommentsAnswer> {
     let l10n = env.l10n;
     let deck = shown.built().map(|b| b.deck.as_ref());
@@ -331,7 +335,15 @@ fn comments_list(
         thread: &thread,
         page: &page,
     };
-    comments::comments_list(ui, &mut view.comments, env, header, writer, &places)
+    comments::comments_list(
+        ui,
+        &mut view.comments,
+        env,
+        header,
+        writer,
+        deletes,
+        &places,
+    )
 }
 
 impl DeckView {
