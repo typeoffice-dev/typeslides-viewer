@@ -1,6 +1,7 @@
 //! The notes pages the notes page view draws: drawn once per slide, kept through an edit of
 //! another slide, drawn again for the slide an edit changed alone, and all drawn again when
-//! the notes master changes.
+//! the notes master changes. A page answers edit mode over its body placeholder alone: the
+//! slide image is a picture, and the body's words not built yet are drawn alone.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -8,8 +9,14 @@ use std::sync::Arc;
 mod common;
 
 use common::app_fonts;
+use typecore_canvas::hit::Answers;
+use typecore_canvas::page::{PageDrawer, PageDrawing};
+use typecore_draw::NodeKey;
+use typecore_render::element_style::Composing;
+use typecore_render::text::Composed;
 use typecore_session::{Session, SourcePatch};
-use typeslides_canvas::NotesPageCache;
+use typecore_text::editing::{TextPos, TextSpan};
+use typeslides_canvas::{DeckFonts, NotesPageCache, NotesPageDrawer};
 use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_model::deck::Deck;
 use typeslides_render::RenderOptions;
@@ -54,7 +61,7 @@ fn a_page_is_drawn_once_and_again_only_for_the_slide_an_edit_changed() {
     draw(&mut cache, &s, 0);
     draw(&mut cache, &s, 1);
     draw(&mut cache, &s, 0);
-    assert_eq!(cache.work(), 2, "a page drawn before is kept");
+    assert_eq!(cache.work().drawn, 2, "a page drawn before is kept");
 
     // Typing in another slide's text leaves the first slide's page as it was.
     insert(
@@ -65,9 +72,17 @@ fn a_page_is_drawn_once_and_again_only_for_the_slide_an_edit_changed() {
         "x",
     );
     draw(&mut cache, &s, 0);
-    assert_eq!(cache.work(), 2, "an edit of another slide keeps this page");
+    assert_eq!(
+        cache.work().drawn,
+        2,
+        "an edit of another slide keeps this page"
+    );
     draw(&mut cache, &s, 1);
-    assert_eq!(cache.work(), 3, "the slide edited is drawn again");
+    assert_eq!(
+        cache.work().drawn,
+        3,
+        "the slide edited is drawn again"
+    );
 
     // Typing in the first slide's notes draws its page again alone.
     insert(
@@ -80,7 +95,7 @@ fn a_page_is_drawn_once_and_again_only_for_the_slide_an_edit_changed() {
     draw(&mut cache, &s, 0);
     draw(&mut cache, &s, 1);
     assert_eq!(
-        cache.work(),
+        cache.work().drawn,
         4,
         "the notes edited draw their page again alone"
     );
@@ -92,7 +107,7 @@ fn a_new_notes_master_draws_every_page_again() {
     let mut cache = NotesPageCache::default();
     draw(&mut cache, &s, 0);
     draw(&mut cache, &s, 1);
-    assert_eq!(cache.work(), 2);
+    assert_eq!(cache.work().drawn, 2);
     insert(
         &mut s,
         &mut cache,
@@ -111,5 +126,52 @@ fn a_new_notes_master_draws_every_page_again() {
     assert!(source.contains("<NotesMaster>"));
     draw(&mut cache, &s, 0);
     draw(&mut cache, &s, 1);
-    assert_eq!(cache.work(), 4, "both pages are drawn under the new master");
+    assert_eq!(
+        cache.work().drawn,
+        4,
+        "both pages are drawn under the new master"
+    );
+}
+
+#[test]
+fn a_page_answers_edit_mode_over_its_body_alone() {
+    let s = session();
+    let deck = deck(&s);
+    let fonts = DeckFonts::new(&deck, s.files(), s.fonts()).unwrap();
+    let options = fonts.edit_options();
+    let mut cache = NotesPageCache::default();
+    let page = cache.drawn(&deck, 0, &options).unwrap();
+    let slide = format!("{}/", deck.slides[0].key);
+    let body = NodeKey::new(format!("notes:{slide}1")).unwrap();
+    assert!(page.holds_text(&body), "the body's words take a caret");
+    for element in page.elements() {
+        assert!(
+            !element.key.as_str().starts_with(&slide),
+            "{} is the slide's",
+            element.key.as_str()
+        );
+    }
+
+    // A letter not built yet is drawn into the body alone.
+    let drawer = NotesPageDrawer::new(&deck, &options);
+    let edits = [Composed {
+        range: TextSpan {
+            start: TextPos::new(0, 0),
+            end: TextPos::new(0, 0),
+        },
+        text: "가",
+    }];
+    let composing = Composing {
+        key: body.as_str(),
+        cell: None,
+        edits: &edits,
+        refit: false,
+    };
+    let asked = page.drawn_for();
+    let alone = drawer.compose(0, &composing, asked).unwrap().unwrap();
+    let composed = page
+        .with_elements(&[(body.as_str().to_owned(), alone)])
+        .unwrap();
+    assert!(composed.holds_text(&body));
+    assert_ne!(composed.list(), page.list());
 }

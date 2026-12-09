@@ -21,6 +21,7 @@ use typecore_render::boxes::edit::ElementGeometry;
 use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_boxes};
 use typecore_render::element_style::Composing;
+use typecore_render::error::RenderError;
 use typecore_render::merge::put_element;
 use typecore_text::editing::Placed;
 use typeslides_model::deck::Deck;
@@ -442,12 +443,24 @@ pub(crate) fn draw_slide(
     index: usize,
     options: &RenderOptions<'_>,
 ) -> Result<DrawnSlide, CanvasError> {
+    drawn_page(deck, index, options, render_slide)
+}
+
+/// The page at `index` of `deck` that `render` draws with `options` and the character boxes of
+/// its words, keyed by its slide's key, with the answers read off it: a slide, or a slide's
+/// notes page.
+pub(crate) fn drawn_page<'a>(
+    deck: &'a Deck,
+    index: usize,
+    options: &RenderOptions<'a>,
+    render: impl FnOnce(&'a Deck, usize, &RenderOptions<'a>) -> Result<Rendered, RenderError>,
+) -> Result<DrawnSlide, CanvasError> {
     let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
     let options = RenderOptions {
         text_geometry: true,
         ..*options
     };
-    let (rendered, fonts) = DrawingFonts::recording(|| render_slide(deck, index, &options));
+    let (rendered, fonts) = DrawingFonts::recording(|| render(deck, index, &options));
     let rendered = rendered.map_err(CanvasError::Render)?;
     let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
         .map_err(|e| CanvasError::MissingFace(e.0))?;
