@@ -524,7 +524,7 @@ pub const COMMANDS: &[ViewerCommandSpec] = &[
     row(C::Core(CoreCommand::NextWindow), "next-window", P, VIEWER_COMMAND_NEXT_WINDOW, None, &[cmd(Key::Backtick)], When { views: ALL, over_pages: true, needs: Need::OtherWindow }, true),
     row(C::Product(ViewerCommand::Normal), "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
     row(C::Product(ViewerCommand::Sorter), "sorter", V, VIEWER_COMMAND_SORTER, Some(Icon::SlideGrid), &[cmd(Key::Num2)], with_slides(WINDOWED), false),
-    row(C::Product(ViewerCommand::Reading), "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num4)], with_slides(WINDOWED), false),
+    row(C::Product(ViewerCommand::Reading), "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num5)], with_slides(WINDOWED), false),
     row(C::Product(ViewerCommand::Notes), "notes", V, VIEWER_COMMAND_NOTES, Some(Icon::Notebook), &[], with_slides(NORMAL), false),
     row(C::Product(ViewerCommand::Comments), "comments", V, VIEWER_COMMAND_COMMENTS, Some(Icon::Comment), &[], When { views: BARRED, over_pages: false, needs: Need::Comments }, false),
     row(C::Product(ViewerCommand::Animations), "animations", V, VIEWER_COMMAND_ANIMATIONS, Some(Icon::Star), &[], with_slides(NORMAL), false),
