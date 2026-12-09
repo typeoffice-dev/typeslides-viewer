@@ -2,11 +2,12 @@
 //! state's threads, placed and answered by the viewer.
 
 use egui::Context;
+use jiff::tz::TimeZone;
 use typecore_look::widgets::WindowLayout;
 use typecore_panels::PanelEnv;
 use typecore_panels::comments::Thread;
 use typecore_panels::widgets::CommentsAnswer;
-use typeslides_panels::comments_pane;
+use typeslides_panels::{ShownZone, comments_pane};
 
 use crate::Viewer;
 
@@ -63,6 +64,14 @@ impl Viewer {
             self.slides.deck_view.step_thread(shown, forward);
         }
         self.mark_hits();
+    }
+
+    /// Shows the times of the modern comments in `zone`: the system's time zone unless set.
+    pub fn set_time_zone(&mut self, zone: TimeZone) {
+        match &self.app.shown() {
+            Some(shown) => self.slides.deck_view.set_time_zone(shown, zone),
+            None => self.slides.deck_view.time_zone = ShownZone(zone),
+        }
     }
 
     /// Shows the thread `i`: its slide, and the element it points at outlined for a moment.

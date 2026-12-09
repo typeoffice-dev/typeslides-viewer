@@ -14,6 +14,7 @@
 mod pseudo;
 mod support;
 
+use jiff::tz::{self, TimeZone};
 use std::path::Path;
 use typecore_panels::keys::PANELS_COMMENTS_PANE_NAME;
 use typecore_panels::keys::PANELS_FIND_RESULTS_NAME;
@@ -188,6 +189,22 @@ fn comments_pane_shows_the_threads() {
         .count();
     assert_eq!(threads, 2);
     h.snapshot("normal_comments");
+    // The modern thread records 09:00 in UTC: in a zone nine hours ahead it shows 18:00, the
+    // legacy one its local time as written.
+    let hours = |h: &Harness<'static, Framed>| {
+        h.state()
+            .viewer
+            .comment_threads()
+            .0
+            .iter()
+            .map(|t| t.comment.date.map(|d| d.time.hour.number()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(hours(&h), [Some(9), Some(15)]);
+    h.state_mut()
+        .viewer
+        .set_time_zone(TimeZone::fixed(tz::offset(9)));
+    assert_eq!(hours(&h), [Some(18), Some(15)]);
 }
 
 /// Every frame fits in the pseudo language, Korean and English, in every window.

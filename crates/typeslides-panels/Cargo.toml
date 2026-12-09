@@ -36,8 +36,6 @@ typeslides-playback.workspace = true
 serde.workspace = true
 libm.workspace = true
 url.workspace = true
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jiff.workspace = true
 
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
@@ -47,6 +45,8 @@ rustix.workspace = true
 libc.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser's clock and time zone, through its `Intl` and `Date`.
+jiff = { workspace = true, features = ["js"] }
 web-sys = { workspace = true, features = ["Window", "console"] }
 web-time.workspace = true
 

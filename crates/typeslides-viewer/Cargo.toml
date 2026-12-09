@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+jiff.workspace = true
 typecore-commands.workspace = true
 typecore-render.workspace = true
 libm.workspace = true
@@ -49,7 +50,6 @@ typecore-app.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dirs.workspace = true
 flexi_logger.workspace = true
-jiff.workspace = true
 icu_calendar.workspace = true
 ureq.workspace = true
 getrandom.workspace = true
