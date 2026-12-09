@@ -4,6 +4,7 @@
 //! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
+use jiff::tz::TimeZone;
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
@@ -510,6 +511,8 @@ pub fn viewer_in(dir: &Path) -> Viewer {
     let mut v = Viewer::default();
     v.set_app_fonts(Some(common::app_fonts()));
     v.set_app_data(app_data(dir));
+    // A modern comment's time as it records it, in UTC, whatever the zone of the machine.
+    v.set_time_zone(TimeZone::UTC);
     v.answer_open();
     v
 }

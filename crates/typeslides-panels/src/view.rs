@@ -19,7 +19,7 @@ use typecore_registry::part::PartChanges;
 use typeslides_canvas::CanvasState;
 
 use crate::SlidesShownOf;
-use crate::comments::DeckComments;
+use crate::comments::{DeckComments, ShownZone};
 use crate::find::Find;
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
@@ -75,6 +75,8 @@ pub struct DeckView {
     /// The comments pane: open, the threads of the build shown, the one shown and the element
     /// outlined for a moment.
     pub comments: CommentsPane,
+    /// The time zone the comments pane shows a modern comment's time in.
+    pub time_zone: ShownZone,
     /// The window's canvas: the slide pictures, the notes drawings and the played slides every
     /// view draws through, one bound and one invalidation for all of them.
     pub canvas: CanvasState,
@@ -109,7 +111,10 @@ impl DeckView {
                 self.slide = i;
             }
         }
-        let comments = deck.map(DeckComments);
+        let comments = deck.map(|deck| DeckComments {
+            deck,
+            zone: &self.time_zone.0,
+        });
         self.comments
             .rebuilt(comments.as_ref().map(|c| c as &dyn CommentSource), changes);
         let failures = match changed {

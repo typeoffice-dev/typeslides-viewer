@@ -15,9 +15,11 @@
 use std::sync::Arc;
 
 use egui::{Context, Theme, Ui};
+use jiff::civil::DateTime as CivilDateTime;
+use jiff::tz::TimeZone;
 use typecore_canvas::Highlight;
 use typecore_draw::{NodeKey, Rect};
-use typecore_l10n::{Args, parse_date_time};
+use typecore_l10n::{Args, DateTime, parse_date_time};
 use typecore_look::tokens::window::COMMENTS_WIDTH;
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typeslides_canvas::DrawnSlide;
@@ -35,18 +37,34 @@ use typecore_panels::comments::{
 };
 use typecore_panels::shown::Shown;
 use typecore_panels::widgets::{CommentsAnswer, element_mark};
+use typecore_registry::part::PartChanges;
 use typecore_registry::part::PartKind;
 use typeslides_registry::kinds::SLIDE;
 
 /// The deck's comment threads, slide by slide, each slide's modern comments before its legacy
-/// ones, each in the order the slide holds them.
+/// ones, each in the order the slide holds them; the times of the modern ones in `zone`.
 #[must_use]
-pub fn threads(deck: &Deck) -> Vec<Thread> {
-    comments::threads(&DeckComments(deck))
+pub fn threads(deck: &Deck, zone: &TimeZone) -> Vec<Thread> {
+    comments::threads(&DeckComments { deck, zone })
 }
 
-/// A deck as the shared pane reads its comment threads: its slides, by their keys.
-pub struct DeckComments<'d>(pub &'d Deck);
+/// The time zone the comments pane shows a modern comment's time in: the system's unless set
+/// ([`DeckView::set_time_zone`]).
+#[derive(Clone, Debug)]
+pub struct ShownZone(pub TimeZone);
+
+impl Default for ShownZone {
+    fn default() -> Self {
+        Self(TimeZone::system())
+    }
+}
+
+/// A deck as the shared pane reads its comment threads: its slides, by their keys, the times of
+/// their modern comments shown in `zone`.
+pub struct DeckComments<'d> {
+    pub deck: &'d Deck,
+    pub zone: &'d TimeZone,
+}
 
 impl CommentSource for DeckComments<'_> {
     fn kind(&self) -> PartKind {
@@ -54,20 +72,23 @@ impl CommentSource for DeckComments<'_> {
     }
 
     fn keys(&self) -> Vec<&str> {
-        self.0.slides.iter().map(|s| s.key.as_str()).collect()
+        self.deck.slides.iter().map(|s| s.key.as_str()).collect()
     }
 
     fn threads_of(&self, page: usize) -> Vec<Thread> {
-        slide_threads(self.0, page)
+        slide_threads(self.deck, self.zone, page)
     }
 }
 
 /// The comment threads of the slide at `index`, its modern comments before its legacy ones.
-fn slide_threads(deck: &Deck, index: usize) -> Vec<Thread> {
+fn slide_threads(deck: &Deck, zone: &TimeZone, index: usize) -> Vec<Thread> {
     let Some(slide) = deck.slides.get(index) else {
         return Vec::new();
     };
-    let modern = slide.comments.iter().map(|c| modern_thread(deck, index, c));
+    let modern = slide
+        .comments
+        .iter()
+        .map(|c| modern_thread(deck, zone, index, c));
     let legacy = slide
         .legacy_comments
         .iter()
@@ -84,14 +105,14 @@ pub fn has_comments(deck: &Deck) -> bool {
 }
 
 /// A modern comment's thread.
-fn modern_thread(deck: &Deck, slide: usize, c: &p188::Comment) -> Thread {
+fn modern_thread(deck: &Deck, zone: &TimeZone, slide: usize, c: &p188::Comment) -> Thread {
     let note = |author_id: Option<&String>, created: Option<&String>, body: Option<&_>| {
         let author =
             author_id.and_then(|id| deck.authors.iter().find(|a| a.id.as_ref() == Some(id)));
         Note {
             author: author.and_then(|a| a.name.clone()),
             initials: author.and_then(|a| a.initials.clone()),
-            date: created.and_then(|d| parse_date_time(d)),
+            date: created.and_then(|d| shown_date_time(d, zone)),
             text: body.map(body_text).unwrap_or_default(),
         }
     };
@@ -127,6 +148,20 @@ fn modern_thread(deck: &Deck, slide: usize, c: &p188::Comment) -> Thread {
             _ => None,
         },
     }
+}
+
+/// The time a modern comment or reply records, in UTC, read in `zone`: what the pane shows
+/// (PowerPoint 16.114에서 측정: 2026-10-01T09:00:00 shows as 오후 6:00 in Seoul). A time that is
+/// no civil date and time is read as written.
+fn shown_date_time(utc: &str, zone: &TimeZone) -> Option<DateTime> {
+    let Ok(civil) = utc.trim().trim_end_matches('Z').parse::<CivilDateTime>() else {
+        return parse_date_time(utc);
+    };
+    let local = civil
+        .to_zoned(TimeZone::UTC)
+        .ok()?
+        .with_time_zone(zone.clone());
+    parse_date_time(&local.datetime().strftime("%Y-%m-%dT%H:%M:%S").to_string())
 }
 
 /// A legacy comment's thread: no replies, never resolved, pointing at a place, not an element.
@@ -347,6 +382,20 @@ impl DeckView {
         self.comments.start(slide);
     }
 
+    /// Shows the times of the modern comments of `shown` in `zone`: every thread is read again.
+    pub fn set_time_zone(&mut self, shown: &Shown, zone: TimeZone) {
+        self.time_zone = ShownZone(zone);
+        let deck = shown.built().map(|b| b.deck.as_ref());
+        let source = deck.map(|deck| DeckComments {
+            deck,
+            zone: &self.time_zone.0,
+        });
+        self.comments.rebuilt(
+            source.as_ref().map(|c| c as &dyn CommentSource),
+            &PartChanges::everything(),
+        );
+    }
+
     /// Ends writing the comment (posted or dropped); the words written, if any.
     pub fn end_comment(&mut self) -> Option<CommentDraft> {
         self.comments.draft.take()
@@ -409,6 +458,25 @@ impl DeckView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_modern_comments_time_in_utc_is_shown_in_the_zone() {
+        let seoul = TimeZone::fixed(jiff::tz::offset(9));
+        let expected = parse_date_time("2026-10-01T18:00:00");
+        assert!(expected.is_some());
+        for written in [
+            "2026-10-01T09:00:00",
+            "2026-10-01T09:00:00.000",
+            "2026-10-01T09:00:00Z",
+        ] {
+            assert_eq!(shown_date_time(written, &seoul), expected, "{written}");
+        }
+        assert_eq!(
+            shown_date_time("2026-10-01T09:00:00", &TimeZone::UTC),
+            parse_date_time("2026-10-01T09:00:00")
+        );
+        assert_eq!(shown_date_time("어제", &seoul), None);
+    }
 
     #[test]
     fn a_moniker_list_names_the_element_after_the_document_and_the_slide() {
