@@ -1,31 +1,52 @@
-//! The speaker notes of a slide as the notes pane shows them: drawn by
-//! `typeslides_render::render_notes_pane` at the pane's width, searched through the same
-//! `SlideText` a slide is, and uploaded as a texture.
+//! The speaker notes of a slide as the notes pane shows them, on the shared canvas: each
+//! slide's notes drawn by `typeslides_render::render_notes_pane` at the pane's width
+//! ([`NotesPaneDrawer`]), searched through the same `SlideText` a slide is, and kept in the
+//! canvas's picture cache ([`NotesCache`]). Words mode's caret, selection and input method over
+//! the notes' body are the canvas's own, as over a slide's words; the words not built yet are
+//! drawn by `typeslides_render::render_notes_pane_composing`.
 //!
-//! Bound: the drawings of [`NOTES_LIMIT`] slides, the ones used last, and one picture, the one
-//! the pane drew last. A slide a build changed loses both ([`NotesCache::invalidate`]).
+//! One edit: a slide a build changed loses its notes drawing alone (the cache keeps them by
+//! their slide's key, `PageCache::invalidate`); a pane set otherwise (another width or ink) or a
+//! notes master other than the one the notes were drawn under drops every drawing
+//! ([`NotesCache::follow`]), which costs one comparison of each, whatever the deck's length. A
+//! letter typed into the pane draws the notes' body alone with the letter until its build lands.
+//!
+//! Bound: the picture cache's (`typecore_canvas::drawn::DRAWN_LIMIT` drawings, its picture
+//! budget).
 
-use std::collections::BTreeMap;
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
-use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
-use typecore_render::boxes::text::SlideText;
-use typeslides_model::deck::Deck;
-use typeslides_render::{NotesPaneOptions, RenderOptions, Rendered, notes_text, render_notes_pane};
-
+use egui::{Context, TextureId};
+use typecore_canvas::canvas::{Canvas, PageState};
+use typecore_canvas::drawn::{PageCache, PageStore};
 use typecore_canvas::error::CanvasError;
+use typecore_canvas::page::{DrawnFor, PageDrawer};
+use typecore_canvas::reading::Reading;
+use typecore_canvas::surface::Surface;
+use typecore_canvas::transform::{Arrangement, PageBox};
 use typecore_registry::part::PartChanges;
-use typeslides_registry::kinds::SLIDE;
+use typecore_render::boxes::text::SlideText;
+use typecore_render::element_style::Composing;
+use typeslides_model::deck::{Deck, NotesMaster};
+use typeslides_render::{
+    NotesPaneOptions, RenderOptions, Rendered, notes_text, render_notes_pane,
+    render_notes_pane_composing,
+};
 
-/// How many slides' notes drawings the cache keeps.
-pub const NOTES_LIMIT: usize = 8;
+use crate::slide_drawn::{DrawnSlide, drawn_for, drawn_page};
+
+/// The notes pane over the notes a [`NotesPaneDrawer`] draws, kept in a [`NotesCache`].
+pub type NotesCanvas<'a> = Canvas<'a, NotesPaneDrawer<'a>, NotesCache>;
+
+/// The notes pane's own state: its edit state and its drawings.
+pub type NotesState = PageState<NotesCache>;
 
 /// A slide's notes drawn for the pane.
 #[derive(Debug)]
 pub struct DrawnNotes {
-    /// The key of the slide the notes belong to.
-    pub key: String,
     /// The notes drawn: a list as wide as the pane and as tall as the text.
-    pub rendered: Rendered,
+    pub drawn: Arc<DrawnSlide>,
     /// Whether the slide has notes text.
     pub has_text: bool,
 }
@@ -34,48 +55,138 @@ impl DrawnNotes {
     /// The size in px of the notes drawn.
     #[must_use]
     pub fn size(&self) -> (f64, f64) {
-        let b = self.rendered.list.bounds();
+        let b = self.drawn.rendered.list.bounds();
         (b.width, b.height)
     }
 
     /// The notes' words, to search them.
     #[must_use]
     pub fn text(&self) -> SlideText<'_> {
-        SlideText::new(&self.rendered.list, &self.rendered.text)
+        SlideText::new(&self.drawn.rendered.list, &self.drawn.rendered.text)
     }
 }
 
-/// One notes drawing kept, keyed by its slide's key, with the width it was set at.
-struct Kept {
-    index: usize,
-    pane: NotesPaneOptions,
-    drawn: DrawnNotes,
-    used: u64,
+/// The notes of a deck as the notes pane sets them, with `options` and what each drawing is
+/// asked to record: a drawing for each slide, keyed by the slide's key.
+#[derive(Clone, Copy)]
+pub struct NotesPaneDrawer<'a> {
+    deck: &'a Deck,
+    options: &'a RenderOptions<'a>,
+    pane: &'a NotesPaneOptions,
 }
 
-/// The picture the pane drew last.
-struct Picture {
-    key: String,
-    width: u64,
-    scale: u64,
-    /// How the notes were set, so a pane set otherwise (another ink after a theme change) is
-    /// rasterised again.
-    pane: NotesPaneOptions,
-    texture: TextureHandle,
-    size: [usize; 2],
+impl<'a> NotesPaneDrawer<'a> {
+    #[must_use]
+    pub fn new(deck: &'a Deck, options: &'a RenderOptions<'a>, pane: &'a NotesPaneOptions) -> Self {
+        NotesPaneDrawer {
+            deck,
+            options,
+            pane,
+        }
+    }
+
+    /// The options the notes are drawn with when they record what `asked` asks.
+    fn options(&self, asked: DrawnFor) -> RenderOptions<'a> {
+        RenderOptions {
+            edit_geometry: asked.edit,
+            text_ranges: asked.ranges,
+            text_units: asked.units,
+            graphic_parts: asked.parts,
+            ..*self.options
+        }
+    }
 }
 
-/// What the notes pane keeps between frames: the notes drawn and the picture shown.
+impl Surface for NotesPaneDrawer<'_> {
+    fn page_count(&self) -> usize {
+        self.deck.slides.len()
+    }
+
+    /// No size before the notes are drawn: they are as tall as their lines.
+    fn page_box(&self, _: usize) -> Option<PageBox> {
+        None
+    }
+
+    fn page_key(&self, page: usize) -> Option<&str> {
+        self.deck.slides.get(page).map(|s| s.key.as_str())
+    }
+
+    fn arrangement(&self) -> Arrangement {
+        Arrangement::Single
+    }
+
+    /// The note's words, read as one entry; nothing for a slide with no note.
+    fn reading(&self, page: usize) -> Vec<Reading> {
+        self.deck
+            .slides
+            .get(page)
+            .and_then(|s| s.notes.as_ref())
+            .and_then(|n| notes_text(&n.notes))
+            .map(|text| Reading {
+                alt: None,
+                text: Some(text),
+                name: None,
+            })
+            .into_iter()
+            .collect()
+    }
+}
+
+impl PageDrawer for NotesPaneDrawer<'_> {
+    type Drawing = DrawnSlide;
+
+    fn page_key(&self, page: usize) -> Option<&str> {
+        self.deck.slides.get(page).map(|s| s.key.as_str())
+    }
+
+    fn draw(&self, page: usize, asked: DrawnFor) -> Result<DrawnSlide, CanvasError> {
+        let pane = self.pane;
+        drawn_page(
+            self.deck,
+            page,
+            &self.options(asked),
+            |deck, index, options| render_notes_pane(deck, index, pane, options),
+        )
+    }
+
+    fn compose(
+        &self,
+        page: usize,
+        composing: &Composing<'_>,
+        asked: DrawnFor,
+    ) -> Result<Option<Rendered>, CanvasError> {
+        let options = RenderOptions {
+            text_geometry: true,
+            ..self.options(asked)
+        };
+        render_notes_pane_composing(self.deck, page, self.pane, composing, &options)
+            .map_err(CanvasError::Render)
+    }
+}
+
+/// What the notes pane keeps between frames, in the canvas's picture cache, with the pane
+/// options and the notes master its drawings were made under. It reads as the picture cache
+/// through `Deref`.
 #[derive(Default)]
 pub struct NotesCache {
-    drawn: BTreeMap<String, Kept>,
-    picture: Option<Picture>,
-    clock: u64,
-    work: u64,
+    pages: PageCache<DrawnSlide>,
+    pane: Option<NotesPaneOptions>,
+    master: Option<NotesMaster>,
 }
 
 impl NotesCache {
-    /// The notes of the slide at `index` set as `pane` asks: the drawing kept, or a new one.
+    /// Drops every drawing when the pane is set otherwise than `pane`, or `deck`'s notes master
+    /// is not the one the drawings were made under; the pane calls it before it draws.
+    pub fn follow(&mut self, deck: &Deck, pane: &NotesPaneOptions) {
+        if self.pane.as_ref() != Some(pane) || self.master != deck.notes_master {
+            self.pages.invalidate(&PartChanges::everything());
+            self.pane = Some(pane.clone());
+            self.master.clone_from(&deck.notes_master);
+        }
+    }
+
+    /// The notes of the slide at `index` set as `pane` asks: the drawing kept, or a new one
+    /// drawn with `options`.
     ///
     /// # Errors
     ///
@@ -86,50 +197,24 @@ impl NotesCache {
         index: usize,
         pane: &NotesPaneOptions,
         options: &RenderOptions<'_>,
-    ) -> Result<&DrawnNotes, CanvasError> {
+    ) -> Result<DrawnNotes, CanvasError> {
+        self.follow(deck, pane);
         let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
-        self.clock += 1;
-        let fresh = self
-            .drawn
-            .get(&slide.key)
-            .is_some_and(|k| k.index == index && k.pane == *pane);
-        if !fresh {
-            let rendered =
-                render_notes_pane(deck, index, pane, options).map_err(CanvasError::Render)?;
-            self.work += 1;
-            let has_text = slide
-                .notes
-                .as_ref()
-                .and_then(|n| notes_text(&n.notes))
-                .is_some_and(|t| !t.trim().is_empty());
-            let drawn = DrawnNotes {
-                key: slide.key.clone(),
-                rendered,
-                has_text,
-            };
-            self.drawn.insert(
-                slide.key.clone(),
-                Kept {
-                    index,
-                    pane: pane.clone(),
-                    drawn,
-                    used: self.clock,
-                },
-            );
-            self.release();
-        }
-        let clock = self.clock;
-        let kept = self
-            .drawn
-            .get_mut(&slide.key)
-            .ok_or(CanvasError::NoPage(index))?;
-        kept.used = clock;
-        Ok(&kept.drawn)
+        let drawn = self.pages.drawn_by(
+            &NotesPaneDrawer::new(deck, options, pane),
+            index,
+            drawn_for(options),
+        )?;
+        let has_text = slide
+            .notes
+            .as_ref()
+            .and_then(|n| notes_text(&n.notes))
+            .is_some_and(|t| !t.trim().is_empty());
+        Ok(DrawnNotes { drawn, has_text })
     }
 
     /// The notes of the slide at `index` rasterised at `scale` pixels a px and uploaded to
-    /// `ctx`, with their size in pixels; the picture kept when the slide, the width and the
-    /// scale are the same.
+    /// `ctx`, with their size in pixels: the picture cache's picture of them.
     ///
     /// # Errors
     ///
@@ -143,90 +228,37 @@ impl NotesCache {
         options: &RenderOptions<'_>,
         scale: f64,
     ) -> Result<(TextureId, [usize; 2]), CanvasError> {
-        let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
-        // The screen takes no texture with a side past its limit: past it the notes are drawn at
-        // the largest scale it takes and shown stretched.
-        let side = ctx.input(|i| i.max_texture_side) as f64;
-        let (w, h) = self.drawn(deck, index, pane, options)?.size();
-        let scale = scale.min(side / w.max(h).max(1.0));
-        let (width, scale_bits) = (pane.width.to_bits(), scale.to_bits());
-        if let Some(p) = &self.picture
-            && p.key == slide.key
-            && p.width == width
-            && p.scale == scale_bits
-            && p.pane == *pane
-            && self
-                .drawn
-                .get(&slide.key)
-                .is_some_and(|k| k.index == index && k.pane == *pane)
-        {
-            return Ok((p.texture.id(), p.size));
-        }
-        let drawn = self.drawn(deck, index, pane, options)?;
-        let raster = typecore_raster::render_cached(
-            &drawn.rendered.list,
-            drawn.rendered.faces.as_slice(),
+        self.follow(deck, pane);
+        self.pages.picture_by(
+            ctx,
+            &NotesPaneDrawer::new(deck, options, pane),
+            index,
+            drawn_for(options),
             scale,
-            None,
         )
-        .map_err(CanvasError::Raster)?;
-        let size = [raster.width() as usize, raster.height() as usize];
-        let image = ColorImage::from_rgba_premultiplied(size, raster.premultiplied());
-        let name = format!("notes {} {}x{}", slide.key, size[0], size[1]);
-        let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
-        let id = texture.id();
-        self.picture = Some(Picture {
-            key: slide.key.clone(),
-            width,
-            scale: scale_bits,
-            pane: pane.clone(),
-            texture,
-            size,
-        });
-        Ok((id, size))
-    }
-
-    /// Drops the notes of the slides `changes` names, or of every slide.
-    pub fn invalidate(&mut self, changes: &PartChanges) {
-        if changes.all {
-            self.drawn.clear();
-            self.picture = None;
-            return;
-        }
-        self.drawn.retain(|key, _| !changes.contains(SLIDE, key));
-        if self
-            .picture
-            .as_ref()
-            .is_some_and(|p| changes.contains(SLIDE, &p.key))
-        {
-            self.picture = None;
-        }
     }
 
     /// How many notes drawings the cache made since it was created.
     #[must_use]
     pub fn work(&self) -> u64 {
-        self.work
+        self.pages.work().drawn
     }
+}
 
-    /// How many notes drawings the cache keeps.
-    #[must_use]
-    pub fn drawn_count(&self) -> usize {
-        self.drawn.len()
+impl PageStore for NotesCache {
+    type Drawing = DrawnSlide;
+}
+
+impl Deref for NotesCache {
+    type Target = PageCache<DrawnSlide>;
+
+    fn deref(&self) -> &PageCache<DrawnSlide> {
+        &self.pages
     }
+}
 
-    /// Releases the drawings used longest ago past [`NOTES_LIMIT`].
-    fn release(&mut self) {
-        while self.drawn.len() > NOTES_LIMIT {
-            let Some(oldest) = self
-                .drawn
-                .iter()
-                .min_by_key(|(_, k)| k.used)
-                .map(|(key, _)| key.clone())
-            else {
-                break;
-            };
-            self.drawn.remove(&oldest);
-        }
+impl DerefMut for NotesCache {
+    fn deref_mut(&mut self) -> &mut PageCache<DrawnSlide> {
+        &mut self.pages
     }
 }

@@ -105,10 +105,10 @@ fn harness_built(
         .build_ui_state(
             move |ui, s: &mut State| {
                 let deck = &DeckModel::of(s.session.built().unwrap()).deck;
-                // Edit mode draws through the chain's memo, as an editing host does.
-                let options = match s.mode {
-                    Mode::Edit => s.fonts.edit_options(),
-                    _ => s.fonts.options(),
+                // A mode that edits words draws through the chain's memo, as an editing host does.
+                let options = match s.mode.edits() {
+                    true => s.fonts.edit_options(),
+                    false => s.fonts.options(),
                 };
                 let out = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(s.mode)

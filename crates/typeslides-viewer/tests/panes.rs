@@ -146,7 +146,7 @@ fn an_edit_searches_again_only_its_slide_and_k_edits_keep_the_hits_flat() {
     assert_eq!(v.hits().0.len(), 2);
     v.next_hit(true);
     let current = v.hits().1;
-    let notes_before = v.canvas().notes.work();
+    let notes_before = v.canvas().notes.cache().work();
     let words = ["Costs fell.", "Costs held."];
     for k in 0..6 {
         at += DRAIN_INTERVAL * 2;
@@ -162,7 +162,7 @@ fn an_edit_searches_again_only_its_slide_and_k_edits_keep_the_hits_flat() {
         assert_eq!(v.hits().1, current, "edit {k}: the current hit stays");
         assert_eq!(v.slide(), 1, "edit {k}: the slide shown stays");
     }
-    let notes = v.canvas().notes.work() - notes_before;
+    let notes = v.canvas().notes.cache().work() - notes_before;
     assert_eq!(
         notes, 6,
         "one edit draws again the notes of the slide it changed only"
