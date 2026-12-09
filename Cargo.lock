@@ -1428,7 +1428,7 @@ checksum = "9eb1aa714776b75c7e67e1da744b81a129b3ff919c8712b5e1b32252c1f07cc7"
 [[package]]
 name = "emf-core"
 version = "0.1.1"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "embedded-io 0.7.1",
  "snafu",
@@ -2929,7 +2929,7 @@ dependencies = [
 [[package]]
 name = "kurbo"
 version = "0.13.1"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "arrayvec",
  "euclid",
@@ -5754,7 +5754,7 @@ dependencies = [
 [[package]]
 name = "ttf-parser"
 version = "0.25.1"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "core_maths",
  "libm",
@@ -5772,7 +5772,7 @@ dependencies = [
 [[package]]
 name = "typecore-about-build"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "serde",
  "serde_json",
@@ -5781,7 +5781,7 @@ dependencies = [
 [[package]]
 name = "typecore-app"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "dirs",
  "egui",
@@ -5796,16 +5796,16 @@ dependencies = [
  "typecore-apphost",
  "typecore-canvas",
  "typecore-commands",
- "typecore-doc",
- "typecore-font",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
- "typecore-model",
- "typecore-package",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-panels",
- "typecore-registry",
- "typecore-render",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-session",
  "ureq",
  "url",
@@ -5818,7 +5818,7 @@ dependencies = [
 [[package]]
 name = "typecore-apphost"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "dirs",
  "flexi_logger",
@@ -5842,28 +5842,40 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "typecore-registry",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-author"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "oxc",
+ "schemars",
+ "serde",
+ "serde_json",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
 name = "typecore-canvas"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "egui",
  "libm",
  "log",
  "typecore-compose",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
- "typecore-layout",
- "typecore-model",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-raster",
- "typecore-registry",
- "typecore-render",
- "typecore-text",
- "typecore-units",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -5875,9 +5887,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "typecore-color"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "typecore-commands"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "egui",
  "typecore-l10n",
@@ -5886,10 +5906,10 @@ dependencies = [
 [[package]]
 name = "typecore-compose"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "egui",
- "typecore-font",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -5902,14 +5922,28 @@ dependencies = [
  "flate2",
  "quick-xml 0.42.0",
  "serde_json",
- "typecore-ooxml",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "zip",
+]
+
+[[package]]
+name = "typecore-data"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "csv",
+ "encoding_rs",
+ "flate2",
+ "quick-xml 0.42.0",
+ "serde_json",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "zip",
 ]
 
 [[package]]
 name = "typecore-desktop"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -5923,7 +5957,7 @@ dependencies = [
  "typecore-app",
  "typecore-apphost",
  "typecore-commands",
- "typecore-font",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "windows",
 ]
@@ -5938,15 +5972,36 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "typecore-author",
- "typecore-data",
- "typecore-font",
- "typecore-model",
- "typecore-package",
- "typecore-registry",
- "typecore-script",
- "typecore-text",
- "typecore-units",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-data 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-script 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-doc"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "nix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-data 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-script 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -5956,21 +6011,32 @@ source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e15068
 dependencies = [
  "kurbo",
  "libm",
- "typecore-color",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-draw"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "kurbo",
+ "libm",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
 name = "typecore-embed"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "eframe",
  "egui",
  "js-sys",
  "typecore-app",
  "typecore-commands",
- "typecore-font",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -5985,6 +6051,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "typecore-emf"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "emf-core",
+]
+
+[[package]]
 name = "typecore-font"
 version = "0.1.0-preview.10"
 source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
@@ -5993,7 +6067,23 @@ dependencies = [
  "self_cell",
  "sha2",
  "ttf-parser",
- "typecore-units",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "unicode-bidi",
+ "unicode-normalization",
+ "unicode-segmentation",
+ "wuff",
+]
+
+[[package]]
+name = "typecore-font"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "rustybuzz",
+ "self_cell",
+ "sha2",
+ "ttf-parser",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "unicode-bidi",
  "unicode-normalization",
  "unicode-segmentation",
@@ -6004,6 +6094,17 @@ dependencies = [
 name = "typecore-formulary"
 version = "0.3.0"
 source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+dependencies = [
+ "harfrust 0.14.0",
+ "read-fonts 0.45.1",
+ "roxmltree",
+ "skrifa 0.48.0",
+]
+
+[[package]]
+name = "typecore-formulary"
+version = "0.3.0"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "harfrust 0.14.0",
  "read-fonts 0.45.1",
@@ -6023,8 +6124,26 @@ dependencies = [
  "png",
  "roxmltree",
  "tiff",
- "typecore-color",
- "typecore-draw",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "usvg",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "typecore-image"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "gif",
+ "image",
+ "libm",
+ "openreadout-jpegxr",
+ "png",
+ "roxmltree",
+ "tiff",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "usvg",
  "zune-jpeg",
 ]
@@ -6032,7 +6151,7 @@ dependencies = [
 [[package]]
 name = "typecore-l10n"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "egui",
  "fixed_decimal",
@@ -6050,7 +6169,7 @@ dependencies = [
 [[package]]
 name = "typecore-l10n-build"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "fluent-syntax",
 ]
@@ -6065,12 +6184,31 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "typecore-author",
- "typecore-data",
- "typecore-doc",
- "typecore-font",
- "typecore-model",
- "typecore-registry",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-data 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "zip",
+]
+
+[[package]]
+name = "typecore-lang"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "erased-serde",
+ "roxmltree",
+ "schemars",
+ "serde",
+ "serde_json",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-data 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "zip",
 ]
 
@@ -6081,22 +6219,35 @@ source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e15068
 dependencies = [
  "libm",
  "taffy",
- "typecore-model",
- "typecore-ooxml",
- "typecore-text",
- "typecore-units",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-layout"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "libm",
+ "taffy",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
 name = "typecore-look"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "egui",
  "fearless_simd 0.7.0",
  "typecore-apphost",
  "typecore-compose",
- "typecore-font",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-l10n-build",
  "usvg",
@@ -6114,9 +6265,25 @@ dependencies = [
  "roxmltree",
  "thiserror 2.0.21",
  "ttf-parser",
- "typecore-formulary",
- "typecore-ooxml",
- "typecore-units",
+ "typecore-formulary 0.3.0 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-math"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "pulldown-latex",
+ "quick-xml 0.42.0",
+ "regex",
+ "roxmltree",
+ "thiserror 2.0.21",
+ "ttf-parser",
+ "typecore-formulary 0.3.0 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -6130,10 +6297,27 @@ dependencies = [
  "linesweeper",
  "quick-xml 0.42.0",
  "regex",
- "typecore-color",
- "typecore-ooxml",
- "typecore-ooxml-derive",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml-derive 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-model"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "blake3",
+ "kurbo",
+ "libm",
+ "linesweeper",
+ "quick-xml 0.42.0",
+ "regex",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml-derive 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -6145,9 +6329,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "typecore-ooxml"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "quick-xml 0.42.0",
+]
+
+[[package]]
 name = "typecore-ooxml-derive"
 version = "0.1.0-preview.10"
 source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
+name = "typecore-ooxml-derive"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6168,31 +6370,50 @@ dependencies = [
  "quick-xml 0.42.0",
  "sha1",
  "sha2",
- "typecore-model",
- "typecore-ooxml",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "zip",
+]
+
+[[package]]
+name = "typecore-package"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "aes",
+ "base64",
+ "blake3",
+ "cfb",
+ "flate2",
+ "hmac",
+ "quick-xml 0.42.0",
+ "sha1",
+ "sha2",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "zip",
 ]
 
 [[package]]
 name = "typecore-panels"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "egui",
  "jiff",
  "libc",
  "rustix 1.1.5",
  "typecore-canvas",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
- "typecore-model",
- "typecore-package",
- "typecore-registry",
- "typecore-render",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-session",
  "url",
  "web-time",
@@ -6201,36 +6422,36 @@ dependencies = [
 [[package]]
 name = "typecore-pdf"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "libm",
  "miniz_oxide 0.9.1",
  "pdf-writer",
  "subsetter",
  "ttf-parser",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-raster",
- "typecore-text",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
 name = "typecore-raster"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "blake3",
  "fearless_simd 0.7.0",
  "libm",
  "png",
  "sha2",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-text",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "vello_cpu 0.3.0",
 ]
 
@@ -6243,12 +6464,29 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "typecore-color",
- "typecore-image",
- "typecore-layout",
- "typecore-model",
- "typecore-ooxml",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-registry"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "quick-xml 0.42.0",
+ "schemars",
+ "serde",
+ "serde_json",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -6260,16 +6498,37 @@ dependencies = [
  "gltf",
  "libm",
  "roxmltree",
- "typecore-color",
- "typecore-draw",
- "typecore-emf",
- "typecore-font",
- "typecore-image",
- "typecore-math",
- "typecore-model",
- "typecore-ooxml",
- "typecore-text",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-emf 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-math 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-render"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "base64",
+ "gltf",
+ "libm",
+ "roxmltree",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-emf 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-math 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
@@ -6278,14 +6537,24 @@ version = "0.1.0-preview.10"
 source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
 dependencies = [
  "rquickjs",
- "typecore-author",
- "typecore-registry",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+]
+
+[[package]]
+name = "typecore-script"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "rquickjs",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
 ]
 
 [[package]]
 name = "typecore-session"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "js-sys",
  "libc",
@@ -6293,14 +6562,14 @@ dependencies = [
  "notify",
  "sha2",
  "typecore-apphost",
- "typecore-doc",
- "typecore-font",
- "typecore-image",
- "typecore-lang",
- "typecore-model",
- "typecore-package",
- "typecore-registry",
- "typecore-script",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-lang 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-script 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -6316,13 +6585,34 @@ dependencies = [
  "libm",
  "sha2",
  "ttf-parser",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-math",
- "typecore-model",
- "typecore-ooxml",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-math 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "unicode-normalization",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "typecore-text"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+dependencies = [
+ "icu_provider_blob",
+ "icu_segmenter",
+ "libm",
+ "sha2",
+ "ttf-parser",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-math 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "unicode-normalization",
  "unicode-segmentation",
 ]
@@ -6333,15 +6623,20 @@ version = "0.1.0-preview.10"
 source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
 
 [[package]]
+name = "typecore-units"
+version = "0.1.0-preview.10"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
+
+[[package]]
 name = "typecore-web"
 version = "0.1.0-preview.10"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "eframe",
  "js-sys",
  "typecore-apphost",
  "typecore-commands",
- "typecore-doc",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -6375,8 +6670,8 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "typecore-author",
- "typecore-registry",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-registry",
 ]
 
@@ -6390,20 +6685,20 @@ dependencies = [
  "libm",
  "sysinfo",
  "typecore-canvas",
- "typecore-color",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-compose",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-layout",
- "typecore-model",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-raster",
- "typecore-registry",
- "typecore-render",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-session",
- "typecore-text",
- "typecore-units",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typeslides-doc",
  "typeslides-model",
  "typeslides-playback",
@@ -6427,20 +6722,20 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "typecore-author",
- "typecore-color",
- "typecore-data",
- "typecore-doc",
- "typecore-font",
- "typecore-layout",
- "typecore-math",
- "typecore-model",
- "typecore-ooxml",
- "typecore-package",
- "typecore-registry",
- "typecore-script",
- "typecore-text",
- "typecore-units",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-data 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-math 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-script 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-author",
  "typeslides-model",
  "typeslides-pptx",
@@ -6459,7 +6754,7 @@ dependencies = [
  "typecore-app",
  "typecore-commands",
  "typecore-embed",
- "typecore-font",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typeslides-viewer",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -6475,17 +6770,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "typecore-author",
- "typecore-color",
- "typecore-data",
- "typecore-doc",
- "typecore-font",
- "typecore-lang",
- "typecore-layout",
- "typecore-model",
- "typecore-ooxml",
- "typecore-registry",
- "typecore-units",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-data 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-lang 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-author",
  "typeslides-doc",
  "typeslides-model",
@@ -6499,10 +6794,10 @@ version = "0.1.0-preview.17"
 source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7393c6476fb77b51dcd0ec6d542671f6b99e793e#7393c6476fb77b51dcd0ec6d542671f6b99e793e"
 dependencies = [
  "quick-xml 0.42.0",
- "typecore-color",
- "typecore-model",
- "typecore-ooxml",
- "typecore-ooxml-derive",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml-derive 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
 ]
 
 [[package]]
@@ -6518,20 +6813,20 @@ dependencies = [
  "serde",
  "serde_json",
  "typecore-canvas",
- "typecore-color",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
- "typecore-model",
- "typecore-package",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-panels",
- "typecore-registry",
- "typecore-render",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-session",
- "typecore-text",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typeslides-canvas",
  "typeslides-doc",
  "typeslides-model",
@@ -6551,14 +6846,14 @@ version = "0.1.0-preview.17"
 source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7393c6476fb77b51dcd0ec6d542671f6b99e793e#7393c6476fb77b51dcd0ec6d542671f6b99e793e"
 dependencies = [
  "libm",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-model",
- "typecore-ooxml",
- "typecore-render",
- "typecore-text",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-model",
  "typeslides-render",
  "typeslides-text",
@@ -6579,11 +6874,11 @@ dependencies = [
  "quick-xml 0.42.0",
  "sha1",
  "sha2",
- "typecore-color",
- "typecore-model",
- "typecore-ooxml",
- "typecore-package",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-model",
  "zip",
 ]
@@ -6599,13 +6894,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "typecore-color",
- "typecore-image",
- "typecore-layout",
- "typecore-model",
- "typecore-ooxml",
- "typecore-registry",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-layout 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-model",
 ]
 
@@ -6615,16 +6910,16 @@ version = "0.1.0-preview.17"
 source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7393c6476fb77b51dcd0ec6d542671f6b99e793e#7393c6476fb77b51dcd0ec6d542671f6b99e793e"
 dependencies = [
  "libm",
- "typecore-color",
- "typecore-draw",
- "typecore-font",
- "typecore-image",
- "typecore-model",
- "typecore-ooxml",
- "typecore-registry",
- "typecore-render",
- "typecore-text",
- "typecore-units",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-ooxml 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-model",
  "typeslides-registry",
  "typeslides-text",
@@ -6635,8 +6930,8 @@ name = "typeslides-script"
 version = "0.1.0-preview.17"
 source = "git+https://github.com/typeoffice-dev/typeslides-builder?rev=7393c6476fb77b51dcd0ec6d542671f6b99e793e#7393c6476fb77b51dcd0ec6d542671f6b99e793e"
 dependencies = [
- "typecore-registry",
- "typecore-script",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-script 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-author",
  "typeslides-registry",
 ]
@@ -6652,15 +6947,15 @@ dependencies = [
  "notify",
  "sha2",
  "typecore-apphost",
- "typecore-author",
- "typecore-doc",
- "typecore-font",
- "typecore-image",
- "typecore-lang",
- "typecore-model",
- "typecore-package",
- "typecore-registry",
- "typecore-script",
+ "typecore-author 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-image 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-lang 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-script 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-session",
  "typeslides-author",
  "typeslides-doc",
@@ -6685,11 +6980,11 @@ dependencies = [
  "libm",
  "sha2",
  "ttf-parser",
- "typecore-draw",
- "typecore-font",
- "typecore-model",
- "typecore-text",
- "typecore-units",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-text 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
+ "typecore-units 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25)",
  "typeslides-model",
  "unicode-normalization",
  "unicode-segmentation",
@@ -6720,20 +7015,20 @@ dependencies = [
  "typecore-app",
  "typecore-apphost",
  "typecore-canvas",
- "typecore-color",
+ "typecore-color 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-commands",
- "typecore-doc",
- "typecore-draw",
- "typecore-font",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-draw 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-l10n-build",
  "typecore-look",
- "typecore-model",
- "typecore-package",
+ "typecore-model 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-package 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-panels",
  "typecore-pdf",
- "typecore-registry",
- "typecore-render",
+ "typecore-registry 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-render 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-session",
  "typeslides-author",
  "typeslides-canvas",
@@ -6778,7 +7073,7 @@ dependencies = [
  "typecore-apphost",
  "typecore-commands",
  "typecore-desktop",
- "typecore-font",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-look",
  "typeslides-session",
@@ -6798,8 +7093,8 @@ dependencies = [
  "typecore-app",
  "typecore-apphost",
  "typecore-commands",
- "typecore-doc",
- "typecore-font",
+ "typecore-doc 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
+ "typecore-font 0.1.0-preview.10 (git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8)",
  "typecore-l10n",
  "typecore-look",
  "typecore-web",
@@ -7890,7 +8185,7 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/typeoffice-dev/typecore?rev=20ba20e6c81c1e1506891ed28bc6cc3a059c8a25#20ba20e6c81c1e1506891ed28bc6cc3a059c8a25"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=3040a6b762a59fa6c7c7b45a229b015e82c773c8#3040a6b762a59fa6c7c7b45a229b015e82c773c8"
 dependencies = [
  "ahash",
  "android-activity",
