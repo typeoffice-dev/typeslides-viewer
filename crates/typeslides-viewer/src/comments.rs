@@ -45,8 +45,11 @@ impl Viewer {
             CommentsAnswer::Previous => self.step_thread(false),
             CommentsAnswer::Next => self.step_thread(true),
             CommentsAnswer::Thread(i) => self.show_thread(i),
-            // `comments_pane` draws no writing rows: the viewer writes no comments.
-            CommentsAnswer::NewComment | CommentsAnswer::Post | CommentsAnswer::Cancel => {}
+            // `comments_pane` draws no writing or deleting rows: the viewer edits no comments.
+            CommentsAnswer::NewComment
+            | CommentsAnswer::Post
+            | CommentsAnswer::Cancel
+            | CommentsAnswer::DeleteThread(_) => {}
         }
     }
 
