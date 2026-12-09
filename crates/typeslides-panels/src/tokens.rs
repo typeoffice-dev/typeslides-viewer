@@ -507,7 +507,7 @@ pub mod timeline {
 /// The animation display: the order tags on the slide and the animation pane's rows (viewer.md
 /// 「치수」 창 · 애니메이션 표시).
 pub mod animations {
-    use egui::Color32;
+    use egui::{Color32, Shadow};
 
     /// A tag's height, its width for one digit and what each further digit adds, its number's
     /// size, its corner radius, the space between it and its shape's left edge, and the space
@@ -559,4 +559,18 @@ pub mod animations {
     pub const MARK_INK: Color32 = Color32::from_rgb(0x6B, 0x6B, 0x6B);
     pub const MARK_EDGE: Color32 = Color32::from_rgb(0xD0, 0xD0, 0xD0);
     pub const MARK_FILL: Color32 = Color32::from_rgb(0xF4, 0xF4, 0xF4);
+    /// The row a drag carries over the list: its inset from the list's left and right sides,
+    /// its corner radius, the space before its icon, its opacity and its shadow (mockup
+    /// `.ea-ghost`: left 40, right 10, corners 4, padding 8, opacity .7, shadow 0 2 6 at .18).
+    pub const GHOST_LEFT: f32 = 40.0;
+    pub const GHOST_RIGHT: f32 = 10.0;
+    pub const GHOST_RADIUS: u8 = 4;
+    pub const GHOST_PAD: f32 = 8.0;
+    pub const GHOST_OPACITY: f32 = 0.7;
+    pub const GHOST_SHADOW: Shadow = Shadow {
+        offset: [0, 2],
+        blur: 6,
+        spread: 0,
+        color: Color32::from_black_alpha(46),
+    };
 }

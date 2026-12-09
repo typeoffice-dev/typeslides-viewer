@@ -55,9 +55,9 @@ use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::{ResourceFile, Resources};
 
 pub use animation_parts::{
-    AnimationTag, EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectItem,
-    EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField, class_color,
-    class_icon, tag_places,
+    AnimationTag, EffectAddList, EffectChange, EffectDetail, EffectDragGhost, EffectEditNames,
+    EffectItem, EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField,
+    class_color, class_icon, tag_places,
 };
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use notes_view::NotesView;
