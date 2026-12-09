@@ -276,7 +276,7 @@ export async function quiet(web, quietMs = 4000, ms = 40000) {
 
 /// Playwright's name for a key of the command table.
 const KEYS = {
-  Num1: "1", Num2: "2", Num4: "4", Comma: ",", Slash: "/", Minus: "-", Plus: "=",
+  Num1: "1", Num2: "2", Num4: "4", Num5: "5", Comma: ",", Slash: "/", Minus: "-", Plus: "=",
   Enter: "Enter", Escape: "Escape", Space: " ", Backspace: "Backspace",
   ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", ArrowDown: "ArrowDown", ArrowUp: "ArrowUp",
   Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
