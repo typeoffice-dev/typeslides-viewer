@@ -45,6 +45,7 @@ fn pane(width: f64) -> NotesPaneOptions {
         inset: 8.0,
         font_size_pt: 12.0,
         font_family: None,
+        font_family_ea: None,
         colour: None,
     }
 }
