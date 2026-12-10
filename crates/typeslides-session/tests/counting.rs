@@ -97,7 +97,6 @@ fn the_fresh_slides_read_what_every_slide_compared_finds_at_every_step() {
         let files: Files = s
             .files()
             .paths()
-            .iter()
             .map(|p| (p.to_string(), s.files().read(p).unwrap().to_vec()))
             .collect();
         let step: Step = next_step(&files, &mut rng, true);

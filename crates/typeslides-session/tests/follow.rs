@@ -223,7 +223,7 @@ fn files_missing_with_their_folder_are_not_taken_from_the_deck() {
     let built = s.built().unwrap().clone();
     let files = s.files().len();
     std::fs::remove_dir_all(&root).unwrap();
-    let paths = s.files().paths().into_iter().map(str::to_string).collect();
+    let paths = s.files().paths().map(str::to_string).collect();
     assert!(!s.sync(&paths).unwrap(), "nothing taken");
     assert_eq!(s.files().len(), files);
     assert_eq!(s.built(), Some(&built));
