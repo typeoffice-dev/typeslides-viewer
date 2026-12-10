@@ -1136,9 +1136,9 @@ fn ink_kept_on_several_slides_is_one_step_and_each_slide_as_kept_alone() {
     let mut alone = Session::from_files(imported(), ENTRY, None);
     alone.set_slide_ink(0, &first).unwrap();
     alone.set_slide_ink(1, &second).unwrap();
-    let mut paths: Vec<&str> = s.files().paths();
+    let mut paths: Vec<&str> = s.files().paths().collect();
     paths.sort_unstable();
-    let mut alone_paths: Vec<&str> = alone.files().paths();
+    let mut alone_paths: Vec<&str> = alone.files().paths().collect();
     alone_paths.sort_unstable();
     assert_eq!(paths, alone_paths);
     for path in paths {
@@ -1179,9 +1179,9 @@ fn the_changes_of_a_keep_are_asked_for_without_making_them() {
 
     let mut kept = Session::from_files(imported(), ENTRY, None);
     kept.set_ink_of_slides(&slides).unwrap();
-    let mut paths: Vec<&str> = s.files().paths();
+    let mut paths: Vec<&str> = s.files().paths().collect();
     paths.sort_unstable();
-    let mut kept_paths: Vec<&str> = kept.files().paths();
+    let mut kept_paths: Vec<&str> = kept.files().paths().collect();
     kept_paths.sort_unstable();
     assert_eq!(paths, kept_paths);
     for path in paths {
@@ -1240,7 +1240,7 @@ fn a_slide_named_twice_takes_both_lists_of_edits() {
     let mut together = Session::from_files(imported(), ENTRY, None);
     let both: Vec<InkEdit> = first.iter().chain(&second).cloned().collect();
     together.set_ink_of_slides(&[(0, &both[..])]).unwrap();
-    let mut paths: Vec<&str> = twice.files().paths();
+    let mut paths: Vec<&str> = twice.files().paths().collect();
     paths.sort_unstable();
     for path in paths {
         assert_eq!(

@@ -46,7 +46,7 @@ fn a_second_writer_is_refused_with_the_holder_named() {
     let again = Session::open(&root, None).unwrap();
     assert!(again.problem().is_none());
     assert!(
-        !again.files().paths().iter().any(|k| k.starts_with('.')),
+        !again.files().paths().any(|k| k.starts_with('.')),
         "the lock file is not a file of the deck"
     );
 }
