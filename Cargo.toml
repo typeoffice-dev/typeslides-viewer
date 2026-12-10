@@ -55,15 +55,15 @@ typecore-text = { git = "https://github.com/typeoffice-dev/typecore", rev = "8f9
 typecore-units = { git = "https://github.com/typeoffice-dev/typecore", rev = "8f9eca1e09e7f5c2a33ba4909c653eab92ba4c2c" }
 typecore-web = { git = "https://github.com/typeoffice-dev/typecore", rev = "8f9eca1e09e7f5c2a33ba4909c653eab92ba4c2c" }
 # typeslides-builder, pinned to one commit, patched the same way.
-typeslides-model = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-doc = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-text = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-registry = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-render = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-pptx = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-playback = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-author = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
-typeslides-lang = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "1a97921ae1f826ae5884b6c05414234ab57c95c3" }
+typeslides-model = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-doc = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-text = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-registry = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-render = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-pptx = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-playback = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-author = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
+typeslides-lang = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "193da392fefdf6fcd1f839fe43860edda858fc31" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.38"
 eframe = "0.38"
