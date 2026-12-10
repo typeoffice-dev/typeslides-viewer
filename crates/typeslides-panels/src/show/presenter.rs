@@ -262,12 +262,25 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// slide show on another when two or more are connected (`start`, read once for the whole
     /// start) and 「발표자 보기 사용」 is on, else the slide show alone.
     pub fn start_show(&mut self, start: &ShowStart) {
+        let view = self.starting_view(start);
+        self.set_view(view, start);
+    }
+
+    /// Starts the custom show `id` from its first slide in the view a show starts in, ending
+    /// after its last slide (「재구성한 쇼」 › a show's row, 「쇼 시작」); a show running ends
+    /// first.
+    pub fn start_custom_show(&mut self, id: u32, start: &ShowStart) {
+        let view = self.starting_view(start);
+        self.show_in(view, start, Some(id));
+    }
+
+    /// The view a show starts in, as [`ShowCx::start_show`] says.
+    fn starting_view(&self, start: &ShowStart) -> View {
         let two = start.displays.len() >= 2;
-        let view = match two && self.prefs.presenter_view {
+        match two && self.prefs.presenter_view {
             true => View::Presenter,
             false => View::Show,
-        };
-        self.set_view(view, start);
+        }
     }
 
     /// What a show starting keeps for its screens: the displays `start` read, and the time of
