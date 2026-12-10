@@ -80,6 +80,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         if view == *self.view {
             return;
         }
+        self.show_in(view, start, None);
+    }
+
+    /// Shows the deck in `view`, a show playing the custom show `custom` from its first slide
+    /// when one is named, else from the slide shown; a show running ends first.
+    pub(crate) fn show_in(&mut self, view: View, start: &ShowStart, custom: Option<u32>) {
         if self.view.is_show() {
             self.end_show();
         }
@@ -88,9 +94,14 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let hidden_shown = self.prefs.show_hidden;
             let slide = *self.slide;
             let playback = self.deck().map(|deck| {
+                let playback = match custom {
+                    Some(id) => Playback::custom(deck, id, reduced, hidden_shown),
+                    None => Playback::new(deck, slide, reduced, hidden_shown),
+                };
+                let first = playback.slide().unwrap_or(slide);
                 (
-                    Playback::new(deck, slide, reduced, hidden_shown),
-                    starting_ink(deck, slide, self.prefs),
+                    playback,
+                    starting_ink(deck, first, self.prefs),
                     ShowSettings::of(deck).media_controls(),
                 )
             });

@@ -37,6 +37,8 @@ mod shown;
 mod sorter;
 mod start;
 mod status;
+#[cfg(test)]
+mod test_decks;
 pub mod tokens;
 pub mod unlocking;
 mod view;

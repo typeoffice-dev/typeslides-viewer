@@ -27,6 +27,7 @@ use typeslides_playback::{
     At, Fired, Input, MediaState, NextChange, PlayerCommand, PlayerId, Position, Route, ShowPlan,
     ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
 };
+use typeslides_render::CUSTOM_SHOW;
 
 use super::media::ShowMedia;
 use typecore_registry::part::PartChanges;
@@ -97,22 +98,50 @@ impl Playback {
     /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
     /// or its first; with the hidden slides played in their places when `hidden_shown`.
     pub fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool) -> Self {
+        Self::begun(deck, reduced, hidden_shown, |plan, _| {
+            let order = plan.order();
+            let first = order
+                .iter()
+                .copied()
+                .find(|&i| i >= start)
+                .or_else(|| order.first().copied());
+            match first {
+                Some(i) => plan.next(&Position::End, Input::Go(i)),
+                None => Position::End,
+            }
+        })
+    }
+
+    /// The show of `deck` playing its custom show `id` from its first slide and ending after its
+    /// last (「재구성한 쇼」 started from its menu or its window): the end screen for a show
+    /// without slides or an `id` the deck lacks, as PowerPoint 16.114 plays an empty show
+    /// (measured).
+    pub fn custom(deck: &Deck, id: u32, reduced: bool, hidden_shown: bool) -> Self {
+        Self::begun(deck, reduced, hidden_shown, |plan, route| {
+            let jump = Jump::Product {
+                kind: CUSTOM_SHOW,
+                id,
+                back: false,
+            };
+            plan.next_routed(&Position::End, route, Input::Jump(jump))
+        })
+    }
+
+    /// A show of `deck` standing where `first` puts it on the plan and a new route.
+    fn begun(
+        deck: &Deck,
+        reduced: bool,
+        hidden_shown: bool,
+        first: impl FnOnce(&ShowPlan, &mut Route) -> Position,
+    ) -> Self {
         let mut plan = ShowPlan::new(deck);
         plan.set_hidden_shown(deck, hidden_shown);
-        let order = plan.order();
-        let first = order
-            .iter()
-            .copied()
-            .find(|&i| i >= start)
-            .or_else(|| order.first().copied());
-        let position = match first {
-            Some(i) => plan.next(&Position::End, Input::Go(i)),
-            None => Position::End,
-        };
+        let mut route = Route::new();
+        let position = first(&plan, &mut route);
         let mut playback = Playback {
             plan,
             position,
-            route: Route::new(),
+            route,
             triggers: Vec::new(),
             timelines: Timelines::new(),
             clock: None,
@@ -966,5 +995,53 @@ fn sooner(a: Option<u32>, b: Option<u32>) -> Option<u32> {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, None) => a,
         (None, b) => b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_decks::deck;
+
+    /// Four slides, `a` to `d`; show 0 plays `c` and `a`, show 1 nothing.
+    fn four() -> Deck {
+        deck(
+            r#"    <Slide layout="l" key="a" />
+    <Slide layout="l" key="b" />
+    <Slide layout="l" key="c" />
+    <Slide layout="l" key="d" />
+    <CustomShow name="C" slides={["c", "a"]} />
+    <CustomShow name="Empty" slides={[]} />"#,
+        )
+    }
+
+    /// The slides a show plays, clicking until it ends (at most 10 moves).
+    fn played(deck: &Deck, mut playback: Playback) -> Vec<Option<usize>> {
+        let mut out = vec![playback.slide()];
+        for _ in 0..10 {
+            if playback.slide().is_none() {
+                break;
+            }
+            playback.input(deck, Input::Click, None);
+            out.push(playback.slide());
+        }
+        out
+    }
+
+    #[test]
+    fn a_custom_show_plays_its_slides_from_its_first_then_ends() {
+        let d = four();
+        let show = Playback::custom(&d, 0, true, false);
+        assert_eq!(played(&d, show), [Some(2), Some(0), None]);
+        // The show of the deck is not changed by it.
+        let whole = Playback::new(&d, 0, true, false);
+        assert_eq!(whole.slide(), Some(0));
+    }
+
+    #[test]
+    fn an_empty_show_or_one_the_deck_lacks_stands_on_the_end() {
+        let d = four();
+        assert_eq!(Playback::custom(&d, 1, true, false).slide(), None);
+        assert_eq!(Playback::custom(&d, 7, true, false).slide(), None);
     }
 }
