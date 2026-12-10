@@ -2,7 +2,8 @@
 //! deck's slides ([`Canvas`], drawn by a [`SlideDrawer`] and kept in the [`SlideCache`]), the
 //! show's played slides ([`PlayedScene`], [`PlayedCache`]), the notes pane's notes on the shared
 //! canvas ([`NotesCanvas`] over the [`NotesCache`]), the notes page view's pages on the shared canvas ([`NotesPageCanvas`] over
-//! the [`NotesPageCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the slide's
+//! the [`NotesPageCache`]), the slide master view's pages on the shared canvas ([`MasterPageCanvas`]
+//! over the [`MasterPageCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the slide's
 //! reading order and layout, and the state a presentation keeps beside the canvas's own
 //! ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
 //! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every other
@@ -28,6 +29,7 @@ use typecore_canvas::canvas;
 mod fonts;
 mod layer_pixels;
 mod layouts;
+mod master_page;
 mod notes;
 mod notes_page;
 mod played;
@@ -38,9 +40,13 @@ mod slide_layout;
 mod slide_reading;
 mod slide_state;
 mod slide_surface;
+mod template_parts;
 
 pub use fonts::DeckFonts;
 pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
+pub use master_page::{
+    MasterListWork, MasterPageCache, MasterPageCanvas, MasterPageDrawer, MasterPageState,
+};
 pub use notes::{DrawnNotes, NotesCache, NotesCanvas, NotesPaneDrawer, NotesState};
 pub use notes_page::{NotesPageCache, NotesPageCanvas, NotesPageDrawer, NotesPageState};
 pub use played::{

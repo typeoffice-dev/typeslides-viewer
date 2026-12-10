@@ -456,17 +456,30 @@ pub(crate) fn drawn_page<'a>(
     render: impl FnOnce(&'a Deck, usize, &RenderOptions<'a>) -> Result<Rendered, RenderError>,
 ) -> Result<DrawnSlide, CanvasError> {
     let slide = deck.slides.get(index).ok_or(CanvasError::NoPage(index))?;
+    drawn_as(slide.key.clone(), index, options, |options| {
+        render(deck, index, options)
+    })
+}
+
+/// The page keyed `key`, the one at `index` of what its canvas shows, that `render` draws with
+/// `options` and the character boxes of its words, with the answers read off it.
+pub(crate) fn drawn_as<'a>(
+    key: String,
+    index: usize,
+    options: &RenderOptions<'a>,
+    render: impl FnOnce(&RenderOptions<'a>) -> Result<Rendered, RenderError>,
+) -> Result<DrawnSlide, CanvasError> {
     let options = RenderOptions {
         text_geometry: true,
         ..*options
     };
-    let (rendered, fonts) = DrawingFonts::recording(|| render(deck, index, &options));
+    let (rendered, fonts) = DrawingFonts::recording(|| render(&options));
     let rendered = rendered.map_err(CanvasError::Render)?;
     let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
         .map_err(|e| CanvasError::MissingFace(e.0))?;
     let bodies = bodies_of(&rendered, options.edit_geometry);
     Ok(DrawnSlide {
-        key: slide.key.clone(),
+        key,
         index,
         edit: options.edit_geometry,
         ranges: options.text_ranges,

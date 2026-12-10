@@ -8,6 +8,7 @@ use egui::{
     Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Theme, Ui, pos2, vec2,
 };
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use typecore_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Look;
@@ -184,4 +185,48 @@ fn a_hidden_slide_in_the_list_has_the_eye_mark_at_its_lower_right() {
         channel_gap(plain, marked) > 20,
         "the plate stands where the plain hidden preview shows {plain:?}, the marked one {marked:?}"
     );
+}
+
+/// A row that is not a slide: a tile is called by the name it is given in place of its number,
+/// stands with its number in the column asked for, or with no number takes its preview's
+/// space alone.
+#[test]
+fn a_tile_takes_a_name_a_column_of_its_own_and_no_number() {
+    let place = NumberPlace::BesideIn {
+        column: 20.0,
+        gap: 11.0,
+    };
+    assert_eq!(SlideTile::outer_size(SIZE, place), vec2(180.0, 90.0));
+    assert_eq!(SlideTile::outer_size(SIZE, NumberPlace::Unnumbered), SIZE);
+    let at = Rect::from_min_size(pos2(40.0, 30.0), SIZE);
+    assert_eq!(
+        SlideTile::picture_in(at, SIZE, place).min,
+        pos2(60.0, 30.0),
+        "the preview stands right of its column"
+    );
+    assert_eq!(SlideTile::picture_in(at, SIZE, NumberPlace::Unnumbered), at);
+    let mut h = Harness::builder()
+        .with_size(vec2(480.0, 240.0))
+        .build_ui(|ui: &mut Ui| {
+            let l10n = Localizer::new(Language::Korean, &test_resources());
+            ui.add(
+                SlideTile::new(None, SIZE, l10n.number(1.0, Some(0)))
+                    .number_place(place)
+                    .named(l10n.number(7.0, Some(0)))
+                    .chosen(true),
+            );
+            ui.add(
+                SlideTile::new(None, SIZE, l10n.number(2.0, Some(0)))
+                    .number_place(NumberPlace::Unnumbered),
+            );
+        });
+    h.run();
+    let named = h.get_by_label("7");
+    assert_eq!(named.rect().width(), 180.0);
+    assert!(
+        h.query_by_label("1").is_none(),
+        "the name stands for the number"
+    );
+    let plain = h.get_by_label("2");
+    assert_eq!(plain.rect().size(), SIZE);
 }

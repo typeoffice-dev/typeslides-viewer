@@ -15,6 +15,8 @@ pub enum SlideError {
     Playback(PlaybackError),
     /// The deck has no slide layout at this index of the master at this index.
     NoLayout(usize, usize),
+    /// The deck has no slide master at this index.
+    NoMaster(usize),
 }
 
 impl fmt::Display for SlideError {
@@ -29,6 +31,7 @@ impl fmt::Display for SlideError {
                     m + 1
                 )
             }
+            SlideError::NoMaster(m) => write!(f, "the deck has no slide master {}", m + 1),
         }
     }
 }
