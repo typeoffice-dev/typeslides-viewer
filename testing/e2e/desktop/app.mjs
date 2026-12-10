@@ -368,6 +368,16 @@ export class App {
     await this.checkFocus(step ?? `key ${mods.join("+")}${mods.length ? "+" : ""}${code}`);
   }
 
+  /// Holds the key `code` down for `ms`, posted to the session as a keyboard's keys are (the
+  /// system offers the accents of a held letter only then): the app receives the key and the
+  /// repeats of a held key. The driver checks that the app is in front before every event.
+  async hold(code, ms, mods = [], step) {
+    await this.ensureFront(step ?? `hold ${code}`);
+    const r = await this.driver.ask({ op: "hold", code, ms, mods });
+    if (!r.ok) throw new StepError(`${step ?? `hold ${code}`}: ${r.error ?? "not posted"}`);
+    await this.checkFocus(step ?? `hold ${code} for ${ms} ms`);
+  }
+
   /// Posts the key `code` with `mods` to the process `pid`: a window the app shows that another
   /// process draws, as the system's file panel on macOS 26.
   async keyTo(pid, code, mods = [], step) {

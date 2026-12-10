@@ -29,6 +29,10 @@
 //   key    code [mods] [pid]  a key down and up posted to the app (mods: cmd shift alt ctrl), or
 //                             to the process `pid` names: the system's file panel draws in a
 //                             process of its own (macOS 26), which the app's keys do not reach
+//   hold   code ms [mods]     a key held for `ms`, posted to the session as a keyboard's keys
+//                             are: its key down, then the key downs a held key repeats as
+//                             (marked as repeats, after the system's repeat delay and at its
+//                             repeat interval), then its key up
 //   path   points             a left-button drag through the screen points [[x, y], ...]
 //   drag   x y x2 y2 [steps] [mods]  a left-button drag from (x, y) to (x2, y2), the modifier keys
 //                             `mods` held from the press to the release (cmd shift alt ctrl)
@@ -501,6 +505,53 @@ func post(code: Int, mods: [String], to target: pid_t) -> Bool {
     return true
 }
 
+/// A key held for `ms`: the key down, the repeats a held key sends (each marked as a repeat,
+/// the first after the system's repeat delay, the rest at its repeat interval), then the key up.
+/// The events are posted to the session, as a keyboard's are: the system offers the accents of
+/// a held letter only for a key it saw held itself, and drops the repeats of one posted to a
+/// process (measured on macOS 26). The app under test is checked to be in front before every
+/// event; once it is not, nothing more is posted but the key's release.
+func hold(code: Int, ms: Int, mods: [String]) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
+    func event(down: Bool, repeated: Bool) -> CGEvent? {
+        guard let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down) else { return nil }
+        e.flags = flags
+        if repeated { e.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
+        return e
+    }
+    if dryRun {
+        dryLine("key \(code) held \(ms) ms", at: .zero)
+        return true
+    }
+    guard let down = event(down: true, repeated: false), let up = event(down: false, repeated: false) else { return false }
+    if let why = refusal(at: []) {
+        refused = why
+        return false
+    }
+    down.post(tap: .cghidEventTap)
+    let end = Date().addingTimeInterval(Double(ms) / 1000)
+    var next = Date().addingTimeInterval(NSEvent.keyRepeatDelay)
+    var repeats = 0
+    var lost: String?
+    while next < end {
+        Thread.sleep(until: next)
+        lost = refusal(at: [])
+        guard lost == nil, let again = event(down: true, repeated: true) else { break }
+        again.post(tap: .cghidEventTap)
+        repeats += 1
+        next = next.addingTimeInterval(NSEvent.keyRepeatInterval)
+    }
+    if lost == nil { Thread.sleep(until: end) }
+    up.post(tap: .cghidEventTap)
+    logEvent("key \(code) \(mods.joined(separator: "+")) held \(ms) ms, \(repeats) repeats", to: pid)
+    if let why = lost {
+        refused = why
+        return false
+    }
+    return true
+}
+
 /// Scroll events at a screen point. AppKit delivers a scroll only to the window under the
 /// session's pointer and drops one posted to the process, so this is the one request that moves
 /// the pointer: it warps it to the point, posts the events to the session and warps it back to
@@ -758,6 +809,9 @@ func act(_ req: [String: Any]) -> [String: Any] {
     case "key":
         let target = (req["pid"] as? Int).map { pid_t($0) } ?? pid
         let ok = post(code: req["code"] as? Int ?? -1, mods: req["mods"] as? [String] ?? [], to: target)
+        return ["ok": ok]
+    case "hold":
+        let ok = hold(code: req["code"] as? Int ?? -1, ms: req["ms"] as? Int ?? 0, mods: req["mods"] as? [String] ?? [])
         return ["ok": ok]
     case "scroll":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
