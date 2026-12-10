@@ -98,6 +98,8 @@ fn state_with(extra: usize) -> State {
         transform: None,
         overlay: Default::default(),
         marks: Vec::new(),
+        label: None,
+        keyboard_when_free: true,
     }
 }
 
@@ -1096,6 +1098,8 @@ fn a_composition_key_on_a_crowded_slide_draws_one_element_and_one_box() {
         transform: None,
         overlay: Default::default(),
         marks: Vec::new(),
+        label: None,
+        keyboard_when_free: true,
     });
     let first = NodeKey::new("long/0").unwrap();
     h.run();

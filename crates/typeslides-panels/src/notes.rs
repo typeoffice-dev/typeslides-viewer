@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use crate::tokens::window::NOTES_TEXT;
 use crate::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
-use egui::{Ui, vec2};
+use egui::{Id, Ui, vec2};
 use typecore_canvas::{Intent, Mode, Zoom};
 use typecore_color::{ResolvedColor, Rgb};
 use typecore_l10n::Language;
@@ -123,6 +123,9 @@ pub struct NotesAnswer {
     /// What the editable pane's canvas asks of the app: the replaces of the notes' words and
     /// the words edited ([`Intent::Replace`], [`Intent::Text`]); none while read only.
     pub intents: Vec<Intent>,
+    /// The editable pane's canvas, which holds the keyboard while the notes' words are typed
+    /// into; `None` while read only.
+    pub canvas: Option<Id>,
 }
 
 /// The notes pane at the bottom of `layout`'s body, when open and the deck has slides: as high
@@ -214,14 +217,22 @@ pub fn notes_body(
         state.highlights = marks;
         let prompt =
             (!has_text && state.edit.editing.is_none()).then(|| l10n.text(VIEWER_NOTES_PROMPT));
-        answer.intents = NotesView::typed(ui, name, points, prompt, |ui| {
+        // The pane is the keyboard's owner while it holds the words, the slide's canvas
+        // otherwise: only the owner asks for the input method while no widget is focused.
+        let owner = state.edit.editing.is_some();
+        let out = NotesView::typed(ui, points, prompt, |ui| {
+            // The canvas is the pane's node, so a press by assistive technology reaches the
+            // words as a click does.
             NotesCanvas::new(NotesPaneDrawer::new(&deck, &options, &pane), slide)
                 .mode(Mode::Words)
+                .label(name.as_str())
                 .zoom(Zoom::Scale(POINTS_PER_PX))
                 .without_zoom_keys()
+                .keyboard_when_free(owner)
                 .show(ui, state)
-                .intents
         });
+        answer.intents = out.intents;
+        answer.canvas = Some(out.response.id);
         return answer;
     }
     let notes = match has_text {

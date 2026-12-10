@@ -8,6 +8,7 @@ mod harness;
 
 use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use harness::{State, click, frame_of, harness_of, state_of};
 use typecore_canvas::{Editing, Intent, Mode};
 use typecore_draw::NodeKey;
@@ -241,4 +242,82 @@ fn a_composition_asks_for_nothing_until_its_commit_hands_one_replace() {
     };
     assert_eq!((key, *range, text.as_str()), (&empty(), at(0), "가"));
     assert!(steps.is_some(), "a composition's replace carries its steps");
+}
+
+/// The typing deck in words mode, named 「Notes」 to assistive technology, drawn once.
+fn named_words_mode() -> Harness<'static, State> {
+    let mut s = state_of("tests/typing", Mode::Words, 0, true);
+    s.label = Some("Notes");
+    let mut h = harness_of(s);
+    h.run();
+    h
+}
+
+#[test]
+fn an_accessibility_press_enters_the_first_body_at_its_end_and_takes_the_keyboard() {
+    let mut h = named_words_mode();
+    h.get_by_label("Notes").click_accesskit();
+    h.run();
+    assert_eq!(h.state().intents, [editing(bare())]);
+    assert!(h.state().canvas.edit.selected.is_empty());
+    assert!(nothing_framed(&h), "{:?}", h.state().overlay);
+    h.state_mut().intents.clear();
+    // The keys reach the words with no pointer press before them.
+    h.event(Event::Text("a".into()));
+    h.run();
+    assert_eq!(
+        h.state().intents,
+        [Intent::Replace {
+            key: bare(),
+            cell: None,
+            range: at(0),
+            text: "a".into(),
+            steps: None,
+        }]
+    );
+}
+
+#[test]
+fn an_accessibility_press_on_words_being_edited_keeps_their_caret() {
+    let mut h = named_words_mode();
+    let on_worded = middle(&h, &worded());
+    click(&mut h, on_worded, Modifiers::NONE);
+    let caret = h
+        .state()
+        .canvas
+        .edit
+        .editing
+        .as_ref()
+        .map(|w| w.selection());
+    h.state_mut().intents.clear();
+    h.get_by_label("Notes").click_accesskit();
+    h.run();
+    assert_eq!(h.state().intents, []);
+    assert_eq!(
+        h.state()
+            .canvas
+            .edit
+            .editing
+            .as_ref()
+            .map(|w| w.selection()),
+        caret
+    );
+}
+
+#[test]
+fn a_canvas_that_does_not_own_the_keyboard_asks_for_no_input_method_while_none_is_focused() {
+    let mut owner = words_mode();
+    owner.run();
+    assert!(owner.output().platform_output.ime.is_some());
+    let mut s = state_of("tests/typing", Mode::Words, 0, true);
+    s.keyboard_when_free = false;
+    let mut other = harness_of(s);
+    other.run();
+    other.run();
+    assert!(other.output().platform_output.ime.is_none());
+    // Once it holds the words it asks, owner or not.
+    let on_worded = middle(&other, &worded());
+    click(&mut other, on_worded, Modifiers::NONE);
+    other.run();
+    assert!(other.output().platform_output.ime.is_some());
 }

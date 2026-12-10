@@ -4,8 +4,8 @@
 use crate::tokens::window::NOTES_INSET;
 use crate::tokens::window::NOTES_TEXT;
 use egui::{
-    Align2, FontId, Frame, Label as EguiLabel, Margin, Rect, Response, RichText, Role, ScrollArea,
-    Sense, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    FontId, Frame, Label as EguiLabel, Margin, Rect, Response, RichText, Role, ScrollArea, Sense,
+    TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_canvas::Highlight;
 use typecore_l10n::ScreenText;
@@ -40,14 +40,14 @@ impl NotesView {
         }
     }
 
-    /// The notes typed into: `show` draws them (the canvas over them, in words mode) in a box
-    /// `size` points large at the top of the pane named `name`, scrolled when taller than the
-    /// pane; answers what `show` answers. `prompt`, for a slide without notes whose words are
-    /// not being edited, stands where the first letter goes, in the pane's text colour and
-    /// size (PowerPoint 16.114에서 측정).
+    /// The notes typed into: `show` draws them (the canvas over them, in words mode, which
+    /// names the pane to assistive technology) in a box `size` points large at the top of the
+    /// pane, scrolled when taller than the pane; answers what `show` answers. `prompt`, for a
+    /// slide without notes whose words are not being edited, stands where the first letter
+    /// goes, in the pane's text colour and size, wrapped inside the pane's insets
+    /// (PowerPoint 16.114에서 측정).
     pub fn typed<R>(
         ui: &mut Ui,
-        name: ScreenText,
         size: Vec2,
         prompt: Option<ScreenText>,
         show: impl FnOnce(&mut Ui) -> R,
@@ -61,19 +61,17 @@ impl NotesView {
             .min_scrolled_height(height)
             .show(ui, |ui| ui.allocate_ui(size, show));
         if let Some(prompt) = prompt {
-            let at = out.inner.response.rect.min + vec2(NOTES_INSET, NOTES_INSET);
-            ui.painter().text(
-                at,
-                Align2::LEFT_TOP,
-                prompt.as_str(),
+            let rect = out.inner.response.rect;
+            let ink = colors(ui).notes_ink;
+            let galley = ui.painter().layout(
+                prompt.as_str().to_owned(),
                 FontId::proportional(NOTES_TEXT),
-                colors(ui).notes_ink,
+                ink,
+                (rect.width() - 2.0 * NOTES_INSET).max(0.0),
             );
+            ui.painter()
+                .galley(rect.min + vec2(NOTES_INSET, NOTES_INSET), galley, ink);
         }
-        let name = name.as_str().to_owned();
-        out.inner
-            .response
-            .widget_info(move || WidgetInfo::labeled(Role::Document, true, name.clone()));
         out.inner.inner
     }
 

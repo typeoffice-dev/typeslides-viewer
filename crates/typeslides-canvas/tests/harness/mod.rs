@@ -34,6 +34,10 @@ pub struct State {
     pub overlay: Overlay,
     /// What the host paints in the canvas's place for marks, each frame.
     pub marks: Vec<Shape>,
+    /// The name the canvas publishes to assistive technology, if any.
+    pub label: Option<&'static str>,
+    /// Whether the canvas asks for the input method while no widget holds the keyboard.
+    pub keyboard_when_free: bool,
 }
 
 /// The canvas's test deck opened from its files, writable when `writable`.
@@ -65,6 +69,8 @@ pub fn state_of(folder: &str, mode: Mode, index: usize, writable: bool) -> State
         transform: None,
         overlay: Overlay::default(),
         marks: Vec::new(),
+        label: None,
+        keyboard_when_free: true,
     }
 }
 
@@ -110,9 +116,13 @@ fn harness_built(
                     true => s.fonts.edit_options(),
                     false => s.fonts.options(),
                 };
-                let out = Canvas::new(SlideDrawer::new(deck, &options), s.index)
+                let mut canvas = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(s.mode)
-                    .show(ui, &mut s.canvas);
+                    .keyboard_when_free(s.keyboard_when_free);
+                if let Some(label) = s.label {
+                    canvas = canvas.label(label);
+                }
+                let out = canvas.show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);
                 s.intents.extend(out.intents);
                 s.hovered = out.hovered;

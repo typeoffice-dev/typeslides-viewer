@@ -1,7 +1,8 @@
 //! The widget driven headless through egui_kittest: view mode reports the element under the
 //! pointer and hands back nothing; edit mode selects (presses, ⇧ presses, a rectangle, Tab,
 //! ⌘A), moves elements by a drag drawn as the moved pieces of the slide's picture, enters
-//! and leaves an element's words, and takes an element off the slide; both zoom by ⌘+, ⌘−
+//! and leaves an element's words, and takes an element off the slide; an accessibility press
+//! gives the edit area the keyboard and selects nothing; both zoom by ⌘+, ⌘−
 //! and ⌘0. No slide is drawn again during a drag or a selection, and a zoom step rasterises
 //! the kept drawing once more without drawing it.
 
@@ -14,6 +15,7 @@ mod harness;
 use egui::Rect as ScreenRect;
 use egui::{Key, Modifiers, Pos2, pos2, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use harness::{
     State, click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
 };
@@ -182,6 +184,28 @@ fn a_rectangle_drawn_around_an_element_selects_it() {
     h.run();
     assert_eq!(h.state().canvas.edit.selected, [key]);
     assert_eq!(h.state().canvas.cache().work(), start);
+}
+
+#[test]
+fn an_accessibility_press_on_the_edit_area_gives_it_the_keyboard_and_selects_nothing() {
+    let mut s = harness::state(Mode::Edit, 0, false);
+    s.label = Some("Slide 1, edit area");
+    let mut h = harness::harness_of(s);
+    h.run();
+    // VoiceOver's press names no point: the slide takes the keyboard, as a press on nothing
+    // does, and nothing is selected or entered.
+    h.get_by_label("Slide 1, edit area").click_accesskit();
+    h.run();
+    assert_eq!(h.state().intents, []);
+    assert!(h.state().canvas.edit.selected.is_empty());
+    assert!(h.state().canvas.edit.editing.is_none());
+    h.key_press(Key::Tab);
+    h.run();
+    assert_eq!(
+        h.state().canvas.edit.selected.len(),
+        1,
+        "the keys reach the slide: Tab took one"
+    );
 }
 
 #[test]
