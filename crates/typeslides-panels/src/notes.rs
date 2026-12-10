@@ -23,6 +23,8 @@ use crate::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use egui::{Ui, vec2};
 use typecore_canvas::{Intent, Mode, Zoom};
 use typecore_color::{ResolvedColor, Rgb};
+use typecore_l10n::Language;
+use typecore_look::fonts::{LATIN, cjk_first};
 use typecore_look::palette::{LIGHT, colors};
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typecore_panels::PanelEnv;
@@ -59,6 +61,10 @@ pub struct NotesPane {
     /// The colour the notes' words are drawn in: the theme's notes ink in the last frame that
     /// drew the pane, every run colour alike, as PowerPoint draws its notes pane.
     pub ink: Rgb,
+    /// The UI language, whose East Asian face the notes' East Asian characters are set in, as
+    /// the UI sets them: PowerPoint 16.114's notes pane draws every run in its UI face whatever
+    /// face the run states (PowerPoint 16.114에서 측정).
+    pub language: Language,
     /// Whether the notes are typed into: an app that edits the deck sets it, and the pane then
     /// draws the notes on the canvas in words mode and answers its intents.
     pub editable: bool,
@@ -71,6 +77,7 @@ impl Default for NotesPane {
             height: NOTES_HEIGHT,
             width: FIRST_WIDTH,
             ink: ink_of(LIGHT.notes_ink.to_array()),
+            language: Language::Korean,
             editable: false,
         }
     }
@@ -82,14 +89,16 @@ fn ink_of([r, g, b, _]: [u8; 4]) -> Rgb {
 }
 
 impl NotesPane {
-    /// How the notes are set: the pane's width, its insets, the notes' text size and colour.
+    /// How the notes are set: the pane's width, its insets, the notes' text size, the UI's faces
+    /// and the pane's text colour.
     #[must_use]
     pub fn options(&self) -> NotesPaneOptions {
         NotesPaneOptions {
             width: self.width,
             inset: f64::from(NOTES_INSET / POINTS_PER_PX),
             font_size_pt: f64::from(NOTES_TEXT),
-            font_family: None,
+            font_family: Some(LATIN.to_owned()),
+            font_family_ea: Some(cjk_first(self.language).to_owned()),
             colour: Some(ResolvedColor::opaque(self.ink)),
         }
     }
@@ -170,6 +179,8 @@ pub fn notes_body(
     // A theme switch sets the notes again in the other theme's ink; the notes cache keys its
     // drawings by the pane options, so each slide's notes are drawn again once.
     view.notes.ink = ink_of(colors(ui).notes_ink.to_array());
+    // A UI language switch sets the notes again in that language's East Asian face, once.
+    view.notes.language = env.l10n.language();
     let (Some(built), Some(Ok(fonts))) = (shown.built(), shown.deck_fonts()) else {
         return answer;
     };
