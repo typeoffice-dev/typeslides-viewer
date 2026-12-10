@@ -21,6 +21,7 @@
 mod pseudo;
 mod support;
 
+use std::array;
 use std::path::Path;
 use std::thread::current;
 use typecore_panels::keys::PANELS_STATUS_LANGUAGE;
@@ -289,8 +290,11 @@ fn normal_dark_snapshot() {
     h.snapshot("shell_normal_dark");
 }
 
-/// The notes pane draws its words in the theme's notes ink, whatever colour the notes state:
-/// the text pixel farthest from the pane's background is the ink, in both themes.
+/// The notes pane draws its words in the theme's notes ink, whatever colour the notes state,
+/// in both themes. A text pixel is the pane's background covered in part by the ink: it lies
+/// on the line from the background to the ink, at the share of the pixel the glyphs cover.
+/// Every pixel off the background lies on that line, and the most covered reaches the ink
+/// within the coverage the UI face's stems leave at the pane's size.
 #[test]
 fn notes_words_are_drawn_in_the_themes_notes_ink() {
     for (theme, palette) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
@@ -303,35 +307,49 @@ fn notes_words_are_drawn_in_the_themes_notes_ink() {
         let name = text(Language::Korean, VIEWER_NOTES_PANE_NAME);
         let pane = h.get_by_label(&name).rect();
         let image = h.render().expect("the frame renders");
-        let pixels: Vec<[u8; 3]> = (pane.top() as u32 + 2..pane.bottom() as u32 - 2)
+        let pixels: Vec<[f64; 3]> = (pane.top() as u32 + 2..pane.bottom() as u32 - 2)
             .flat_map(|y| (pane.left() as u32 + 2..pane.right() as u32 - 2).map(move |x| (x, y)))
             .map(|(x, y)| {
                 let p = image.get_pixel(x, y).0;
-                [p[0], p[1], p[2]]
+                [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]
             })
             .collect();
         let background = pixels[0];
-        let distance = |p: &[u8; 3]| {
-            p.iter()
-                .zip(background)
-                .map(|(a, b)| (i32::from(*a) - i32::from(b)).pow(2))
-                .sum::<i32>()
-        };
-        let farthest = pixels
-            .iter()
-            .max_by_key(|p| distance(p))
-            .copied()
-            .expect("the pane has pixels");
         let ink = palette.notes_ink;
-        let want = [ink.r(), ink.g(), ink.b()];
-        // The rasteriser's coverage leaves a glyph's core within a step or two of its colour.
-        let near = farthest
-            .iter()
-            .zip(want)
-            .all(|(a, b)| (i32::from(*a) - i32::from(b)).abs() <= 3);
+        let ink = [f64::from(ink.r()), f64::from(ink.g()), f64::from(ink.b())];
+        let span: [f64; 3] = array::from_fn(|i| ink[i] - background[i]);
+        let length = span.iter().map(|d| d * d).sum::<f64>();
         assert!(
-            near,
-            "{theme:?}: words {farthest:?}, ink {want:?}, background {background:?}"
+            length > 0.0,
+            "{theme:?}: the ink differs from the background"
+        );
+        // The share of the ink in `p`, and how far `p` stands off the line to the ink.
+        let along = |p: &[f64; 3]| {
+            let share = (0..3)
+                .map(|i| (p[i] - background[i]) * span[i])
+                .sum::<f64>()
+                / length;
+            let off = (0..3)
+                .map(|i| (p[i] - (background[i] + share * span[i])).abs())
+                .fold(0.0, f64::max);
+            (share, off)
+        };
+        let mut most: f64 = 0.0;
+        for p in &pixels {
+            let (share, off) = along(p);
+            // A step of rounding per channel where the coverage is blended; no pixel goes
+            // past the ink.
+            assert!(
+                off <= 3.0 && share <= 1.0 + 3.0 / length.sqrt(),
+                "{theme:?}: pixel {p:?} is no share of the ink {ink:?} over {background:?}"
+            );
+            most = most.max(share);
+        }
+        // The UI face's stems cover no pixel whole at the pane's size: the darkest core
+        // keeps a few steps of the background.
+        assert!(
+            most >= 0.95,
+            "{theme:?}: the words reach {most:.3} of the ink {ink:?} over {background:?}"
         );
     }
 }
