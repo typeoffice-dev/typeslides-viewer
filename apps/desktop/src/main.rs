@@ -44,6 +44,8 @@ use eframe::{App, Frame, NativeOptions, Result as RunResult};
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::wheel::WheelEnds;
 #[cfg(not(target_arch = "wasm32"))]
+use typecore_compose::InputText;
+#[cfg(not(target_arch = "wasm32"))]
 use typecore_look::pace;
 #[cfg(target_os = "macos")]
 use winit::platform::macos::EventLoopBuilderExtMacOS as _;
@@ -118,12 +120,15 @@ fn main() -> RunResult {
 struct Windows {
     /// The ends of scroll gestures held a frame, so that a slow frame does not discard the moves.
     wheel: WheelEnds,
+    /// The text around the caret of the field being typed in, for the system's input method.
+    input_text: InputText,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl App for Windows {
     fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut RawInput) {
         self.wheel.apply(ctx, raw_input);
+        self.input_text.before_frame(raw_input);
     }
 
     fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
@@ -140,9 +145,10 @@ impl App for Windows {
         host::with::<ViewerDesktop, _>(host::Host::exit);
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
         debug_assert_eq!(ui.ctx().viewport_id(), ViewportId::ROOT);
         host::with::<ViewerDesktop, _>(|host| host.root_ui(ui));
+        self.input_text.after_frame(ui.ctx(), frame.winit_window());
     }
 }
 

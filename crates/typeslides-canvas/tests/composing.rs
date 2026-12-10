@@ -857,25 +857,46 @@ fn the_input_method_stays_asked_for_while_the_window_is_not_focused() {
     );
 }
 
+/// A composition that starts just after the input method asked to delete characters around the
+/// caret (a keyboard that composes a syllable again from the one it wrote) stands in their
+/// place, over the words drawn with the commit before it: nothing is deleted on its own, and
+/// its commit replaces them as one edit.
 #[test]
-fn delete_surrounding_is_one_edit_of_the_words_drawn_with_the_commit_before_it() {
+fn a_composition_after_a_deletion_around_the_caret_stands_over_the_characters() {
     let mut h = harness_of(state_with(0));
     enter(&mut h, &free(), 0, 5);
     commit(&mut h, "한");
-    h.event(Event::Ime(ImeEvent::DeleteSurrounding {
-        before_chars: 1,
-        after_chars: 0,
-    }));
-    preedit(&mut h, "하", None);
+    // The deletion and the composition arrive in one frame.
+    frame(
+        &mut h,
+        [
+            Event::Ime(ImeEvent::DeleteSurrounding {
+                before_chars: 1,
+                after_chars: 0,
+            }),
+            Event::Ime(ImeEvent::Preedit {
+                text: "하".into(),
+                active_range_chars: None,
+            }),
+        ],
+    );
+    h.run();
+    assert_eq!(
+        unsettled(&h),
+        [(span(at(0, 5), at(0, 5)), "한".to_string())]
+    );
+    let words = h.state().canvas.edit.editing.as_ref().unwrap();
+    assert_eq!(words.selection(), span(at(0, 5), at(0, 6)));
+    assert!(!h.state().overlay.composition.is_empty());
+    commit(&mut h, "하");
     assert_eq!(
         unsettled(&h),
         [
             (span(at(0, 5), at(0, 5)), "한".to_string()),
-            (span(at(0, 5), at(0, 6)), String::new()),
+            (span(at(0, 5), at(0, 6)), "하".to_string()),
         ]
     );
-    assert_eq!(caret(&h), at(0, 5));
-    assert!(!h.state().overlay.composition.is_empty());
+    assert_eq!(caret(&h), at(0, 6));
 }
 
 /// One composition key inside a paragraph of 2,000 characters: what it draws is the
