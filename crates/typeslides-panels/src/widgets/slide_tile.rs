@@ -15,10 +15,15 @@ use typecore_look::widgets::hatch;
 use typecore_look::{Icon, IconSize, Look};
 
 /// Where a tile puts a slide's number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NumberPlace {
     /// In a column left of the preview, as the slide list does.
     Beside,
+    /// In a column `column` wide left of the preview, the number's right edge `gap` from the
+    /// preview: a list whose rows are not slides.
+    BesideIn { column: f32, gap: f32 },
+    /// Nowhere: the preview alone, for a row that has no number.
+    Unnumbered,
     /// Under the preview, as the sorter does.
     Below,
     /// Under the preview in its middle, as the slide strip does (mockup `.vk-strip .th .n`).
@@ -47,6 +52,7 @@ pub struct SlideTile<'a> {
     picture: Option<TextureId>,
     size: Vec2,
     number: ScreenText,
+    name: Option<ScreenText>,
     place: NumberPlace,
     chosen: bool,
     hidden: bool,
@@ -71,6 +77,7 @@ impl<'a> SlideTile<'a> {
             picture,
             size,
             number,
+            name: None,
             place: NumberPlace::Beside,
             chosen: false,
             hidden: false,
@@ -84,6 +91,14 @@ impl<'a> SlideTile<'a> {
             unshown: Vec::new(),
             unshown_mark: None,
         }
+    }
+
+    /// What the screen reader calls the tile in place of its number: the name of a row that is
+    /// not a slide.
+    #[must_use]
+    pub fn named(mut self, name: ScreenText) -> Self {
+        self.name = Some(name);
+        self
     }
 
     /// Lets the tile be dragged as well as pressed: an app that reorders slides by dragging
@@ -186,11 +201,25 @@ impl<'a> SlideTile<'a> {
     pub fn outer_size(size: Vec2, place: NumberPlace) -> Vec2 {
         match place {
             NumberPlace::Beside => vec2(NUMBER_COLUMN + size.x, size.y),
+            NumberPlace::BesideIn { column, .. } => vec2(column + size.x, size.y),
+            NumberPlace::Unnumbered => size,
             NumberPlace::Below | NumberPlace::BelowCentred => vec2(
                 size.x,
                 size.y + slides::NUMBER_GAP + slides::NUMBER_TEXT * 1.5,
             ),
         }
+    }
+
+    /// Where the preview `size` large stands in a tile at `rect` that puts its number at
+    /// `place`: what a caller marks the preview over.
+    #[must_use]
+    pub fn picture_in(rect: Rect, size: Vec2, place: NumberPlace) -> Rect {
+        let left = match place {
+            NumberPlace::Beside => NUMBER_COLUMN,
+            NumberPlace::BesideIn { column, .. } => column,
+            NumberPlace::Unnumbered | NumberPlace::Below | NumberPlace::BelowCentred => 0.0,
+        };
+        Rect::from_min_size(rect.min + vec2(left, 0.0), size)
     }
 
     /// The marks drawn over the picture.
@@ -233,6 +262,40 @@ impl<'a> SlideTile<'a> {
             }
         }
     }
+
+    /// The number where the tile's place puts it, struck through for a hidden slide; nothing
+    /// for a tile that has none.
+    fn paint_number(&self, ui: &Ui, rect: Rect, picture: Rect) {
+        let painter = ui.painter();
+        let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
+        let galley =
+            painter.layout_no_wrap(self.number.as_str().to_owned(), font, colors(ui).page_label);
+        let at = match self.place {
+            // Right-aligned in the column, 16 from the preview (PowerPoint 16.114, measured).
+            NumberPlace::Beside => pos2(
+                rect.left() + NUMBER_COLUMN - LIST_NUMBER_GAP - galley.size().x,
+                rect.top(),
+            ),
+            NumberPlace::BesideIn { column, gap } => {
+                pos2(rect.left() + column - gap - galley.size().x, rect.top())
+            }
+            NumberPlace::Below => pos2(picture.left(), picture.bottom() + slides::NUMBER_GAP / 2.0),
+            NumberPlace::BelowCentred => pos2(
+                picture.center().x - galley.size().x / 2.0,
+                picture.bottom() + slides::NUMBER_GAP / 2.0,
+            ),
+            NumberPlace::Unnumbered => return,
+        };
+        let number_rect = Rect::from_min_size(at, galley.size());
+        painter.galley(at, galley, colors(ui).page_label);
+        if self.hidden {
+            painter.hline(
+                number_rect.x_range(),
+                number_rect.center().y,
+                Stroke::new(LINE_WIDTH, colors(ui).page_label),
+            );
+        }
+    }
 }
 
 /// A badge with `text` on `fill`, its right edge at `right` and its top `BADGE_INSET` below
@@ -269,14 +332,7 @@ impl Widget for SlideTile<'_> {
         };
         let (rect, response) = ui.allocate_exact_size(outer, sense);
         if ui.is_rect_visible(rect) {
-            let picture = match self.place {
-                NumberPlace::Beside => {
-                    Rect::from_min_size(rect.min + vec2(NUMBER_COLUMN, 0.0), self.size)
-                }
-                NumberPlace::Below | NumberPlace::BelowCentred => {
-                    Rect::from_min_size(rect.min, self.size)
-                }
-            };
+            let picture = SlideTile::picture_in(rect, self.size, self.place);
             let painter = ui.painter();
             if self.pending {
                 hatch(painter, picture);
@@ -307,37 +363,14 @@ impl Widget for SlideTile<'_> {
                     StrokeKind::Outside,
                 );
             }
-            let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
-            let galley = painter.layout_no_wrap(
-                self.number.as_str().to_owned(),
-                font,
-                colors(ui).page_label,
-            );
-            let at = match self.place {
-                // Right-aligned in the column, 16 from the preview (PowerPoint 16.114, measured).
-                NumberPlace::Beside => pos2(
-                    rect.left() + NUMBER_COLUMN - LIST_NUMBER_GAP - galley.size().x,
-                    rect.top(),
-                ),
-                NumberPlace::Below => {
-                    pos2(picture.left(), picture.bottom() + slides::NUMBER_GAP / 2.0)
-                }
-                NumberPlace::BelowCentred => pos2(
-                    picture.center().x - galley.size().x / 2.0,
-                    picture.bottom() + slides::NUMBER_GAP / 2.0,
-                ),
-            };
-            let number_rect = Rect::from_min_size(at, galley.size());
-            painter.galley(at, galley, colors(ui).page_label);
-            if self.hidden {
-                painter.hline(
-                    number_rect.x_range(),
-                    number_rect.center().y,
-                    Stroke::new(LINE_WIDTH, colors(ui).page_label),
-                );
-            }
+            self.paint_number(ui, rect, picture);
         }
-        let mut name = self.number.as_str().to_owned();
+        let mut name = self
+            .name
+            .as_ref()
+            .unwrap_or(&self.number)
+            .as_str()
+            .to_owned();
         for state in &self.states {
             name.push_str(", ");
             name.push_str(state.as_str());
