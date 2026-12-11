@@ -5,6 +5,7 @@
 use std::any::{Any, type_name};
 use std::sync::{Arc, LazyLock};
 
+use typecore_doc::DocumentModel;
 use typecore_session::{ForeignProduct, Session, Snapshot};
 use typeslides_doc::{DeckModel, SlideKeys};
 use typeslides_model::deck::Deck;
@@ -24,6 +25,9 @@ pub struct SlidesSnapshot {
     pub package_changed: bool,
     /// The deck of the last build that succeeded, `None` while none has.
     pub deck: Option<Arc<Deck>>,
+    /// The model of that build as the build holds it, shared with it: the deck with what its
+    /// layout found, its comments' sites and its tally ([`SlidesSnapshotOf::model`]).
+    pub model: Option<Arc<dyn DocumentModel>>,
     /// The slides of the deck by key ([`Session::slide_keys`]), shared until a build changes
     /// the slide count or the key or slide layout at an index.
     pub slide_keys: Arc<SlideKeys>,
@@ -34,6 +38,11 @@ pub trait SlidesSnapshotOf {
     /// The deck of the last build that succeeded, `None` while none has or when another
     /// product made the snapshot.
     fn deck(&self) -> Option<&Arc<Deck>>;
+
+    /// The deck's model of the last build that succeeded (the deck, what its layout found,
+    /// where its comments were written, its tally), `None` while none has or when another
+    /// product made the snapshot.
+    fn model(&self) -> Option<&DeckModel>;
 
     /// The slides of the deck by key ([`Session::slide_keys`]); none for a snapshot another
     /// product made.
@@ -53,6 +62,18 @@ impl<P> SlidesSnapshotOf for Snapshot<P> {
             .flatten()?
             .deck
             .as_ref()
+    }
+
+    /// The deck's model of the last build that succeeded, `None` while none has or when
+    /// another product made the snapshot.
+    fn model(&self) -> Option<&DeckModel> {
+        slides_of(self.product.as_deref())
+            .ok()
+            .flatten()?
+            .model
+            .as_deref()?
+            .as_any()
+            .downcast_ref()
     }
 
     /// The slides of the deck by key ([`Session::slide_keys`]); none for a snapshot another
@@ -77,6 +98,7 @@ pub(crate) fn slides_part(session: &Session) -> Arc<dyn Any + Send + Sync> {
         holds_package: session.holds_package(),
         package_changed: session.package_changed(),
         deck: model.map(|m| Arc::clone(&m.deck)),
+        model: session.built().map(|built| Arc::clone(&built.model)),
         slide_keys: Arc::clone(session.slide_keys()),
     })
 }
@@ -112,12 +134,16 @@ mod tests {
 
     use typecore_registry::part::PartChanges;
     use typecore_registry::variants::VariantSelection;
-    use typecore_session::{BuildState, FontFiles, SourceState};
+    use typecore_session::{BuildState, FilesMark, FontFiles, HistoryMark, SourceState};
 
     use super::*;
 
     fn snapshot(product: Option<Arc<dyn Any + Send + Sync>>) -> Snapshot<()> {
         Snapshot {
+            build_number: 0,
+            history: HistoryMark::default(),
+            viewing: true,
+            files: FilesMark::default(),
             sites: None,
             font_files: FontFiles::none(),
             fonts: None,

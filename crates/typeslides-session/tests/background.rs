@@ -281,6 +281,47 @@ fn a_snapshot_takes_the_changes_of_the_builds_since_the_one_before() {
     );
 }
 
+/// A snapshot names its build and carries what a screen reads of the session beside the deck:
+/// the history's mark, where the files stood, and the build's model, shared with the build.
+#[test]
+fn a_snapshot_names_its_build_and_carries_the_history_the_files_mark_and_the_model() {
+    let mut s = common::session();
+    let first = Snapshot::<String>::take(&mut s, describe);
+    let again = Snapshot::<String>::take(&mut s, describe);
+    assert_eq!(
+        first.build_number, again.build_number,
+        "one build, one number"
+    );
+    assert_eq!(first.build_number, s.build_number());
+    assert_eq!((first.history.undo, first.history.redo), (0, 0));
+    assert!(!first.history.typing);
+    assert_eq!(first.viewing, s.is_viewing());
+    s.set_file("slides/one.tsx", Some(retitled_one(&s, "Edited")))
+        .unwrap();
+    let edited = Snapshot::<String>::take(&mut s, describe);
+    assert_eq!(
+        edited.build_number,
+        first.build_number + 1,
+        "one build more"
+    );
+    let (undo, redo) = s.history().depth();
+    assert_eq!((edited.history.undo, edited.history.redo), (undo, redo));
+    let since: Vec<&str> = s
+        .files_changed_since(first.files)
+        .expect("the mark is this session's")
+        .into_iter()
+        .collect();
+    assert_eq!(since, ["slides/one.tsx"]);
+    assert!(s.files_changed_since(edited.files).unwrap().is_empty());
+    let model = edited.model().expect("the build's model");
+    let built = s.built().expect("the files build");
+    assert!(
+        std::ptr::eq(model, DeckModel::of(built)),
+        "the model is the build's own, shared"
+    );
+    assert!(Arc::ptr_eq(&model.deck, edited.deck().unwrap()));
+}
+
 /// Changing a font file K times leaves the session holding the font files of the last change
 /// alone: each earlier set is let go once no snapshot holds it.
 #[test]
