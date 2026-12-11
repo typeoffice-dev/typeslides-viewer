@@ -13,7 +13,7 @@ use common::deck_copy;
 use typecore_doc::DocError;
 use typecore_model::assets::DocumentFiles;
 use typecore_session::SessionError;
-use typecore_session::{Event, QUIET, SessionThread, Snapshot};
+use typecore_session::{Event, QUIET, Ran, SessionThread, Snapshot};
 use typeslides_doc::{Axis, CONFIG, DeckModel, VariantSelection};
 use typeslides_registry::kinds::SLIDE;
 use typeslides_session::SlidesSnapshotOf;
@@ -345,12 +345,13 @@ fn a_job_the_viewing_session_cannot_take_answers_its_reason_and_builds_nothing()
     let (thread, _) = start(&root);
     thread.run(7, Box::new(|session| session.edit(&[])));
     match thread.wait_event(PATIENCE) {
-        Some(Event::Done { id, result }) => {
+        Some(Event::Done { id, result, after }) => {
             assert_eq!(id, 7);
             assert!(
                 matches!(result, Err(SessionError::Viewing)),
                 "a deck opened for viewing takes no edit: {result:?}"
             );
+            assert_eq!(after.ran, Ran::Nothing);
         }
         _ => panic!("the job was not answered"),
     }
@@ -358,8 +359,10 @@ fn a_job_the_viewing_session_cannot_take_answers_its_reason_and_builds_nothing()
     assert!(more.is_empty(), "a refused job builds nothing");
 }
 
+/// Jobs that only read the session are answered in the order given, each with nothing built,
+/// and no snapshot follows any of them.
 #[test]
-fn jobs_run_in_the_order_given_each_answered_then_built() {
+fn jobs_run_in_the_order_given_and_one_that_only_reads_is_followed_by_no_build() {
     let root = deck_copy("background-job-order");
     let (thread, _) = start(&root);
     let (sent, values) = std::sync::mpsc::channel();
@@ -375,20 +378,21 @@ fn jobs_run_in_the_order_given_each_answered_then_built() {
             }),
         );
     }
-    let mut events = Vec::new();
-    while events.len() < 6 {
+    let mut answered = Vec::new();
+    while answered.len() < 3 {
         match thread.wait_event(PATIENCE) {
-            Some(Event::Done { id, result }) => {
+            Some(Event::Done { id, result, after }) => {
                 assert!(result.is_ok());
-                events.push(format!("done {id}"));
+                assert_eq!(after.ran, Ran::Nothing, "job {id} built nothing");
+                answered.push(id);
             }
-            Some(Event::Built(_)) => events.push("built".to_owned()),
-            _ => panic!("a job was not answered: {events:?}"),
+            _ => panic!("a job was not answered: {answered:?}"),
         }
     }
-    assert_eq!(
-        events,
-        ["done 1", "built", "done 2", "built", "done 3", "built"]
+    assert_eq!(answered, [1, 2, 3]);
+    assert!(
+        events_within(&thread, QUIET * 2).is_empty(),
+        "a job that only reads is followed by no snapshot"
     );
     let read: Vec<(u64, usize)> = values.try_iter().collect();
     assert_eq!(read, [(1, 2), (2, 2), (3, 2)], "each job read the session");

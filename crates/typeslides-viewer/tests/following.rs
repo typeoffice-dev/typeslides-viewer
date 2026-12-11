@@ -9,6 +9,7 @@ mod drawn;
 mod support;
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -17,10 +18,12 @@ use drawn::texts;
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use support::{deck_in, scratch, viewer_in};
 use typecore_app::AppCore;
+use typecore_app::hooks::AppHooks;
 use typecore_app::hosts::HostsCore;
 use typecore_app::keys::{APP_REFRESH_DETAILS, APP_REFRESH_FAILED};
 use typecore_app::opening::OpeningCore;
 use typecore_look::widgets::BarOutcome;
+use typecore_session::SessionError;
 use typeslides_viewer::{View, Viewer};
 
 /// How long a test waits for the thread before it calls the change lost.
@@ -156,6 +159,40 @@ fn a_change_during_a_show_is_taken_when_the_show_ends() {
     assert_eq!(first_words(&v), before, "the show keeps what it shows");
     v.set_view(View::Normal);
     frames_until(&ctx, &mut v, |v| first_words(v) != before);
+}
+
+/// A job the window asks that builds nothing is followed by no build of its own, so the change
+/// made from outside after it is told as one: the header says the presentation was updated.
+#[test]
+fn a_change_from_outside_after_a_job_that_built_nothing_is_told_as_one() {
+    let dir = scratch("following-after-a-job");
+    let deck = deck_in(&dir, "deck");
+    let ctx = Context::default();
+    let mut v = viewer_in(&dir);
+    v.open_path(&deck);
+    frames_until(&ctx, &mut v, |v| !v.opening_pending());
+    let (sent, read) = mpsc::channel();
+    v.app().thread().as_ref().expect("a followed deck").run(
+        1,
+        Box::new(move |session| {
+            sent.send(session.build_number())
+                .map_err(|_| SessionError::Unbuilt)
+        }),
+    );
+    read.recv_timeout(PATIENCE).expect("the job ran");
+    // The frames that take the job's answer: it is sent as the job returns.
+    for _ in 0..10 {
+        frame(&ctx, &mut v);
+        sleep(Duration::from_millis(5));
+    }
+    assert!(!v.refresh_updated(), "the job changed nothing shown");
+    let before = first_words(&v);
+    retitle(&deck, "Rewritten after the job");
+    frames_until(&ctx, &mut v, |v| first_words(v) != before);
+    assert!(
+        v.refresh_updated(),
+        "the header says a change from outside was taken"
+    );
 }
 
 #[test]
