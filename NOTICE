@@ -11,7 +11,7 @@ Third-party material
   the crates of Cargo.lock; Used for is one of icons, ui-font, app-fonts, logo.
 
 Fluent UI System Icons
-  Version: 1.1.344
+  Version: 1.1.348
   License: MIT
   Used for: icons
   Source: the npm package @fluentui/svg-icons (https://github.com/microsoft/fluentui-system-icons),
