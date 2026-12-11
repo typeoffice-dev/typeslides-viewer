@@ -274,6 +274,18 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         self.show_in(view, start, Some(id));
     }
 
+    /// Starts 「예행 연습」 from the slide shown: the presenter view, whose timer the rehearsal
+    /// is timed by, with the show moving on clicks alone and leaving the times the deck holds
+    /// aside (PowerPoint 16.114 rehearses in its presenter view and plays no recorded time,
+    /// measured). A show running ends first.
+    pub fn start_rehearsal(&mut self, start: &ShowStart) {
+        self.show_in(View::Presenter, start, None);
+        let deck = self.deck_arc();
+        if let (Some(show), Some(deck)) = (self.show.as_mut(), deck) {
+            show.playback.ignore_timings(&deck);
+        }
+    }
+
     /// The view a show starts in, as [`ShowCx::start_show`] says.
     fn starting_view(&self, start: &ShowStart) -> View {
         let two = start.displays.len() >= 2;

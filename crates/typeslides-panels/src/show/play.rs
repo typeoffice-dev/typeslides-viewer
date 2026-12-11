@@ -204,6 +204,12 @@ impl Playback {
         self.plan.set_hidden_shown(deck, shown);
     }
 
+    /// Leaves the slides' recorded times aside from now on: the show moves on clicks alone, as
+    /// 「예행 연습」 does.
+    pub fn ignore_timings(&mut self, deck: &Deck) {
+        self.plan.set_timings_ignored(deck, true);
+    }
+
     pub fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
         self.reduced = reduced;
         self.hold(deck);
@@ -1065,5 +1071,25 @@ mod tests {
         let d = four();
         assert_eq!(Playback::custom(&d, 1, true, false).slide(), None);
         assert_eq!(Playback::custom(&d, 7, true, false).slide(), None);
+    }
+
+    #[test]
+    fn a_rehearsal_stays_on_a_slide_its_time_would_move_on_from() {
+        let d = deck(
+            r#"    <Slide layout="l" key="a" transition={{ advTm: "1000" }} />
+    <Slide layout="l" key="b" />"#,
+        );
+        let timed = |ignored: bool| {
+            let mut show = Playback::new(&d, 0, true, false);
+            if ignored {
+                show.ignore_timings(&d);
+            }
+            for i in 0..40 {
+                show.tick(&d, f64::from(i) * 0.1);
+            }
+            show.slide()
+        };
+        assert_eq!(timed(false), Some(1), "the slide's time moves the show on");
+        assert_eq!(timed(true), Some(0), "a rehearsal waits for a click");
     }
 }
