@@ -183,6 +183,8 @@ pub struct Presenting {
     pub hidden: bool,
     /// The displays the show stands on, when two or more are connected.
     pub screens: Option<Screens>,
+    /// Whether the show is a rehearsal ([`ShowCx::start_rehearsal`]).
+    pub rehearsal: bool,
     /// The time of day at the show's start, in seconds since midnight, and egui's input time
     /// at its first frame.
     clock: Option<(u32, Option<f64>)>,
@@ -196,7 +198,19 @@ impl Presenting {
             notes_size: show::NOTES_TEXT,
             hidden: false,
             screens,
+            rehearsal: false,
             clock: now_of_day.map(|s| (s, None)),
+        }
+    }
+
+    /// The timer back to zero at egui's input time `now`: in a rehearsal it then waits for
+    /// 「타이머 계속」, elsewhere it runs on if it ran (PowerPoint 16.114, measured).
+    pub fn restart_timer(&mut self, now: f64) {
+        if let Some(timer) = self.timer.as_mut() {
+            timer.restart(now);
+            if self.rehearsal {
+                timer.pause(now);
+            }
         }
     }
 
@@ -281,8 +295,11 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     pub fn start_rehearsal(&mut self, start: &ShowStart) {
         self.show_in(View::Presenter, start, None);
         let deck = self.deck_arc();
-        if let (Some(show), Some(deck)) = (self.show.as_mut(), deck) {
-            show.playback.ignore_timings(&deck);
+        if let Some(show) = self.show.as_mut() {
+            show.presenting.rehearsal = true;
+            if let Some(deck) = deck {
+                show.playback.ignore_timings(&deck);
+            }
         }
     }
 
@@ -314,14 +331,14 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     pub fn presenter_command(&mut self, command: ShowSlot, now: f64) {
         match command {
             ShowSlot::PauseTimer | ShowSlot::ResumeTimer | ShowSlot::RestartTimer => {
-                let Some(timer) = self.show.as_mut().and_then(|s| s.presenting.timer.as_mut())
-                else {
+                let Some(presenting) = self.show.as_mut().map(|s| &mut s.presenting) else {
                     return;
                 };
-                match command {
-                    ShowSlot::PauseTimer => timer.pause(now),
-                    ShowSlot::ResumeTimer => timer.resume(now),
-                    _ => timer.restart(now),
+                match (command, presenting.timer.as_mut()) {
+                    (ShowSlot::PauseTimer, Some(timer)) => timer.pause(now),
+                    (ShowSlot::ResumeTimer, Some(timer)) => timer.resume(now),
+                    (ShowSlot::RestartTimer, _) => presenting.restart_timer(now),
+                    _ => {}
                 }
             }
             ShowSlot::NotesLarger | ShowSlot::NotesSmaller => {
@@ -1010,6 +1027,25 @@ mod tests {
         );
         let waiting = Timer::new(0.0, false);
         assert_eq!(waiting.elapsed(100.0), 0.0);
+    }
+
+    #[test]
+    fn a_rehearsal_timer_set_back_to_zero_waits_and_a_show_timer_runs_on() {
+        for rehearsal in [false, true] {
+            let mut presenting = Presenting::new(None, None);
+            presenting.rehearsal = rehearsal;
+            presenting.frame(10.0, true);
+            presenting.restart_timer(40.0);
+            let timer = presenting.timer.as_ref().unwrap();
+            let elapsed = timer.elapsed(50.0);
+            match rehearsal {
+                true => assert!(elapsed == 0.0 && !timer.running(), "{elapsed}"),
+                false => assert!(
+                    (elapsed - 10.0).abs() < 1e-9 && timer.running(),
+                    "{elapsed}"
+                ),
+            }
+        }
     }
 
     #[test]
