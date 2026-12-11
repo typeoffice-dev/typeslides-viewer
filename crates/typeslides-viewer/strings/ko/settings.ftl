@@ -44,6 +44,7 @@ viewer-settings-group-presenter = 발표자 보기
 viewer-settings-show-display = 쇼를 띄울 디스플레이
     .description = 디스플레이가 하나면 이 화면에 띄웁니다.
 viewer-settings-show-display-auto = 자동(주 디스플레이가 아닌 화면)
+viewer-settings-show-display-main = 주 디스플레이
 # A connected display, by the name the system gives it.
 viewer-settings-show-display-named = { $name }
 viewer-settings-presenter-view = 발표자 보기 사용

@@ -13,6 +13,9 @@ pub enum ShowDisplay {
     /// A display that is not the main one, when there is one.
     #[default]
     Auto,
+    /// The main display (「기본 모니터」, PowerPoint 16.114's 「쇼 설정」 lists it beside 「자동」,
+    /// measured).
+    Main,
     /// The display of this name, while it is connected; else as [`ShowDisplay::Auto`].
     Named(String),
 }

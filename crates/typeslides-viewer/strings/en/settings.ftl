@@ -44,6 +44,7 @@ viewer-settings-group-presenter = Presenter View
 viewer-settings-show-display = Display for the slide show
     .description = With one display, the show uses this screen.
 viewer-settings-show-display-auto = Automatic (a display other than the main one)
+viewer-settings-show-display-main = Main display
 # A connected display, by the name the system gives it.
 viewer-settings-show-display-named = { $name }
 viewer-settings-presenter-view = Use presenter view
