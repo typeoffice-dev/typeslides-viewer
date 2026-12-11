@@ -9,6 +9,9 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(not(target_arch = "wasm32"))]
+use jiff::ZonedDateTime;
+
 use typeslides_playback::Cues;
 #[cfg(target_arch = "wasm32")]
 use web_time::{SystemTime, UNIX_EPOCH};
@@ -27,7 +30,7 @@ pub fn now_ms() -> f64 {
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn system_time_of_day() -> Option<u32> {
-    let now = jiff::Zoned::now();
+    let now = ZonedDateTime::now();
     let t = now.time();
     Some(
         u32::from(t.hour().unsigned_abs()) * 3600
