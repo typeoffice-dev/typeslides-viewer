@@ -1,5 +1,6 @@
 //! A first build followed from another thread reports its step and the slides it built, and the
-//! builds after it report nothing and do the work an unfollowed session does.
+//! builds after it report nothing and do the work an unfollowed session does. A session told to
+//! follow its builds reports an edit's build the same way until it is told to stop.
 
 mod common;
 
@@ -12,6 +13,7 @@ use common::deck_copy;
 use typecore_registry::{BuildPhase, BuildProgress};
 use typecore_session::BuildState;
 use typecore_session::Session;
+use typecore_session::SourcePatch;
 use typeslides_doc::DeckModel;
 use typeslides_session::SlidesSession;
 
@@ -136,4 +138,63 @@ fn the_builds_after_a_followed_first_build_report_nothing_and_cost_what_they_did
     let seen = sampler.stop();
     assert_eq!(seen, vec![None], "the edits reported nothing");
     assert_eq!(progress.parts(), opened);
+}
+
+/// Writes `title` over the title of slide two, one edit of its source.
+fn retitle(s: &mut Session, title: &str) {
+    let file = "slides/two.tsx";
+    let text = String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap();
+    let start = text.find("<Title>").unwrap() + "<Title>".len();
+    let end = start + text[start..].find("</Title>").unwrap();
+    s.edit(&[SourcePatch {
+        file: file.to_owned(),
+        range: start..end,
+        text: title.to_owned(),
+    }])
+    .unwrap();
+}
+
+/// A session told to follow its builds reports an edit's build as it reports a first one: every
+/// slide of the deck counted, the step back at rest when the build ends, and the work an edit
+/// that is not followed does. Told to stop, its next edit reports nothing and leaves the session
+/// holding no progress to report into.
+#[test]
+fn a_followed_edit_counts_the_decks_slides_and_an_edit_after_it_reports_nothing() {
+    let mut followed = Session::open(&deck_copy("progress-edit-followed"), None).unwrap();
+    let mut plain = Session::open(&deck_copy("progress-edit-plain"), None).unwrap();
+    let slides = DeckModel::of(followed.built().unwrap()).deck.slides.len();
+    let progress = Arc::new(BuildProgress::default());
+    followed.follow_builds(Some(Arc::clone(&progress)));
+    assert_eq!(Arc::strong_count(&progress), 2, "the session holds it");
+    let sampler = Sampler::start(&progress);
+    retitle(&mut followed, "Followed");
+    let seen = sampler.stop();
+    retitle(&mut plain, "Followed");
+    assert_eq!(BuildState::of(&progress), None, "finished");
+    assert_eq!(progress.parts(), (slides, slides));
+    assert_eq!(followed.work(), plain.work(), "following adds no work");
+    // What another thread read moved forward only: phases in order, counts never back.
+    let mut last = (0, 0);
+    for state in seen.iter().flatten() {
+        let BuildState::Building { phase, done, total } = *state else {
+            panic!("{state:?} read while building");
+        };
+        assert!(done <= total || total == 0, "{state:?}");
+        let now = (rank(phase), done);
+        assert!(now >= last, "{seen:?}");
+        last = now;
+    }
+    followed.follow_builds(None);
+    let sampler = Sampler::start(&progress);
+    retitle(&mut followed, "Not followed");
+    assert!(
+        sampler.stop().iter().all(Option::is_none),
+        "the edit reported nothing"
+    );
+    assert_eq!(progress.parts(), (slides, slides));
+    assert_eq!(
+        Arc::strong_count(&progress),
+        1,
+        "the session holds the progress no longer"
+    );
 }
