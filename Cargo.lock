@@ -6530,11 +6530,13 @@ dependencies = [
 name = "typeslides-panels"
 version = "0.1.0-preview.24"
 dependencies = [
+ "display-info",
  "egui",
  "egui_kittest",
  "jiff",
  "libc",
  "libm",
+ "log",
  "rustix 1.1.5",
  "serde",
  "serde_json",
@@ -6783,7 +6785,6 @@ name = "typeslides-viewer-desktop"
 version = "0.1.0-preview.24"
 dependencies = [
  "block2 0.6.2",
- "display-info",
  "eframe",
  "log",
  "muda",

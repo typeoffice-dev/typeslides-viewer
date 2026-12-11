@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use egui::{Context, Event, Pos2, Rect, Ui, ViewportBuilder, ViewportId};
+use egui::{Context, Event, Pos2, Rect, Ui};
 use typecore_canvas::AheadLimits;
 use typecore_canvas::CanvasError;
 use typecore_l10n::{Args, Key, Localizer, Message};
@@ -24,10 +24,10 @@ use typeslides_panels::DeckView;
 use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
 use typeslides_panels::show::strokes::ShowInk;
 use typeslides_panels::show::{
-    AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, LinkedMedia, MediaFile, MediaHost,
-    MediaKey, MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost,
-    ShowOptions, ShowParts, ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState,
-    TitleBarSpec, View, eraser_reach, slide_has_ink,
+    Bar, Caption, FramelessEvent, Gesture, KeptInk, LinkedMedia, MediaFile, MediaHost, MediaKey,
+    MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions,
+    ShowParts, ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View,
+    audience_viewport, eraser_reach, slide_has_ink,
 };
 use typeslides_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 
@@ -1015,15 +1015,7 @@ impl Viewer {
                 .text_with(VIEWER_READING_TITLE, &Args::new().text("name", name)),
             None => self.app.l10n().text(VIEWER_WINDOW_TITLE),
         };
-        let builder = ViewportBuilder::default()
-            .with_title(title.as_str())
-            .with_decorations(false)
-            // The slide show is ordered in front without taking the keyboard: the presenter
-            // view keeps it.
-            .with_active(false)
-            .with_monitor(monitor);
-        let presenter = ctx.viewport_id();
-        ctx.show_viewport_immediate(ViewportId::from_hash_of(AUDIENCE), builder, |ui, _| {
+        audience_viewport(ctx, title.as_str(), monitor, |ui, presenter| {
             self.with_show(None, |cx| cx.return_keyboard(ui, presenter));
             self.audience(ui);
         });
