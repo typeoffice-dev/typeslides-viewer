@@ -26,7 +26,8 @@ use crate::keys::{
     VIEWER_SETTINGS_GROUP_PRESENTER, VIEWER_SETTINGS_PRESENTER_VIEW,
     VIEWER_SETTINGS_PRESENTER_VIEW__DESCRIPTION, VIEWER_SETTINGS_SHOW_DISPLAY,
     VIEWER_SETTINGS_SHOW_DISPLAY__DESCRIPTION, VIEWER_SETTINGS_SHOW_DISPLAY_AUTO,
-    VIEWER_SETTINGS_SHOW_DISPLAY_NAMED, VIEWER_SETTINGS_START_TIMER,
+    VIEWER_SETTINGS_SHOW_DISPLAY_MAIN, VIEWER_SETTINGS_SHOW_DISPLAY_NAMED,
+    VIEWER_SETTINGS_START_TIMER,
 };
 use crate::settings::BarSize;
 use crate::settings::InkColour;
@@ -196,10 +197,16 @@ impl Viewer {
     fn screen_rows(&self, ui: &mut Ui, intents: &mut Vec<ShowIntent>) {
         let (look, l10n, s) = (&self.app.look(), &self.app.l10n(), &self.slides.settings);
         let name = l10n.text(VIEWER_SETTINGS_SHOW_DISPLAY);
-        let mut options = vec![(
-            ShowDisplay::Auto,
-            l10n.text(VIEWER_SETTINGS_SHOW_DISPLAY_AUTO),
-        )];
+        let mut options = vec![
+            (
+                ShowDisplay::Auto,
+                l10n.text(VIEWER_SETTINGS_SHOW_DISPLAY_AUTO),
+            ),
+            (
+                ShowDisplay::Main,
+                l10n.text(VIEWER_SETTINGS_SHOW_DISPLAY_MAIN),
+            ),
+        ];
         let named = |name: &str| {
             l10n.text_with(
                 VIEWER_SETTINGS_SHOW_DISPLAY_NAMED,

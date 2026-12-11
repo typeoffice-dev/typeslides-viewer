@@ -109,6 +109,7 @@ pub fn screens_for(displays: &[DisplayInfo], chosen: &ShowDisplay) -> Option<Scr
     }
     let named = match chosen {
         ShowDisplay::Named(name) => displays.iter().position(|d| &d.name == name),
+        ShowDisplay::Main => displays.iter().position(|d| d.main),
         ShowDisplay::Auto => None,
     };
     let audience = named
@@ -998,6 +999,14 @@ mod tests {
             Some(Screens {
                 presenter: 1,
                 audience: 0
+            })
+        );
+        // The main display chosen: the show on it, the presenter view on the other.
+        assert_eq!(
+            screens_for(&listed, &ShowDisplay::Main),
+            Some(Screens {
+                presenter: 0,
+                audience: 1
             })
         );
         // A name no display has is the automatic choice.
