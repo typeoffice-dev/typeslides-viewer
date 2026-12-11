@@ -160,7 +160,7 @@ fn shown_date_time(utc: &str, zone: &TimeZone) -> Option<DateTime> {
         return parse_date_time(utc);
     };
     let local = civil
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .ok()?
         .with_time_zone(zone.clone());
     parse_date_time(&local.datetime().strftime("%Y-%m-%dT%H:%M:%S").to_string())
