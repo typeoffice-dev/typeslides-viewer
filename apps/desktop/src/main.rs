@@ -153,7 +153,6 @@ impl App for Windows {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-mod displays;
 #[cfg(not(target_arch = "wasm32"))]
 mod media;
 #[cfg(not(target_arch = "wasm32"))]
@@ -199,10 +198,10 @@ mod desktop {
     use typeslides_viewer::keys;
 
     use crate::about::ABOUT;
-    use crate::displays::Displays;
     use crate::media::Media;
     use typecore_desktop::export::Host;
     use typecore_desktop::fonts::desktop_fonts;
+    use typeslides_viewer::presenter::SystemDisplays;
 
     /// The window's inner size when no place is kept for it.
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
@@ -299,7 +298,7 @@ mod desktop {
         viewer.set_export_host(Arc::new(Host));
         viewer.set_editor_host(Arc::new(Editor::new(EDITOR_APPS)));
         viewer.set_link_host(Arc::new(Links));
-        viewer.set_display_host(Arc::new(Displays));
+        viewer.set_display_host(Arc::new(SystemDisplays));
         viewer.set_media_host(Arc::new(Media::new()));
         viewer.answer_open();
         if let Some(data) = AppData::system(VIEWER) {

@@ -5,9 +5,10 @@
 
 use std::sync::Arc;
 
-use egui::{Ui, ViewportCommand};
+use egui::Ui;
+use typeslides_panels::show::place_window;
 pub use typeslides_panels::show::{
-    AUDIENCE, DisplayHost, DisplayInfo, Screens, WindowScreen, screens_for,
+    AUDIENCE, DisplayHost, DisplayInfo, Screens, SystemDisplays, WindowScreen, screens_for,
 };
 
 use crate::Viewer;
@@ -53,15 +54,6 @@ impl Viewer {
     /// Puts the window where [`Viewer::window_screen`] says, when that changed.
     pub(crate) fn place_window(&mut self, ui: &Ui) {
         let screen = self.window_screen();
-        if screen == self.slides.screen {
-            return;
-        }
-        self.slides.screen = screen;
-        let command = match screen {
-            WindowScreen::Window => ViewportCommand::Fullscreen(false),
-            WindowScreen::Full => ViewportCommand::Fullscreen(true),
-            WindowScreen::On(index) => ViewportCommand::SetMonitor(index),
-        };
-        ui.send_viewport_cmd(command);
+        place_window(ui, screen, &mut self.slides.screen);
     }
 }
