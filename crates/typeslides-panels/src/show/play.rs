@@ -871,6 +871,10 @@ impl Playback {
                     self.timelines.invalidate(&slide.key);
                 }
             }
+            // An edit to the show settings or the custom shows alone marks no slide.
+            if self.plan.settings_differ(deck) {
+                self.plan.update_settings(deck);
+            }
         }
         let slide = match &self.position {
             Position::Step { slide, .. } | Position::Transition { slide, .. } => *slide,
@@ -1036,6 +1040,24 @@ mod tests {
         // The show of the deck is not changed by it.
         let whole = Playback::new(&d, 0, true, false);
         assert_eq!(whole.slide(), Some(0));
+    }
+
+    /// An edit to a custom show alone marks no slide; the show reads the custom shows again.
+    #[test]
+    fn a_custom_show_edited_during_a_show_is_read_again() {
+        let d = four();
+        let mut show = Playback::new(&d, 0, true, false);
+        assert_eq!(show.plan.custom_show(0), Some(&[2, 0][..]));
+        let edited = deck(
+            r#"    <Slide layout="l" key="a" />
+    <Slide layout="l" key="b" />
+    <Slide layout="l" key="c" />
+    <Slide layout="l" key="d" />
+    <CustomShow name="C" slides={["d", "b", "a"]} />
+    <CustomShow name="Empty" slides={[]} />"#,
+        );
+        show.edited(&edited, &PartChanges::default());
+        assert_eq!(show.plan.custom_show(0), Some(&[3, 1, 0][..]));
     }
 
     #[test]
