@@ -2,7 +2,7 @@
 //! and ⌘⇧⌫ delete back to where ⌥← goes; ⌥⌦ forward to where ⌥→ goes, and from a word's start
 //! the space after it; ⌘⌦ deletes nothing), and linked text: the caret steps over a run of it,
 //! a click inside it lands at its nearer edge, a deletion that reaches into it takes it whole,
-//! and the overlay marks it.
+//! and the overlay marks it. A field's words are one piece to the caret the same way.
 
 mod common;
 mod harness;
@@ -10,7 +10,7 @@ mod harness;
 use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use harness::{State, click, harness_of, state};
+use harness::{State, click, harness_of, state, state_edited};
 use typecore_canvas::Answers;
 use typecore_canvas::OverlayStyle;
 use typecore_canvas::{Intent, LinkKind, LinkedText, Mode};
@@ -189,5 +189,90 @@ fn a_click_inside_linked_text_puts_the_caret_at_its_nearer_edge_and_the_overlay_
     assert!(
         h.query_by_label("변수 · 비용").is_some(),
         "a screen reader reads the label drawn over the run"
+    );
+}
+
+/// The note's second paragraph reading 「Costs 」 and a date field (characters 6 on, one piece
+/// to the caret), with the caret at `offset` of it.
+fn with_field(offset: usize) -> Harness<'static, State> {
+    let s = state_edited("tests/deck", Mode::Edit, 0, true, |files| {
+        let words = String::from_utf8(files["slides/words.tsx"].clone())
+            .unwrap()
+            .replace("import { Notes, P,", "import { Field, Notes, P,")
+            .replace(
+                "<P>Costs held.</P>",
+                "<P>Costs <Field id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"datetime1\">2026-12-11</Field></P>",
+            );
+        files.insert("slides/words.tsx".into(), words.into_bytes());
+    });
+    let mut h = harness_of(s);
+    h.state_mut().session.take_drawn_changes();
+    h.run();
+    let point = on_char(h.state(), offset - 1, 0.9);
+    click(&mut h, point, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, offset));
+    h.state_mut().intents.clear();
+    h
+}
+
+/// The field's span in the note's second paragraph, as its words are drawn.
+fn field_span(h: &Harness<'static, State>) -> (usize, usize) {
+    let s = h.state();
+    let deck = &DeckModel::of(s.session.built().unwrap()).deck;
+    let options = RenderOptions {
+        edit_geometry: true,
+        ..s.fonts.options()
+    };
+    let drawn = SlideCache::default()
+        .drawn(deck, s.index, &options)
+        .unwrap();
+    let field: Vec<usize> = drawn
+        .text()
+        .char_boxes()
+        .into_iter()
+        .filter(|c| c.key == note().as_str() && c.char.paragraph == 1 && c.char.field)
+        .map(|c| c.char.offset)
+        .collect();
+    assert!(field.len() > 1, "the field draws its words: {field:?}");
+    (field[0], field[field.len() - 1] + 1)
+}
+
+#[test]
+fn the_caret_steps_over_a_field_and_a_click_inside_it_stands_at_its_nearer_edge() {
+    let mut h = with_field(6);
+    let (start, end) = field_span(&h);
+    assert_eq!(start, 6);
+    // → from the field's start goes past it whole, ← back again.
+    h.key_press(Key::ArrowRight);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, end));
+    h.key_press(Key::ArrowLeft);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, start));
+    // ⇧→ selects the field whole.
+    h.event(Event::Key {
+        key: Key::ArrowRight,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::SHIFT,
+    });
+    h.run();
+    let words = h.state().canvas.edit.editing.as_ref().unwrap();
+    assert_eq!(
+        (words.anchor, words.cursor.pos),
+        (TextPos::new(1, start), TextPos::new(1, end))
+    );
+    // A click on the field's first character stands at its start, one on its last at its end.
+    let first = on_char(h.state(), start, 0.9);
+    click(&mut h, first, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, start));
+    let last = on_char(h.state(), end - 1, 0.1);
+    click(&mut h, last, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, end));
+    // A deletion that reaches into it takes it whole.
+    assert_eq!(
+        deleted(&mut h, Key::Backspace, Modifiers::NONE),
+        Some((start, end))
     );
 }

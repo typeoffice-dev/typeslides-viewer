@@ -13,6 +13,7 @@ use egui_kittest::Harness;
 use typecore_canvas::Answers;
 use typecore_canvas::PageTransform;
 use typecore_canvas::{Intent, Mode, Overlay};
+use typecore_doc::Files;
 use typecore_draw::{NodeKey, Rect};
 use typecore_session::Session;
 use typeslides_canvas::{Canvas, CanvasState, DeckFonts, DrawnSlide, SlideCache, SlideDrawer};
@@ -48,8 +49,20 @@ pub fn state(mode: Mode, index: usize, writable: bool) -> State {
 /// The deck in the folder `folder` of this crate opened from its files, writable when
 /// `writable`.
 pub fn state_of(folder: &str, mode: Mode, index: usize, writable: bool) -> State {
+    state_edited(folder, mode, index, writable, |_| {})
+}
+
+/// [`state_of`] with the deck's files changed by `edit` before they are opened.
+pub fn state_edited(
+    folder: &str,
+    mode: Mode,
+    index: usize,
+    writable: bool,
+    edit: impl FnOnce(&mut Files),
+) -> State {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
-    let files = typeslides_doc::read_folder(&root).unwrap();
+    let mut files = typeslides_doc::read_folder(&root).unwrap();
+    edit(&mut files);
     let app = app_fonts();
     let session = match writable {
         true => Session::from_files(files, ENTRY, Some(app)),
