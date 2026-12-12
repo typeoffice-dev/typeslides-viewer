@@ -158,9 +158,9 @@ async function everyControl(ctx, app, where, grab, grabAudience) {
     const stood = await elapsed(app);
     await settle(2200);
     check((await elapsed(app)) === stood, `the paused timer moved from ${stood}`);
-    await click(app, control(ctx, "resume-timer"), "「타이머 계속」");
+    await click(app, control(ctx, "resume-timer"), "「타이머 다시 시작」");
     await app.until("the timer running", async () => (await elapsed(app)) !== stood, 6000);
-    await click(app, control(ctx, "restart-timer"), "「타이머 다시 시작」");
+    await click(app, control(ctx, "restart-timer"), "「타이머 다시 설정」");
     await app.until("the timer back at zero", async () => /^00:0[0-2]$/.test(await elapsed(app)), 6000);
   });
 

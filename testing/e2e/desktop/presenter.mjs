@@ -221,7 +221,7 @@ export const presenterScenarios = [
         // The timer pauses, resumes and restarts; the show goes on meanwhile.
         await app.press(button(ctx, "pause-timer"));
         await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-presenter-paused") }, "「일시 중지됨」");
-        await app.waitFor(button(ctx, "resume-timer"), "「타이머 계속」 in place of 「타이머 일시 중지」");
+        await app.waitFor(button(ctx, "resume-timer"), "「타이머 다시 시작」 in place of 「타이머 일시 중지」");
         const stood = await elapsed(app);
         await settle(2200);
         check((await elapsed(app)) === stood, `the paused timer moved from ${stood}`);

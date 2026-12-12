@@ -204,8 +204,9 @@ impl Presenting {
         }
     }
 
-    /// The timer back to zero at egui's input time `now`: in a rehearsal it then waits for
-    /// 「타이머 계속」, elsewhere it runs on if it ran (PowerPoint 16.114, measured).
+    /// The timer back to zero at egui's input time `now` (「타이머 다시 설정」): in a rehearsal it
+    /// then waits for 「타이머 다시 시작」, elsewhere it runs on if it ran (PowerPoint 16.114,
+    /// measured).
     pub fn restart_timer(&mut self, now: f64) {
         if let Some(timer) = self.timer.as_mut() {
             timer.restart(now);

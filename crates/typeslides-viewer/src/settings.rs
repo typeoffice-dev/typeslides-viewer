@@ -116,7 +116,7 @@ pub struct Settings {
     /// (「터치로 그리기」).
     pub touch_draw: bool,
     /// Whether the presenter view's timer runs from the show's start; when off it waits at
-    /// zero for 「타이머 계속」 (「쇼를 시작하면 타이머 시작」, desktop).
+    /// zero for 「타이머 다시 시작」 (「쇼를 시작하면 타이머 시작」, desktop).
     pub timer_starts: bool,
     /// Whether changes made to the open presentation folder from outside are drawn as they
     /// come; when off they wait for 「반영」 in the header (desktop).
