@@ -319,6 +319,21 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
     }
 
+    /// Plays a show started on clicks ([`ShowCx::start_on_clicks`]) on its recorded times and
+    /// narrations when `on` is set, from the start of the slide shown, as a show that uses them
+    /// plays them; leaves them aside again otherwise, what plays stopped. For a host that plays
+    /// back what was recorded over the show.
+    pub fn play_recorded(&mut self, on: bool) {
+        let deck = self.deck_arc();
+        let (Some(show), Some(deck)) = (self.show.as_mut(), deck) else {
+            return;
+        };
+        show.playback.play_recorded(&deck, on);
+        if on && let Some(slide) = self.showing() {
+            self.show_go(slide);
+        }
+    }
+
     /// The view a show starts in, as [`ShowCx::start_show`] says.
     fn starting_view(&self, start: &ShowStart) -> View {
         let two = start.displays.len() >= 2;
