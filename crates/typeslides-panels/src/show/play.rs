@@ -210,6 +210,13 @@ impl Playback {
         self.plan.set_timings_ignored(deck, true);
     }
 
+    /// Leaves the slides' narrations unplayed, whatever the show settings say. Called as the show
+    /// starts, before a frame takes its first media commands: the commands waiting are let go
+    /// with the media they were for.
+    pub fn leave_narrations(&mut self) {
+        self.media = ShowMedia::new(false);
+    }
+
     pub fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
         self.reduced = reduced;
         self.hold(deck);

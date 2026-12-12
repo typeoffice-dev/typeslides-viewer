@@ -305,6 +305,20 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
     }
 
+    /// Starts a slide show from the slide shown in the slide show view, moving on clicks alone
+    /// and playing no narration: the slides' recorded times and narrations are left aside, for a
+    /// host that records new ones over the show. A show running ends first.
+    pub fn start_on_clicks(&mut self, start: &ShowStart) {
+        self.show_in(View::Show, start, None);
+        let deck = self.deck_arc();
+        if let Some(show) = self.show.as_mut() {
+            if let Some(deck) = deck {
+                show.playback.ignore_timings(&deck);
+            }
+            show.playback.leave_narrations();
+        }
+    }
+
     /// The view a show starts in, as [`ShowCx::start_show`] says.
     fn starting_view(&self, start: &ShowStart) -> View {
         let two = start.displays.len() >= 2;
