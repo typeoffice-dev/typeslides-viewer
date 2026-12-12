@@ -133,6 +133,16 @@ impl ShowMedia {
         self.take(events)
     }
 
+    /// Plays the slides' narrations from now on when `narrations` is on, leaves them unplayed
+    /// otherwise: what plays stops at `now`, and the slide shown is followed again from the
+    /// show's next reading.
+    pub fn set_narrations(&mut self, narrations: bool, now: u64) {
+        self.end(now);
+        let outbox = std::mem::take(&mut self.outbox);
+        *self = ShowMedia::new(narrations);
+        self.outbox = outbox;
+    }
+
     /// The show ends at `now`: what plays stops.
     pub fn end(&mut self, now: u64) {
         let events = self.clock.stop_all(now);

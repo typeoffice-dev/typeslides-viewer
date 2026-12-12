@@ -210,6 +210,14 @@ impl Playback {
         self.plan.set_timings_ignored(deck, true);
     }
 
+    /// Plays the slides' recorded times and narrations from now on when `on` is set, as a show
+    /// that uses them does; leaves both aside otherwise, what plays stopped.
+    pub fn play_recorded(&mut self, deck: &Deck, on: bool) {
+        self.plan.set_timings_ignored(deck, !on);
+        let now = self.show_ms();
+        self.media.set_narrations(on, now);
+    }
+
     /// Leaves the slides' narrations unplayed, whatever the show settings say. Called as the show
     /// starts, before a frame takes its first media commands: the commands waiting are let go
     /// with the media they were for.
