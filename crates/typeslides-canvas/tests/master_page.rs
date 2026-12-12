@@ -11,9 +11,12 @@ mod common;
 use common::app_fonts;
 use image::{ImageFormat, Rgb, RgbImage};
 use typecore_canvas::CanvasError;
-use typecore_canvas::page::{PageDrawer, PageDrawing};
+use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing};
 use typecore_canvas::surface::Surface;
+use typecore_render::element_style::Composing;
+use typecore_render::text::Composed;
 use typecore_session::{Session, SourcePatch};
+use typecore_text::editing::{TextPos, TextSpan};
 use typeslides_canvas::{DeckFonts, MasterPageCache, MasterPageDrawer, SlideError};
 use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_model::deck::Deck;
@@ -361,4 +364,46 @@ fn closing_the_view_lets_go_of_its_pages_and_pictures() {
     assert_eq!(cache.list_kept(), 0);
     draw_all(&mut cache, &s);
     assert_eq!(cache.work().drawn, 6, "drawn again when the view opens");
+}
+
+#[test]
+fn the_words_being_typed_in_the_masters_title_are_drawn_alone_on_its_page() {
+    let s = session();
+    let deck = deck(&s);
+    let fonts = DeckFonts::new(&deck, s.files(), s.fonts()).unwrap();
+    let options = fonts.options();
+    let drawer = MasterPageDrawer::new(&deck, &options);
+    let key = format!("{}/0", deck.masters[0].key);
+    let edits = [Composed {
+        range: TextSpan {
+            start: TextPos::new(0, 0),
+            end: TextPos::new(0, 0),
+        },
+        text: "제목",
+    }];
+    let composing = Composing {
+        key: &key,
+        cell: None,
+        edits: &edits,
+        refit: false,
+    };
+    // Page 0 is the master's own.
+    let alone = drawer
+        .compose(0, &composing, DrawnFor::default())
+        .unwrap()
+        .expect("the master's title drawn alone");
+    let words: String = alone
+        .text
+        .iter()
+        .filter(|t| t.key == key)
+        .flat_map(|t| t.boxes.iter().map(|b| b.text))
+        .collect();
+    assert_eq!(words, "제목");
+    // A layout's page holds no element of the master's to compose.
+    assert!(
+        drawer
+            .compose(1, &composing, DrawnFor::default())
+            .unwrap()
+            .is_none()
+    );
 }
