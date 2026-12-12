@@ -27,8 +27,8 @@ use typecore_render::element_style::Composing;
 use typeslides_model::deck::Deck;
 use typeslides_registry::kinds::SLIDE;
 use typeslides_render::{
-    MasterPage, RenderOptions, Rendered, master_page_count, master_page_key, render_master_page,
-    slide_size,
+    MasterPage, RenderOptions, Rendered, master_page_count, master_page_key,
+    render_master_composing, render_master_page, slide_size,
 };
 
 use crate::slide_drawn::{DrawnSlide, drawn_as, drawn_for};
@@ -111,15 +111,20 @@ impl PageDrawer for MasterPageDrawer<'_> {
         })
     }
 
-    /// Nothing: the words being typed belong to an element of a slide, and a master's or a
-    /// layout's page draws none.
+    /// The element of the master or the layout shown whose words are being typed, drawn alone
+    /// with them (`typeslides_render::render_master_composing`).
     fn compose(
         &self,
-        _page: usize,
-        _composing: &Composing<'_>,
-        _asked: DrawnFor,
+        page: usize,
+        composing: &Composing<'_>,
+        asked: DrawnFor,
     ) -> Result<Option<Rendered>, CanvasError> {
-        Ok(None)
+        let at = MasterPage::at(self.deck, page).ok_or(CanvasError::NoPage(page))?;
+        let options = RenderOptions {
+            text_geometry: true,
+            ..self.options(asked)
+        };
+        render_master_composing(self.deck, at, composing, &options).map_err(CanvasError::Render)
     }
 }
 
