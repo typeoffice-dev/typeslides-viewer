@@ -886,6 +886,27 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         self.change_prefs(|s| s.pen_colour = colour);
     }
 
+    /// The colour `rgb` picked from a host's own palette, beyond the six of the menu: the
+    /// highlighter's while the highlighter is on, the pen's otherwise, which turns the pen on
+    /// when no drawing tool is. The settings keep the menu's six and are left as they are.
+    pub fn pick_rgb(&mut self, rgb: [u8; 3]) {
+        let Some(tools) = self.tools_mut() else {
+            return;
+        };
+        let colour = InkColor::Rgb(rgb[0], rgb[1], rgb[2]);
+        if tools.tool == Tool::Highlighter {
+            tools.highlighter = colour;
+            return;
+        }
+        tools.pen = colour;
+        if tools.effect != Some(InkEffect::Pencil) {
+            tools.effect = None;
+        }
+        if tools.tool != Tool::Pen {
+            tools.choose(Tool::Pen, false);
+        }
+    }
+
     /// The width `width` picked for the pen and the highlighter, which turns the pen on when no
     /// drawing tool is; kept in the settings.
     pub fn pick_width(&mut self, width: Width) {
