@@ -754,7 +754,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             },
         );
         // The slide strip.
-        if let Some(index) = self.strip(ui, &l) {
+        let (tile, step) = l.strip_tile();
+        if let Some(index) = self.strip_in(ui, l.strip(), tile, step, l.strip_left(), scale) {
             self.show_go(index);
         }
         for id in top_pressed {
@@ -879,17 +880,48 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
     }
 
-    /// The slide strip: every slide of the presentation, the hidden ones faint, the one shown
-    /// in the accent border and scrolled to when it changes; only the previews on the screen
-    /// are asked of the canvas. The slide pressed.
-    fn strip(&mut self, ui: &mut Ui, l: &PresenterLayout) -> Option<usize> {
+    /// What comes next in the show, fitted to the space `ui` has, as the presenter view shows
+    /// it, its words `scale` times the sizes read: for a host that lays out a presenter view of
+    /// its own.
+    pub fn next_preview(&mut self, ui: &mut Ui, scale: f32) {
+        self.preview_slide(ui, scale);
+    }
+
+    /// The presenter view's slide strip in `strip`, previews `tile` large `step` apart and
+    /// their words `scale` times the sizes read: for a host that lays out a presenter view of
+    /// its own. The show goes to the slide pressed, which is answered.
+    pub fn slide_strip(
+        &mut self,
+        ui: &mut Ui,
+        strip: Rect,
+        tile: Vec2,
+        step: f32,
+        scale: f32,
+    ) -> Option<usize> {
+        let pressed = self.strip_in(ui, strip, tile, step, 0.0, scale);
+        if let Some(index) = pressed {
+            self.show_go(index);
+        }
+        pressed
+    }
+
+    /// The slide strip in `strip`, `left` in from its left: every slide of the presentation, the
+    /// hidden ones faint, the one shown in the accent border and scrolled to when it changes;
+    /// only the previews on the screen are asked of the canvas. The slide pressed.
+    fn strip_in(
+        &mut self,
+        ui: &mut Ui,
+        strip: Rect,
+        tile: Vec2,
+        step: f32,
+        left: f32,
+        scale: f32,
+    ) -> Option<usize> {
         let (Some(session), Some(Ok(_))) = (self.shown, self.shown.and_then(Shown::deck_fonts))
         else {
             return None;
         };
         let deck = Arc::clone(&session.built()?.deck);
-        let (tile, step) = l.strip_tile();
-        let scale = l.size(1.0);
         let (width, _) = self.canvas.cache().size_ahead(&deck, 0);
         let pixels = f64::from(tile.x * ui.ctx().pixels_per_point()) / width.max(1.0);
         let current = self.showing();
@@ -898,7 +930,6 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             s.strip_at = current;
             moved
         });
-        let strip = l.strip();
         let mut pressed = None;
         let (canvas, l10n) = (&mut self.canvas, &self.l10n);
         place(
@@ -908,7 +939,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Layout::left_to_right(Align::Min),
             |ui| {
                 scrolled_across(ui, "presenter strip", |ui| {
-                    ui.add_space(l.strip_left());
+                    ui.add_space(left);
                     ui.spacing_mut().item_spacing.x = step - tile.x;
                     for index in 0..deck.slides.len() {
                         let at = Rect::from_min_size(ui.cursor().min, tile);
