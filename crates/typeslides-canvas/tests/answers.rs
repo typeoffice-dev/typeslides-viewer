@@ -69,7 +69,7 @@ fn locks_slide() -> (Arc<DrawnSlide>, [NodeKey; 7]) {
     let keys: Vec<NodeKey> = d
         .elements()
         .iter()
-        .filter(|e| e.key == e.top)
+        .filter(|e| e.key == e.top && e.own_part)
         .map(|e| key(&e.key))
         .collect();
     (d, keys.try_into().unwrap())
@@ -260,7 +260,13 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
     s.press(&*d, Some(target), at, None, Modifiers::NONE);
     assert_eq!(s.selected, slice::from_ref(&under));
     assert!(d.element(&sealed).is_some_and(|g| g.locks.no_select));
-    // Tab and ⌘A pass over it too.
+    // The master's mark is drawn on the slide and is not the slide's own.
+    assert!(
+        d.elements()
+            .iter()
+            .any(|e| e.key == e.top && !e.own_part && d.element_box(&key(&e.key)).is_some())
+    );
+    // Tab and ⌘A pass over it too, and over the master's mark.
     let mut s = EditState::default();
     let mut order = Vec::new();
     for _ in 0..5 {
