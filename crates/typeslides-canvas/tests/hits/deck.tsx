@@ -14,6 +14,9 @@ export default (
       <Theme {...hitTheme} />
       <Shape key="title" placeholder={{ type: "title" }}
              frame={{ x: "1.27cm", y: "0.76cm", width: "31.33cm", height: "3.18cm" }} />
+      {/* The master's own mark, drawn on every slide in the corner no slide's shape takes. */}
+      <Shape key="mark" geometry="rect" fill="#808080"
+             frame={{ x: "32.5cm", y: "18cm", width: "1cm", height: "0.8cm" }} />
       <Layout id="blank" name="빈 화면" type="blank" />
     </Master>
     <Overlap />

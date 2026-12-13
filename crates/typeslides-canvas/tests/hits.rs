@@ -45,7 +45,7 @@ fn element_keys(drawn: &typeslides_canvas::DrawnSlide) -> Vec<NodeKey> {
     drawn
         .elements()
         .iter()
-        .filter(|e| e.key == e.top)
+        .filter(|e| e.key == e.top && e.own_part)
         .map(|e| key(&e.key))
         .collect()
 }
