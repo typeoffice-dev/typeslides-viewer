@@ -491,6 +491,13 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             || self.l10n.text(VIEWER_SHOW_ALL_TITLE),
             |r| r.label.clone(),
         );
+        // A recording's laser trace, played with the recorded times, where the pointer is not
+        // the laser.
+        let recorded_laser = self
+            .show
+            .as_ref()
+            .and_then(|s| s.playback.recorded_laser(&deck))
+            .map(|(x, y)| Pos2::new(x, y));
         let Some(tools) = self.tools() else {
             return;
         };
@@ -505,7 +512,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             InkLayer::new(slide, tools.ink.strokes(&key))
                 .clip(space)
                 .drawing(tools.ink.drawing(&key))
-                .laser(tools.pointer, tools.laser)
+                .laser(tools.pointer.or(recorded_laser), tools.laser)
                 .picked(preview)
                 .lasso(&lasso)
                 .ruler(view)

@@ -48,8 +48,13 @@ export function M() {
 
 /// The deck the TSX `list` (the children of `Presentation` after its master) builds.
 pub(crate) fn deck(list: &str) -> Deck {
+    deck_with(list, &[])
+}
+
+/// The deck the TSX `list` builds with the files `more` (a narration's sound) beside it.
+pub(crate) fn deck_with(list: &str, more: &[(&str, &[u8])]) -> Deck {
     let entry = format!(
-        r#"import {{ CustomShow, Presentation, Section, Slide }} from "@typeslides/components";
+        r#"import {{ CustomShow, Narration, Presentation, Section, Slide }} from "@typeslides/components";
 import {{ M }} from "./master";
 
 export default (
@@ -63,6 +68,9 @@ export default (
     let mut files = Files::new();
     files.insert(ENTRY.to_string(), entry.into_bytes());
     files.insert("master.tsx".to_string(), MASTER.as_bytes().to_vec());
+    for (path, bytes) in more {
+        files.insert((*path).to_string(), bytes.to_vec());
+    }
     let built = build(&files, ENTRY, None).expect("the test deck builds");
     let deck = Arc::clone(&DeckModel::of(&built).deck);
     drop(built);
