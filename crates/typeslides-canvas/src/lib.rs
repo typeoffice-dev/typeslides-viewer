@@ -31,6 +31,7 @@ mod layer_pixels;
 mod layouts;
 mod master_page;
 mod notes;
+mod notes_master;
 mod notes_page;
 mod played;
 mod slide_cache;
@@ -49,6 +50,7 @@ pub use master_page::{
     MasterListWork, MasterPageCache, MasterPageCanvas, MasterPageDrawer, MasterPageState,
 };
 pub use notes::{DrawnNotes, NotesCache, NotesCanvas, NotesPaneDrawer, NotesState};
+pub use notes_master::{NotesMasterCache, NotesMasterCanvas, NotesMasterDrawer, NotesMasterState};
 pub use notes_page::{NotesPageCache, NotesPageCanvas, NotesPageDrawer, NotesPageState};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing,
