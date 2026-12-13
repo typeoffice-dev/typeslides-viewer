@@ -328,10 +328,26 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let (Some(show), Some(deck)) = (self.show.as_mut(), deck) else {
             return;
         };
+        show.playback.set_paused(false);
         show.playback.play_recorded(&deck, on);
         if on && let Some(slide) = self.showing() {
             self.show_go(slide);
         }
+    }
+
+    /// Pauses the show when `paused` is set, or lets it go on: its clock stands, so the recorded
+    /// times, the effects and a recorded laser trace wait, and the media playing pauses with it.
+    /// For a host that plays back what was recorded over the show.
+    pub fn pause_show(&mut self, paused: bool) {
+        if let Some(show) = self.show.as_mut() {
+            show.playback.set_paused(paused);
+        }
+    }
+
+    /// Whether the show is paused ([`ShowCx::pause_show`]).
+    #[must_use]
+    pub fn show_paused(&self) -> bool {
+        self.show.as_ref().is_some_and(|s| s.playback.is_paused())
     }
 
     /// The view a show starts in, as [`ShowCx::start_show`] says.

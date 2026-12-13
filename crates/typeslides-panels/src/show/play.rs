@@ -24,10 +24,10 @@ use typecore_model::schema::a;
 use typeslides_model::deck::Deck;
 use typeslides_model::schema::p;
 use typeslides_playback::{
-    At, Fired, Input, MediaState, NextChange, PlayerCommand, PlayerId, Position, Route, ShowPlan,
-    ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
+    At, Fired, Input, LaserTraces, MediaState, NextChange, PlayerCommand, PlayerId, Position,
+    Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
 };
-use typeslides_render::CUSTOM_SHOW;
+use typeslides_render::{CUSTOM_SHOW, slide_size};
 
 use super::media::ShowMedia;
 use typecore_registry::part::PartChanges;
@@ -88,6 +88,9 @@ pub struct Playback {
     media: ShowMedia,
     /// egui's input time of the show's first frame, from which the show clock counts.
     started: Option<f64>,
+    /// While the show is paused ([`Playback::set_paused`]): the media it paused, which it
+    /// plays on when it goes on.
+    paused: Option<Vec<PlayerId>>,
 }
 
 /// The most rounds of media events one move delivers: a bookmark's sequence playing a call
@@ -154,6 +157,7 @@ impl Playback {
             pointed: None,
             media: ShowMedia::new(ShowSettings::of(deck).narrations()),
             started: None,
+            paused: None,
         };
         playback.hold(deck);
         playback
@@ -216,6 +220,59 @@ impl Playback {
         self.plan.set_timings_ignored(deck, !on);
         let now = self.show_ms();
         self.media.set_narrations(on, now);
+    }
+
+    /// Pauses the show when `paused` is set, or lets it go on: while it is paused its clock
+    /// stands, so the slide's recorded times, its effects and the laser trace wait, and the
+    /// media playing is paused with it and plays on when the show goes on. Input still moves
+    /// the show.
+    pub fn set_paused(&mut self, paused: bool) {
+        let now = self.show_ms();
+        match (paused, self.paused.take()) {
+            (true, held) => {
+                let held = held.unwrap_or_else(|| {
+                    let playing: Vec<PlayerId> = self
+                        .media
+                        .states(now)
+                        .into_iter()
+                        .filter(|state| !state.paused)
+                        .map(|state| state.id)
+                        .collect();
+                    for id in &playing {
+                        self.media.set_paused(id, true, now);
+                    }
+                    playing
+                });
+                self.paused = Some(held);
+            }
+            (false, Some(held)) => {
+                for id in &held {
+                    self.media.set_paused(id, false, now);
+                }
+            }
+            (false, None) => {}
+        }
+    }
+
+    /// Whether the show is paused ([`Playback::set_paused`]).
+    pub fn is_paused(&self) -> bool {
+        self.paused.is_some()
+    }
+
+    /// Where the laser pointer a recording traced stands on the slide shown, in slide heights
+    /// of the slide's own size: while the show plays the recorded times
+    /// ([`ShowPlan::uses_timings`]) and one of the slide's traces shows the dot at the time the
+    /// slide's timeline stands at ([`LaserTraces`]). Reads the traces of the one slide shown.
+    pub fn recorded_laser(&self, deck: &Deck) -> Option<(f32, f32)> {
+        let Position::Step { slide, shown, .. } = self.position else {
+            return None;
+        };
+        if !self.plan.uses_timings() {
+            return None;
+        }
+        let (x, y) = LaserTraces::of(deck, slide).at(shown)?;
+        let height = slide_size(deck).1.max(1.0);
+        Some(((x / height) as f32, (y / height) as f32))
     }
 
     /// Leaves the slides' narrations unplayed, whatever the show settings say. Called as the show
@@ -283,6 +340,11 @@ impl Playback {
     /// whole ms, goes to the plan, which plays the steps and the transitions and advances by
     /// the deck's timings; a kiosk show left without input for its restart time starts again.
     pub fn tick(&mut self, deck: &Deck, now: f64) {
+        // A paused show's clock stands: the time until it goes on counts for nothing.
+        if self.paused.is_some() && self.clock.is_some() {
+            self.rest_until(now);
+            return;
+        }
         let Some(last) = self.clock.replace(now) else {
             self.input_at.get_or_insert(now);
             self.started = Some(now);
@@ -542,12 +604,28 @@ impl Playback {
 
     /// How long until the show next changes, as [`Playback::due`] answers it, uncounted.
     pub fn wait(&mut self, deck: &Deck) -> Option<u32> {
+        // A paused show changes only by input.
+        if self.paused.is_some() {
+            return None;
+        }
         let due = match self.position {
             // A transition waiting for its slides is woken by their landing.
             Position::Transition { .. } if self.waits() => None,
             Position::Transition { .. } => Some(0),
             Position::End => None,
-            Position::Step { slide, step, t, .. } => {
+            Position::Step {
+                slide,
+                step,
+                t,
+                shown,
+            } => {
+                // The recorded laser dot moves at its trace's points.
+                let laser = match self.plan.uses_timings() {
+                    true => LaserTraces::of(deck, slide)
+                        .next_change(shown)
+                        .map(|at| at.saturating_sub(shown)),
+                    false => None,
+                };
                 let timeline = self.timelines.get(deck, slide).ok();
                 let own = timeline
                     .as_ref()
@@ -560,7 +638,7 @@ impl Playback {
                     }),
                     _ => NextChange::Settled,
                 };
-                sooner(after(own, t), after(triggers, t))
+                sooner(sooner(after(own, t), after(triggers, t)), laser)
             }
         };
         let due = sooner(due, self.media.wait(self.show_ms()));
@@ -1026,7 +1104,7 @@ fn sooner(a: Option<u32>, b: Option<u32>) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_decks::deck;
+    use crate::test_decks::{deck, deck_with};
 
     /// Four slides, `a` to `d`; show 0 plays `c` and `a`, show 1 nothing.
     fn four() -> Deck {
@@ -1106,5 +1184,70 @@ mod tests {
         };
         assert_eq!(timed(false), Some(1), "the slide's time moves the show on");
         assert_eq!(timed(true), Some(0), "a rehearsal waits for a click");
+    }
+
+    #[test]
+    fn a_paused_show_waits_out_the_pause_and_goes_on_from_where_it_stood() {
+        let d = deck(
+            r#"    <Slide layout="l" key="a" transition={{ advTm: "1000" }} />
+    <Slide layout="l" key="b" />"#,
+        );
+        let mut show = Playback::new(&d, 0, true, false);
+        show.tick(&d, 0.0);
+        show.tick(&d, 0.6);
+        show.set_paused(true);
+        assert!(show.is_paused());
+        for i in 1..=50 {
+            show.tick(&d, 0.6 + f64::from(i) * 0.1);
+        }
+        assert_eq!(show.slide(), Some(0), "the paused clock stands");
+        assert_eq!(show.show_ms(), 600);
+        assert_eq!(show.wait(&d), None, "nothing is due while paused");
+        show.set_paused(false);
+        show.tick(&d, 5.9);
+        assert_eq!(show.slide(), Some(0), "0.3 s of the slide's time is left");
+        show.tick(&d, 6.0);
+        assert_eq!(show.slide(), Some(1));
+    }
+
+    /// The bytes of a WAVE file of no samples, which the deck's narration names.
+    const SILENT_WAVE: &[u8] = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\xbb\x00\x00\x00\x77\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00";
+
+    /// A picture of one clear pixel: the narration's icon.
+    const PIXEL: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0b\x49\x44\x41\x54\x78\x9c\x63\x60\x00\x02\x00\x00\x05\x00\x01\x7a\x5e\xab\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
+    #[test]
+    fn a_recorded_laser_trace_plays_with_the_recorded_times_alone() {
+        // A slide px is 12700 EMU: the slide is 960 by 540 px.
+        let d = deck_with(
+            r#"    <Slide layout="l" key="a">
+      <Narration src="media/narration/a.wav" recorded={5} laser={[[{ at: 0.5, x: 1270000, y: 2540000 }, { at: 1, x: 2540000, y: 2540000 }, { at: 2, x: 0, y: 0 }]]} />
+    </Slide>"#,
+            &[
+                ("media/narration/a.wav", SILENT_WAVE),
+                ("media/narration/icon.png", PIXEL),
+            ],
+        );
+        let mut show = Playback::new(&d, 0, true, false);
+        show.tick(&d, 0.0);
+        assert_eq!(show.recorded_laser(&d), None, "before the trace");
+        assert!(
+            show.wait(&d).is_some_and(|due| due <= 500),
+            "a frame is due by the trace's first point"
+        );
+        show.tick(&d, 0.6);
+        let (x, y) = show.recorded_laser(&d).expect("the dot shows");
+        assert!((x - 100.0 / 540.0).abs() < 1e-4 && (y - 200.0 / 540.0).abs() < 1e-4);
+        show.tick(&d, 1.2);
+        let (x, _) = show.recorded_laser(&d).expect("the dot moved");
+        assert!((x - 200.0 / 540.0).abs() < 1e-4);
+        show.tick(&d, 2.1);
+        assert_eq!(show.recorded_laser(&d), None, "the trace ended");
+        // A show that leaves the recorded times aside draws no trace.
+        let mut clicks = Playback::new(&d, 0, true, false);
+        clicks.ignore_timings(&d);
+        clicks.tick(&d, 0.0);
+        clicks.tick(&d, 0.6);
+        assert_eq!(clicks.recorded_laser(&d), None);
     }
 }
