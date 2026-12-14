@@ -14,7 +14,9 @@ scenario time to act on it:
 - linked: the video's media is linked to a file that is not there (r:link);
 - bookmarks: the one-second video carries bookmarks at 250 and 750 ms (p14:bmkLst);
 - gif: an animated GIF of red and green, half a second each, beside the video;
-- transition: slide 5 comes in with a sound (p:sndAc) that repeats until the next sound event.
+- transition: slide 5 comes in with a sound (p:sndAc) that repeats until the next sound event;
+- effect-sound: slide 5 holds a box that appears with the slide and plays a sound as it does (an
+  effect's sound: p:audio aimed at p:sndTgt in the effect's p:subTnLst, as PowerPoint writes it).
 
 The frame decks (frame-captions, frame-cameo, frame-highlight, frame-linked) give the media slide the
 content of the mockup's media frames (editor docs/design/mockup/parts/75-viewer-media.js, a 2560 by
@@ -77,6 +79,36 @@ GIF_PICTURE = (
     '<p:blipFill><a:blip r:embed="rIdBlink"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
     '<p:spPr><a:xfrm><a:off x="9000000" y="3600000"/><a:ext cx="1440000" cy="1440000"/></a:xfrm>'
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree>'
+)
+
+EFFECT_BOX = (
+    '<p:sp><p:nvSpPr><p:cNvPr id="904" name="Sounding box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
+    '<a:xfrm><a:off x="9000000" y="5040000"/><a:ext cx="2160000" cy="720000"/></a:xfrm>'
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="2F6FBF"/></a:solidFill>'
+    "</p:spPr></p:sp></p:spTree>"
+)
+
+# The box appears with the slide (an after-previous effect first in the main sequence) and plays
+# effect.wav from the effect's start.
+EFFECT_SOUND = (
+    '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+    '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+    '<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0">'
+    '<p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst>'
+    '<p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="5" presetID="1" presetClass="entr" '
+    'presetSubtype="0" fill="hold" nodeType="afterEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+    '<p:childTnLst><p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/>'
+    '</p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="904"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility'
+    '</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst>'
+    '<p:subTnLst><p:audio><p:cMediaNode><p:cTn display="0" masterRel="sameClick"><p:stCondLst>'
+    '<p:cond evt="begin" delay="0"><p:tn val="5"/></p:cond></p:stCondLst><p:endCondLst>'
+    '<p:cond evt="onStopAudio" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:endCondLst></p:cTn>'
+    '<p:tgtEl><p:sndTgt r:embed="rIdEffect" name="effect.wav"/></p:tgtEl></p:cMediaNode></p:audio>'
+    '</p:subTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'
+    '</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl>'
+    '</p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl>'
+    '</p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>'
+    '<p:bldP spid="904" grpId="0" animBg="1"/></p:bldLst></p:timing>'
 )
 
 TRANSITION_SOUND = (
@@ -301,6 +333,16 @@ def write(source, out, name):
                 text = data.decode()
                 at = text.index("</p:clrMapOvr>") + len("</p:clrMapOvr>") if "</p:clrMapOvr>" in text else text.index("</p:cSld>") + len("</p:cSld>")
                 text = text[:at] + TRANSITION_SOUND + text[at:]
+            elif item.filename == "ppt/slides/slide5.xml" and name == "effect-sound":
+                text = data.decode()
+                if "<p:timing" in text:
+                    raise SystemExit("slide 5 of the example has a timing of its own")
+                text = text.replace("</p:spTree>", EFFECT_BOX, 1)
+                at = text.index("</p:clrMapOvr>") + len("</p:clrMapOvr>") if "</p:clrMapOvr>" in text else text.index("</p:cSld>") + len("</p:cSld>")
+                text = text[:at] + EFFECT_SOUND + text[at:]
+            elif item.filename == "ppt/slides/_rels/slide5.xml.rels" and name == "effect-sound":
+                text = add_rel(data.decode(), "rIdEffect", AUDIO, "../media/effect.wav")
+                extra["ppt/media/effect.wav"] = wav(3000, 550)
             elif item.filename == "ppt/slides/_rels/slide5.xml.rels" and name == "transition":
                 text = add_rel(data.decode(), "rIdChime", AUDIO, "../media/chime.wav")
                 extra["ppt/media/chime.wav"] = wav(400, 660)
@@ -317,7 +359,7 @@ def write(source, out, name):
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("plain", "captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
+    for name in ("plain", "captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition", "effect-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
         write(source, out, name)
 
 
