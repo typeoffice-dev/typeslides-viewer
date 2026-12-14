@@ -14,7 +14,7 @@
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
     Fired, MediaClock, MediaEvent, MediaState, PlayerCommand, PlayerId, Position, SlideSound,
-    SlideTimeline, TriggerAt,
+    SlideTimeline, TimedCall, TriggerAt,
 };
 
 /// The media of one show.
@@ -80,6 +80,7 @@ impl ShowMedia {
         position: &Position,
         triggers: &[TriggerAt],
         timeline: Option<&SlideTimeline>,
+        recorded: &[TimedCall],
         now: u64,
     ) -> Vec<Fired> {
         let (slide, step, t) = match *position {
@@ -101,7 +102,7 @@ impl ShowMedia {
             }
             Some(slide) if self.slide != Some(slide) => {
                 let sound = SlideSound::read(deck, slide);
-                let calls = timeline.map(SlideTimeline::media_calls).unwrap_or_default();
+                let calls = slide_calls(timeline, recorded);
                 self.clock.enter(slide, sound.clone(), calls, since);
                 self.entered = since;
                 self.sound = Some(sound);
@@ -159,12 +160,18 @@ impl ShowMedia {
     }
 
     /// The slide `slide` was edited: its sound and media calls are read again.
-    pub fn edited(&mut self, deck: &Deck, slide: usize, timeline: Option<&SlideTimeline>) {
+    pub fn edited(
+        &mut self,
+        deck: &Deck,
+        slide: usize,
+        timeline: Option<&SlideTimeline>,
+        recorded: &[TimedCall],
+    ) {
         if self.slide != Some(slide) {
             return;
         }
         let sound = SlideSound::read(deck, slide);
-        let calls = timeline.map(SlideTimeline::media_calls).unwrap_or_default();
+        let calls = slide_calls(timeline, recorded);
         self.clock.update(slide, sound.clone(), calls);
         self.sound = Some(sound);
     }
@@ -278,4 +285,11 @@ impl ShowMedia {
         }
         fired
     }
+}
+
+/// The media calls of a slide: its timeline's, then the ones its recorded event list holds.
+fn slide_calls(timeline: Option<&SlideTimeline>, recorded: &[TimedCall]) -> Vec<TimedCall> {
+    let mut calls = timeline.map(SlideTimeline::media_calls).unwrap_or_default();
+    calls.extend_from_slice(recorded);
+    calls
 }

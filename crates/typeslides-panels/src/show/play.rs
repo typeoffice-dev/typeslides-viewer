@@ -518,11 +518,15 @@ impl Playback {
             let timeline = self
                 .slide()
                 .and_then(|slide| self.timelines.get(deck, slide).ok());
+            let recorded = self
+                .slide()
+                .map_or(&[][..], |slide| self.plan.recorded_media(slide));
             let fired = self.media.follow(
                 deck,
                 &self.position,
                 &self.triggers,
                 timeline.as_deref(),
+                recorded,
                 now,
             );
             if !self.fire_media(fired) {
@@ -1091,7 +1095,12 @@ impl Playback {
                 .is_some_and(|s| changes.contains(SLIDE, &s.key))
         {
             let timeline = self.timelines.get(deck, slide).ok();
-            self.media.edited(deck, slide, timeline.as_deref());
+            self.media.edited(
+                deck,
+                slide,
+                timeline.as_deref(),
+                self.plan.recorded_media(slide),
+            );
         }
         self.hold(deck);
     }
