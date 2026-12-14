@@ -158,6 +158,42 @@ fn held_changes_wait_until_they_are_applied() {
     assert!(holds_title(&built, "Held"));
 }
 
+/// A window that holds the changes from outside and takes them in a job of its own (after what
+/// it writes before them) is told of the next change too: the job that drained the watch
+/// leaves nothing waiting.
+#[test]
+fn a_change_held_and_taken_by_a_job_leaves_the_next_one_told() {
+    let root = deck_copy("background-held-job");
+    let (thread, _) = start(&root);
+    thread.hold(true);
+    retitle(&root, "First");
+    let events = events_within(&thread, QUIET * 3);
+    assert!(matches!(events.as_slice(), [Event::Waiting]), "one notice");
+    thread.run(
+        1,
+        Box::new(|session| {
+            session.poll()?;
+            Ok(())
+        }),
+    );
+    let events = events_within(&thread, QUIET * 2);
+    assert!(
+        matches!(
+            events.as_slice(),
+            [Event::Done { id: 1, after, .. }, Event::Built(built)]
+                if after.ran == Ran::Built && holds_title(built, "First")
+        ),
+        "the job took the change and built it"
+    );
+    retitle(&root, "Second");
+    let events = events_within(&thread, QUIET * 3);
+    assert!(
+        matches!(events.as_slice(), [Event::Waiting]),
+        "the next change is told: {} events",
+        events.len()
+    );
+}
+
 /// Adds `count` slides of text to the deck at `root`, so that building it costs far more than
 /// the call that starts the thread may.
 fn enlarge(root: &Path, count: usize) {
