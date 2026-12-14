@@ -132,6 +132,12 @@ fn shown_package(package: Vec<u8>, frameless: bool, open: Option<bool>) -> (Cont
 /// The canvas's test deck with four slides of its own, the first covered by a shape linked to the
 /// fourth, opened in a viewer.
 fn jumping() -> Viewer {
+    four_slides(&[r#"hyperlink="slide:four""#, "", "", ""], "")
+}
+
+/// The canvas's test deck with four slides of its own, `one` to `four`, each covered by a shape
+/// whose props add `links` in order, and `shows` (custom shows) after them, opened in a viewer.
+fn four_slides(links: &[&str; 4], shows: &str) -> Viewer {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../typeslides-canvas/tests/deck");
     let mut files = read_folder(&folder).expect("the deck reads");
     files.retain(|path, _| !path.starts_with("slides/"));
@@ -150,14 +156,10 @@ export default function S() {{
         )
         .into_bytes()
     };
-    files.insert(
-        "slides/one.tsx".to_owned(),
-        slide("one", r#"hyperlink="slide:four""#),
-    );
-    for key in ["two", "three", "four"] {
-        files.insert(format!("slides/{key}.tsx"), slide(key, ""));
+    for (key, link) in ["one", "two", "three", "four"].iter().zip(links) {
+        files.insert(format!("slides/{key}.tsx"), slide(key, link));
     }
-    let deck = r#"import { Presentation } from "@typeslides/components";
+    let deck = r#"import { CustomShow, Presentation } from "@typeslides/components";
 import { CorporateMaster } from "./masters/corporate";
 import One from "./slides/one";
 import Two from "./slides/two";
@@ -170,10 +172,12 @@ export default (
     <Two />
     <Three />
     <Four />
+    SHOWS
   </Presentation>
 );
-"#;
-    files.insert(ENTRY.to_owned(), deck.as_bytes().to_vec());
+"#
+    .replace("SHOWS", shows);
+    files.insert(ENTRY.to_owned(), deck.into_bytes());
     Viewer::new(Session::view_files(files, ENTRY, Some(app())))
 }
 
@@ -204,6 +208,74 @@ fn back_after_a_slide_jump_goes_to_the_slide_before_the_one_jumped_to() {
     );
     frame(&ctx, &mut v, vec![back]);
     assert_eq!(v.showing(), Some(1));
+}
+
+/// The arrow that steps the show on, as a key event.
+fn right() -> Event {
+    Event::Key {
+        key: Key::ArrowRight,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A link to a custom show that comes back plays the custom show's slides and then the slide
+/// that held the link, and the show goes on in its own order from there (playback.md 「맞춤
+/// 쇼」).
+#[test]
+fn a_custom_show_link_with_return_plays_the_show_and_comes_back_to_the_link() {
+    let ctx = Context::default();
+    let mut v = four_slides(
+        &["hyperlink={{ show: 0, back: true }}", "", "", ""],
+        r#"<CustomShow name="Back" slides={["three", "four"]} />"#,
+    );
+    v.go_to(0);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v, Vec::new());
+    press(&ctx, &mut v);
+    assert_eq!(v.showing(), Some(2), "the custom show's first slide");
+    frame(&ctx, &mut v, vec![right()]);
+    assert_eq!(v.showing(), Some(3), "its second");
+    frame(&ctx, &mut v, vec![right()]);
+    assert_eq!(v.showing(), Some(0), "back on the slide that held the link");
+    frame(&ctx, &mut v, vec![right()]);
+    assert_eq!(v.showing(), Some(1), "and on in the show's own order");
+}
+
+/// A link to a custom show that does not come back ends the show after the custom show's last
+/// slide.
+#[test]
+fn a_custom_show_link_without_return_ends_after_the_shows_last_slide() {
+    let ctx = Context::default();
+    let mut v = four_slides(
+        &["hyperlink={{ show: 0 }}", "", "", ""],
+        r#"<CustomShow name="On" slides={["three"]} />"#,
+    );
+    v.go_to(0);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v, Vec::new());
+    press(&ctx, &mut v);
+    assert_eq!(v.showing(), Some(2));
+    frame(&ctx, &mut v, vec![right()]);
+    assert_eq!(v.showing(), None, "the end screen");
+}
+
+/// 「마지막으로 본 슬라이드」 goes back to the slide shown before the one holding the link, and
+/// the jump back is a move of its own.
+#[test]
+fn the_last_slide_viewed_goes_back_to_the_slide_shown_before() {
+    let ctx = Context::default();
+    let mut v = four_slides(&["", "", r#"hyperlink={{ jump: "lastViewed" }}"#, ""], "");
+    v.go_to(0);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v, Vec::new());
+    frame(&ctx, &mut v, vec![right()]);
+    frame(&ctx, &mut v, vec![right()]);
+    assert_eq!(v.showing(), Some(2));
+    press(&ctx, &mut v);
+    assert_eq!(v.showing(), Some(1), "the slide viewed before the third");
 }
 
 /// With 「검은 화면으로 끝내기」 off, a link that ends the show ends it at once, with no end
