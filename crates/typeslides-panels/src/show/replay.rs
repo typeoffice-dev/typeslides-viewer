@@ -19,7 +19,7 @@ use typeslides_render::slide_inks;
 
 use super::cx::ShowCx;
 use super::ink::geometry::slide_height_emu;
-use super::state::View;
+use super::state::{HeldInk, ShowState, View};
 use crate::widgets::ReplayLayer;
 
 /// How long a stroke takes to draw per slide height of its length, and the least and the most
@@ -166,6 +166,63 @@ pub(crate) fn without_ink(deck: &Deck, index: usize) -> Option<Deck> {
     gone.sort_unstable();
     for i in gone.into_iter().rev() {
         tree.choice.remove(i);
+    }
+    Some(out)
+}
+
+/// The deck the shown slide at `index` is drawn from while `show` holds back recorded strokes
+/// not yet started: `deck` with those content parts out of the slide, made once for each set of
+/// parts held back; `deck` itself when none waits.
+pub(crate) fn held_ink(show: &mut ShowState, deck: Arc<Deck>, index: usize) -> Arc<Deck> {
+    let waiting = show.playback.waiting_ink(&deck);
+    if waiting.is_empty() {
+        show.held_ink = None;
+        return deck;
+    }
+    if let Some(held) = &show.held_ink
+        && held.slide == index
+        && held.parts == waiting
+        && Arc::ptr_eq(&held.from, &deck)
+    {
+        return Arc::clone(&held.deck);
+    }
+    let Some(held) = without_parts(&deck, index, &waiting, HELD_MARK) else {
+        return deck;
+    };
+    let held = Arc::new(held);
+    show.held_ink = Some(HeldInk {
+        slide: index,
+        parts: waiting,
+        from: deck,
+        deck: Arc::clone(&held),
+    });
+    held
+}
+
+/// The key mark of a slide drawn with recorded strokes held back; the count of parts held
+/// follows it, so each set is drawn under a key of its own.
+const HELD_MARK: &str = "\u{0}held";
+
+/// `deck` with the shape tree children at `places` of the slide at `index` taken out, the
+/// slide under its key with `mark` and the count after it, so the canvas's drawings of the
+/// slide are not shared with it.
+fn without_parts(deck: &Deck, index: usize, places: &[usize], mark: &str) -> Option<Deck> {
+    let mut out = deck.clone();
+    let slide = Arc::make_mut(out.slides.get_mut(index)?);
+    slide.key.push_str(mark);
+    slide.key.push_str(&places.len().to_string());
+    let tree = slide
+        .slide
+        .c_sld
+        .as_deref_mut()
+        .and_then(|c| c.sp_tree.as_deref_mut())?;
+    let mut gone = places.to_vec();
+    gone.sort_unstable();
+    gone.dedup();
+    for i in gone.into_iter().rev() {
+        if i < tree.choice.len() {
+            tree.choice.remove(i);
+        }
     }
     Some(out)
 }
