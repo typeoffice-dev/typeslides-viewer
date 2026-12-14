@@ -19,9 +19,11 @@ use typecore_model::assets::AssetId;
 use typecore_model::relationship::{RelTarget, Relationship};
 use typecore_model::schema::a;
 use typecore_raster::ImageCache;
+use typecore_registry::part::PartId;
 use typecore_render::error::RenderError;
 use typeslides_model::deck::{Deck, Layout, Master};
 use typeslides_model::schema::p;
+use typeslides_registry::kinds::{MASTER, layout_id};
 use typeslides_render::{Rendered, slide_size};
 
 /// A master of a deck, alone or with one of its layouts: what a picture or a page is of.
@@ -86,6 +88,42 @@ impl<'d> Template<'d> {
 /// longer holds: a master whose own parts differ, with every layout of it, and a layout that
 /// differs under a master that does not. Each master's parts are compared once.
 pub(crate) fn changed_templates(old: &Deck, new: &Deck) -> Vec<String> {
+    changed_pairs(old, new)
+        .into_iter()
+        .map(|(master, layout)| layout.unwrap_or(master).to_owned())
+        .collect()
+}
+
+/// The masters and the layouts, each by its part, whose pages `new` draws otherwise than `old`
+/// or no longer holds ([`changed_templates`]), and those `new` holds that `old` did not: the
+/// pages of `new` a reader of the master view's pages reads again.
+#[must_use]
+pub fn changed_template_parts(old: &Deck, new: &Deck) -> Vec<PartId> {
+    let mut parts: Vec<PartId> = changed_pairs(old, new)
+        .into_iter()
+        .map(|(master, layout)| match layout {
+            Some(layout) => layout_id(master, layout),
+            None => PartId::new(MASTER, master),
+        })
+        .collect();
+    for master in &new.masters {
+        let before = old.masters.iter().find(|m| m.key == master.key);
+        if before.is_none() {
+            parts.push(PartId::new(MASTER, &master.key));
+        }
+        for layout in &master.layouts {
+            let held = before.is_some_and(|m| m.layouts.iter().any(|l| l.key == layout.key));
+            if !held {
+                parts.push(layout_id(&master.key, &layout.key));
+            }
+        }
+    }
+    parts
+}
+
+/// The masters of `old` whose pages `new` draws otherwise, each with every layout of it, and the
+/// layouts of `old` that differ under a master that does not, as (master key, layout key).
+fn changed_pairs<'d>(old: &'d Deck, new: &Deck) -> Vec<(&'d str, Option<&'d str>)> {
     let mut changed = Vec::new();
     for master in &old.masters {
         let same = new.masters.iter().find(|m| m.key == master.key);
@@ -95,8 +133,13 @@ pub(crate) fn changed_templates(old: &Deck, new: &Deck) -> Vec<String> {
             layout: None,
         };
         let Some(now) = same.filter(|now| own(old, master).same_as(own(new, now))) else {
-            changed.push(master.key.clone());
-            changed.extend(master.layouts.iter().map(|l| l.key.clone()));
+            changed.push((master.key.as_str(), None));
+            changed.extend(
+                master
+                    .layouts
+                    .iter()
+                    .map(|l| (master.key.as_str(), Some(l.key.as_str()))),
+            );
             continue;
         };
         let files = |deck: &Deck, layout: &Layout| -> Vec<Option<AssetId>> {
@@ -116,7 +159,7 @@ pub(crate) fn changed_templates(old: &Deck, new: &Deck) -> Vec<String> {
                 .find(|l| l.key == layout.key)
                 .is_some_and(|l| l == layout && files(new, l) == files(old, layout));
             if !kept {
-                changed.push(layout.key.clone());
+                changed.push((master.key.as_str(), Some(layout.key.as_str())));
             }
         }
     }

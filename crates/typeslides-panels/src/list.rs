@@ -12,6 +12,7 @@
 //! Bound: the previews on the screen and a screenful past each end of them, drawn through the
 //! window's canvas ([`typeslides_canvas::SlideCache`]).
 
+use crate::FindPage;
 use crate::tokens::touch;
 use std::collections::BTreeSet;
 use std::mem;
@@ -486,7 +487,7 @@ pub fn slide_list<R: Copy>(
         } = tile_parts(ahead, |groups| env.waits.waits_for_user(groups));
         let unshown = picture.map_or_else(Vec::new, |t| canvas.cache().unshown_by(t).to_vec());
         let hidden = !shown_in_show(deck, index);
-        let hits = find.hits_on(index);
+        let hits = find.hits_on(&FindPage::Slide(index));
         let just_changed = changed.holds(&deck.slides[index].key);
         let mut states = Vec::new();
         if hidden {

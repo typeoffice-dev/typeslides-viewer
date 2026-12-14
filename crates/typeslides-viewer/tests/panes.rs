@@ -19,6 +19,7 @@ use typecore_commands::CoreCommand;
 use typecore_session::DRAIN_INTERVAL;
 use typecore_session::Session;
 use typeslides_doc::DeckModel;
+use typeslides_panels::FindPage;
 use typeslides_session::SlidesSession;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
@@ -110,7 +111,10 @@ fn the_find_finds_the_notes_and_a_notes_hit_opens_a_folded_pane() {
     v.search("regions");
     let (hits, current) = v.hits();
     assert_eq!(hits.len(), 1, "{hits:?}");
-    assert_eq!((hits[0].page, hits[0].place), (0, HitPlace::Notes));
+    assert_eq!(
+        (hits[0].page, hits[0].place),
+        (FindPage::Slide(0), HitPlace::Notes)
+    );
     assert!(!hits[0].boxes.is_empty(), "the notes hit has its boxes");
     assert_eq!(hits[0].excerpt.matched, "regions");
     assert_eq!(current, Some(0));
@@ -123,7 +127,13 @@ fn the_find_finds_the_notes_and_a_notes_hit_opens_a_folded_pane() {
     // 「region」 is on the slide and in its notes: the slide's own hit comes first.
     v.search("region");
     let places: Vec<_> = v.hits().0.iter().map(|h| (h.page, h.place)).collect();
-    assert_eq!(places, vec![(0, HitPlace::Slide), (0, HitPlace::Notes)]);
+    assert_eq!(
+        places,
+        vec![
+            (FindPage::Slide(0), HitPlace::Slide),
+            (FindPage::Slide(0), HitPlace::Notes)
+        ]
+    );
     assert_eq!(v.canvas().highlights.len(), v.hits().0[0].boxes.len());
 
     v.close_find();

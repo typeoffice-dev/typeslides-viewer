@@ -41,6 +41,7 @@ mod slide_reading;
 mod slide_state;
 mod slide_surface;
 mod template_parts;
+pub use template_parts::changed_template_parts;
 
 pub use fonts::DeckFonts;
 pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};

@@ -58,7 +58,10 @@ pub use comments::{
     DeckComments, PlacedMarker, ShownZone, comment_markers, comments_body, comments_pane,
     element_found, element_key, has_comments, threads,
 };
-pub use find::{Find, Hit, HitPlace, find_results};
+pub use find::{
+    Find, FindPage, Hit, HitPlace, SearchFailure, TemplateFind, find_results, template_part,
+    template_text,
+};
 pub use l10n::{RESOURCES, keys};
 pub use list::{
     Dragging, LIST_GAP, ListEditing, ListMotion, ListState, MenuRow, SectionRename,
