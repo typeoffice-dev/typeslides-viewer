@@ -919,6 +919,12 @@ impl Viewer {
         Some(self.show_on_screen()?.timelines())
     }
 
+    /// The seed the show's `rand` draws for, other in every show.
+    #[must_use]
+    pub fn show_seed(&self) -> Option<u64> {
+        Some(self.show_on_screen()?.seed())
+    }
+
     /// How long the show has run, in seconds, as of its last frame.
     #[must_use]
     pub fn elapsed(&self) -> Option<f64> {

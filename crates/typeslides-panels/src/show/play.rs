@@ -212,6 +212,12 @@ impl Playback {
         self.timelines.held()
     }
 
+    /// The seed the show's `rand` draws for.
+    #[must_use]
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
     /// Whether the steps are drawn at their end.
     /// Plays the hidden slides in their places from now on, or leaves them out; the show
     /// stays on the slide it stands on, hidden or not, and goes on from it in the new order.

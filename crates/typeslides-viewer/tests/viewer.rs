@@ -1226,3 +1226,19 @@ fn a_slide_waiting_for_its_faces_is_drawn_once_they_arrive() {
         "the first slide is drawn once its faces arrived"
     );
 }
+
+/// Every show draws `rand` for a seed of its own, read as it starts, as PowerPoint 16.114 draws
+/// other values in every show; the normal view has no show and no seed.
+#[test]
+fn every_show_draws_rand_for_a_seed_of_its_own() {
+    let mut v = viewer();
+    assert_eq!(v.show_seed(), None);
+    v.set_view(View::Show);
+    let first = v.show_seed().expect("a show");
+    assert_ne!(first, 0, "not the seed a render draws for");
+    v.set_view(View::Normal);
+    sleep(Duration::from_millis(2));
+    v.set_view(View::Show);
+    let second = v.show_seed().expect("a show");
+    assert_ne!(second, first, "another show, another seed");
+}
