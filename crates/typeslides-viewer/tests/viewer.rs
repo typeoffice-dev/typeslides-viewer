@@ -559,6 +559,17 @@ fn one_change_redraws_the_slide_shown_on_both_screens_and_another_only_in_the_st
         (1, 1),
         "the hidden slide, neither shown nor next: its strip preview alone"
     );
+    assert_eq!(
+        one_edit_on_two_screens(
+            "viewer-two-next",
+            "slides/columns.tsx",
+            "Down the column",
+            "Down the row"
+        ),
+        (1, 4),
+        "the next slide drawn once and rasterised at its four sizes: drawn ahead for the slide \
+         show and for the presenter view's current slide, its next preview and its strip preview"
+    );
 }
 
 /// How many pages a PDF document holds: its page objects, `/Type /Page` and not `/Pages`.
