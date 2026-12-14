@@ -1,6 +1,6 @@
 //! What the show reads from the device it runs on (viewer.md 「화면 원칙」, the presentation
 //! panels' one platform module): the time a stroke is kept with, the time of day a show starts
-//! at, the kinds of file a media host plays, and whether it draws a video's captions itself.
+//! at and the seed of its `rand`, the kinds of file a media host plays, and whether it draws a video's captions itself.
 
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
@@ -24,6 +24,15 @@ pub fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| (d.as_secs_f64() * 1000.0).floor())
+}
+
+/// A seed for a show's `rand`, other in every show: the time now in microseconds since the
+/// Unix epoch.
+#[must_use]
+pub fn show_seed() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX))
 }
 
 /// The seconds since midnight on the system's clock in the system's time zone.

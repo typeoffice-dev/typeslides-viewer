@@ -22,6 +22,7 @@ use typeslides_canvas::Skipped;
 use typeslides_model::deck::Deck;
 use typeslides_panels::DeckView;
 use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
+use typeslides_panels::show::platform::show_seed;
 use typeslides_panels::show::strokes::ShowInk;
 use typeslides_panels::show::{
     Bar, Caption, FramelessEvent, Gesture, KeptInk, LinkedMedia, MediaFile, MediaHost, MediaKey,
@@ -802,11 +803,13 @@ impl Viewer {
         }
     }
 
-    /// What a show starting reads of the device: the displays and the time of day.
+    /// What a show starting reads of the device: the displays, the time of day and the seed of
+    /// the show's `rand`.
     pub(crate) fn show_start(&self) -> ShowStart {
         ShowStart {
             displays: self.displays(),
             time_of_day: (self.slides.time_of_day)(),
+            seed: show_seed(),
         }
     }
 

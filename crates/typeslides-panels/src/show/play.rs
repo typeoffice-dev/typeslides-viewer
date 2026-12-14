@@ -95,6 +95,9 @@ pub struct Playback {
     /// The recorded strokes of the slide the show stands on, read when first asked for and
     /// let go when the show leaves the slide or the slide is edited.
     recorded_ink: Option<(usize, RecordedInk)>,
+    /// The seed the show's `rand` draws for ([`Timelines::seeded`]), kept for the timelines an
+    /// edit reads again.
+    seed: u64,
 }
 
 /// The most rounds of media events one move delivers: a bookmark's sequence playing a call
@@ -103,9 +106,10 @@ const MEDIA_ROUNDS: usize = 8;
 
 impl Playback {
     /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
-    /// or its first; with the hidden slides played in their places when `hidden_shown`.
-    pub fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool) -> Self {
-        Self::begun(deck, reduced, hidden_shown, |plan, _| {
+    /// or its first; with the hidden slides played in their places when `hidden_shown`, and
+    /// `rand` drawing for `seed`.
+    pub fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool, seed: u64) -> Self {
+        Self::begun(deck, reduced, hidden_shown, seed, |plan, _| {
             let order = plan.order();
             let first = order
                 .iter()
@@ -123,8 +127,8 @@ impl Playback {
     /// last (「재구성한 쇼」 started from its menu or its window): the end screen for a show
     /// without slides or an `id` the deck lacks, as PowerPoint 16.114 plays an empty show
     /// (measured).
-    pub fn custom(deck: &Deck, id: u32, reduced: bool, hidden_shown: bool) -> Self {
-        Self::begun(deck, reduced, hidden_shown, |plan, route| {
+    pub fn custom(deck: &Deck, id: u32, reduced: bool, hidden_shown: bool, seed: u64) -> Self {
+        Self::begun(deck, reduced, hidden_shown, seed, |plan, route| {
             let jump = Jump::Product {
                 kind: CUSTOM_SHOW,
                 id,
@@ -139,6 +143,7 @@ impl Playback {
         deck: &Deck,
         reduced: bool,
         hidden_shown: bool,
+        seed: u64,
         first: impl FnOnce(&ShowPlan, &mut Route) -> Position,
     ) -> Self {
         let mut plan = ShowPlan::new(deck);
@@ -150,7 +155,7 @@ impl Playback {
             position,
             route,
             triggers: Vec::new(),
-            timelines: Timelines::new(),
+            timelines: Timelines::seeded(seed),
             clock: None,
             carry: 0.0,
             input_at: None,
@@ -163,6 +168,7 @@ impl Playback {
             started: None,
             paused: None,
             recorded_ink: None,
+            seed,
         };
         playback.hold(deck);
         playback
@@ -999,7 +1005,7 @@ impl Playback {
             let hidden_shown = self.plan.hidden_shown();
             self.plan = ShowPlan::new(deck);
             self.plan.set_hidden_shown(deck, hidden_shown);
-            self.timelines = Timelines::new();
+            self.timelines = Timelines::seeded(self.seed);
             self.slides = deck.slides.len();
         } else {
             for (index, slide) in deck.slides.iter().enumerate() {
@@ -1172,10 +1178,10 @@ mod tests {
     #[test]
     fn a_custom_show_plays_its_slides_from_its_first_then_ends() {
         let d = four();
-        let show = Playback::custom(&d, 0, true, false);
+        let show = Playback::custom(&d, 0, true, false, 0);
         assert_eq!(played(&d, show), [Some(2), Some(0), None]);
         // The show of the deck is not changed by it.
-        let whole = Playback::new(&d, 0, true, false);
+        let whole = Playback::new(&d, 0, true, false, 0);
         assert_eq!(whole.slide(), Some(0));
     }
 
@@ -1183,7 +1189,7 @@ mod tests {
     #[test]
     fn a_custom_show_edited_during_a_show_is_read_again() {
         let d = four();
-        let mut show = Playback::new(&d, 0, true, false);
+        let mut show = Playback::new(&d, 0, true, false, 0);
         assert_eq!(show.plan.custom_show(0), Some(&[2, 0][..]));
         let edited = deck(
             r#"    <Slide layout="l" key="a" />
@@ -1200,8 +1206,27 @@ mod tests {
     #[test]
     fn an_empty_show_or_one_the_deck_lacks_stands_on_the_end() {
         let d = four();
-        assert_eq!(Playback::custom(&d, 1, true, false).slide(), None);
-        assert_eq!(Playback::custom(&d, 7, true, false).slide(), None);
+        assert_eq!(Playback::custom(&d, 1, true, false, 0).slide(), None);
+        assert_eq!(Playback::custom(&d, 7, true, false, 0).slide(), None);
+    }
+
+    #[test]
+    fn a_show_reads_every_timeline_for_its_own_seed_after_an_edit_too() {
+        let d = four();
+        let mut show = Playback::new(&d, 0, true, false, 7);
+        let seeded = |show: &mut Playback, deck: &Deck| {
+            show.timelines.get(deck, 0).ok().map(|t| (*t).clone())
+        };
+        let read = SlideTimeline::read(&d, 0).ok().map(|t| t.with_seed(7));
+        assert!(read.is_some());
+        assert_eq!(seeded(&mut show, &d), read, "the show's seed, not 0");
+        assert_ne!(
+            seeded(&mut show, &d),
+            SlideTimeline::read(&d, 0).ok(),
+            "seed 0 draws other values"
+        );
+        show.edited(&d, &PartChanges::everything());
+        assert_eq!(seeded(&mut show, &d), read, "an edit keeps the show's seed");
     }
 
     #[test]
@@ -1211,7 +1236,7 @@ mod tests {
     <Slide layout="l" key="b" />"#,
         );
         let timed = |ignored: bool| {
-            let mut show = Playback::new(&d, 0, true, false);
+            let mut show = Playback::new(&d, 0, true, false, 0);
             if ignored {
                 show.ignore_timings(&d);
             }
@@ -1230,7 +1255,7 @@ mod tests {
             r#"    <Slide layout="l" key="a" transition={{ advTm: "1000" }} />
     <Slide layout="l" key="b" />"#,
         );
-        let mut show = Playback::new(&d, 0, true, false);
+        let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
         show.tick(&d, 0.6);
         show.set_paused(true);
@@ -1311,7 +1336,7 @@ mod tests {
                 ("media/narration/icon.png", PIXEL),
             ],
         );
-        let mut show = Playback::new(&d, 0, true, false);
+        let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
         assert_eq!(show.recorded_laser(&d), None, "before the trace");
         assert!(
@@ -1327,7 +1352,7 @@ mod tests {
         show.tick(&d, 2.1);
         assert_eq!(show.recorded_laser(&d), None, "the trace ended");
         // A show that leaves the recorded times aside draws no trace.
-        let mut clicks = Playback::new(&d, 0, true, false);
+        let mut clicks = Playback::new(&d, 0, true, false, 0);
         clicks.ignore_timings(&d);
         clicks.tick(&d, 0.0);
         clicks.tick(&d, 0.6);
