@@ -1392,7 +1392,7 @@ mod tests {
             "ink/inkAction1.xml".into(),
             br#"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction"><iact:action type="add" startTime="1500"/></iact:actions>"#.to_vec(),
         );
-        let mut show = Playback::new(&d, 0, true, false);
+        let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
         assert_eq!(show.waiting_ink(&d), vec![place], "held back at the start");
         assert!(
@@ -1402,7 +1402,7 @@ mod tests {
         show.tick(&d, 1.6);
         assert!(show.waiting_ink(&d).is_empty(), "drawn from its start");
         // A show on clicks alone draws the slide's ink as it stands.
-        let mut clicks = Playback::new(&d, 0, true, false);
+        let mut clicks = Playback::new(&d, 0, true, false, 0);
         clicks.ignore_timings(&d);
         clicks.tick(&d, 0.0);
         assert!(clicks.waiting_ink(&d).is_empty());
