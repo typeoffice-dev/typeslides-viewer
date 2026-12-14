@@ -21,6 +21,10 @@
 //! another slide redraws only its strip preview, and the next slide when it is that one. The
 //! strip asks the canvas only for the previews it shows.
 
+use typecore_model::ink::InkTrace;
+
+use super::ink::geometry::slide_height_emu;
+use super::ink::kept::{kept_parts, rgb_of};
 use std::mem::swap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -333,6 +337,28 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         if on && let Some(slide) = self.showing() {
             self.show_go(slide);
         }
+    }
+
+    /// The strokes drawn in this show on the slide at `index`, as the traces a host keeps them
+    /// as: points in the slide's EMU, each with the time it was started (ms since the Unix
+    /// epoch), highlighter strokes before pen strokes ([`kept_parts`]). For a host that records
+    /// over the show and keeps the strokes with their times.
+    #[must_use]
+    pub fn slide_traces(&self, index: usize) -> Vec<InkTrace> {
+        let (Some(deck), Some(tools)) = (self.deck(), self.tools()) else {
+            return Vec::new();
+        };
+        let Some(slide) = deck.slides.get(index) else {
+            return Vec::new();
+        };
+        let strokes = tools.ink.strokes(&slide.key);
+        if strokes.is_empty() {
+            return Vec::new();
+        }
+        kept_parts(strokes, slide_height_emu(deck), rgb_of)
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// Pauses the show when `paused` is set, or lets it go on: its clock stands, so the recorded
