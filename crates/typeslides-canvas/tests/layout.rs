@@ -38,6 +38,8 @@ struct State {
     session: Session,
     fonts: DeckFonts,
     layout: PageLayout,
+    /// The number of the build the canvas is told it draws, when named.
+    drawn_build: Option<u64>,
     canvas: CanvasState,
     intents: Vec<Intent>,
     transform: Option<PageTransform>,
@@ -68,6 +70,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         session,
         fonts,
         layout,
+        drawn_build: None,
         canvas: CanvasState::default(),
         intents: Vec::new(),
         transform: None,
@@ -79,10 +82,13 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
             |ui, s: &mut State| {
                 let deck = &DeckModel::of(s.session.built().unwrap()).deck;
                 let options = s.fonts.options();
-                let out = Canvas::new(SlideDrawer::new(deck, &options), s.index)
+                let mut canvas = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(Mode::Edit)
-                    .layout(&s.layout)
-                    .show(ui, &mut s.canvas);
+                    .layout(&s.layout);
+                if let Some(build) = s.drawn_build {
+                    canvas = canvas.build(build);
+                }
+                let out = canvas.show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);
                 s.intents.extend(out.intents);
                 s.transform = out.transform;
@@ -678,4 +684,45 @@ fn an_item_of_a_row_over_the_whole_slide_is_taken_out_away_from_its_items() {
         "{:?}",
         last(&h)
     );
+}
+
+/// A drop released while the layout given is of another build than the page drawn (a build
+/// made after it, a structural edit) is held, the drag kept: it is placed once the layout of
+/// the build drawn is given, never by the older layout's places.
+#[test]
+fn a_drop_waits_for_the_layout_of_the_build_drawn() {
+    let mut h = harness();
+    {
+        let s = h.state_mut();
+        s.layout = s.layout.clone().with_build(1);
+        s.drawn_build = Some(2);
+    }
+    drag(&mut h, (3.0, 2.5), (10.5, 2.5), Modifiers::NONE);
+    assert!(
+        !h.state().intents.iter().any(|i| matches!(
+            i,
+            Intent::Place { .. } | Intent::Move { .. } | Intent::Free { .. }
+        )),
+        "{:?}",
+        h.state().intents
+    );
+    assert!(h.state().canvas.edit.drag.is_some(), "the drag is kept");
+    {
+        let s = h.state_mut();
+        s.layout = s.layout.clone().with_build(2);
+    }
+    h.run();
+    let s = h.state();
+    assert_eq!(
+        last(&h),
+        Intent::Place {
+            keys: vec![element(s, "a")],
+            to: Place::Among {
+                container: plan(s, "row"),
+                index: 1,
+                before: Some(plan(s, "c")),
+            },
+        }
+    );
+    assert!(h.state().canvas.edit.drag.is_none());
 }
