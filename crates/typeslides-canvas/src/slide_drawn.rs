@@ -100,6 +100,14 @@ pub struct DrawnSlide {
 }
 
 impl DrawnSlide {
+    /// The words of the page's own elements: what the find searches on a slide. The words a
+    /// slide master or a slide layout draws under the slide's are the template's, found on the
+    /// template's own page or not at all.
+    #[must_use]
+    pub fn own_text(&self) -> SlideText<'_> {
+        self.text().own()
+    }
+
     /// The slide's size in slide px.
     #[must_use]
     pub fn size(&self) -> (f64, f64) {
