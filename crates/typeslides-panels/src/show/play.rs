@@ -25,7 +25,8 @@ use typeslides_model::deck::Deck;
 use typeslides_model::schema::p;
 use typeslides_playback::{
     At, Fired, Input, LaserTraces, MediaState, NextChange, PlayerCommand, PlayerId, Position,
-    Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
+    RecordedInk, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt,
+    TriggerEvent,
 };
 use typeslides_render::{CUSTOM_SHOW, slide_size};
 
@@ -91,6 +92,9 @@ pub struct Playback {
     /// While the show is paused ([`Playback::set_paused`]): the media it paused, which it
     /// plays on when it goes on.
     paused: Option<Vec<PlayerId>>,
+    /// The recorded strokes of the slide the show stands on, read when first asked for and
+    /// let go when the show leaves the slide or the slide is edited.
+    recorded_ink: Option<(usize, RecordedInk)>,
 }
 
 /// The most rounds of media events one move delivers: a bookmark's sequence playing a call
@@ -158,6 +162,7 @@ impl Playback {
             media: ShowMedia::new(ShowSettings::of(deck).narrations()),
             started: None,
             paused: None,
+            recorded_ink: None,
         };
         playback.hold(deck);
         playback
@@ -273,6 +278,35 @@ impl Playback {
         let (x, y) = LaserTraces::of(deck, slide).at(shown)?;
         let height = slide_size(deck).1.max(1.0);
         Some(((x / height) as f32, (y / height) as f32))
+    }
+
+    /// The places in the shown slide's shape tree of the recorded content parts the show holds
+    /// back: while it plays the recorded times, those whose first stroke has not started at the
+    /// time the slide's timeline stands at (playback.md 「녹음한 잉크」). The slide's ink action
+    /// files are read once while the show stands on it.
+    pub fn waiting_ink(&mut self, deck: &Deck) -> Vec<usize> {
+        let Position::Step { slide, shown, .. } = self.position else {
+            return Vec::new();
+        };
+        if !self.plan.uses_timings() {
+            return Vec::new();
+        }
+        self.recorded_ink(deck, slide).waiting(shown)
+    }
+
+    /// The recorded strokes of the slide at `slide`, read when the show first asks.
+    fn recorded_ink(&mut self, deck: &Deck, slide: usize) -> &RecordedInk {
+        if self
+            .recorded_ink
+            .as_ref()
+            .is_none_or(|(at, _)| *at != slide)
+        {
+            self.recorded_ink = Some((slide, RecordedInk::of(deck, slide)));
+        }
+        &self
+            .recorded_ink
+            .get_or_insert_with(|| (slide, RecordedInk::default()))
+            .1
     }
 
     /// Leaves the slides' narrations unplayed, whatever the show settings say. Called as the show
@@ -619,11 +653,14 @@ impl Playback {
                 t,
                 shown,
             } => {
-                // The recorded laser dot moves at its trace's points.
+                // The recorded laser dot moves at its trace's points, and a recorded stroke
+                // appears at its start.
                 let laser = match self.plan.uses_timings() {
-                    true => LaserTraces::of(deck, slide)
-                        .next_change(shown)
-                        .map(|at| at.saturating_sub(shown)),
+                    true => {
+                        let dot = LaserTraces::of(deck, slide).next_change(shown);
+                        let ink = self.recorded_ink(deck, slide).next_change(shown);
+                        sooner(dot, ink).map(|at| at.saturating_sub(shown))
+                    }
                     false => None,
                 };
                 let timeline = self.timelines.get(deck, slide).ok();
@@ -957,6 +994,7 @@ impl Playback {
     pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) {
         // The slides of a transition the edit redrew are drawn again before it plays on.
         self.change_drawn = None;
+        self.recorded_ink = None;
         if changes.all || self.slides != deck.slides.len() {
             let hidden_shown = self.plan.hidden_shown();
             self.plan = ShowPlan::new(deck);
@@ -1215,6 +1253,51 @@ mod tests {
 
     /// A picture of one clear pixel: the narration's icon.
     const PIXEL: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0b\x49\x44\x41\x54\x78\x9c\x63\x60\x00\x02\x00\x00\x05\x00\x01\x7a\x5e\xab\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
+    #[test]
+    fn a_recordings_stroke_is_held_back_until_its_start_while_the_times_play() {
+        use typecore_model::relationship::{RelTarget, Relationship};
+        use typeslides_model::deck::INK_ACTION_RELATIONSHIP;
+        let mut d = deck(r#"    <Slide layout="l" key="a" transition={{ advTm: "5000" }} />"#);
+        let slide = Arc::make_mut(&mut d.slides[0]);
+        let tree = slide
+            .slide
+            .c_sld
+            .as_deref_mut()
+            .and_then(|c| c.sp_tree.as_deref_mut())
+            .unwrap();
+        tree.choice
+            .push(p::GroupShapeChoiceChoice::ContentPart(Box::new(
+                p::ContentPart {
+                    r_id: Some("rIdInk".into()),
+                    ..Default::default()
+                },
+            )));
+        let place = tree.choice.len() - 1;
+        slide.rels.push(Relationship {
+            id: "rIdInk".into(),
+            kind: INK_ACTION_RELATIONSHIP,
+            target: RelTarget::Asset("ink/inkAction1.xml".into()),
+        });
+        d.assets.insert(
+            "ink/inkAction1.xml".into(),
+            br#"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction"><iact:action type="add" startTime="1500"/></iact:actions>"#.to_vec(),
+        );
+        let mut show = Playback::new(&d, 0, true, false);
+        show.tick(&d, 0.0);
+        assert_eq!(show.waiting_ink(&d), vec![place], "held back at the start");
+        assert!(
+            show.wait(&d).is_some_and(|due| due <= 1500),
+            "a frame at the stroke"
+        );
+        show.tick(&d, 1.6);
+        assert!(show.waiting_ink(&d).is_empty(), "drawn from its start");
+        // A show on clicks alone draws the slide's ink as it stands.
+        let mut clicks = Playback::new(&d, 0, true, false);
+        clicks.ignore_timings(&d);
+        clicks.tick(&d, 0.0);
+        assert!(clicks.waiting_ink(&d).is_empty());
+    }
 
     #[test]
     fn a_recorded_laser_trace_plays_with_the_recorded_times_alone() {
