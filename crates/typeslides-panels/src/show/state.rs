@@ -182,6 +182,12 @@ impl ShowState {
         self.playback.held()
     }
 
+    /// The seed the show's `rand` draws for ([`super::ShowStart::seed`]).
+    #[must_use]
+    pub fn seed(&self) -> u64 {
+        self.playback.seed()
+    }
+
     /// How long the show has run, in seconds, as of its last frame.
     #[must_use]
     pub fn elapsed(&self) -> f64 {
