@@ -7,7 +7,7 @@
 //!
 //! A slide is searched in its own elements' words alone (`DrawnSlide::own_text`): the words a
 //! slide master or a slide layout draws on every slide using it are the template's, never a
-//! slide's hit. An app with a master view ([`DeckView::templates`], the editor) finds them once,
+//! slide's hit. An app with a master view ([`TemplateFind::searched`], the editor) finds them once,
 //! on their own master's or layout's page, after every slide, each master followed by its layouts
 //! as the master view lists them, and never in a placeholder, whose words are prompts for the
 //! slides (PowerPoint 16.114, measured). The viewer has no master view and does not find them.
@@ -27,7 +27,7 @@ use std::sync::Arc;
 use egui::{Rect as ScreenRect, Theme, Ui};
 use typecore_canvas::Highlight;
 use typecore_l10n::Args;
-use typeslides_canvas::{DrawnSlide, MasterPageCache, changed_template_parts};
+use typeslides_canvas::{DrawnSlide, MasterPageState, changed_template_parts};
 use typeslides_model::deck::Deck;
 use typeslides_render::boxes::text::SlideText;
 use typeslides_render::{MasterPage, RenderOptions, master_page_count, master_page_placeholders};
@@ -76,12 +76,17 @@ pub type Find = find::Find<HitPlace, FindPage>;
 /// A page the find could not draw to search, and why.
 pub type SearchFailure = find::SearchFailure<FindPage>;
 
-/// What the find reads of the master view, in an app that has one: the masters' and layouts'
-/// pages it drew to search, and the row the master view shows, when it shows.
+/// The master view's pages, shared by its canvas and the find, and what the find reads of the
+/// master view: one page drawn once serves both.
 #[derive(Default)]
 pub struct TemplateFind {
-    /// The pages drawn to search, kept while a search stands.
-    pub pages: MasterPageCache,
+    /// Whether the find searches the masters' and layouts' own words: an app with a master view
+    /// sets it.
+    pub searched: bool,
+    /// The master view's canvas state: its zoom, its scroll, its edit state and the pages drawn,
+    /// by the view and by the find. Its pages are let go when neither the view nor a search
+    /// holds them.
+    pub pages: MasterPageState,
     /// The row of the master view's list shown, while the master view shows.
     pub shown: Option<usize>,
     /// The build the hits of the masters and layouts were last searched in.
@@ -126,7 +131,7 @@ impl DeckView {
     /// The page shown: the master view's row while it shows, else the slide shown.
     #[must_use]
     pub fn page_shown(&self) -> FindPage {
-        match self.templates.as_ref().and_then(|t| t.shown) {
+        match self.templates.shown {
             Some(row) => FindPage::Template(row),
             None => FindPage::Slide(self.slide),
         }
@@ -151,8 +156,8 @@ impl DeckView {
         for row in 0..self.template_count(&deck) {
             self.search_template(shown, &deck, row, &mut failures);
         }
-        if let Some(templates) = self.templates.as_mut() {
-            templates.under = Some(Arc::clone(&deck));
+        if self.templates.searched {
+            self.templates.under = Some(Arc::clone(&deck));
         }
         if let Some(FindPage::Slide(slide)) = self.find.first_from(&self.page_shown()) {
             self.slide = slide;
@@ -163,9 +168,9 @@ impl DeckView {
 
     /// How many master view pages the find searches: none without a master view.
     fn template_count(&self, deck: &Deck) -> usize {
-        match self.templates {
-            Some(_) => master_page_count(deck),
-            None => 0,
+        match self.templates.searched {
+            true => master_page_count(deck),
+            false => 0,
         }
     }
 
@@ -262,18 +267,23 @@ impl DeckView {
         row: usize,
         failures: &mut Vec<SearchFailure>,
     ) {
-        let (Some(templates), Some(page), Some(key)) = (
-            self.templates.as_mut(),
+        let (true, Some(page), Some(key)) = (
+            self.templates.searched,
             MasterPage::at(deck, row),
             template_part(deck, row),
         ) else {
             return;
         };
+        let templates = &mut self.templates;
         let Some(Ok(fonts)) = shown.deck_fonts() else {
             return;
         };
-        let options = fonts.options();
-        match templates.pages.drawn(deck, row, &options) {
+        // Drawn as the master view's edit mode asks a page, so the view and the find draw it once.
+        let options = RenderOptions {
+            edit_geometry: true,
+            ..fonts.options()
+        };
+        match templates.pages.cache_mut().drawn(deck, row, &options) {
             Ok(drawn) => {
                 let found = template_text(deck, page, &drawn).search(&self.find.query);
                 for (nth, found) in found.into_iter().enumerate() {
@@ -311,15 +321,16 @@ impl DeckView {
         let deck = Arc::clone(&built.deck);
         let current = self.find.current_key();
         let keys = shown.slide_keys();
-        let rows = match self.templates {
-            Some(_) => template_rows(&deck),
-            None => BTreeMap::new(),
+        let rows = match self.templates.searched {
+            true => template_rows(&deck),
+            false => BTreeMap::new(),
         };
         // The masters and layouts whose pages this build draws otherwise than the build last
         // searched, read by comparing the two builds' parts: a master's change is its layouts'
         // too, since a layout's own words are set in its master's styles.
-        let again: Vec<PartId> = match self.templates.as_mut() {
-            Some(templates) => {
+        let templates = &mut self.templates;
+        let again: Vec<PartId> = match templates.searched {
+            true => {
                 let before = templates.under.replace(Arc::clone(&deck));
                 match before {
                     Some(before) if Arc::ptr_eq(&before, &deck) => Vec::new(),
@@ -327,7 +338,7 @@ impl DeckView {
                     _ => rows.keys().cloned().collect(),
                 }
             }
-            None => Vec::new(),
+            false => Vec::new(),
         };
         // A part the build's changes name is let go by the find too, so it is searched again.
         let again: Vec<PartId> = rows
@@ -424,9 +435,11 @@ impl DeckView {
     /// go.
     pub fn close_find(&mut self) {
         self.find.clear();
-        if let Some(templates) = self.templates.as_mut() {
-            templates.pages.release();
-            templates.under = None;
+        let templates = &mut self.templates;
+        templates.under = None;
+        // The pages stay while the master view shows them.
+        if templates.shown.is_none() {
+            templates.pages.cache_mut().release();
         }
     }
 

@@ -69,9 +69,10 @@ pub struct DeckView {
     pub changed: ChangedMarks,
     /// The find: the words searched for and the hits.
     pub find: Find,
-    /// What the find reads of the master view, in an app that has one (the editor): the find
-    /// then searches the masters' and layouts' own words too. None in the viewer.
-    pub templates: Option<TemplateFind>,
+    /// The master view's pages, which its canvas and the find share, and whether the find
+    /// searches the masters' and layouts' own words: in an app with a master view (the editor),
+    /// not in the viewer.
+    pub templates: TemplateFind,
     /// The speaker notes pane: open, its size and the notes' ink.
     pub notes: NotesPane,
     /// The comments pane: open, the threads of the build shown, the one shown and the element
@@ -121,7 +122,7 @@ impl DeckView {
             .rebuilt(comments.as_ref().map(|c| c as &dyn CommentSource), changes);
         // A build that drew no slide again may still have changed a master's or a layout's own
         // words, which the find reads where an app has a master view.
-        let failures = match changed || self.templates.is_some() {
+        let failures = match changed || self.templates.searched {
             true => self.search_again(Some(shown), changes),
             false => Vec::new(),
         };
