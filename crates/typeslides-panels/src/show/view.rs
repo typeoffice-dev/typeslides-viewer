@@ -66,11 +66,14 @@ use typecore_panels::shown::Shown;
 const AHEAD_AFTER_MS: u32 = 150;
 
 /// What a show starting reads of the device once: the displays connected, in the order the
-/// window system lists them, and the time of day in seconds since midnight.
+/// window system lists them, the time of day in seconds since midnight, and the seed the show's
+/// `rand` draws for, other in every show as PowerPoint 16.114's values are (measured;
+/// [`show_seed`](super::platform::show_seed)); 0 draws what a render or a check draws.
 #[derive(Clone, Debug, Default)]
 pub struct ShowStart {
     pub displays: Vec<DisplayInfo>,
     pub time_of_day: Option<u32>,
+    pub seed: u64,
 }
 
 impl<R: Copy + PartialEq> ShowCx<'_, R> {
@@ -96,8 +99,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let slide = *self.slide;
             let playback = self.deck().map(|deck| {
                 let playback = match custom {
-                    Some(id) => Playback::custom(deck, id, reduced, hidden_shown),
-                    None => Playback::new(deck, slide, reduced, hidden_shown),
+                    Some(id) => Playback::custom(deck, id, reduced, hidden_shown, start.seed),
+                    None => Playback::new(deck, slide, reduced, hidden_shown, start.seed),
                 };
                 let first = playback.slide().unwrap_or(slide);
                 (
