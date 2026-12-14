@@ -707,6 +707,15 @@ fn a_drop_waits_for_the_layout_of_the_build_drawn() {
         h.state().intents
     );
     assert!(h.state().canvas.edit.drag.is_some(), "the drag is kept");
+    // The pointer moved on after the release leaves what is drawn where the drop was let go.
+    let held = h.state().overlay.clone();
+    h.hover_at(at(&h, 20.0, 9.0));
+    h.run();
+    assert_eq!(
+        h.state().overlay.ghosts,
+        held.ghosts,
+        "the drop stays where it was let go"
+    );
     {
         let s = h.state_mut();
         s.layout = s.layout.clone().with_build(2);
@@ -725,4 +734,31 @@ fn a_drop_waits_for_the_layout_of_the_build_drawn() {
         }
     );
     assert!(h.state().canvas.edit.drag.is_none());
+}
+
+/// Escape while a drop is held lets it go: nothing is placed once the layout of the build
+/// drawn is given.
+#[test]
+fn escape_lets_a_held_drop_go() {
+    let mut h = harness();
+    {
+        let s = h.state_mut();
+        s.layout = s.layout.clone().with_build(1);
+        s.drawn_build = Some(2);
+    }
+    drag(&mut h, (3.0, 2.5), (10.5, 2.5), Modifiers::NONE);
+    key(&mut h, Key::Escape);
+    {
+        let s = h.state_mut();
+        s.layout = s.layout.clone().with_build(2);
+    }
+    h.run();
+    assert!(
+        !h.state().intents.iter().any(|i| matches!(
+            i,
+            Intent::Place { .. } | Intent::Move { .. } | Intent::Free { .. }
+        )),
+        "{:?}",
+        h.state().intents
+    );
 }
