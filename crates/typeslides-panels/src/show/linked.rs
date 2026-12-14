@@ -88,9 +88,10 @@ impl<'a> LinkedMedia<'a> {
                 slide: slide + self.offset,
                 spid,
             },
-            PlayerId::Effect { slide, sound } => PlayerId::Effect {
+            PlayerId::Effect { slide, sound, play } => PlayerId::Effect {
                 slide: slide + self.offset,
                 sound,
+                play,
             },
         }
     }
@@ -111,9 +112,10 @@ impl<'a> LinkedMedia<'a> {
                 slide: own(slide)?,
                 spid,
             },
-            PlayerId::Effect { slide, sound } => PlayerId::Effect {
+            PlayerId::Effect { slide, sound, play } => PlayerId::Effect {
                 slide: own(slide)?,
                 sound,
+                play,
             },
         })
     }
