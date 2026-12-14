@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,8 +13,8 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use typecore_doc::DocError;
 use typecore_model::assets::DocumentFiles;
-use typecore_session::SessionError;
 use typecore_session::{Event, QUIET, Ran, SessionThread, Snapshot};
+use typecore_session::{SessionError, SourceState};
 use typeslides_doc::{Axis, CONFIG, DeckModel, VariantSelection};
 use typeslides_registry::kinds::SLIDE;
 use typeslides_session::SlidesSnapshotOf;
@@ -432,4 +433,54 @@ fn jobs_run_in_the_order_given_and_one_that_only_reads_is_followed_by_no_build()
     );
     let read: Vec<(u64, usize)> = values.try_iter().collect();
     assert_eq!(read, [(1, 2), (2, 2), (3, 2)], "each job read the session");
+}
+
+/// A folder that comes back while the window holds the changes is a change held like any
+/// other: the thread tells it and reads nothing, and the window's job takes it after what it
+/// writes first.
+#[test]
+fn a_folder_back_while_changes_are_held_waits_for_the_window() {
+    let root = deck_copy("background-held-back");
+    let (thread, _) = start(&root);
+    thread.hold(true);
+    let away = root.with_extension("away");
+    if away.exists() {
+        fs::remove_dir_all(&away).unwrap();
+    }
+    fs::rename(&root, &away).unwrap();
+    // The removal is told as a change held, and the folder marked gone at once.
+    let events = events_within(&thread, QUIET * 4);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Built(b) if b.source == SourceState::Gone)),
+        "the folder is marked gone"
+    );
+    fs::rename(&away, &root).unwrap();
+    let events = events_within(&thread, QUIET * 4);
+    assert!(
+        matches!(events.as_slice(), [Event::Waiting]),
+        "one notice, nothing read: {} events",
+        events.len()
+    );
+    thread.run(
+        1,
+        Box::new(|session| {
+            session.poll()?;
+            Ok(())
+        }),
+    );
+    let events = events_within(&thread, QUIET * 2);
+    assert!(
+        matches!(events.first(), Some(Event::Done { id: 1, .. })),
+        "the job read the folder back"
+    );
+    // The folder is followed again: the next change is told.
+    retitle(&root, "Back");
+    let events = events_within(&thread, QUIET * 3);
+    assert!(
+        matches!(events.as_slice(), [Event::Waiting]),
+        "the next change is told: {} events",
+        events.len()
+    );
 }
