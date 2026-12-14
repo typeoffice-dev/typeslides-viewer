@@ -275,8 +275,8 @@ async function showOnTwoDisplays(ctx, app, display, n) {
 export const mediaScenarios = [
   {
     // The other media features, one deck each (media_decks.py): a transition's repeating
-    // sound, a highlighted button's click and its sound, a video's captions drawn by the show,
-    // linked media that is not there and an animated GIF.
+    // sound, an effect's sound, a highlighted button's click and its sound, a video's captions
+    // drawn by the show, linked media that is not there and an animated GIF.
     id: "desktop/show-media-features",
     // Whatever the scenario ended with, the player's documents the viewer opened are closed.
     cleanup: closePlayers,
@@ -291,6 +291,15 @@ export const mediaScenarios = [
         await app.until("the transition's sound playing", async () => players().some((p) => p.file.endsWith(".wav") && p.playing));
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.until("the end of the show closed the sound", async () => players().length === 0, 10000);
+      });
+      // The box on slide 5 appears with the slide and plays its effect's sound as it does; the
+      // end of the show closes it.
+      await using(await start(ctx, { args: [join(decks, "effect-sound.pptx")] }), async (app) => {
+        app.allowFront("QuickTime Player");
+        await showOn(app, 5);
+        await app.until("the effect's sound playing", async () => players().some((p) => p.file.endsWith("effect.wav") && p.playing));
+        await app.key(KEY_CODES.Escape, [], "Esc");
+        await app.until("the end of the show closed the effect's sound", async () => players().length === 0, 10000);
       });
       // The highlighted button: outlined in magenta and green dashes while held, its sound on
       // the click.
