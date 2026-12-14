@@ -1313,6 +1313,42 @@ mod tests {
         );
     }
 
+    /// A slide holding a sound object (spid 4, `ppt/media/tone.wav`) that no effect plays, and
+    /// whose recorded event list plays it at 1000 ms.
+    const RECORDED_PLAY: &str = r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:pic><p:nvPicPr><p:cNvPr id="4" name="Tone"/><p:cNvPicPr/><p:nvPr><a:audioFile r:link="rIdA"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media r:embed="rIdM"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="812800" cy="812800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:extLst><p:ext uri="{E180D4A7-C9FB-4DFB-919C-405C955672EB}"><p14:showEvtLst><p14:playEvt time="1000" objId="4"/></p14:showEvtLst></p:ext></p:extLst></p:sld>"#;
+
+    #[test]
+    fn a_recorded_media_event_plays_its_media_at_its_time() {
+        use typecore_model::relationship::{RelKind, RelTarget, Relationship};
+        let mut d = four();
+        let slide = Arc::make_mut(&mut d.slides[0]);
+        slide.slide = typecore_ooxml::read_fragment::<p::Slide>(RECORDED_PLAY.as_bytes())
+            .expect("the slide reads");
+        for (id, kind) in [("rIdA", RelKind::Audio), ("rIdM", RelKind::Media)] {
+            slide.rels.push(Relationship {
+                id: id.into(),
+                kind,
+                target: RelTarget::Asset("ppt/media/tone.wav".into()),
+            });
+        }
+        let mut show = Playback::new(&d, 0, true, false, 0);
+        show.tick(&d, 0.0);
+        show.tick(&d, 0.5);
+        let starts = |commands: Vec<PlayerCommand>| {
+            commands
+                .into_iter()
+                .filter(|c| matches!(c, PlayerCommand::Start { .. }))
+                .count()
+        };
+        assert_eq!(starts(show.media_commands()), 0, "not before 1000 ms");
+        show.tick(&d, 1.1);
+        assert_eq!(
+            starts(show.media_commands()),
+            1,
+            "played at its recorded time"
+        );
+    }
+
     #[test]
     fn a_rehearsal_stays_on_a_slide_its_time_would_move_on_from() {
         let d = deck(
