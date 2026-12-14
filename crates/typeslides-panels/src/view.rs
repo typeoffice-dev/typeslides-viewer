@@ -20,13 +20,12 @@ use typeslides_canvas::CanvasState;
 
 use crate::SlidesShownOf;
 use crate::comments::{DeckComments, ShownZone};
-use crate::find::Find;
+use crate::find::{Find, SearchFailure, TemplateFind};
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
 use crate::show::ShowState;
 use typecore_panels::changed::ChangedMarks;
 use typecore_panels::comments::{CommentSource, CommentsPane};
-use typecore_panels::find::SearchFailure;
 use typecore_panels::shown::Shown;
 
 /// What draws from the build shown in a window: the shared panels and the app's centre slide,
@@ -70,6 +69,9 @@ pub struct DeckView {
     pub changed: ChangedMarks,
     /// The find: the words searched for and the hits.
     pub find: Find,
+    /// What the find reads of the master view, in an app that has one (the editor): the find
+    /// then searches the masters' and layouts' own words too. None in the viewer.
+    pub templates: Option<TemplateFind>,
     /// The speaker notes pane: open, its size and the notes' ink.
     pub notes: NotesPane,
     /// The comments pane: open, the threads of the build shown, the one shown and the element
@@ -117,7 +119,9 @@ impl DeckView {
         });
         self.comments
             .rebuilt(comments.as_ref().map(|c| c as &dyn CommentSource), changes);
-        let failures = match changed {
+        // A build that drew no slide again may still have changed a master's or a layout's own
+        // words, which the find reads where an app has a master view.
+        let failures = match changed || self.templates.is_some() {
             true => self.search_again(Some(shown), changes),
             false => Vec::new(),
         };

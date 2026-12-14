@@ -4,8 +4,8 @@
 
 use egui::{Rect as ScreenRect, Theme, Ui};
 use typecore_panels::PanelEnv;
-use typecore_panels::find::{FindAnswer, SearchFailure};
-use typeslides_panels::find_results;
+use typecore_panels::find::FindAnswer;
+use typeslides_panels::{FindPage, SearchFailure, SlidesShownOf, find_results};
 pub use typeslides_panels::{Hit, HitPlace};
 
 use crate::show_host::slide_failed;
@@ -19,10 +19,15 @@ impl Viewer {
         self.searched(failures);
     }
 
-    /// Tells the last slide a search could not draw, and marks the hits.
+    /// Tells the last slide a search could not draw, and marks the hits. The viewer searches
+    /// no master view page, so every page a search names is a slide.
     pub(crate) fn searched(&mut self, failures: Vec<SearchFailure>) {
-        if let Some((slide, e)) = failures.last() {
-            self.slides.slide_problem = Some((*slide, slide_failed(*slide, e)));
+        let last = failures.iter().rev().find_map(|(page, e)| match page {
+            FindPage::Slide(slide) => Some((*slide, e)),
+            FindPage::Template(_) => None,
+        });
+        if let Some((slide, e)) = last {
+            self.slides.slide_problem = Some((slide, slide_failed(slide, e)));
         }
         self.mark_hits();
     }
@@ -81,8 +86,13 @@ impl Viewer {
             form: self.app.window_form().form(),
             waits: self.app.font_downloads(),
         };
+        let deck = self
+            .app
+            .shown()
+            .and_then(|s| s.built())
+            .map(|b| b.deck.as_ref());
         if let Some(FindAnswer::ShowHit(i)) =
-            find_results(ui, &mut self.slides.deck_view, &env, place)
+            find_results(ui, &mut self.slides.deck_view, &env, place, deck)
         {
             self.show_hit(i);
         }

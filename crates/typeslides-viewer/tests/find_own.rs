@@ -11,7 +11,7 @@ use typecore_panels::shown::Shown;
 use typecore_render::UiLanguage;
 use typecore_session::{Session, Snapshot};
 use typeslides_doc::{ENTRY, read_folder};
-use typeslides_panels::{DeckView, SlidesShownOf};
+use typeslides_panels::{DeckView, FindPage, SlidesShownOf};
 use typeslides_session::SlidesSession;
 use typeslides_viewer::reason::doc_error;
 
@@ -59,15 +59,15 @@ fn a_masters_words_drawn_on_every_slide_are_no_slides_hit() {
     let changes = shown.take_drawn_changes();
     view.rebuilt(&shown, &changes);
     assert!(view.search(Some(&shown), "Mark").is_empty());
-    let hits: Vec<(usize, &str)> = view
+    let hits: Vec<(FindPage, &str)> = view
         .find
         .hits()
         .iter()
-        .map(|h| (h.page, h.key.as_str()))
+        .map(|h| (h.page, &*h.key.key))
         .collect();
     assert_eq!(
         hits,
-        [(0, "one")],
+        [(FindPage::Slide(0), "one")],
         "the first slide's own words alone; the master's are no slide's"
     );
 }

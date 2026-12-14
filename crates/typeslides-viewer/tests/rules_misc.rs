@@ -12,6 +12,7 @@ use support::{frame_deck, framed, scratch, settle, viewer_in};
 use typecore_app::opening::OpeningCore;
 use typecore_apphost::appearance::Appearance;
 use typecore_l10n::{Language, Localizer};
+use typeslides_panels::FindPage;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
 use typeslides_viewer::settings::Settings;
@@ -95,7 +96,7 @@ fn the_find_reads_the_hidden_slides() {
     let hits = v.hits().0.iter().map(|h| h.page).collect::<Vec<_>>();
     assert_eq!(
         hits,
-        vec![0, 3],
+        vec![FindPage::Slide(0), FindPage::Slide(3)],
         "the notes and the hidden slide's title are found"
     );
 }
