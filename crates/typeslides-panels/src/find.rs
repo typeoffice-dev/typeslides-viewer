@@ -1,6 +1,9 @@
 //! The find across the slides and their speaker notes (viewer.md 「찾기」, 「공용 패널」): the
 //! slides searched and their notes, the marks the slide and the notes pane draw for the hits, and
-//! the results list's slide places. The hits, their order and the results list are the shared
+//! the results list's slide places. A slide is searched in its own elements' words alone
+//! (`DrawnSlide::own_text`): the words a slide master or a slide layout draws on every slide
+//! using it are the template's, never a slide's hit. The viewer has no master view to show them
+//! in, so it does not find them; the editor finds them once, on their own master or layout. The hits, their order and the results list are the shared
 //! panels' ([`typecore_panels::find`]). The find field stands in each app's own bar; what it asks
 //! reaches the view state through [`DeckView::search`], [`DeckView::next_hit`] and
 //! [`DeckView::close_find`].
@@ -22,7 +25,6 @@ use typeslides_render::RenderOptions;
 use crate::DeckView;
 use crate::SlidesShownOf;
 use crate::keys::{VIEWER_FIND_RESULT_NOTES, VIEWER_FIND_RESULT_SLIDE};
-use typecore_canvas::Answers;
 use typecore_panels::PanelEnv;
 use typecore_panels::find::{self, FindAnswer, HitKey, SearchFailure};
 use typecore_panels::shown::Shown;
@@ -102,7 +104,7 @@ impl DeckView {
     ) {
         match self.canvas.cache_mut().drawn(deck, slide, options) {
             Ok(drawn) => {
-                let found = drawn.text().search(&self.find.query);
+                let found = drawn.own_text().search(&self.find.query);
                 for (nth, found) in found.into_iter().enumerate() {
                     self.find.push(Hit {
                         page: slide,
