@@ -428,6 +428,11 @@ impl Playback {
             return;
         }
         let before = self.slide();
+        // How long the slide had been shown, 0 while its transition played.
+        let shown_before = match self.position {
+            Position::Step { shown, .. } => shown,
+            _ => 0,
+        };
         self.position = self
             .plan
             .next_routed(&self.position, &mut self.route, Input::Elapsed(ms));
@@ -436,7 +441,35 @@ impl Playback {
         } else {
             self.triggers.clear();
         }
+        if let Position::Step { slide, shown, .. } = self.position {
+            let from = if before == Some(slide) {
+                shown_before
+            } else {
+                0
+            };
+            self.recorded_triggers(slide, from, shown);
+        }
         self.hold(deck);
+    }
+
+    /// Plays the recorded clicks on trigger shapes of slide `slide` that fall after `from` and no
+    /// later than `to` ms into it, each started at its recorded time.
+    fn recorded_triggers(&mut self, slide: usize, from: u32, to: u32) {
+        for (at, fired) in self.plan.recorded_triggers(slide, from, to) {
+            let Some(played) = self.plan.fire(slide, &self.triggers, &fired) else {
+                continue;
+            };
+            let started: Vec<TriggerAt> = played
+                .into_iter()
+                .map(|mut t| {
+                    if !self.triggers.contains(&t) {
+                        t.t = to - at;
+                    }
+                    t
+                })
+                .collect();
+            self.triggers = started;
+        }
     }
 
     /// Takes the show's clock up again at egui's input time `now` after a time it was not
@@ -1233,6 +1266,42 @@ mod tests {
         );
         show.edited(&d, &PartChanges::everything());
         assert_eq!(seeded(&mut show, &d), read, "an edit keeps the show's seed");
+    }
+
+    /// A slide whose white button (spid 2) starts a trigger sequence showing the black box
+    /// (spid 3), and whose recorded event list clicks the button 1000 ms into the slide, as
+    /// testing/powerpoint-probes/recorded-triggers writes it.
+    const RECORDED_TRIGGER: &str = r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Button"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="1016000" y="2540000"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="7620000" y="2540000"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" restart="whenNotActive" fill="hold" evtFilter="cancelBubble" nodeType="interactiveSeq"><p:stCondLst><p:cond evt="onClick" delay="0"><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cond></p:stCondLst><p:endSync evt="end" delay="0"><p:rtn val="all"/></p:endSync><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="5" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="3"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing><p:extLst><p:ext uri="{E180D4A7-C9FB-4DFB-919C-405C955672EB}"><p14:showEvtLst><p14:triggerEvt type="onClick" time="1000" objId="2"/></p14:showEvtLst></p:ext></p:extLst></p:sld>"#;
+
+    #[test]
+    fn a_recorded_click_on_a_trigger_shape_plays_its_sequence_at_its_time() {
+        let mut d = four();
+        let slide = typecore_ooxml::read_fragment::<p::Slide>(RECORDED_TRIGGER.as_bytes());
+        Arc::make_mut(&mut d.slides[0]).slide = slide.expect("the slide reads");
+        let mut show = Playback::new(&d, 0, true, false, 0);
+        show.tick(&d, 0.0);
+        show.tick(&d, 0.6);
+        assert!(show.played_triggers().is_empty(), "not before 1000 ms");
+        assert_eq!(
+            show.wait(&d),
+            Some(400),
+            "the show wakes for the recorded click"
+        );
+        show.tick(&d, 1.25);
+        assert_eq!(
+            show.played_triggers(),
+            [TriggerAt {
+                sequence: 0,
+                click: 0,
+                t: 250
+            }],
+            "started at its recorded time, 250 ms ago"
+        );
+        assert_eq!(
+            show.slide(),
+            Some(0),
+            "the click on the shape does not step the show"
+        );
     }
 
     #[test]
