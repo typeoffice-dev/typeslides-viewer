@@ -321,6 +321,7 @@ pub fn player_name(id: &PlayerId) -> String {
         PlayerId::Media { slide, spid } => format!("media/{slide}/{spid}"),
         PlayerId::Transition { slide } => format!("transition/{slide}"),
         PlayerId::Link { slide, spid } => format!("link/{slide}/{spid}"),
+        PlayerId::Effect { slide, sound } => format!("effect/{slide}/{sound}"),
     }
 }
 
