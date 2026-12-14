@@ -17,7 +17,6 @@
 use egui::Context;
 use typecore_l10n::{Args, Message};
 use typecore_panels::shown::Shown;
-use typecore_panels::stepping::step_for_a_frame;
 use typeslides_panels::SlidesShownOf;
 use typeslides_panels::show::linked_folder::named_in_folder;
 use typeslides_panels::show::{LINKED_DEPTH, LinkRequest, LinkedShow};
@@ -86,10 +85,11 @@ impl Viewer {
         if !self.slides.linked_folder.building() {
             return;
         }
+        let share = &mut self.slides.linked_share;
         let Some(read) = self
             .slides
             .linked_folder
-            .step(|build| step_for_a_frame(build.as_mut(), ctx))
+            .step(|build| share.step(build.as_mut(), ctx))
         else {
             ctx.request_repaint();
             return;

@@ -137,6 +137,7 @@ use typecore_look::widgets::{Bar, MessageKind};
 use typecore_package::Unlocking;
 use typecore_panels::comments::CommentsPane;
 use typecore_panels::shown::Shown;
+use typecore_panels::stepping::FrameShare;
 use typecore_panels::web_address;
 use typecore_pdf::PdfOutput;
 use typecore_render::UiLanguage;
@@ -968,6 +969,8 @@ pub(crate) struct SlidesPart {
     /// The session of each linked show of a presentation given as files, and the build under
     /// way ([`linked_folder`]).
     pub(crate) linked_folder: LinkedFolder<Message>,
+    /// How much of each frame the build of a linked presentation takes.
+    pub(crate) linked_share: FrameShare,
     /// The decoded pictures this window shares with the app's other windows, kept for the
     /// canvas each presentation opened starts again with.
     pub(crate) images: Option<Arc<ImageCache>>,
@@ -1038,6 +1041,7 @@ impl Default for Viewer {
                 #[cfg(not(target_arch = "wasm32"))]
                 mount_table: links::MountTable::default(),
                 linked_folder: LinkedFolder::default(),
+                linked_share: FrameShare::default(),
                 images: None,
                 animations: animations::AnimationDisplay::default(),
             },
