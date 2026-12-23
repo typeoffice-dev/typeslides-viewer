@@ -32,18 +32,44 @@ viewer-animations-add = Add Animation
 viewer-animations-options = Effect Options
 viewer-animations-timing = Timing
 viewer-animations-start = Start
+    .description = When the effect starts.
 viewer-animations-start-click = On Click
 viewer-animations-start-with = With Previous
 viewer-animations-start-after = After Previous
 viewer-animations-delay = Delay (s)
+    .description = How long the effect waits after it starts.
 viewer-animations-duration = Duration (s)
+    .description = How long the effect plays once.
 viewer-animations-from = Direction
+    .description = The side the effect starts from.
 viewer-animations-side-top = From Top
 viewer-animations-side-right = From Right
 viewer-animations-side-bottom = From Bottom
 viewer-animations-side-left = From Left
 
-# the effect components the add list offers, by their names in a deck's source.
+# The other options of an effect, each with what it does, and the values of a closed list.
+viewer-animations-target = Target
+    .description = The shape the effect plays on.
+viewer-animations-trigger = Trigger
+    .description = The shape a click on which starts the effect.
+viewer-animations-repeat = Repeat
+    .description = How many times the effect plays, or when it stops repeating.
+viewer-animations-repeat-next-click = Until Next Click
+viewer-animations-repeat-slide-end = Until End of Slide
+viewer-animations-auto-reverse = Auto-Reverse
+    .description = Plays backwards after each time it plays.
+viewer-animations-rewind = Rewind When Done
+    .description = Puts the shape back to how it looked before the effect.
+viewer-animations-accel = Speed Up
+    .description = The share of one play over which the effect gathers speed.
+viewer-animations-decel = Slow Down
+    .description = The share of one play over which the effect loses speed.
+viewer-animations-speed = Speed
+    .description = How fast the effect plays, with 100% for its own speed.
+viewer-animations-kept = Imported Effect
+    .description = The effect kept as the file wrote it.
+
+# The effect components the add list offers, by their names in a deck's source.
 viewer-animations-effect-appear = Appear
 viewer-animations-effect-fade = Fade
 viewer-animations-effect-flyin = Fly In

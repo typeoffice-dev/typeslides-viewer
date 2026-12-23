@@ -32,16 +32,42 @@ viewer-animations-add = 애니메이션 추가
 viewer-animations-options = 효과 옵션
 viewer-animations-timing = 타이밍
 viewer-animations-start = 시작
+    .description = 효과를 시작하는 시점입니다.
 viewer-animations-start-click = 클릭할 때
 viewer-animations-start-with = 이전 효과와 함께
 viewer-animations-start-after = 이전 효과 다음에
 viewer-animations-delay = 지연(초)
+    .description = 시작 시점부터 재생할 때까지 기다리는 시간입니다.
 viewer-animations-duration = 기간(초)
+    .description = 효과를 한 번 재생하는 시간입니다.
 viewer-animations-from = 방향
+    .description = 효과가 시작되는 쪽입니다.
 viewer-animations-side-top = 위에서
 viewer-animations-side-right = 오른쪽에서
 viewer-animations-side-bottom = 아래에서
 viewer-animations-side-left = 왼쪽에서
+
+# The other options of an effect, each with what it does, and the values of a closed list.
+viewer-animations-target = 대상
+    .description = 효과를 재생하는 도형입니다.
+viewer-animations-trigger = 트리거
+    .description = 클릭하면 효과를 시작하는 도형입니다.
+viewer-animations-repeat = 반복
+    .description = 효과를 재생하는 횟수나 반복을 마치는 시점입니다.
+viewer-animations-repeat-next-click = 다음 클릭까지
+viewer-animations-repeat-slide-end = 슬라이드 끝까지
+viewer-animations-auto-reverse = 거꾸로 이어 재생
+    .description = 한 번 재생할 때마다 이어서 거꾸로 재생합니다.
+viewer-animations-rewind = 재생 후 되감기
+    .description = 재생이 끝나면 도형을 효과 전 모습으로 되돌립니다.
+viewer-animations-accel = 가속
+    .description = 한 번 재생하는 시간에서 점점 빨라지는 구간의 비율입니다.
+viewer-animations-decel = 감속
+    .description = 한 번 재생하는 시간에서 점점 느려지는 구간의 비율입니다.
+viewer-animations-speed = 속도
+    .description = 원래 빠르기를 100%로 한 재생 속도입니다.
+viewer-animations-kept = 가져온 효과
+    .description = 파일에서 가져온 그대로 보존한 효과의 내용입니다.
 
 # The effect components the add list offers, by their names in a deck's source.
 viewer-animations-effect-appear = 나타내기

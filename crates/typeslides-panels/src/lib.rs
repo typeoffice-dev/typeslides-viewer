@@ -27,6 +27,7 @@ mod ahead;
 mod animations;
 mod build_errors;
 mod comments;
+mod effect_names;
 mod find;
 mod list;
 mod notes;
@@ -58,6 +59,7 @@ pub use comments::{
     DeckComments, PlacedMarker, ShownZone, comment_markers, comments_body, comments_pane,
     element_found, element_key, has_comments,
 };
+pub use effect_names::{EffectPropText, effect_prop_text, effect_value_text};
 pub use find::{
     Find, FindPage, Hit, HitPlace, SearchFailure, TemplateFind, find_results, template_part,
     template_text,
