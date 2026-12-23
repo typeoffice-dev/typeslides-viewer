@@ -52,7 +52,6 @@ typecore-app.workspace = true
 dirs.workspace = true
 flexi_logger.workspace = true
 icu_calendar.workspace = true
-ureq.workspace = true
 getrandom.workspace = true
 
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]

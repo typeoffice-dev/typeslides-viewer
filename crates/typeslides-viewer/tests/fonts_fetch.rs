@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use typecore_app::AppCore;
-use typecore_app::font_fetch::{FetchFailure, FontTransport};
 use typecore_app::font_store::FontStore;
 use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::hosts::BarCommand;
 use typecore_app::hosts::HostsCore;
+use typecore_apphost::fetch::{Transport, TransportFailure};
 use typecore_doc::Files;
 use typecore_font::{AppFontSource, AppFonts};
 use typecore_look::widgets::BarOutcome;
@@ -40,12 +40,16 @@ struct Recorder {
     parts: AtomicUsize,
 }
 
-impl FontTransport for Recorder {
-    fn get(&self, url: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<bool, FetchFailure> {
+impl Transport for Recorder {
+    fn get(
+        &self,
+        url: &str,
+        part: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<bool, TransportFailure> {
         self.asked.lock().unwrap().push(url.to_string());
         let name = url.rsplit('/').next().unwrap_or_default();
         let bytes =
-            std::fs::read(support::font_dir().join(name)).map_err(|_| FetchFailure::Missing)?;
+            std::fs::read(support::font_dir().join(name)).map_err(|_| TransportFailure::Missing)?;
         for chunk in bytes.chunks(4 << 20) {
             self.parts.fetch_add(1, Ordering::Relaxed);
             if !part(chunk) {
@@ -111,7 +115,7 @@ fn a_group_is_fetched_only_once_confirmed_and_draws_only_its_slides_again() {
         Some(Arc::clone(&fonts)),
     ));
     v.set_font_store(store.clone());
-    v.set_font_transport(Arc::clone(&transport) as Arc<dyn FontTransport>);
+    v.set_font_transport(Arc::clone(&transport) as Arc<dyn Transport>);
     let ctx = Context::default();
     until(&ctx, &mut v, "the first slide waiting", |v| {
         !v.missing_fonts().is_empty()
@@ -276,7 +280,7 @@ fn the_app_data_names_the_mirror_a_group_is_fetched_from() {
         let mut v = Viewer::new(Session::view_files(deck(&dir), ENTRY, Some(fonts)));
         v.set_app_data(support::app_data(&dir));
         v.set_font_store(store);
-        v.set_font_transport(Arc::clone(&transport) as Arc<dyn FontTransport>);
+        v.set_font_transport(Arc::clone(&transport) as Arc<dyn Transport>);
         let ctx = Context::default();
         until(&ctx, &mut v, "the first slide waiting", |v| {
             !v.missing_fonts().is_empty()

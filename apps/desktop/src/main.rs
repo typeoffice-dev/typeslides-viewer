@@ -182,11 +182,11 @@ mod desktop {
 
     use std::io;
     use std::path::Path;
-    use typecore_app::font_fetch::HttpTransport;
     use typecore_app::font_store::FontStore;
     use typecore_app::window_place::{WindowPlaces, read_places};
     use typecore_apphost::app_data::AppData;
     use typecore_apphost::app_log::AppLog;
+    use typecore_apphost::fetch::HttpTransport;
     #[cfg(target_os = "macos")]
     use typecore_desktop::dialog_language;
     use typecore_desktop::editor::Editor;

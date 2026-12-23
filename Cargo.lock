@@ -6772,7 +6772,6 @@ dependencies = [
  "typeslides-render",
  "typeslides-session",
  "unicode-normalization",
- "ureq",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
