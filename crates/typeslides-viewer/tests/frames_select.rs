@@ -17,9 +17,8 @@
 //! 9 cm by 6 cm, whose first paragraph starts 「Sales grew」. Points on the slide are slide px
 //! (1280 by 720) mapped onto the rectangle the slide's node publishes.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;

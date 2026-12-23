@@ -8,7 +8,7 @@
 //! it may shorten.
 //!
 //! Every test file that builds an `egui_kittest` harness draws it through
-//! `support::pseudo::every_language` and reads each frame with `assert_fits`; the last test
+//! `typecore_look::fit::every_language` and reads each frame with `assert_fits`; the last test
 //! refuses a file that does not.
 
 use std::path::{Path, PathBuf};
@@ -22,9 +22,8 @@ use typeslides_doc::ENTRY;
 use typeslides_session::SlidesSession;
 use typeslides_viewer::{View, Viewer, keys};
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use support::{common, status_bar, status_right};
 use typecore_app::keys::APP_PDF_DONE;

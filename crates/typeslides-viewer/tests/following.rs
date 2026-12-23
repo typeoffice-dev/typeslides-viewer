@@ -5,8 +5,8 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
-mod drawn;
-mod support;
+use crate::drawn;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;

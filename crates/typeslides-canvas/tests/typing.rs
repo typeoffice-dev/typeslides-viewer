@@ -4,8 +4,7 @@
 //! asks for nothing until it is committed, and the commit is one replace with its steps. With
 //! several elements selected, or a shape its owner names locked, typing writes nothing.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, ImeEvent, Modifiers};
 use egui_kittest::Harness;

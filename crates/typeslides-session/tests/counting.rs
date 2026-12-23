@@ -3,7 +3,7 @@
 //! on a deck of 200 reads one slide, shares the slide key index and the font files, and reports
 //! one changed slide. What it reads equals what comparing every slide finds, at every step.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

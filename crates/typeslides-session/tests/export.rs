@@ -3,9 +3,8 @@
 //! is the one a file following the same changes holds, whatever order they were made and undone
 //! in, and it is written as a file is: the signature a change breaks is dropped and said so.
 
-mod common;
-#[path = "common/signed.rs"]
-mod signed;
+use crate::common;
+use crate::signed;
 
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read, Write};

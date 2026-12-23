@@ -3,7 +3,7 @@
 //! the screen state, the find result and the font answers that were bound to the first.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 use std::ptr;

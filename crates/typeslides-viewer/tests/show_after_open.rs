@@ -9,7 +9,7 @@
     reason = "the frame's shapes are read, not drawn"
 )]
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -13,9 +13,8 @@ use std::path::Path;
 use std::sync::Arc;
 use typeslides_panels::keys::VIEWER_SLIDE_POSITION;
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use support::common;
 use typeslides_session::SlidesSession;

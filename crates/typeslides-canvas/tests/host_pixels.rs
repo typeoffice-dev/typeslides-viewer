@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-mod common;
+use crate::common;
 
 use common::app_fonts;
 use egui::{ColorImage, Context};

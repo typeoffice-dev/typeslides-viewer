@@ -4,7 +4,7 @@
 //! the text the viewer's localizer gives it, its variables left as `{name}` for the page to fill;
 //! and the page falls back to the localizer's fallback language.
 
-mod typecore;
+use crate::typecore;
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -2,7 +2,7 @@
 //! sequence of edits, the session's build is the build `typeslides_doc::build` makes from the
 //! same files.
 
-mod common;
+use crate::common;
 
 use common::{Rng, Step, compare, corrected_deck, landed, next_step, same, session};
 use typecore_registry::complete_bakes;

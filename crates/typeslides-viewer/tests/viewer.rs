@@ -10,11 +10,9 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
-#[path = "support/copy_rules.rs"]
-mod copy_rules;
-mod drawn;
+use crate::common;
+use crate::copy_rules;
+use crate::drawn;
 
 use drawn::texts;
 use egui::{

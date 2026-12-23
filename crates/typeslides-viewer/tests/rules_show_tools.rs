@@ -3,7 +3,7 @@
 //! keeps for the next, and the views that have no drawing tools. The show is the frames'
 //! presentation on its third slide.
 
-mod support;
+use crate::support;
 
 use egui::{Key, Modifiers, pos2};
 use egui_kittest::Harness;

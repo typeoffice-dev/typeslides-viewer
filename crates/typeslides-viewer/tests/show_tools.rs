@@ -6,8 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
+use crate::common;
 
 use egui::{
     Context, CursorIcon, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2,

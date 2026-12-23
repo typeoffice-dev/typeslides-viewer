@@ -14,9 +14,8 @@
 //! | 「뷰어 · 슬라이드 쇼 · 연결된 프레젠테이션 열 수 없음」 | `links_unreadable` |
 //! | 「뷰어 · 슬라이드 쇼 · 연결된 쇼 깊이」 | `links_depth` |
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::Path;
 use std::thread::sleep;

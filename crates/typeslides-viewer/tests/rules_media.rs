@@ -3,7 +3,7 @@
 //! end, nothing is recorded, and every media playing stops when the show ends. The host is a
 //! recorder that plays nothing.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;

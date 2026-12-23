@@ -10,9 +10,8 @@
 //! | 「뷰어 · 찾기 결과 없음」 | `normal_find_none` |
 //! | 「뷰어 · 메모 창」 | `normal_comments` |
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use jiff::tz::{self, TimeZone};
 use std::path::Path;

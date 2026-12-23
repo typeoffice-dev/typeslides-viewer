@@ -2,8 +2,7 @@
 //! the slide as it is drawn and still hands back the overlay's geometry. A highlight marks a
 //! turned, rounded quadrilateral as well as a box.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Color32, Modifiers, Pos2, Rect, Shape, Stroke, vec2};
 use egui_kittest::Harness;

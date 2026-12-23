@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::slice;
 
-mod common;
+use crate::common;
 
 use common::app_fonts;
 use egui::{Modifiers, pos2};

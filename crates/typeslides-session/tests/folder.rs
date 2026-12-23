@@ -1,7 +1,7 @@
 //! A deck opened from a folder: one writer per deck with the holder named, edits written to
 //! the files, and changes made from outside taken through the file watch into the same history.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

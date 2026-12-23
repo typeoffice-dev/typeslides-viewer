@@ -2,7 +2,7 @@
 //! plays when it is pressed (`a:hlinkClick`) or the pointer comes onto it (`a:hlinkHover`), and a
 //! link that is `endSnd` stops the sound that plays.
 
-mod support;
+use crate::support;
 
 use std::io::{Cursor, Write};
 use std::sync::Arc;

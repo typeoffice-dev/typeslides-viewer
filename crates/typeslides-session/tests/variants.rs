@@ -2,7 +2,7 @@
 //! once in full when it changes, and every edit after it through the fast path in that variant,
 //! equal to the full build of the same files in the same variant.
 
-mod common;
+use crate::common;
 
 use common::{Rng, deck_files, next_step};
 use typecore_doc::Built;

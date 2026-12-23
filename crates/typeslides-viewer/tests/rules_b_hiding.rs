@@ -1,7 +1,7 @@
 //! Rules of hiding slides (viewer.md 「보기」 슬라이드 숨기기): what the viewer refuses to write
 //! and why, what a signature survives, and the hidden slides a show plays.
 
-mod support;
+use crate::support;
 
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};

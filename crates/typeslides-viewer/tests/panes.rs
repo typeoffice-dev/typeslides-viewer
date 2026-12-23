@@ -4,7 +4,7 @@
 //! and bound over K edits, 「방금 바뀜」 and 「바뀐 슬라이드로 이동」, the comments read from a TSX
 //! deck's modern and legacy comments, and the 「보기」 settings each reaching its behaviour.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;

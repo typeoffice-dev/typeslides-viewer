@@ -7,8 +7,7 @@
 //! typing, Japanese conversion with clauses and Chinese pinyin pass the same way in each of
 //! the four CJK scripts.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use std::collections::BTreeMap;
 use std::ops::Range;

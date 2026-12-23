@@ -10,9 +10,8 @@
 //!
 //! The presentation is the canvas's test deck with a size and a language axis in its config.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

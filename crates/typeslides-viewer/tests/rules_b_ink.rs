@@ -1,7 +1,7 @@
 //! Rules of what a drawn stroke records (viewer.md 「보기」 펜 보조 기능): the pressure of each
 //! point.
 
-mod support;
+use crate::support;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase};
 use egui_kittest::Harness;

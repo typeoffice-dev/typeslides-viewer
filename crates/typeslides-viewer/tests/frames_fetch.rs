@@ -15,9 +15,8 @@
 //! Each opens the canvas's test deck with a run of Japanese on its first slide, over the app
 //! font set as a packaged app reads it: the Japanese Gothic group is not fetched.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

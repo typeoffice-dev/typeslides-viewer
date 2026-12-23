@@ -1,6 +1,6 @@
 //! Undo and redo walk one history back to the original source bytes and forward again.
 
-mod common;
+use crate::common;
 
 use common::{Rng, next_step, session};
 use typecore_session::{Change, Entry};

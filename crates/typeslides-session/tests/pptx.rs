@@ -1,7 +1,7 @@
 //! A session that views a PPTX holds none of its pictures and media beyond the asset budget:
 //! each is inflated from the package when it is first loaded and again after a release.
 
-mod common;
+use crate::common;
 
 use common::deck_files;
 use typecore_package::ReadLimits;

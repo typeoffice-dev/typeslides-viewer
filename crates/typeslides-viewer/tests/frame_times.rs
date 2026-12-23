@@ -7,7 +7,7 @@
 //!
 //! ```sh
 //! TYPECORE_FONTS=<app font set> cargo nextest run --release -p typeslides-viewer \
-//!   --test frame_times --run-ignored only --no-capture
+//!   frame_times:: --run-ignored only --no-capture
 //! ```
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -16,8 +16,7 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
+use crate::common;
 
 use egui::{
     Context, Event, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, Rect, TouchPhase, Vec2,

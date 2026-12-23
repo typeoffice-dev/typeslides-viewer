@@ -4,7 +4,7 @@
 //! shown alone, and Space and Return press what holds the focus.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use egui::accesskit::{Role, Toggled};
 use egui::{Key, pos2};

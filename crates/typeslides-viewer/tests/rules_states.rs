@@ -1,7 +1,7 @@
 //! Rules of the states a presentation stands in (viewer.md 「상태와 문구」): a folder that is
 //! gone leaves the show and the PDF export to the slides last built.
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

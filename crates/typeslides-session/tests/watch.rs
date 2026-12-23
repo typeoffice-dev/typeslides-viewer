@@ -1,7 +1,7 @@
 //! The watch is bounded between drains: it holds each changed path once and at most
 //! `WATCH_CAPACITY` of them, and a burst past that is still taken whole by the next drain.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

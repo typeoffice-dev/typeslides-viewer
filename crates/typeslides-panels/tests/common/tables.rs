@@ -1,6 +1,11 @@
 //! Reading viewer.md's tables for the token tests: a section's tables and text, a row by its
 //! first cells, and the values as viewer.md writes them.
 #![allow(dead_code)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "a table's colour is read to compare it with the look's"
+)]
 
 use egui::Color32;
 

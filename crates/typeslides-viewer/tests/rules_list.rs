@@ -1,7 +1,7 @@
 //! The slide list's rules (viewer.md 「창 구성」 슬라이드 목록): its previews stand at the
 //! deck's slide size whatever state the first slide is in.
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 use typeslides_panels::keys::VIEWER_SLIDE_POSITION;

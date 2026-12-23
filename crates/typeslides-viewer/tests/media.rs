@@ -9,9 +9,8 @@
 //! | 「뷰어 · 슬라이드 쇼 · 미디어 일시 중지」 | `media_paused` |
 //! | 「뷰어 · 슬라이드 쇼 · 음소거한 미디어」 | `media_muted` |
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::sync::Arc;
 

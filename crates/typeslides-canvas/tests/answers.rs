@@ -4,8 +4,8 @@
 //! outline its new values draw, and a press in a table picks a cell whose words are then the
 //! ones edited, through the widget, one typed letter redrawing one slide.
 
-mod common;
-mod harness;
+use crate::common;
+use crate::harness;
 
 use std::path::Path;
 use std::slice;

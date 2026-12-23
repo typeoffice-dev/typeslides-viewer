@@ -1,8 +1,7 @@
 //! Edit mode's overlay drawn in the default style over a selected element, compared with the
 //! reference picture of it (`tests/snapshots/overlay_default.png`).
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::Modifiers;
 use harness::{click, elements, harness, off_words};

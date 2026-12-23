@@ -6,9 +6,8 @@
 
 use std::sync::Arc;
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
-mod drawn;
+use crate::common;
+use crate::drawn;
 
 use drawn::texts;
 use egui::Context;

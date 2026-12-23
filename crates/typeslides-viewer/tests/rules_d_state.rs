@@ -4,7 +4,7 @@
 //! The windows of the app are the desktop host's own list (`apps/desktop`, `host::windows`).
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use std::time::Instant;
 

@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+autotests = false
 
 [lints]
 workspace = true
@@ -58,3 +59,7 @@ serde_json.workspace = true
 
 [build-dependencies]
 typecore-about-build.workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

@@ -1,9 +1,8 @@
 //! 「PPTX로 내보내기」 (viewer.md): the command's icon, key and place in the phone's menu, the file
 //! name's rules, and the bar that tells how an export ended.
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
-mod drawn;
+use crate::common;
+use crate::drawn;
 
 use drawn::texts;
 use egui::{Context, Key, Rect, pos2, vec2};

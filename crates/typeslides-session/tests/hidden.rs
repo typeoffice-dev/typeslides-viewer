@@ -3,9 +3,8 @@
 //! the PPTX file's slide part, or memory), the deck is built again through the fast path with
 //! the one slide built again, and the session's own write is no change from outside.
 
-mod common;
-#[path = "common/signed.rs"]
-mod signed;
+use crate::common;
+use crate::signed;
 
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};

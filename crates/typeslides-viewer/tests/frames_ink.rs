@@ -28,9 +28,8 @@
 //! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
 //! so the ink it keeps is written into that file.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

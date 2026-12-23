@@ -1,7 +1,7 @@
 //! What the theme does not touch (viewer.md 「모양」): the slide, the slide's preview, the slide
 //! show and the presenter view's slide are drawn alike in both themes.
 
-mod support;
+use crate::support;
 
 use egui::{Rect, Theme};
 use egui_kittest::Harness;

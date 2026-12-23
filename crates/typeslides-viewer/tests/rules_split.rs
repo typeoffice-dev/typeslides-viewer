@@ -3,9 +3,7 @@
 //! anywhere. Every division of one drag's events into frames is tried with each drawing tool, and
 //! the stroke, the erasure or the pick that results does not depend on it.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
 
 use egui::{Event, Modifiers, Pos2, Rect, vec2};
 use egui_kittest::Harness;

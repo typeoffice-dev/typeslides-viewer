@@ -3,7 +3,7 @@
 //! build on the files as they are then, keeps the last build when the files stop building and
 //! tries nothing again, and holds changes until they are applied.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

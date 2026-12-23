@@ -3,7 +3,7 @@
 //! its kind opens it once confirmed, a path that resolves elsewhere is asked about again with
 //! the resolved path, and a file that is not there is told with the place that was looked in.
 
-mod support;
+use crate::support;
 
 use std::io;
 use std::path::{Path, PathBuf};

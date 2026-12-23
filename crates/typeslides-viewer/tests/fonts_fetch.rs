@@ -3,7 +3,7 @@
 //! nothing unasked, 「받기」 fetches the group, and its arrival lays out again only the slide
 //! that waited.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};

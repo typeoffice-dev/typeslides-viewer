@@ -50,8 +50,7 @@ use typeslides_registry::kinds::SLIDE;
 use typeslides_viewer::reason::doc_error;
 use typeslides_viewer::resources;
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
+use typecore_look::fit as pseudo;
 
 /// The app font set the slides are measured and drawn in (`TYPECORE_FONTS`).
 fn font_dir() -> PathBuf {

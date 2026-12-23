@@ -6,7 +6,7 @@
 //! on the canvas is its rows a key changed drawn again over the box before, shown as the box
 //! rastered whole shows it.
 
-mod screen;
+use crate::screen;
 
 use std::sync::Arc;
 

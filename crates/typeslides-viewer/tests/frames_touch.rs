@@ -48,9 +48,8 @@
 //! | 「뷰어 휴대폰 · 설정 · 정보」 | `phone_settings_about` |
 //! | 「뷰어 휴대폰 · 메시지 막대」 | `phone_message` |
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::PathBuf;
 use typeslides_panels::keys::VIEWER_SLIDE_POSITION;

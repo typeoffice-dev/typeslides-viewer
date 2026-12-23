@@ -3,8 +3,7 @@
 //! ⌘A inside words selects all of them, Escape clears words then the element, and nothing a
 //! press, a drag or a key does ever asks to move, resize or write.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;

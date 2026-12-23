@@ -1,7 +1,7 @@
 //! Rules of the normal view and the slide sorter (viewer.md 「보기」): a zoom stays when the
 //! window goes to another slide, and a link on a slide is pressed in the show only.
 
-mod support;
+use crate::support;
 
 use egui::accesskit::Role;
 use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2};

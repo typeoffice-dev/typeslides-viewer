@@ -4,7 +4,7 @@
 //! while the session works are asked for, the bars of a small window and the notices of a
 //! presentation kept in memory.
 
-mod support;
+use crate::support;
 
 use egui::{Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;

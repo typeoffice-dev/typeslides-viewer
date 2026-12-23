@@ -4,7 +4,7 @@
 //! so the rows are held against the framed viewer's pane.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use egui::{Key, Rect};
 use egui_kittest::Harness;

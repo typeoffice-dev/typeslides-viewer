@@ -3,8 +3,7 @@
 //! them depends on no crate that holds a deck.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../typeslides-viewer/tests/typecore/mod.rs"]
-mod typecore;
+use crate::typecore;
 
 use std::path::{Path, PathBuf};
 

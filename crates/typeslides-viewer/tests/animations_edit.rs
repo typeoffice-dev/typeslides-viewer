@@ -3,9 +3,8 @@
 //! the deck changes in the viewer, and a viewer that only views offers none of them.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};

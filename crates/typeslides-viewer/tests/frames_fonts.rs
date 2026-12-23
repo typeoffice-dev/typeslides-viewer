@@ -10,9 +10,8 @@
 //! The first opens the canvas's test deck with its face named after a family neither the deck
 //! nor the app holds; the second a PPTX of it whose embedded face is listed and not used.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::{Path, PathBuf};
 

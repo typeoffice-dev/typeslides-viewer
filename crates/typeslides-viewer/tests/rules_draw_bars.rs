@@ -1,7 +1,7 @@
 //! The bars the normal view's drawing opens (viewer.md 「보기」 그리기 도구 막대): the bar
 //! menu has a 「터치로 그리기」 check item that reads and writes the setting.
 
-mod support;
+use crate::support;
 
 use egui_kittest::kittest::Queryable;
 use support::draw::drawing;

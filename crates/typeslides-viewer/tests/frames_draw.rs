@@ -20,9 +20,8 @@
 //! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
 //! so the ink it draws is written into that file.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use egui::{Event, Key, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;

@@ -2,7 +2,7 @@
 //! words and their range come from the text layout of the drawing the canvas keeps, and the
 //! element's text and locator are read only when a command runs.
 
-mod support;
+use crate::support;
 
 use egui::{Event, OutputCommand, Pos2, Rect, vec2};
 use egui_kittest::Harness;

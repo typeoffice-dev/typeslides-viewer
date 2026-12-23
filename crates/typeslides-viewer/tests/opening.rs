@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-mod support;
+use crate::support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
@@ -668,7 +668,7 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
 /// Time to first paint: from the open to the end of the first frame that draws the
 /// presentation, for each folder or PPTX file `$TYPESLIDES_FIRST_PAINT` lists (separated by
 /// the platform's path separator), five times each; the median and the spread are printed.
-/// Run on its own: `cargo test --release --test opening -- --ignored first_paint`.
+/// Run on its own: `cargo test --release --test all -- --ignored first_paint`.
 #[test]
 #[ignore = "a measurement over presentations outside this repository"]
 fn first_paint() {

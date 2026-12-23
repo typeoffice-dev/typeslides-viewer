@@ -2,7 +2,7 @@
 //! does to the selection and to the presses, the ruler, the slide area's name and the warnings
 //! a write gives, driven through the window as a person drives it.
 
-mod support;
+use crate::support;
 
 use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};

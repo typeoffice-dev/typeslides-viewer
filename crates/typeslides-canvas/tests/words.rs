@@ -5,8 +5,7 @@
 //! takes a whole Hangul syllable. The caret, the selection and the underline drawn are the
 //! answers of the body `typeslides-text` laid out, carried onto the screen.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;

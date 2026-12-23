@@ -2,7 +2,7 @@
 //! tools in their order, the picker of colours, effects and widths and what each pick does to
 //! the tool in use. The show is the frames' presentation on its third slide.
 
-mod support;
+use crate::support;
 
 use egui::{Rect, Role, pos2, vec2};
 use egui_kittest::Harness;

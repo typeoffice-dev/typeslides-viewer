@@ -4,7 +4,7 @@
 //! changed; and the composed drawing's element boxes are the ones its display list outlines.
 //! The box's own target and raster are the canvas's, proved byte for byte by its unit tests.
 
-mod screen;
+use crate::screen;
 
 use egui::vec2;
 use screen::{SCREEN_LEVELS, differing, enter, preedit, screen, session};

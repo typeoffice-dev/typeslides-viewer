@@ -29,8 +29,7 @@
 //! an accent picked for a held letter replaces the letter as one edit, and Escape leaves the
 //! letter with no edit.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, ImeEvent, Key, Modifiers};
 use egui_kittest::Harness;

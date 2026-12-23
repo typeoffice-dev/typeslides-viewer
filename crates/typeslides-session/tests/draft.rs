@@ -1,7 +1,7 @@
 //! A draft: a value dragged on a slider is built as it moves, through the fast path, and
 //! becomes one step of the history only when it is let go.
 
-mod common;
+use crate::common;
 
 use common::{compare, deck_copy, session};
 use typecore_session::Session;

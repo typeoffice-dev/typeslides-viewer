@@ -1,7 +1,7 @@
 //! A show draws an animated GIF at the frame the time since its slide started reaches (viewer.md
 //! 「보기」 움직이는 GIF).
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

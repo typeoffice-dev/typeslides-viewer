@@ -2,7 +2,7 @@
 //! show tools bar's rest and the end screen (viewer.md 「보기」 슬라이드 쇼), each driven through
 //! the window. The show is the frames' presentation: five slides, the fourth hidden.
 
-mod support;
+use crate::support;
 
 use egui::accesskit::Role;
 use egui::{Key, pos2};

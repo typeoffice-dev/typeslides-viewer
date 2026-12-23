@@ -11,8 +11,7 @@
 //! otherwise holds equal to them, so the lane drives the table the app is built from.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/viewer_md.rs"]
-mod viewer_md;
+use crate::viewer_md;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

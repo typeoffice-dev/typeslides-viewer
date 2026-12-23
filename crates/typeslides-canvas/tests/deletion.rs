@@ -4,8 +4,7 @@
 //! a click inside it lands at its nearer edge, a deletion that reaches into it takes it whole,
 //! and the overlay marks it. A field's words are one piece to the caret the same way.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;

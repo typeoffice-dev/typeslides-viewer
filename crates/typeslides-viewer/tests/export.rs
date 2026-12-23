@@ -21,10 +21,9 @@ use typeslides_session::SlidesSession;
 use typeslides_viewer::PdfExportError;
 use typeslides_viewer::Viewer;
 
-mod support;
+use crate::support;
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
+use typecore_look::fit as pseudo;
 
 use support::export::{RecordingHost, shot, viewer_over, window, window_in_fonts};
 use support::{assert_dialog_layout, common, deck_in, scratch};

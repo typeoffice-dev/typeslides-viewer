@@ -18,9 +18,8 @@
 //! | 「뷰어 · 발표자 보기 · 모든 슬라이드」 | `presenter_grid` |
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::Path;
 use std::sync::Arc;

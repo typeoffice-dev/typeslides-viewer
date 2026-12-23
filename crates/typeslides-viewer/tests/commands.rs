@@ -10,10 +10,9 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
-mod drawn;
-mod typecore;
+use crate::common;
+use crate::drawn;
+use crate::typecore;
 
 use drawn::texts;
 use egui::os::OperatingSystem;

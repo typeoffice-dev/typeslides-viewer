@@ -1,6 +1,6 @@
 //! Rules of the presenter view's hiding (viewer.md 「보기」 발표자 보기).
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

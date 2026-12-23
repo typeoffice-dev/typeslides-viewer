@@ -5,9 +5,8 @@
 //! beside a list and bars in the framed viewer, so the slide drawn at one scale, with its
 //! surround, is cut out of each and compared.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;

@@ -1,9 +1,8 @@
 //! The thumbnails a frameless viewer hands a host: the pixels of a slide at a width, asked for
 //! and answered in the viewer's frames, drawn one a still frame by the order of their priority.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use egui::{Rect, pos2, vec2};
 use support::{Framed, deck_in, framed, scratch, viewer_in};

@@ -4,9 +4,8 @@
 //! checked by `copy.rs`; these are the sentences made from what the viewer met.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/copy_rules.rs"]
-mod copy_rules;
-mod support;
+use crate::copy_rules;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::path::Path;

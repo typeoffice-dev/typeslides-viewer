@@ -1,7 +1,7 @@
 //! Rules of the desktop viewer's windows (viewer.md 「여러 창」), as far as the viewer of one
 //! window decides them: what a new window shows, and what windows read from each other.
 
-mod support;
+use crate::support;
 
 use egui::Context;
 use egui_kittest::kittest::Queryable;

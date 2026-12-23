@@ -18,8 +18,7 @@ use typecore_panels::keys::PANELS_ZOOM_SLIDER;
 use typeslides_viewer::VIEWER;
 
 pub mod board;
-#[path = "../../../typeslides-canvas/tests/common/mod.rs"]
-pub mod common;
+pub(crate) use crate::common;
 pub mod draw;
 mod drawn;
 pub mod export;

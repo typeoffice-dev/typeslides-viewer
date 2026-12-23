@@ -13,9 +13,8 @@
 //! The presentation is the canvas's test deck: 「words」, 「columns」 and 「hidden」, whose slide
 //! element states `show={false}`.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

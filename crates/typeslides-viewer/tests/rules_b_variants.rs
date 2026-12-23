@@ -1,6 +1,6 @@
 //! Rules of document variants (viewer.md 「문서 변형」) the show follows.
 
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

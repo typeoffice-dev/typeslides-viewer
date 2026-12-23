@@ -3,7 +3,7 @@
 //! in red without one, and the laser is drawn in the settings' colour whatever laser colour
 //! (`p14:laserClr`) the presentation states.
 
-mod support;
+use crate::support;
 
 use egui::{Event, Rect, pos2, vec2};
 use egui_kittest::Harness;

@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-mod common;
+use crate::common;
 
 use common::app_fonts;
 use typecore_canvas::Answers;
