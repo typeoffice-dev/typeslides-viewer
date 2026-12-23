@@ -22,6 +22,7 @@ mod history;
 mod ink;
 mod outside;
 mod pptx;
+mod preview_build;
 mod progress;
 mod put_off;
 mod recent_file;
