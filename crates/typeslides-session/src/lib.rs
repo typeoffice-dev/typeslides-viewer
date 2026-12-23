@@ -23,8 +23,8 @@
 //! the screens draw of all of it.
 //! In the browser a deck folder (File System Access, or the origin private file system) is
 //! opened to write it with `Session::open_browser`, under the deck's Web Locks lock; the host
-//! writes each change's files into the folder before it answers, and reads a local folder's
-//! outside changes into the same history ([`Session::take_outside`]).
+//! writes each change's files into the folder behind the frame that made it, and reads a local
+//! folder's outside changes into the same history ([`Session::take_outside`]).
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 //!
 //! # Embedding API
