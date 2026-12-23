@@ -6,6 +6,7 @@ use typecore_session::Session;
 use typeslides_doc::{DeckModel, ENTRY, build};
 use typeslides_session::SlidesSession;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use typecore_doc::Files;
@@ -78,4 +79,24 @@ fn the_rest_has_not_started_until_a_step_ran_and_starts_again_after_a_slide_is_w
     };
     session.finish(done);
     assert!(session.built().expect("the whole deck") == &whole);
+}
+
+/// The session that shows a preview answers who imports a module while the build of the rest
+/// holds its memo: the answer is the one it gives once the rest ended.
+#[test]
+fn the_importers_are_answered_while_the_rest_is_built() {
+    let (mut session, mut completion) = opened(0);
+    let modules: Vec<String> = session.files().modules().keys().cloned().collect();
+    let importers = |session: &mut Session| -> Vec<BTreeSet<String>> {
+        modules.iter().map(|m| session.importers(m)).collect()
+    };
+    let previewed = importers(&mut session);
+    assert!(previewed.iter().any(|by| by.contains(ENTRY)));
+    let done = loop {
+        if let Some(done) = completion.step() {
+            break done;
+        }
+    };
+    session.finish(done);
+    assert_eq!(importers(&mut session), previewed);
 }
