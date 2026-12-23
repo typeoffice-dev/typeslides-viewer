@@ -10,7 +10,7 @@ use typecore_session::Session;
 use typecore_session::{BrowserFolder, SessionError};
 use typecore_session::{Origin, SourcePatch};
 use typeslides_registry::kinds::SLIDE;
-use typeslides_session::PRESENTATION_FOLDER;
+use typeslides_session::{PRESENTATION_FOLDER, document_dir};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
@@ -182,6 +182,54 @@ async fn a_file_written_aside_is_none_of_the_documents() {
     for name in [".typeslides", "deck.tsx", "slides"] {
         assert!(names.contains(name), "{name}: {names:?}");
     }
+}
+
+#[wasm_bindgen_test]
+async fn the_products_own_files_stand_beside_the_document_and_are_no_change_of_it() {
+    const NOTES: &str = concat!(document_dir!(), "/notes");
+    const ASIDE: &str = concat!(document_dir!(), "/notes-1");
+    let private = seeded("own").await;
+    let folder = BrowserFolder::local(private.handle().clone(), &PRESENTATION_FOLDER);
+    let mut s = Session::open_browser(folder.clone(), None, None)
+        .await
+        .unwrap();
+    let files = s.files().paths().count();
+    let (first, second) = (format!("{NOTES}/a.txt"), format!("{NOTES}/in/b.txt"));
+    assert_eq!(folder.read_aside(&first).await.unwrap(), None);
+    assert_eq!(folder.list_aside(NOTES).await.unwrap(), []);
+    // An addition makes the file, then goes after what it holds.
+    folder.append_aside(&first, b"one\n").await.unwrap();
+    folder.append_aside(&first, b"two\n").await.unwrap();
+    assert_eq!(
+        folder.read_aside(&first).await.unwrap().unwrap(),
+        b"one\ntwo\n"
+    );
+    folder.write_aside(&first, b"3").await.unwrap();
+    folder.write_aside(&second, b"four").await.unwrap();
+    assert_eq!(folder.read_aside(&first).await.unwrap().unwrap(), b"3");
+    assert_eq!(
+        folder.list_aside(NOTES).await.unwrap(),
+        [("a.txt".to_owned(), 1)]
+    );
+    // The folder moves with everything in it, and never onto another.
+    assert!(folder.move_aside(NOTES, ASIDE).await.unwrap());
+    assert_eq!(folder.list_aside(NOTES).await.unwrap(), []);
+    let moved = folder
+        .read_aside(&format!("{ASIDE}/in/b.txt"))
+        .await
+        .unwrap();
+    assert_eq!(moved.unwrap(), b"four");
+    folder.write_aside(&first, b"5").await.unwrap();
+    assert!(!folder.move_aside(NOTES, ASIDE).await.unwrap());
+    assert_eq!(folder.read_aside(&first).await.unwrap().unwrap(), b"5");
+    folder.remove_aside(&first).await.unwrap();
+    folder.remove_aside(&first).await.unwrap();
+    assert_eq!(folder.read_aside(&first).await.unwrap(), None);
+    // The session and the look at its folder know nothing of them.
+    let seen = s.outside_poll().unwrap().read().await.unwrap();
+    assert!(seen.is_empty(), "{:?}", seen.keys().collect::<Vec<_>>());
+    assert!(s.take_writes().unwrap().is_none());
+    assert_eq!(s.files().paths().count(), files);
 }
 
 #[wasm_bindgen_test]

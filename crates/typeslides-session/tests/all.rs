@@ -26,6 +26,7 @@ mod preview_build;
 mod progress;
 mod put_off;
 mod recent_file;
+mod recorder;
 mod source_index;
 mod supposed;
 mod variants;
