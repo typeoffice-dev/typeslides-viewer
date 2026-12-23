@@ -4,7 +4,9 @@
 //! strokes give the same ink parts.
 
 use crate::tokens::show::INK_COLORS;
-use typecore_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
+use typecore_model::ink::{
+    InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace, TimedTrace,
+};
 
 use crate::show::strokes::{InkColor, Nib, Stroke};
 use crate::widgets::effect_color;
@@ -97,8 +99,42 @@ pub fn kept_parts(
     slide_height: f64,
     rgb: impl Fn(InkColor) -> [u8; 3],
 ) -> Vec<Vec<InkTrace>> {
-    let trace = |s: &Stroke| InkTrace {
-        brush: brush_of(s, rgb(s.color)),
+    [false, true]
+        .into_iter()
+        .map(|pen| {
+            strokes
+                .iter()
+                .filter(|s| s.nib.pen_like() == pen && !s.points.is_empty())
+                .map(|s| trace_of(s, slide_height, rgb(s.color)))
+                .collect::<Vec<_>>()
+        })
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// The show's `strokes` of one slide in the order they were drawn, as [`kept_parts`] keeps each,
+/// with the time of each point ([`Stroke::times`]).
+#[must_use]
+pub fn timed_traces(
+    strokes: &[Stroke],
+    slide_height: f64,
+    rgb: impl Fn(InkColor) -> [u8; 3],
+) -> Vec<TimedTrace> {
+    strokes
+        .iter()
+        .filter(|s| !s.points.is_empty())
+        .map(|s| TimedTrace {
+            trace: trace_of(s, slide_height, rgb(s.color)),
+            times: s.times.clone(),
+        })
+        .collect()
+}
+
+/// The stroke `s` in the colour `rgb` as the trace it is kept as, on a slide `slide_height` EMU
+/// high.
+fn trace_of(s: &Stroke, slide_height: f64, rgb: [u8; 3]) -> InkTrace {
+    InkTrace {
+        brush: brush_of(s, rgb),
         at: s.at,
         points: s
             .points
@@ -114,16 +150,5 @@ pub fn kept_parts(
                     .then(|| s.force.get(i).map_or(MOUSE_PRESSURE, |f| f64::from(*f))),
             })
             .collect(),
-    };
-    [false, true]
-        .into_iter()
-        .map(|pen| {
-            strokes
-                .iter()
-                .filter(|s| s.nib.pen_like() == pen && !s.points.is_empty())
-                .map(trace)
-                .collect::<Vec<_>>()
-        })
-        .filter(|part| !part.is_empty())
-        .collect()
+    }
 }

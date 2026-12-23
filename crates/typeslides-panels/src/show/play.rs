@@ -24,8 +24,8 @@ use typecore_model::schema::a;
 use typeslides_model::deck::Deck;
 use typeslides_model::schema::p;
 use typeslides_playback::{
-    At, Fired, Heard, Input, LaserTraces, MediaState, NextChange, PlayerCommand, PlayerId,
-    Position, RecordedInk, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines,
+    At, Fired, Heard, Input, LaserTraces, MediaState, NextChange, PlaybackError, PlayerCommand,
+    PlayerId, Position, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines,
     TriggerAt, TriggerEvent,
 };
 use typeslides_render::{CUSTOM_SHOW, slide_size};
@@ -93,9 +93,6 @@ pub struct Playback {
     /// While the show is paused ([`Playback::set_paused`]): the media it paused, which it
     /// plays on when it goes on.
     paused: Option<Vec<PlayerId>>,
-    /// The recorded strokes of the slide the show stands on, read when first asked for and
-    /// let go when the show leaves the slide or the slide is edited.
-    recorded_ink: Option<(usize, RecordedInk)>,
     /// The seed the show's `rand` draws for ([`Timelines::seeded`]), kept for the timelines an
     /// edit reads again.
     seed: u64,
@@ -168,7 +165,6 @@ impl Playback {
             media: ShowMedia::new(ShowSettings::of(deck).narrations()),
             started: None,
             paused: None,
-            recorded_ink: None,
             seed,
         };
         playback.hold(deck);
@@ -187,7 +183,7 @@ impl Playback {
     /// the end screen or where the slide's timeline cannot be read.
     pub fn steps(&mut self, deck: &Deck) -> Option<usize> {
         let slide = self.slide()?;
-        self.timelines.get(deck, slide).ok().map(|t| t.steps())
+        self.timeline(deck, slide).ok().map(|t| t.steps())
     }
 
     /// The trigger sequences played on the slide shown, in the order they were started.
@@ -293,49 +289,6 @@ impl Playback {
         let (x, y) = LaserTraces::of(deck, slide).at(shown)?;
         let height = slide_size(deck).1.max(1.0);
         Some(((x / height) as f32, (y / height) as f32))
-    }
-
-    /// How many recorded strokes of the shown slide the show holds back: while it plays the
-    /// recorded times, those that have not started at the time the slide's timeline stands at
-    /// (playback.md 「녹음한 잉크」). The slide's ink action files are read once while the show
-    /// stands on it.
-    pub fn waiting_ink(&mut self, deck: &Deck) -> usize {
-        let Position::Step { slide, shown, .. } = self.position else {
-            return 0;
-        };
-        if !self.plan.uses_timings() {
-            return 0;
-        }
-        self.recorded_ink(deck, slide).waiting(shown)
-    }
-
-    /// `deck` with the shown slide drawn without the recorded strokes the show holds back
-    /// ([`RecordedInk::held`]), under its key with `mark` and the count held; `None` when none
-    /// is held.
-    pub fn without_waiting_ink(&mut self, deck: &Deck, mark: &str) -> Option<Deck> {
-        let Position::Step { slide, shown, .. } = self.position else {
-            return None;
-        };
-        if !self.plan.uses_timings() {
-            return None;
-        }
-        self.recorded_ink(deck, slide)
-            .held(deck, slide, shown, mark)
-    }
-
-    /// The recorded strokes of the slide at `slide`, read when the show first asks.
-    fn recorded_ink(&mut self, deck: &Deck, slide: usize) -> &RecordedInk {
-        if self
-            .recorded_ink
-            .as_ref()
-            .is_none_or(|(at, _)| *at != slide)
-        {
-            self.recorded_ink = Some((slide, RecordedInk::of(deck, slide)));
-        }
-        &self
-            .recorded_ink
-            .get_or_insert_with(|| (slide, RecordedInk::default()))
-            .1
     }
 
     /// Leaves the slides' narrations unplayed, whatever the show settings say. Called as the show
@@ -499,7 +452,7 @@ impl Playback {
         for _ in 0..MEDIA_ROUNDS {
             let timeline = self
                 .slide()
-                .and_then(|slide| self.timelines.get(deck, slide).ok());
+                .and_then(|slide| self.timeline(deck, slide).ok());
             let recorded = self
                 .slide()
                 .map_or(&[][..], |slide| self.plan.recorded_media(slide));
@@ -632,7 +585,7 @@ impl Playback {
             t,
             shown,
         } = self.position
-            && let Ok(timeline) = self.timelines.get(deck, slide)
+            && let Ok(timeline) = self.timeline(deck, slide)
             && let Some(end) = timeline.step_end(step)
             && t < end
         {
@@ -669,17 +622,14 @@ impl Playback {
             Position::Step {
                 slide, t, shown, ..
             } => {
-                // The recorded laser dot moves at its trace's points, and a recorded stroke
-                // appears at its start.
+                // The recorded laser dot moves at its trace's points.
                 let laser = match self.plan.uses_timings() {
-                    true => {
-                        let dot = LaserTraces::of(deck, slide).next_change(shown);
-                        let ink = self.recorded_ink(deck, slide).next_change(shown);
-                        sooner(dot, ink).map(|at| at.saturating_sub(shown))
-                    }
+                    true => LaserTraces::of(deck, slide)
+                        .next_change(shown)
+                        .map(|at| at.saturating_sub(shown)),
                     false => None,
                 };
-                let own = match self.timelines.get(deck, slide) {
+                let own = match self.timeline(deck, slide) {
                     Ok(timeline) => self.plan.wake(&self.position, &self.route, &timeline),
                     Err(_) => NextChange::Settled,
                 };
@@ -699,14 +649,19 @@ impl Playback {
     /// What the show draws at its position.
     pub fn drawn(&mut self, deck: &Deck) -> Drawn {
         match self.position {
-            Position::Step { slide, step, t, .. } => match self.timelines.get(deck, slide) {
+            Position::Step {
+                slide,
+                step,
+                t,
+                shown,
+            } => match self.timeline(deck, slide) {
                 Ok(timeline) => Drawn::Step {
                     index: slide,
                     timeline,
                     at: self
                         .route
                         .at(&self.position)
-                        .unwrap_or_else(|| At::step(step, t)),
+                        .unwrap_or_else(|| At::step(step, t).with_recorded(shown)),
                 },
                 Err(_) => Drawn::End,
             },
@@ -720,10 +675,10 @@ impl Playback {
     /// The change into the slide `slide` from the slide `from`, or from black when the show
     /// comes from no slide, `t` ms into it; `None` when a timeline cannot be read.
     fn change(&mut self, deck: &Deck, slide: usize, from: Option<usize>, t: u32) -> Option<Drawn> {
-        let timeline = self.timelines.get(deck, slide).ok()?;
+        let timeline = self.timeline(deck, slide).ok()?;
         // Black has no effects: the slide's own timeline stands in for the outgoing one.
         let from_timeline = match from {
-            Some(from) => self.timelines.get(deck, from).ok()?,
+            Some(from) => self.timeline(deck, from).ok()?,
             None => Arc::clone(&timeline),
         };
         Some(Drawn::Transition {
@@ -735,21 +690,28 @@ impl Playback {
         })
     }
 
-    /// The slide `slide` at its first step's start.
-    fn step_start(&mut self, deck: &Deck, slide: usize) -> Drawn {
-        match self.timelines.get(deck, slide) {
+    /// The slide `slide` at `at`.
+    fn step(&mut self, deck: &Deck, slide: usize, at: At) -> Drawn {
+        match self.timeline(deck, slide) {
             Ok(timeline) => Drawn::Step {
                 index: slide,
                 timeline,
-                at: At::step(0, 0),
+                at,
             },
             Err(_) => Drawn::End,
         }
     }
 
+    /// The timeline of the slide `slide`, with the slide's recorded strokes drawn along their
+    /// times while the show plays the recorded times (playback.md 「녹음한 잉크」).
+    fn timeline(&mut self, deck: &Deck, slide: usize) -> Result<Arc<SlideTimeline>, PlaybackError> {
+        self.timelines.set_recorded(self.plan.uses_timings());
+        self.timelines.get(deck, slide)
+    }
+
     /// What the presenter view shows as coming next: the step after the one shown at its end,
     /// or after the slide's last step the slide the show moves to at its first step's start;
-    /// [`Drawn::End`] after the last slide.
+    /// its recorded strokes whole. [`Drawn::End`] after the last slide.
     pub fn preview(&mut self, deck: &Deck) -> Drawn {
         let current = match self.position {
             Position::Transition { slide, .. } => Position::Step {
@@ -766,7 +728,7 @@ impl Playback {
             .next_routed(&current, &mut self.route.clone(), Input::Click)
         {
             Position::Step { slide, step, .. } if matches!(current, Position::Step { slide: s, .. } if s == slide) => {
-                match self.timelines.get(deck, slide) {
+                match self.timeline(deck, slide) {
                     Ok(timeline) => {
                         let t = timeline.step_end(step).unwrap_or(0);
                         Drawn::Step {
@@ -779,7 +741,7 @@ impl Playback {
                 }
             }
             Position::Step { slide, .. } | Position::Transition { slide, .. } => {
-                self.step_start(deck, slide)
+                self.step(deck, slide, At::step(0, 0))
             }
             Position::End => Drawn::End,
         }
@@ -809,17 +771,18 @@ impl Playback {
         let next = self
             .plan
             .next_routed(&here, &mut self.route.clone(), Input::Click);
+        let start = At::step(0, 0).with_recorded(0);
         let mut ahead = match self.position {
-            Position::Transition { .. } => vec![self.step_start(deck, shown)],
+            Position::Transition { .. } => vec![self.step(deck, shown, start.clone())],
             _ => Vec::new(),
         };
         match next {
             Position::Transition { slide, from, .. } => {
                 ahead.extend(self.change(deck, slide, from, 0));
-                ahead.push(self.step_start(deck, slide));
+                ahead.push(self.step(deck, slide, start));
             }
             Position::Step { slide, .. } if slide != shown => {
-                ahead.push(self.step_start(deck, slide));
+                ahead.push(self.step(deck, slide, start));
             }
             _ => {}
         }
@@ -827,14 +790,19 @@ impl Playback {
         let back = self
             .plan
             .next_routed(&here, &mut self.route.clone(), Input::Back);
-        if let Position::Step { slide, step, t, .. } = back
+        if let Position::Step {
+            slide,
+            step,
+            t,
+            shown: recorded,
+        } = back
             && slide != shown
-            && let Ok(timeline) = self.timelines.get(deck, slide)
+            && let Ok(timeline) = self.timeline(deck, slide)
         {
             ahead.push(Drawn::Step {
                 index: slide,
                 timeline,
-                at: At::step(step, t),
+                at: At::step(step, t).with_recorded(recorded),
             });
         }
         ahead
@@ -929,13 +897,13 @@ impl Playback {
             return None;
         };
         let spid = self.spid_of(deck, slide, key)?;
-        let timeline = self.timelines.get(deck, slide).ok()?;
+        let timeline = self.timeline(deck, slide).ok()?;
         Some((spid, timeline))
     }
 
     /// The shape (`p:cNvPr@id`) of the slide `slide` the element `key` draws.
     fn spid_of(&mut self, deck: &Deck, slide: usize, key: &NodeKey) -> Option<String> {
-        let timeline = self.timelines.get(deck, slide).ok()?;
+        let timeline = self.timeline(deck, slide).ok()?;
         timeline
             .targets()
             .iter()
@@ -963,7 +931,7 @@ impl Playback {
             return Vec::new();
         };
         let spids: Vec<String> = summary.triggers.iter().map(|(s, _)| s.clone()).collect();
-        let Ok(timeline) = self.timelines.get(deck, slide) else {
+        let Ok(timeline) = self.timeline(deck, slide) else {
             return Vec::new();
         };
         spids
@@ -981,7 +949,6 @@ impl Playback {
     pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) {
         // The slides of a transition the edit redrew are drawn again before it plays on.
         self.change_drawn = None;
-        self.recorded_ink = None;
         if changes.all || self.slides != deck.slides.len() {
             let hidden_shown = self.plan.hidden_shown();
             self.plan = ShowPlan::new(deck);
@@ -1009,7 +976,7 @@ impl Playback {
             return;
         }
         if let Position::Step { step, shown, .. } = self.position
-            && let Ok(timeline) = self.timelines.get(deck, slide)
+            && let Ok(timeline) = self.timeline(deck, slide)
             && step >= timeline.steps().max(1)
         {
             let last = timeline.steps().saturating_sub(1);
@@ -1026,7 +993,7 @@ impl Playback {
                 .get(slide)
                 .is_some_and(|s| changes.contains(SLIDE, &s.key))
         {
-            let timeline = self.timelines.get(deck, slide).ok();
+            let timeline = self.timeline(deck, slide).ok();
             self.media.edited(
                 deck,
                 slide,
@@ -1331,70 +1298,70 @@ mod tests {
     /// A picture of one clear pixel: the narration's icon.
     const PIXEL: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0b\x49\x44\x41\x54\x78\x9c\x63\x60\x00\x02\x00\x00\x05\x00\x01\x7a\x5e\xab\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
 
+    /// An ink action file of a recording's two strokes: one drawn from 1.5 s to 1.9 s, a point
+    /// every 200 ms, and one from 3 s to 3.1 s.
+    const STROKES: &[u8] = br##"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction" lengthUnit="cm" timeUnit="ms"><inkml:definitions xmlns:inkml="http://www.w3.org/2003/InkML"><inkml:context xml:id="ctx0"><inkml:inkSource xml:id="inkSrc0"><inkml:traceFormat><inkml:channel name="X" type="integer" units="cm"/><inkml:channel name="Y" type="integer" units="cm"/><inkml:channel name="T" type="integer" units="dev"/></inkml:traceFormat><inkml:channelProperties><inkml:channelProperty channel="X" name="resolution" value="1000" units="1/cm"/><inkml:channelProperty channel="Y" name="resolution" value="1000" units="1/cm"/><inkml:channelProperty channel="T" name="resolution" value="1" units="1/dev"/></inkml:channelProperties></inkml:inkSource></inkml:context><inkml:brush xml:id="br0"><inkml:brushProperty name="width" value="0.05" units="cm"/><inkml:brushProperty name="height" value="0.05" units="cm"/><inkml:brushProperty name="color" value="#FF0000"/></inkml:brush></inkml:definitions><iact:action type="add" startTime="1500"><iact:actionData><inkml:trace xmlns:inkml="http://www.w3.org/2003/InkML" contextRef="#ctx0" brushRef="#br0">0 0 0, 2000 0 200, 4000 2000 400</inkml:trace></iact:actionData></iact:action><iact:action type="add" startTime="3000"><iact:actionData><inkml:trace xmlns:inkml="http://www.w3.org/2003/InkML" contextRef="#ctx0" brushRef="#br0">0 2000 0, 4000 0 100</inkml:trace></iact:actionData></iact:action></iact:actions>"##;
+
     #[test]
-    fn a_recordings_strokes_are_held_back_each_until_its_start_while_the_times_play() {
-        use typecore_model::relationship::{RelTarget, Relationship};
-        use typeslides_model::deck::INK_ACTION_RELATIONSHIP;
-        let mut d = deck(r#"    <Slide layout="l" key="a" transition={{ advTm: "5000" }} />"#);
-        let slide = Arc::make_mut(&mut d.slides[0]);
-        let tree = slide
-            .slide
-            .c_sld
-            .as_deref_mut()
-            .and_then(|c| c.sp_tree.as_deref_mut())
-            .unwrap();
-        tree.choice
-            .push(p::GroupShapeChoiceChoice::ContentPart(Box::new(
-                p::ContentPart {
-                    r_id: Some("rIdInk".into()),
-                    ..Default::default()
-                },
-            )));
-        let place = tree.choice.len() - 1;
-        slide.rels.push(Relationship {
-            id: "rIdInk".into(),
-            kind: INK_ACTION_RELATIONSHIP,
-            target: RelTarget::Asset("ink/inkAction1.xml".into()),
-        });
-        d.assets.insert(
-            "ink/inkAction1.xml".into(),
-            br#"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction"><iact:action type="add" startTime="1500"/><iact:action type="add" startTime="3000"/></iact:actions>"#.to_vec(),
+    fn a_recordings_strokes_are_drawn_along_their_times_while_the_show_plays_them() {
+        let d = deck_with(
+            r#"    <Slide layout="l" key="a" />
+    <Slide layout="l" key="b">
+      <Narration src="media/narration/b.wav" recorded={5} ink={{ src: "media/narration/b-ink.xml", frame: { x: "1cm", y: "1cm", width: "4cm", height: "2cm" } }} />
+    </Slide>"#,
+            &[
+                ("media/narration/b.wav", SILENT_WAVE),
+                ("media/narration/b-ink.xml", STROKES),
+                ("media/narration/icon.png", PIXEL),
+            ],
         );
-        let mut show = Playback::new(&d, 0, true, false, 0);
+        // How many parts of the slide shown are drawn along their times, and whether every
+        // stroke of them stands whole.
+        let ink = |show: &mut Playback| match show.drawn(&d) {
+            Drawn::Step { timeline, at, .. } => (
+                timeline.recorded_keys().count(),
+                timeline.strokes_whole(&at),
+            ),
+            other => panic!("not on a step: {other:?}"),
+        };
+        let mut show = Playback::new(&d, 1, true, false, 0);
         show.tick(&d, 0.0);
-        assert_eq!(show.waiting_ink(&d), 2, "held back at the start");
-        let held = show.without_waiting_ink(&d, "held").expect("held back");
-        assert!(
-            held.slides[0]
-                .slide
-                .c_sld
-                .as_deref()
-                .and_then(|c| c.sp_tree.as_deref())
-                .is_some_and(|t| t.choice.len() == place),
-            "the part is out of the slide before its first stroke"
-        );
+        assert_eq!(ink(&mut show), (1, false), "no stroke at the start");
         assert!(
             show.wait(&d).is_some_and(|due| due <= 1500),
-            "a frame at the stroke"
+            "a frame at the first stroke"
         );
         show.tick(&d, 1.6);
-        assert_eq!(
-            show.waiting_ink(&d),
-            1,
-            "the first stroke is drawn from its start"
-        );
+        assert_eq!(ink(&mut show), (1, false), "the first stroke under way");
         assert!(
-            show.wait(&d).is_some_and(|due| due <= 1400),
+            show.wait(&d).is_some_and(|due| due <= 100),
+            "a frame at the stroke's next point"
+        );
+        show.tick(&d, 2.0);
+        assert!(
+            show.wait(&d).is_some_and(|due| due <= 1000),
             "a frame at the second stroke"
         );
         show.tick(&d, 3.1);
-        assert_eq!(show.waiting_ink(&d), 0, "both strokes drawn");
-        assert!(show.without_waiting_ink(&d, "held").is_none());
+        assert_eq!(ink(&mut show), (1, true), "both strokes drawn");
+        // An edit drops the slide's timeline, which is read again with its strokes.
+        show.edited(&d, &PartChanges::everything());
+        assert_eq!(ink(&mut show), (1, true));
         // A show on clicks alone draws the slide's ink as it stands.
-        let mut clicks = Playback::new(&d, 0, true, false, 0);
-        clicks.ignore_timings(&d);
-        clicks.tick(&d, 0.0);
-        assert_eq!(clicks.waiting_ink(&d), 0);
+        show.ignore_timings(&d);
+        assert_eq!(ink(&mut show), (0, true));
+
+        // From the slide before, a press shows the slide with no stroke yet, and the presenter
+        // view previews it with all of them.
+        let mut show = Playback::new(&d, 0, true, false, 0);
+        show.tick(&d, 0.0);
+        let recorded = |drawn: &Drawn| match drawn {
+            Drawn::Step { index, at, .. } => Some((*index, at.recorded)),
+            _ => None,
+        };
+        let ahead = show.ahead(&d);
+        assert_eq!(ahead.iter().filter_map(recorded).next(), Some((1, Some(0))));
+        assert_eq!(recorded(&show.preview(&d)), Some((1, None)));
     }
 
     #[test]

@@ -19,7 +19,7 @@ use typeslides_render::slide_inks;
 
 use super::cx::ShowCx;
 use super::ink::geometry::slide_height_emu;
-use super::state::{HeldInk, ShowState, View};
+use super::state::View;
 use crate::widgets::ReplayLayer;
 
 /// How long a stroke takes to draw per slide height of its length, and the least and the most
@@ -169,39 +169,6 @@ pub(crate) fn without_ink(deck: &Deck, index: usize) -> Option<Deck> {
     }
     Some(out)
 }
-
-/// The deck the shown slide at `index` is drawn from while `show` holds back recorded strokes
-/// not yet started: `deck` with those strokes out of the slide, made once for each set of
-/// strokes held back; `deck` itself when none waits.
-pub(crate) fn held_ink(show: &mut ShowState, deck: Arc<Deck>, index: usize) -> Arc<Deck> {
-    let waiting = show.playback.waiting_ink(&deck);
-    if waiting == 0 {
-        show.held_ink = None;
-        return deck;
-    }
-    if let Some(held) = &show.held_ink
-        && held.slide == index
-        && held.waiting == waiting
-        && Arc::ptr_eq(&held.from, &deck)
-    {
-        return Arc::clone(&held.deck);
-    }
-    let Some(held) = show.playback.without_waiting_ink(&deck, HELD_MARK) else {
-        return deck;
-    };
-    let held = Arc::new(held);
-    show.held_ink = Some(HeldInk {
-        slide: index,
-        waiting,
-        from: deck,
-        deck: Arc::clone(&held),
-    });
-    held
-}
-
-/// The key mark of a slide drawn with recorded strokes held back; the count of strokes held
-/// follows it, so each set is drawn under a key of its own.
-const HELD_MARK: &str = "\u{0}held";
 
 /// Whether the slide at `index` has a content part of ink in its own shape tree: what the
 /// command's enabled state asks each frame, so it reads no InkML.

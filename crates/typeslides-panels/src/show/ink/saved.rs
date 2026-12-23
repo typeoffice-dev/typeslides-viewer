@@ -386,6 +386,7 @@ mod tests {
             points: vec![pos2(0.5, 0.25)],
             force: Vec::new(),
             at: Some(1_793_409_431_413.0),
+            times: Vec::new(),
         };
         let highlighter = Stroke {
             nib: Nib::Highlighter,
@@ -428,6 +429,7 @@ mod tests {
             points: vec![pos2(0.1, 0.1), pos2(0.4, 0.1)],
             force: Vec::new(),
             at: None,
+            times: Vec::new(),
         };
         let rgb = [0xFF, 0xFF, 0x00];
         let medium = brush_of(&stroke(Width::Medium), rgb);

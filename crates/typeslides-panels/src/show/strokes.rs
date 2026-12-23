@@ -144,6 +144,11 @@ pub struct Stroke {
     /// When the stroke was started, in milliseconds since the Unix epoch (UTC): the time it is
     /// kept with and replayed by.
     pub at: Option<f64>,
+    /// The milliseconds from the stroke's start each point was drawn at, as many as the points
+    /// and none before the one before it: a recording draws the stroke along them. Points that
+    /// took the place of the ones drawn (a line made straight, a shape, a piece an eraser left)
+    /// stand at the stroke's end. Empty for a stroke this app did not draw.
+    pub times: Vec<u32>,
 }
 
 impl Stroke {
@@ -162,11 +167,16 @@ impl Stroke {
         (!self.force.is_empty()).then(|| self.force.iter().sum::<f32>() / self.force.len() as f32)
     }
 
-    /// The stroke through `points` with its nib, colour and width, at its mean pressure.
+    /// The stroke through `points` with its nib, colour and width, at its mean pressure and all
+    /// of it at its end.
     pub fn along(&self, points: Vec<Pos2>) -> Stroke {
         let force = self
             .mean_force()
             .map_or_else(Vec::new, |f| vec![f; points.len()]);
+        let times = self
+            .times
+            .last()
+            .map_or_else(Vec::new, |end| vec![*end; points.len()]);
         Stroke {
             nib: self.nib,
             color: self.color,
@@ -174,6 +184,7 @@ impl Stroke {
             points,
             force,
             at: self.at,
+            times,
         }
     }
 }
@@ -185,8 +196,23 @@ struct Drawing {
     stroke: Stroke,
     /// The ruler's edge the stroke follows, when it started beside one.
     edge: Option<Edge>,
+    /// The time the stroke was started at, in seconds.
+    started: f64,
     /// The time of the last point that moved the stroke on, in seconds.
     moved: f64,
+}
+
+impl Drawing {
+    /// The milliseconds from the stroke's start to the time `now`, none before the stroke's last
+    /// point.
+    fn at(&self, now: f64) -> u32 {
+        // A drag's length in ms, far within u32; a clock that steps back stands.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let at = ((now - self.started) * 1000.0)
+            .round()
+            .clamp(0.0, f64::from(u32::MAX)) as u32;
+        at.max(self.stroke.times.last().copied().unwrap_or(0))
+    }
 }
 
 /// The ink of the show, per slide key.
@@ -267,8 +293,10 @@ impl Ink {
                 points: vec![at],
                 force: force.into_iter().collect(),
                 at: Some(now_ms()),
+                times: vec![0],
             },
             edge: None,
+            started: now,
             moved: now,
         });
     }
@@ -297,6 +325,7 @@ impl Ink {
         let Some(drawing) = &mut self.drawing else {
             return;
         };
+        let time = drawing.at(now);
         let stroke = &mut drawing.stroke;
         let pressed = !stroke.force.is_empty() && force.is_some();
         if straight || drawing.edge.is_some() {
@@ -306,8 +335,10 @@ impl Ink {
             };
             stroke.points.truncate(1);
             stroke.force.truncate(1);
+            stroke.times.truncate(1);
             if end != stroke.points[0] {
                 stroke.points.push(end);
+                stroke.times.push(time);
                 if pressed {
                     stroke.force.extend(force);
                 }
@@ -315,6 +346,7 @@ impl Ink {
             drawing.moved = now;
         } else if stroke.points.len() < MAX_POINTS && stroke.points.last() != Some(&at) {
             stroke.points.push(at);
+            stroke.times.push(time);
             if pressed {
                 stroke.force.extend(force);
             }
@@ -336,6 +368,7 @@ impl Ink {
             mut stroke,
             edge,
             moved,
+            ..
         } = self.drawing.take()?;
         // A millisecond's slack, so a hold timed to the step is held.
         let held = !self.hold_not_straightened && now - moved >= HOLD_TO_STRAIGHTEN - 1e-3;
@@ -979,6 +1012,7 @@ mod tests {
             points: (0..MAX_POINTS).map(|i| pos2(i as f32, y)).collect(),
             force: Vec::new(),
             at: None,
+            times: Vec::new(),
         };
         let mut ink = Ink::default();
         for round in 0..(3 * UNDO_STEPS) {
@@ -1008,6 +1042,7 @@ mod tests {
                     points: vec![pos2(round as f32, 0.0)],
                     force: Vec::new(),
                     at: None,
+                    times: Vec::new(),
                 });
             });
             assert!(small.undo.len() <= UNDO_STEPS, "round {round}");
@@ -1024,6 +1059,32 @@ mod tests {
         assert!(ink.erase("a", pos2(0.5, 0.101), 0.0));
         assert_eq!(ink.strokes("a").len(), 1);
         assert_eq!(ink.strokes("a")[0].points[0], pos2(0.1, 0.5));
+    }
+
+    #[test]
+    fn a_strokes_points_carry_the_times_they_were_drawn_at() {
+        let pen = (Nib::Pen, InkColor::Menu(0), Width::Medium);
+        let mut ink = Ink::default();
+        ink.start("a", pen, pos2(0.0, 0.0), 10.0);
+        ink.extend(pos2(0.1, 0.0), 10.02, false);
+        ink.extend(pos2(0.2, 0.1), 10.1, false);
+        // A point where the pointer stands already is not drawn again, and a clock stepping back
+        // stands.
+        ink.extend(pos2(0.2, 0.1), 10.2, false);
+        ink.extend(pos2(0.3, 0.3), 10.05, false);
+        ink.end(10.3);
+        let drawn = &ink.strokes("a")[0];
+        assert_eq!(drawn.times, [0, 20, 100, 100]);
+        assert_eq!(drawn.times.len(), drawn.points.len());
+        // A piece an eraser leaves stands at the stroke's end.
+        let piece = drawn.along(vec![pos2(0.0, 0.0), pos2(0.05, 0.0)]);
+        assert_eq!(piece.times, [100, 100]);
+        // A line held straight ends where and when the pointer stands.
+        ink.start("a", pen, pos2(0.0, 0.5), 20.0);
+        ink.extend(pos2(0.2, 0.5), 20.1, true);
+        ink.extend(pos2(0.4, 0.5), 20.4, true);
+        ink.end(20.4);
+        assert_eq!(ink.strokes("a")[1].times, [0, 400]);
     }
 
     #[test]

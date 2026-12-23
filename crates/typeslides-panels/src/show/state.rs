@@ -1,7 +1,6 @@
 //! A show in progress ([`ShowState`]) and the views an app shows a presentation in ([`View`]).
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use egui::{Rect, Vec2, ViewportIdMap};
 use typecore_canvas::AheadLimits;
@@ -45,16 +44,6 @@ impl View {
     pub fn is_show(self) -> bool {
         matches!(self, View::Reading | View::Show | View::Presenter)
     }
-}
-
-/// A slide drawn with recorded strokes held back: the slide, how many strokes are held back, the
-/// deck it was made from and the deck without them.
-#[derive(Debug, Clone)]
-pub(crate) struct HeldInk {
-    pub(crate) slide: usize,
-    pub(crate) waiting: usize,
-    pub(crate) from: Arc<Deck>,
-    pub(crate) deck: Arc<Deck>,
 }
 
 /// What a window last drew of the show's own slide, and the frame of the window it drew it in.
@@ -129,8 +118,6 @@ pub struct ShowState {
     /// Where each media and cameo shape of the slide shown stood on the screen in the last
     /// frame, by `p:cNvPr@id`.
     pub(crate) media_rects: BTreeMap<String, Rect>,
-    /// The deck the slide shown is drawn from while recorded strokes wait for their start.
-    pub(crate) held_ink: Option<HeldInk>,
     /// The place last handed to the media host for each video playing.
     pub(crate) media_placed: BTreeMap<PlayerId, Option<Rect>>,
     /// The camera feeds handed to the media host, by slide and cameo shape.
