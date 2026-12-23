@@ -10,9 +10,13 @@
 //! does): after any such edit the node found is the one the tree holds, and an edit and a
 //! lookup on its slide cost the index the same at 20 slides and at 2000, before a chip was
 //! asked for and after one was.
+//!
+//! The importers of a module are answered from the sources the session holds, whatever became
+//! of the engine that evaluated them.
 
 use crate::common;
 
+use std::collections::BTreeSet;
 use std::ptr;
 
 use common::deck_files;
@@ -632,4 +636,72 @@ fn an_edit_and_a_lookup_on_its_slide_cost_the_index_the_same_at_20_slides_and_at
     let large = edit_and_lookup(2000);
     eprintln!("an edit and a lookup: 20 slides {small:?}, 2000 slides {large:?}");
     assert_eq!(small, large);
+}
+
+const BRAND_IMPORT: &str = "import { brand } from \"../parts/brand\";\n";
+
+/// The importers of the shared binding's module are the slides `slides`.
+fn read_by(s: &mut Session, slides: &[usize], what: &str) {
+    let want: BTreeSet<String> = slides.iter().map(|i| format!("slides/s{i}.tsx")).collect();
+    assert_eq!(s.importers("parts/brand.ts"), want, "{what}");
+}
+
+/// The importers follow the sources through an edit whose build fails before it evaluates.
+#[test]
+fn the_importers_are_answered_while_no_tree_stands() {
+    let mut s = Session::from_files(deck(3), ENTRY, None);
+    read_by(&mut s, &[0, 1, 2], "opened");
+    // One step takes an import out and breaks another module.
+    let unread = replace(
+        &s,
+        "slides/s1.tsx",
+        BRAND_IMPORT,
+        "const brand = \"#000000\";\n",
+    );
+    let broken = replace(
+        &s,
+        "parts/kpi.tsx",
+        "export function Kpi",
+        "export function = Kpi",
+    );
+    s.edit(&[unread, broken]).unwrap();
+    assert!(s.problem().is_some(), "the module does not transform");
+    read_by(&mut s, &[0, 2], "no tree stands");
+    let fixed = replace(
+        &s,
+        "parts/kpi.tsx",
+        "export function = Kpi",
+        "export function Kpi",
+    );
+    s.edit(&[fixed]).unwrap();
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    read_by(&mut s, &[0, 2], "the build evaluates again");
+    s.undo().unwrap();
+    s.undo().unwrap();
+    read_by(&mut s, &[0, 1, 2], "undone");
+}
+
+/// A deck with a module that keeps state is evaluated anew at each build and no engine is kept
+/// over it: its importers are answered as in any other deck.
+#[test]
+fn the_importers_are_answered_in_a_deck_no_engine_is_kept_for() {
+    let mut files = deck(3);
+    files.insert(
+        "parts/count.ts".into(),
+        b"let n = 0;\nexport function next(): number { n += 1; return n; }\n".to_vec(),
+    );
+    let mut s = Session::from_files(files, ENTRY, None);
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    read_by(&mut s, &[0, 1, 2], "opened");
+    let evaluated = s.work().full_evaluations;
+    let unread = replace(
+        &s,
+        "slides/s1.tsx",
+        BRAND_IMPORT,
+        "const brand = \"#000000\";\n",
+    );
+    s.edit(&[unread]).unwrap();
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    assert_eq!(s.work().full_evaluations, evaluated + 1, "evaluated anew");
+    read_by(&mut s, &[0, 2], "an import taken out");
 }
