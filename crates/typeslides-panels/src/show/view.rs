@@ -163,6 +163,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 false => ShowEndCause::Ended,
             });
         }
+        if let Some(show) = self.show.as_mut() {
+            show.ink.stand_aside(false);
+        }
         if self.opts.keeps_ink && self.tools().is_some_and(|t| t.ink.any()) {
             self.answers.push(ShowAnswer::KeepInk);
             return;
@@ -176,6 +179,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let Some(mut show) = self.show.take() else {
             return Vec::new();
         };
+        show.ink.stand_aside(false);
         let kept = match keep {
             true => show.ink.ink.take_all(),
             false => Vec::new(),
@@ -189,10 +193,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // What the show plays stops with it.
         show.playback.end_media();
         if let Some(host) = self.media {
-            for command in show.playback.media_commands() {
-                if let PlayerCommand::Stop { id } = command {
-                    host.command(HostCommand::Stop { id });
-                }
+            for id in show.playback.stopped_media() {
+                host.command(HostCommand::Stop { id });
             }
             for (slide, spid) in show.cameras.into_keys() {
                 host.command(HostCommand::Camera {

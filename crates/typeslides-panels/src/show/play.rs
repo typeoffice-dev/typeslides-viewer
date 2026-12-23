@@ -217,7 +217,6 @@ impl Playback {
         self.seed
     }
 
-    /// Whether the steps are drawn at their end.
     /// Plays the hidden slides in their places from now on, or leaves them out; the show
     /// stays on the slide it stands on, hidden or not, and goes on from it in the new order.
     pub fn set_hidden_shown(&mut self, deck: &Deck, shown: bool) {
@@ -298,6 +297,7 @@ impl Playback {
         self.media = ShowMedia::new(false);
     }
 
+    /// Draws the steps at their end from now on when `reduced` is set.
     pub fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
         self.reduced = reduced;
         self.hold(deck);
@@ -484,6 +484,18 @@ impl Playback {
     /// The commands for the media host since the last frame.
     pub fn media_commands(&mut self) -> Vec<PlayerCommand> {
         self.media.take_commands()
+    }
+
+    /// The players the media clock stopped since the last frame, its other commands let go: for
+    /// a show, or a playback of what was recorded over it, that ends and starts nothing after.
+    pub fn stopped_media(&mut self) -> Vec<PlayerId> {
+        self.media_commands()
+            .into_iter()
+            .filter_map(|command| match command {
+                PlayerCommand::Stop { id } => Some(id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The media playing or paused, for the show's media controls.
@@ -1301,6 +1313,46 @@ mod tests {
     /// An ink action file of a recording's two strokes: one drawn from 1.5 s to 1.9 s, a point
     /// every 200 ms, and one from 3 s to 3.1 s.
     const STROKES: &[u8] = br##"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction" lengthUnit="cm" timeUnit="ms"><inkml:definitions xmlns:inkml="http://www.w3.org/2003/InkML"><inkml:context xml:id="ctx0"><inkml:inkSource xml:id="inkSrc0"><inkml:traceFormat><inkml:channel name="X" type="integer" units="cm"/><inkml:channel name="Y" type="integer" units="cm"/><inkml:channel name="T" type="integer" units="dev"/></inkml:traceFormat><inkml:channelProperties><inkml:channelProperty channel="X" name="resolution" value="1000" units="1/cm"/><inkml:channelProperty channel="Y" name="resolution" value="1000" units="1/cm"/><inkml:channelProperty channel="T" name="resolution" value="1" units="1/dev"/></inkml:channelProperties></inkml:inkSource></inkml:context><inkml:brush xml:id="br0"><inkml:brushProperty name="width" value="0.05" units="cm"/><inkml:brushProperty name="height" value="0.05" units="cm"/><inkml:brushProperty name="color" value="#FF0000"/></inkml:brush></inkml:definitions><iact:action type="add" startTime="1500"><iact:actionData><inkml:trace xmlns:inkml="http://www.w3.org/2003/InkML" contextRef="#ctx0" brushRef="#br0">0 0 0, 2000 0 200, 4000 2000 400</inkml:trace></iact:actionData></iact:action><iact:action type="add" startTime="3000"><iact:actionData><inkml:trace xmlns:inkml="http://www.w3.org/2003/InkML" contextRef="#ctx0" brushRef="#br0">0 2000 0, 4000 0 100</inkml:trace></iact:actionData></iact:action></iact:actions>"##;
+
+    #[test]
+    fn a_playback_of_a_recording_that_ends_stops_its_narration_and_starts_nothing() {
+        let d = deck_with(
+            r#"    <Slide layout="l" key="a">
+      <Narration src="media/narration/a.wav" recorded={5} />
+    </Slide>"#,
+            &[
+                ("media/narration/a.wav", SILENT_WAVE),
+                ("media/narration/icon.png", PIXEL),
+            ],
+        );
+        let started = |show: &mut Playback| -> Vec<PlayerId> {
+            show.media_commands()
+                .into_iter()
+                .filter_map(|command| match command {
+                    PlayerCommand::Start { id, .. } => Some(id),
+                    _ => None,
+                })
+                .collect()
+        };
+        // A show a host records over: on clicks alone, no narration heard.
+        let mut show = Playback::new(&d, 0, true, false, 0);
+        show.ignore_timings(&d);
+        show.leave_narrations();
+        show.tick(&d, 0.0);
+        show.tick(&d, 0.5);
+        assert!(started(&mut show).is_empty(), "nothing plays over a take");
+        // What it recorded plays back from the slide's start.
+        show.play_recorded(&d, true);
+        show.input(&d, Input::Go(0), None);
+        show.tick(&d, 0.6);
+        let narration = started(&mut show);
+        assert_eq!(narration.len(), 1, "the slide's narration");
+        show.tick(&d, 0.7);
+        show.play_recorded(&d, false);
+        assert_eq!(show.stopped_media(), narration);
+        show.tick(&d, 0.8);
+        assert!(show.media_commands().is_empty(), "nothing plays after");
+    }
 
     #[test]
     fn a_recordings_strokes_are_drawn_along_their_times_while_the_show_plays_them() {

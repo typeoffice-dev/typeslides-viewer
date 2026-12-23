@@ -46,6 +46,7 @@ use typeslides_playback::{Input, Position, ShowKind, ShowSetup};
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;
+use super::media_frame::HostCommand;
 use super::play::Drawn;
 use super::prefs::ShowDisplay;
 use super::rows::ShowSlot;
@@ -367,15 +368,24 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
 
     /// Plays a show started on clicks ([`ShowCx::start_on_clicks`]) on its recorded times and
     /// narrations when `on` is set, from the start of the slide shown, as a show that uses them
-    /// plays them; leaves them aside again otherwise, what plays stopped. For a host that plays
-    /// back what was recorded over the show.
+    /// plays them; leaves them aside again otherwise, what plays stopped. The strokes drawn in the
+    /// show are left aside while it plays them, since the deck's recorded strokes are drawn at
+    /// their own times. For a host that plays back what was recorded over the show; the media host
+    /// is told the stops at once, so one handed over for the playback alone may leave with it.
     pub fn play_recorded(&mut self, on: bool) {
         let deck = self.deck_arc();
         let (Some(show), Some(deck)) = (self.show.as_mut(), deck) else {
             return;
         };
+        show.ink.stand_aside(on);
         show.playback.set_paused(false);
         show.playback.play_recorded(&deck, on);
+        // Told now: the host may leave the show with the playback.
+        if !on && let Some(host) = self.media {
+            for id in show.playback.stopped_media() {
+                host.command(HostCommand::Stop { id });
+            }
+        }
         if on && let Some(slide) = self.showing() {
             self.show_go(slide);
         }

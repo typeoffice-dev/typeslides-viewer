@@ -577,6 +577,22 @@ impl Ink {
         }
     }
 
+    /// Puts `strokes` after the strokes of the slide `key`, as one step of the show's own undo;
+    /// the oldest go past [`MAX_STROKES`], as when a new stroke pushes them out.
+    fn append(&mut self, key: &str, strokes: Vec<Stroke>) {
+        if strokes.is_empty() {
+            return;
+        }
+        self.record(key);
+        let kept = self.slides.entry(key.to_owned()).or_default();
+        kept.extend(strokes);
+        let past = kept.len().saturating_sub(MAX_STROKES);
+        if past > 0 {
+            kept.drain(..past);
+            *self.dropped.entry(key.to_owned()).or_default() += past;
+        }
+    }
+
     /// Takes every slide's strokes, by slide key, leaving no ink.
     pub fn take_all(&mut self) -> Vec<(String, Vec<Stroke>)> {
         self.drawing = None;
@@ -766,6 +782,8 @@ pub struct ShowInk {
     /// The laser pointer's colour, by its place in the laser's colours.
     pub laser: usize,
     pub ink: Ink,
+    /// The show's strokes while they are left aside ([`ShowInk::stand_aside`]).
+    aside: Option<Ink>,
     /// Where the laser pointer stands, in slide heights of the slide shown.
     pub pointer: Option<Pos2>,
     /// The surface (window) whose pointer stands at [`ShowInk::pointer`]: the others draw the
@@ -851,6 +869,7 @@ impl ShowInk {
             effect: None,
             laser,
             ink: Ink::default(),
+            aside: None,
             pointer: None,
             pointer_on: None,
             zoom: None,
@@ -873,6 +892,32 @@ impl ShowInk {
             not_laid_on_words: false,
             ruler: None,
             ruler_grab: None,
+        }
+    }
+
+    /// Leaves the strokes drawn in the show aside when `on` is set, for a playback that draws
+    /// the recorded ones itself; brings them back otherwise, the strokes drawn meanwhile after
+    /// them.
+    pub(crate) fn stand_aside(&mut self, on: bool) {
+        if on == self.aside.is_some() {
+            return;
+        }
+        self.ink.finish();
+        let options = Ink {
+            recognise: self.ink.recognise,
+            hold_not_straightened: self.ink.hold_not_straightened,
+            ..Ink::default()
+        };
+        match self.aside.take() {
+            Some(kept) => {
+                let mut drawn = std::mem::replace(&mut self.ink, kept);
+                self.ink.recognise = options.recognise;
+                self.ink.hold_not_straightened = options.hold_not_straightened;
+                for (key, strokes) in drawn.take_all() {
+                    self.ink.append(&key, strokes);
+                }
+            }
+            None => self.aside = Some(std::mem::replace(&mut self.ink, options)),
         }
     }
 
@@ -980,6 +1025,47 @@ mod tests {
         ink.clear("a");
         assert!(!ink.has("a"));
         assert!(ink.has("b"));
+    }
+
+    #[test]
+    fn strokes_left_aside_come_back_with_the_ones_drawn_meanwhile_after_them() {
+        let mut tools = ShowInk::default();
+        stroke_at(&mut tools.ink, "a", pos2(0.1, 0.1), pos2(0.5, 0.1));
+        tools.stand_aside(true);
+        tools.stand_aside(true);
+        assert!(!tools.ink.any(), "none is drawn while they are aside");
+        tools.ink.recognise = true;
+        stroke_at(&mut tools.ink, "a", pos2(0.1, 0.2), pos2(0.5, 0.2));
+        stroke_at(&mut tools.ink, "b", pos2(0.1, 0.3), pos2(0.5, 0.3));
+        tools.stand_aside(false);
+        tools.stand_aside(false);
+        let first = |i: usize| tools.ink.strokes("a")[i].points[0];
+        assert_eq!((first(0), first(1)), (pos2(0.1, 0.1), pos2(0.1, 0.2)));
+        assert_eq!(tools.ink.count(), 3);
+        assert!(tools.ink.recognise, "an option changed meanwhile stays");
+        // The strokes that came after them go back first.
+        assert!(tools.ink.undo().is_some() && tools.ink.undo().is_some());
+        assert_eq!(tools.ink.strokes("a").len(), 1);
+        assert!(!tools.ink.has("b"));
+    }
+
+    #[test]
+    fn strokes_brought_back_past_a_slides_bound_push_the_oldest_out() {
+        let mut tools = ShowInk::default();
+        for i in 0..MAX_STROKES {
+            stroke_at(
+                &mut tools.ink,
+                "a",
+                pos2(i as f32, 0.0),
+                pos2(i as f32, 1.0),
+            );
+        }
+        tools.stand_aside(true);
+        stroke_at(&mut tools.ink, "a", pos2(0.5, 0.0), pos2(0.5, 1.0));
+        tools.stand_aside(false);
+        assert_eq!(tools.ink.count(), MAX_STROKES);
+        assert_eq!(tools.ink.strokes("a")[0].points[0], pos2(1.0, 0.0));
+        assert_eq!(tools.ink.take_dropped("a"), 1);
     }
 
     #[test]

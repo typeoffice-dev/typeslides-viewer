@@ -3,6 +3,8 @@
 
 use crate::common;
 
+use std::collections::BTreeMap;
+
 use common::{compare, deck_copy, session};
 use typecore_session::Session;
 use typecore_session::{Change, SourcePatch};
@@ -105,6 +107,70 @@ fn another_edit_keeps_an_open_draft_first() {
     assert!(text(&s).contains("매출 감소") && !text(&s).contains("매출 감소함"));
     s.undo().unwrap();
     assert_eq!(text(&s), original);
+}
+
+#[test]
+fn an_agents_change_keeps_an_open_draft_first() {
+    let root = deck_copy("draft-agent");
+    let mut s = Session::open(&root, None).unwrap();
+    let original = text(&s);
+    let dragged = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[dragged]).unwrap();
+    let agents = replace(&s, "분기 보고", "연간 보고서");
+    let refused = s
+        .agent_changes("Claude", vec![agents], Vec::new(), |_| None::<()>)
+        .unwrap();
+    assert!(refused.is_none());
+    assert!(!s.has_draft());
+    assert_eq!(
+        s.history().depth(),
+        (2, 0),
+        "the draft, then the agent's step"
+    );
+    assert!(!s.drop_draft().unwrap(), "no draft is left to take back");
+    let held = text(&s);
+    assert!(held.contains("매출 감소") && held.contains("연간 보고서"));
+    assert_eq!(std::fs::read_to_string(root.join(FILE)).unwrap(), held);
+    compare(&s).unwrap();
+    s.undo().unwrap();
+    s.undo().unwrap();
+    assert_eq!(text(&s), original);
+}
+
+#[test]
+fn writes_the_folder_refused_take_an_open_draft_back() {
+    let two = "slides/two.tsx";
+    let mut s = session();
+    let original = text(&s);
+    let folder = s.files().read(two).unwrap().to_vec();
+    // An edit of each slide that did not reach the folder, then a draft over the first.
+    let typed = replace(&s, "분기 보고", "연간 보고서");
+    s.edit_changes(&[typed]).unwrap();
+    let retitled = String::from_utf8(folder.clone())
+        .unwrap()
+        .replace("지역별 현황", "Unwritten");
+    s.set_file(two, Some(retitled.into_bytes())).unwrap();
+    let edited = text(&s);
+    let dragged = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[dragged]).unwrap();
+    s.refuse_writes(BTreeMap::from([(two.to_owned(), Some(folder.clone()))]))
+        .unwrap();
+    assert!(!s.has_draft());
+    assert_eq!(
+        text(&s),
+        edited,
+        "the draft's file holds what it held before"
+    );
+    assert_eq!(s.files().read(two).unwrap().to_vec(), folder);
+    compare(&s).unwrap();
+    // The file both the refused write and a draft touched holds what the folder does.
+    let dragged = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[dragged]).unwrap();
+    let refused = BTreeMap::from([(FILE.to_owned(), Some(original.clone().into_bytes()))]);
+    s.refuse_writes(refused).unwrap();
+    assert!(!s.drop_draft().unwrap());
+    assert_eq!(text(&s), original);
+    compare(&s).unwrap();
 }
 
 #[test]
