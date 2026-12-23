@@ -3,7 +3,8 @@
 //! the space after it; ⌘⌦ deletes nothing), and linked text: the caret steps over a run of it,
 //! a click inside it lands at its nearer edge, a deletion that reaches into it takes it whole,
 //! and the overlay marks it, with its label under the pointer and beside the caret. Text the
-//! document computes takes no caret from a press, and a drag out of it selects it whole. A
+//! document computes takes no caret from a press, which is handed to the owner once it is let go
+//! there, and a drag out of it selects it whole. With the marks left undrawn the rules stay. A
 //! field's words are one piece to the caret the same way.
 
 use crate::harness;
@@ -247,6 +248,101 @@ fn a_press_on_computed_text_puts_no_caret_and_enters_no_words() {
     let beside = on_char(h.state(), 7, 0.1);
     click(&mut h, beside, Modifiers::NONE);
     assert_eq!(caret(&h), TextPos::new(1, 7));
+}
+
+/// The runs of computed text the owner was handed, and forgets.
+fn handed(h: &mut Harness<'static, State>) -> Vec<(NodeKey, TextSpan)> {
+    std::mem::take(&mut h.state_mut().intents)
+        .into_iter()
+        .filter_map(|i| match i {
+            Intent::PressComputed { key, cell, range } => {
+                assert_eq!(cell, None);
+                Some((key, range))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_press_let_go_on_computed_text_hands_its_run_to_the_owner() {
+    let run = TextSpan::between(TextPos::new(1, 0), TextPos::new(1, 5));
+    let mut h = at(8);
+    computed(&mut h);
+    handed(&mut h);
+    // While its words are edited, and after a wander inside the run.
+    let inside = on_char(h.state(), 1, 0.5);
+    click(&mut h, inside, Modifiers::NONE);
+    assert_eq!(handed(&mut h), [(note(), run)]);
+    h.hover_at(inside);
+    h.run();
+    button(&mut h, inside, true);
+    assert_eq!(handed(&mut h), [], "nothing before the release");
+    let along = on_char(h.state(), 3, 0.5);
+    h.hover_at(along);
+    h.run();
+    button(&mut h, along, false);
+    assert_eq!(handed(&mut h), [(note(), run)]);
+    // A press with ⇧ extends the selection, and one with ⌘ asks for nothing.
+    click(&mut h, inside, Modifiers::SHIFT);
+    click(&mut h, inside, Modifiers::COMMAND);
+    assert_eq!(handed(&mut h), []);
+    // Outside the words: the press selects the element and hands the run over.
+    for _ in 0..2 {
+        h.key_press(Key::Escape);
+        h.run();
+    }
+    click(&mut h, inside, Modifiers::NONE);
+    assert_eq!(h.state().canvas.edit.selected, [note()]);
+    assert_eq!(handed(&mut h), [(note(), run)]);
+    // A drag from it moves the element and hands no run over, nor does a press beside it.
+    h.hover_at(inside);
+    h.run();
+    button(&mut h, inside, true);
+    let away = inside + egui::vec2(30.0, 20.0);
+    h.hover_at(away);
+    h.run();
+    button(&mut h, away, false);
+    assert!(
+        h.state()
+            .intents
+            .iter()
+            .any(|i| matches!(i, Intent::Move { .. })),
+        "{:?}",
+        h.state().intents
+    );
+    assert_eq!(handed(&mut h), []);
+    let beside = on_char(h.state(), 7, 0.1);
+    click(&mut h, beside, Modifiers::NONE);
+    assert_eq!(handed(&mut h), []);
+}
+
+#[test]
+fn with_the_marks_undrawn_the_caret_and_a_press_treat_computed_text_the_same() {
+    let mut h = at(8);
+    computed(&mut h);
+    h.state_mut().canvas.edit.changed = vec![ChangedText {
+        key: note(),
+        cell: None,
+        range: TextSpan::between(TextPos::new(1, 0), TextPos::new(1, 5)),
+        label: "Changed".into(),
+    }];
+    h.state_mut().canvas.edit.unmarked = true;
+    let over = on_char(h.state(), 2, 0.5);
+    h.hover_at(over);
+    h.run();
+    assert!(h.state().overlay.linked.is_empty());
+    assert!(h.state().overlay.changed.is_empty());
+    assert!(h.query_by_label(NUMBER_READ).is_none());
+    handed(&mut h);
+    click(&mut h, over, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, 8));
+    assert_eq!(handed(&mut h).len(), 1);
+    h.key_press(Key::Home);
+    h.run();
+    h.key_press(Key::ArrowRight);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, 5));
 }
 
 #[test]
