@@ -24,6 +24,7 @@ was compared with and the map of the blocks that differ). Options of `run.mjs`:
 | `--plan <plan.md>` | the plan whose tasks the waiting items name |
 | `--take-focus` | runs the desktop scenarios, which bring the viewer to the front (below); without it the desktop part refuses |
 | `--only features\|desktop\|web` | one part of the lane |
+| `--workers <n>` | the web scenarios run side by side in this many worker processes; by default one per four cores and no more than the free memory holds (`lib/pool.mjs`) |
 | `--scenario <prefix>[,<prefix>...]` | the scenarios whose id starts with one of them |
 | `--write-frames` | writes `mockup-frames.json` from the mockup pages |
 | `--builder <checkout>` | the builder checkout the decks come from; by default the one `cargo metadata` resolves |
@@ -157,6 +158,13 @@ on the desktop it is the display's own setting, and under DevTools' pixel-ratio 
 eframe's canvas keeps its CSS size (the `ResizeObserver` it sizes from reports CSS pixels
 there), so an emulated 2x page lays out half its points and draws them scaled up, which no
 person's display shows.
+
+The web scenarios run side by side: each worker process (`web/worker.mjs`) opens a browser of
+its own, each scenario a server and context of its own, and what a worker leaves in its evidence
+folder is moved to the run's in the scenarios' order, so `results.json`, the captures and the
+frames are those of one worker. A scenario that cannot run beside another says why in its own
+file (`alone`); it runs after the others, alone. `node --test testing/e2e/lib/pool.test.mjs`
+checks the pool.
 
 ## Time and memory
 

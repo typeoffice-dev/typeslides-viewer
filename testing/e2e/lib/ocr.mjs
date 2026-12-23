@@ -5,7 +5,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,10 @@ function tool() {
   const binary = join(folder, `ocr-${hash}`);
   if (!existsSync(binary)) {
     mkdirSync(folder, { recursive: true });
-    execFileSync("swiftc", ["-O", SOURCE, "-o", binary], { stdio: "pipe" });
+    // Compiled beside its name and moved there whole: runs side by side may ask at once.
+    const partial = `${binary}.${process.pid}`;
+    execFileSync("swiftc", ["-O", SOURCE, "-o", partial], { stdio: "pipe" });
+    renameSync(partial, binary);
   }
   return binary;
 }
