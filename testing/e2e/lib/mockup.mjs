@@ -4,7 +4,7 @@
 
 import { readPng } from "./png.mjs";
 
-/// How long the mockup page may take to load: it is large, and a page that loads in a few seconds
+/// How long the mockup page may take to load, draw and be captured: it is large, and a page that loads in a few seconds
 /// took more than Playwright's 30 s once on a loaded machine.
 const MOCKUP_LOAD_MS = 120000;
 
@@ -45,6 +45,8 @@ export class Mockup {
   async texts(name, prepare) {
     const file = await this.pageOf(name);
     const page = await this.browser.newPage({ viewport: { width: 1900, height: 1300 } });
+    // Drawing a large page takes long on a machine other runs share.
+    page.setDefaultTimeout(MOCKUP_LOAD_MS);
     try {
       await page.goto(`file://${file}#s=${encodeURIComponent(name)}`, { timeout: MOCKUP_LOAD_MS });
       await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
@@ -84,6 +86,8 @@ export class Mockup {
       viewport: { width: 1900, height: 1300 },
       deviceScaleFactor: scale,
     });
+    // Drawing a large page takes long on a machine other runs share.
+    page.setDefaultTimeout(MOCKUP_LOAD_MS);
     try {
       await page.goto(`file://${file}#s=${encodeURIComponent(name)}`, { timeout: MOCKUP_LOAD_MS });
       await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
