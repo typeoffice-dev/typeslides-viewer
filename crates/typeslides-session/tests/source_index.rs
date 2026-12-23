@@ -411,7 +411,52 @@ fn a_node_is_found_through_the_index_at_the_cost_of_its_piece() {
     );
     assert_eq!(small, large, "the index's work at 20 slides and at 200");
     assert_eq!(small, larger, "the index's work at 20 slides and at 400");
-    // The lookup is the index's: it walks the element's piece, and makes no piece of the deck.
+    // The lookup is the index's: it walks the element's piece, and makes the pieces of the
+    // slide edited alone.
     assert!(small.nodes_walked > 0, "{small:?}");
-    assert_eq!(small.pieces_made, 0, "{small:?}");
+}
+
+/// What a lookup of an element of the slide edited costs the index, the edit's update in its
+/// build included, on the middle slide of a deck of `count`.
+fn edit_and_lookup(count: usize) -> SourceIndexWork {
+    let mut s = Session::from_files(deck(count), ENTRY, None);
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    let middle = count / 2;
+    let badge = element(&s, middle, |n| n.key.as_deref() == Some("badge"));
+    // Warm: the pieces filled by a lookup before the edit.
+    s.evaluated_node(&badge).expect("the badge");
+    let before = s.source_index_work();
+    let p = replace(
+        &s,
+        &format!("slides/s{middle}.tsx"),
+        "first</Title>",
+        "second</Title>",
+    );
+    s.edit(&[p]).unwrap();
+    let node = s.evaluated_node(&badge).expect("the badge after the edit");
+    let after = s.source_index_work();
+    let tree = &s.evaluated().unwrap().root;
+    let mut all = Vec::new();
+    nodes(tree, &mut all);
+    assert!(
+        all.iter()
+            .any(|n| n.path.to_string() == badge && **n == *node),
+        "the node the tree holds"
+    );
+    SourceIndexWork {
+        modules_read: after.modules_read - before.modules_read,
+        calls_resolved: after.calls_resolved - before.calls_resolved,
+        pieces_made: after.pieces_made - before.pieces_made,
+        nodes_walked: after.nodes_walked - before.nodes_walked,
+    }
+}
+
+/// A typed letter's build brings the index to its tree, and the canvas then looks up the
+/// element typed in: the index's work for both is the same at 20 slides and at 2000.
+#[test]
+fn an_edit_and_a_lookup_on_its_slide_cost_the_index_the_same_at_20_slides_and_at_2000() {
+    let small = edit_and_lookup(20);
+    let large = edit_and_lookup(2000);
+    eprintln!("an edit and a lookup: 20 slides {small:?}, 2000 slides {large:?}");
+    assert_eq!(small, large);
 }
