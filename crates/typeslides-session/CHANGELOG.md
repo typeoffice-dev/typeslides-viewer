@@ -81,9 +81,9 @@ breaking change to it. Versions follow the workspace's.
   origin private file system (`BrowserFolder::private`), under the deck's Web Locks lock: a second
   tab is refused with `SessionError::Locked`, whose `Holder` names the holding tab
   (`Holder::tab_opened`). Each change is noted for the host to write: `Session::take_writes`
-  gives `BrowserWrites`, whose `write()` the host awaits before it answers the job; a refused
-  write gives `WriteFailure`, and `Session::refuse_writes` takes back what the folder holds and
-  drops the history. A local folder's outside changes come from `Session::outside_poll`
+  gives `BrowserWrites`, whose `write()` the host awaits behind the frame that made the change; a
+  refused write gives `WriteFailure`, and `Session::refuse_writes` takes back what the folder
+  holds and drops the history. A local folder's outside changes come from `Session::outside_poll`
   (`BrowserPoll::read`, every `QUIET`) and enter through `Session::take_outside`, which the
   desktop's watch uses too. `SessionError::Locked` builds on every target; `SessionError::Browser`
   is the browser's refusal. `QUIET` builds on every target.
