@@ -292,18 +292,32 @@ impl Playback {
         Some(((x / height) as f32, (y / height) as f32))
     }
 
-    /// The places in the shown slide's shape tree of the recorded content parts the show holds
-    /// back: while it plays the recorded times, those whose first stroke has not started at the
-    /// time the slide's timeline stands at (playback.md 「녹음한 잉크」). The slide's ink action
-    /// files are read once while the show stands on it.
-    pub fn waiting_ink(&mut self, deck: &Deck) -> Vec<usize> {
+    /// How many recorded strokes of the shown slide the show holds back: while it plays the
+    /// recorded times, those that have not started at the time the slide's timeline stands at
+    /// (playback.md 「녹음한 잉크」). The slide's ink action files are read once while the show
+    /// stands on it.
+    pub fn waiting_ink(&mut self, deck: &Deck) -> usize {
         let Position::Step { slide, shown, .. } = self.position else {
-            return Vec::new();
+            return 0;
         };
         if !self.plan.uses_timings() {
-            return Vec::new();
+            return 0;
         }
         self.recorded_ink(deck, slide).waiting(shown)
+    }
+
+    /// `deck` with the shown slide drawn without the recorded strokes the show holds back
+    /// ([`RecordedInk::held`]), under its key with `mark` and the count held; `None` when none
+    /// is held.
+    pub fn without_waiting_ink(&mut self, deck: &Deck, mark: &str) -> Option<Deck> {
+        let Position::Step { slide, shown, .. } = self.position else {
+            return None;
+        };
+        if !self.plan.uses_timings() {
+            return None;
+        }
+        self.recorded_ink(deck, slide)
+            .held(deck, slide, shown, mark)
     }
 
     /// The recorded strokes of the slide at `slide`, read when the show first asks.
@@ -1400,7 +1414,7 @@ mod tests {
     const PIXEL: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0b\x49\x44\x41\x54\x78\x9c\x63\x60\x00\x02\x00\x00\x05\x00\x01\x7a\x5e\xab\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
 
     #[test]
-    fn a_recordings_stroke_is_held_back_until_its_start_while_the_times_play() {
+    fn a_recordings_strokes_are_held_back_each_until_its_start_while_the_times_play() {
         use typecore_model::relationship::{RelTarget, Relationship};
         use typeslides_model::deck::INK_ACTION_RELATIONSHIP;
         let mut d = deck(r#"    <Slide layout="l" key="a" transition={{ advTm: "5000" }} />"#);
@@ -1426,22 +1440,43 @@ mod tests {
         });
         d.assets.insert(
             "ink/inkAction1.xml".into(),
-            br#"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction"><iact:action type="add" startTime="1500"/></iact:actions>"#.to_vec(),
+            br#"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction"><iact:action type="add" startTime="1500"/><iact:action type="add" startTime="3000"/></iact:actions>"#.to_vec(),
         );
         let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
-        assert_eq!(show.waiting_ink(&d), vec![place], "held back at the start");
+        assert_eq!(show.waiting_ink(&d), 2, "held back at the start");
+        let held = show.without_waiting_ink(&d, "held").expect("held back");
+        assert!(
+            held.slides[0]
+                .slide
+                .c_sld
+                .as_deref()
+                .and_then(|c| c.sp_tree.as_deref())
+                .is_some_and(|t| t.choice.len() == place),
+            "the part is out of the slide before its first stroke"
+        );
         assert!(
             show.wait(&d).is_some_and(|due| due <= 1500),
             "a frame at the stroke"
         );
         show.tick(&d, 1.6);
-        assert!(show.waiting_ink(&d).is_empty(), "drawn from its start");
+        assert_eq!(
+            show.waiting_ink(&d),
+            1,
+            "the first stroke is drawn from its start"
+        );
+        assert!(
+            show.wait(&d).is_some_and(|due| due <= 1400),
+            "a frame at the second stroke"
+        );
+        show.tick(&d, 3.1);
+        assert_eq!(show.waiting_ink(&d), 0, "both strokes drawn");
+        assert!(show.without_waiting_ink(&d, "held").is_none());
         // A show on clicks alone draws the slide's ink as it stands.
         let mut clicks = Playback::new(&d, 0, true, false, 0);
         clicks.ignore_timings(&d);
         clicks.tick(&d, 0.0);
-        assert!(clicks.waiting_ink(&d).is_empty());
+        assert_eq!(clicks.waiting_ink(&d), 0);
     }
 
     #[test]
