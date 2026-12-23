@@ -105,7 +105,13 @@ fn the_normal_views_slide_is_drawn_as_the_framed_viewer_draws_it() {
     }
     assert_eq!(held(&framed.state().viewer), held(&bare.state().viewer));
     let (a, b) = (slide_rect(&framed), slide_rect(&bare));
-    assert_eq!(a.size(), b.size(), "the slide at one scale is one size");
+    // The two slides stand at different places, which leaves its rounding in a size taken from edges.
+    assert!(
+        (a.size() - b.size()).length() < 0.01,
+        "the slide at one scale is one size: {:?} and {:?}",
+        a.size(),
+        b.size()
+    );
     let (framed_image, bare_image) = (image(&mut framed), image(&mut bare));
     // The slide itself is drawn the same, pixel for pixel.
     assert_same(

@@ -66,7 +66,7 @@ fn fill(variable: &str) -> Option<Fill> {
         | "more" | "done" | "meridiem" | "hour" | "month" | "day" | "year" | "saturation"
         | "brightness" => Fill::Number,
         "minute" => Fill::Text("05"),
-        "name" => Fill::Text(NAME),
+        "name" | "author" => Fill::Text(NAME),
         "file" | "files" => Fill::Text(FILE),
         "folder" => Fill::Text(FOLDER),
         "replacement" | "family" => Fill::Text(FONT),
