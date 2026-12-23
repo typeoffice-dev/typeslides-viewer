@@ -15,12 +15,12 @@ use support::{Framed, framed, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::dispatch::Page;
-use typecore_app::font_fetch::{FetchFailure, FontTransport};
 use typecore_app::font_report::FontReport;
 use typecore_app::font_report::UnreadFont;
 use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::opening::OpeningCore;
 use typecore_app::settings::Section;
+use typecore_apphost::fetch::{Transport, TransportFailure};
 use typecore_commands::CoreCommand;
 use typecore_doc::UnreadReason;
 use typecore_font::{AppFonts, app_font_files, app_font_groups};
@@ -37,11 +37,15 @@ struct Held {
     open: AtomicBool,
 }
 
-impl FontTransport for Held {
-    fn get(&self, url: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<bool, FetchFailure> {
+impl Transport for Held {
+    fn get(
+        &self,
+        url: &str,
+        part: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<bool, TransportFailure> {
         let name = url.rsplit('/').next().unwrap_or_default();
         let bytes =
-            std::fs::read(support::font_dir().join(name)).map_err(|_| FetchFailure::Missing)?;
+            std::fs::read(support::font_dir().join(name)).map_err(|_| TransportFailure::Missing)?;
         let end = Instant::now() + Duration::from_secs(60);
         for (i, chunk) in bytes.chunks(4 << 20).enumerate() {
             while i > 0 && !self.open.load(Ordering::Acquire) {

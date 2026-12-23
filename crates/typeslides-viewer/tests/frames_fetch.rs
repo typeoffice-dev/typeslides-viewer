@@ -31,7 +31,6 @@ use support::{common, scratch, touch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::dispatch::Page;
-use typecore_app::font_fetch::{FetchFailure, FontTransport};
 use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::hosts::HostsCore;
 use typecore_app::keys::{
@@ -41,6 +40,7 @@ use typecore_app::keys::{
 use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::RefusalCore;
 use typecore_app::settings::Section;
+use typecore_apphost::fetch::{Transport, TransportFailure};
 use typecore_font::AppFonts;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -80,15 +80,19 @@ impl Gated {
     }
 }
 
-impl FontTransport for Gated {
-    fn get(&self, url: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<bool, FetchFailure> {
+impl Transport for Gated {
+    fn get(
+        &self,
+        url: &str,
+        part: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<bool, TransportFailure> {
         self.asked.lock().unwrap().push(url.to_string());
         if self.missing {
-            return Err(FetchFailure::Missing);
+            return Err(TransportFailure::Missing);
         }
         let name = url.rsplit('/').next().unwrap_or_default();
         let bytes =
-            std::fs::read(support::font_dir().join(name)).map_err(|_| FetchFailure::Missing)?;
+            std::fs::read(support::font_dir().join(name)).map_err(|_| TransportFailure::Missing)?;
         for chunk in bytes.chunks(PART) {
             let end = Instant::now() + Duration::from_secs(30);
             // Holds while no part is left to hand over; a cancelled fetch answers false below.
@@ -776,7 +780,7 @@ fn a_slide_waiting_for_fonts_keeps_the_drawing_state_on_until_it_is_drawn_with_t
     let app = Arc::new(AppFonts::new(store.clone()).expect("the lock reads"));
     viewer.set_app_fonts(Some(Arc::clone(&app)));
     viewer.set_font_store(store);
-    viewer.set_font_transport(Arc::clone(&gate) as Arc<dyn FontTransport>);
+    viewer.set_font_transport(Arc::clone(&gate) as Arc<dyn Transport>);
     viewer.set_frameless(true);
     let files = typeslides_doc::read_folder(&deck).unwrap();
     assert!(viewer.open_files("deck", files, Some(app)));
