@@ -49,6 +49,8 @@ breaking change to it. Versions follow the workspace's.
   `Arc<FontFiles>` of the deck's own font files under `fonts/`, which the session reads again only
   when a build was told a font file changed (`Session::font_files`) and every snapshot shares until
   then. A snapshot no longer copies the module sources.
+- `SlidesSnapshot::model` is a `typecore_doc::SharedModel`, whose object asks for `Send` and `Sync`;
+  `DocumentModel` no longer does.
 
 ### Added
 

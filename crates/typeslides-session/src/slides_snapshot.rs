@@ -5,7 +5,7 @@
 use std::any::{Any, type_name};
 use std::sync::{Arc, LazyLock};
 
-use typecore_doc::DocumentModel;
+use typecore_doc::SharedModel;
 use typecore_session::{ForeignProduct, Session, Snapshot};
 use typeslides_doc::{DeckModel, SlideKeys};
 use typeslides_model::deck::Deck;
@@ -27,7 +27,7 @@ pub struct SlidesSnapshot {
     pub deck: Option<Arc<Deck>>,
     /// The model of that build as the build holds it, shared with it: the deck with what its
     /// layout found, its comments' sites and its tally ([`SlidesSnapshotOf::model`]).
-    pub model: Option<Arc<dyn DocumentModel>>,
+    pub model: Option<SharedModel>,
     /// The slides of the deck by key ([`Session::slide_keys`]), shared until a build changes
     /// the slide count or the key or slide layout at an index.
     pub slide_keys: Arc<SlideKeys>,
