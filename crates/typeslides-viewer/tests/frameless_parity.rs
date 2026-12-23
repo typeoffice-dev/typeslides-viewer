@@ -17,17 +17,20 @@ use typecore_app::dispatch::DispatchCore;
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer};
 use typeslides_panels::keys::VIEWER_SLIDES_SHOWN;
-use typeslides_viewer::commands::ViewerCommand;
+use typeslides_viewer::commands::{Command, ViewerCommand};
+use typeslides_viewer::settings::ToolsBar;
 use typeslides_viewer::{View, Viewer, resources};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 
-/// A viewer showing the canvas's test deck, frameless or not.
+/// A viewer showing the canvas's test deck, frameless or not. The viewer's show tools show for a
+/// while after a show starts; the frameless viewer has none, so the viewer's are left out.
 fn opened(name: &str, frameless: bool) -> Viewer {
     let dir = scratch(name);
     let deck = deck_in(&dir, "분기 보고");
     let mut v = viewer_in(&dir);
     v.set_frameless(frameless);
+    v.change_settings(|s| s.show_tools = ToolsBar::Never);
     v.open_path(&deck);
     support::opened(&mut v);
     v
@@ -290,10 +293,11 @@ fn a_press_selects_the_same_element_and_copy_gives_the_same_words() {
         let at = on_slide(h, LINE);
         press_at(h, at);
         let ctx = h.ctx.clone();
-        assert!(h.state_mut().viewer.run(
-            &ctx,
-            typeslides_viewer::commands::Command::Product(ViewerCommand::CopyText)
-        ));
+        assert!(
+            h.state_mut()
+                .viewer
+                .run(&ctx, Command::Product(ViewerCommand::CopyText))
+        );
         h.step();
         copies.push((h.state().viewer.frame_state().selection, copied(h)));
         h.run();
@@ -397,14 +401,8 @@ fn the_hidden_slides_are_the_same_and_a_show_of_them_follows() {
     for h in [&mut framed, &mut bare] {
         let ctx = h.ctx.clone();
         let viewer = &mut h.state_mut().viewer;
-        assert!(viewer.run(
-            &ctx,
-            typeslides_viewer::commands::Command::Product(ViewerCommand::ShowHidden)
-        ));
-        assert!(viewer.run(
-            &ctx,
-            typeslides_viewer::commands::Command::Product(ViewerCommand::FromStart)
-        ));
+        assert!(viewer.run(&ctx, Command::Product(ViewerCommand::ShowHidden)));
+        assert!(viewer.run(&ctx, Command::Product(ViewerCommand::FromStart)));
         h.run();
         settle(h);
         key(h, Key::End);
@@ -430,9 +428,7 @@ fn transitions_and_animations_are_drawn_alike_frame_by_frame() {
         let file = support::motion::MotionDeck::default().pptx(&dir, "motion.pptx", "");
         let mut v = viewer_in(&dir);
         v.set_frameless(frameless);
-        // The viewer's show tools show for a while after a show starts; the frameless viewer
-        // has none, so the viewer's are left out here.
-        v.change_settings(|s| s.show_tools = typeslides_viewer::settings::ToolsBar::Never);
+        v.change_settings(|s| s.show_tools = ToolsBar::Never);
         v.open_path(&file);
         support::opened(&mut v);
         let mut h = support::framed_stepping(v, Language::Korean, WINDOW, 0.1);
@@ -446,10 +442,9 @@ fn transitions_and_animations_are_drawn_alike_frame_by_frame() {
     for round in 0..6 {
         for h in [&mut framed, &mut bare] {
             let ctx = h.ctx.clone();
-            h.state_mut().viewer.run(
-                &ctx,
-                typeslides_viewer::commands::Command::Product(ViewerCommand::Next),
-            );
+            h.state_mut()
+                .viewer
+                .run(&ctx, Command::Product(ViewerCommand::Next));
         }
         // The show moves through a step's animation or a slide's transition frame by frame.
         for step in 0..14 {
