@@ -2,17 +2,19 @@
 //! and ⌘⇧⌫ delete back to where ⌥← goes; ⌥⌦ forward to where ⌥→ goes, and from a word's start
 //! the space after it; ⌘⌦ deletes nothing), and linked text: the caret steps over a run of it,
 //! a click inside it lands at its nearer edge, a deletion that reaches into it takes it whole,
-//! and the overlay marks it. A field's words are one piece to the caret the same way.
+//! and the overlay marks it, with its label under the pointer and beside the caret. Text the
+//! document computes takes no caret from a press, and a drag out of it selects it whole. A
+//! field's words are one piece to the caret the same way.
 
 use crate::harness;
 
-use egui::{Event, Key, Modifiers, Pos2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use harness::{State, click, harness_of, state, state_edited};
 use typecore_canvas::Answers;
 use typecore_canvas::OverlayStyle;
-use typecore_canvas::{Intent, LinkKind, LinkedText, Mode};
+use typecore_canvas::{ChangedText, Intent, LinkKind, LinkedText, Mode};
 use typecore_draw::NodeKey;
 use typecore_text::editing::{TextPos, TextSpan};
 use typeslides_canvas::SlideCache;
@@ -189,6 +191,129 @@ fn a_click_inside_linked_text_puts_the_caret_at_its_nearer_edge_and_the_overlay_
         h.query_by_label("변수 · 비용").is_some(),
         "a screen reader reads the label drawn over the run"
     );
+}
+
+/// The label of [`computed`] text, on its two lines and as a screen reader reads it.
+const NUMBER: &str = "Number of page 7\nChanges when the pages are reordered";
+const NUMBER_READ: &str = "Number of page 7, Changes when the pages are reordered";
+
+/// 「Costs」 marked as text the document computes.
+fn computed(h: &mut Harness<'static, State>) {
+    linked(h);
+    let text = &mut h.state_mut().canvas.edit.linked[0];
+    text.kind = LinkKind::Computed;
+    text.label = NUMBER.into();
+    h.run();
+}
+
+/// The primary button pressed or let go at `at`.
+fn button(h: &mut Harness<'static, State>, at: Pos2, pressed: bool) {
+    h.event(Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    h.run();
+}
+
+#[test]
+fn a_press_on_computed_text_puts_no_caret_and_enters_no_words() {
+    let mut h = at(8);
+    computed(&mut h);
+    for offset in [1, 3] {
+        let inside = on_char(h.state(), offset, 0.5);
+        click(&mut h, inside, Modifiers::NONE);
+        assert_eq!(caret(&h), TextPos::new(1, 8), "at {offset}");
+    }
+    // The keys take the caret over it as over any linked text.
+    h.key_press(Key::Home);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, 0));
+    h.key_press(Key::ArrowRight);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, 5));
+    // With no words edited, a press on it selects the element.
+    for _ in 0..2 {
+        h.key_press(Key::Escape);
+        h.run();
+    }
+    assert!(h.state().canvas.edit.selected.is_empty());
+    let inside = on_char(h.state(), 1, 0.5);
+    click(&mut h, inside, Modifiers::NONE);
+    assert_eq!(h.state().canvas.edit.selected, [note()]);
+    assert!(h.state().canvas.edit.editing.is_none());
+    // A press on the letters beside it enters the words there.
+    let beside = on_char(h.state(), 7, 0.1);
+    click(&mut h, beside, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, 7));
+}
+
+#[test]
+fn a_drag_out_of_computed_text_selects_it_whole_with_what_it_passes() {
+    let mut h = at(8);
+    computed(&mut h);
+    let from = on_char(h.state(), 1, 0.5);
+    h.hover_at(from);
+    h.run();
+    button(&mut h, from, true);
+    // Inside it nothing is selected.
+    let inside = on_char(h.state(), 3, 0.5);
+    h.hover_at(inside);
+    h.run();
+    let ends = |h: &Harness<'static, State>| {
+        let words = h.state().canvas.edit.editing.as_ref().unwrap();
+        (words.anchor.offset, words.cursor.pos.offset)
+    };
+    assert_eq!(ends(&h), (8, 8));
+    let out = on_char(h.state(), 7, 0.1);
+    h.hover_at(out);
+    h.run();
+    button(&mut h, out, false);
+    assert_eq!(ends(&h), (0, 7));
+}
+
+#[test]
+fn the_label_stands_while_the_pointer_is_over_the_run_and_is_read_on_one_line() {
+    let mut h = at(11);
+    computed(&mut h);
+    let label = |h: &Harness<'static, State>| h.state().overlay.linked[0].label.clone();
+    assert_eq!(label(&h), None);
+    let over = on_char(h.state(), 2, 0.5);
+    h.hover_at(over);
+    h.run();
+    assert_eq!(label(&h).as_deref(), Some(NUMBER));
+    assert!(h.query_by_label(NUMBER_READ).is_some());
+    // The letters of the line before, which the label may not cover, end above the run.
+    let mark = &h.state().overlay.linked[0];
+    let before = mark.before.expect("a line stands before the run's");
+    assert!(before.bottom() <= mark.lines[0][0].y + 0.5, "{mark:?}");
+    let beside = on_char(h.state(), 7, 0.5);
+    h.hover_at(beside);
+    h.run();
+    assert_eq!(label(&h), None);
+    assert!(h.query_by_label(NUMBER_READ).is_none());
+}
+
+#[test]
+fn a_run_a_build_changed_is_outlined_and_read_while_its_owner_names_it() {
+    let mut h = at(8);
+    computed(&mut h);
+    assert!(h.state().overlay.changed.is_empty());
+    h.state_mut().canvas.edit.changed = vec![ChangedText {
+        key: note(),
+        cell: None,
+        range: TextSpan::between(TextPos::new(1, 0), TextPos::new(1, 5)),
+        label: "Changed".into(),
+    }];
+    h.run();
+    let overlay = &h.state().overlay;
+    assert_eq!(overlay.changed.len(), 1);
+    assert_eq!(overlay.changed[0].lines, overlay.linked[0].lines);
+    assert!(h.query_by_label("Changed").is_some());
+    h.state_mut().canvas.edit.changed.clear();
+    h.run();
+    assert!(h.state().overlay.changed.is_empty());
 }
 
 /// The note's second paragraph reading 「Costs 」 and a date field (characters 6 on, one piece
