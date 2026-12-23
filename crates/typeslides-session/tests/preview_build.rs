@@ -1,10 +1,11 @@
-//! A build of the session's files with one module replaced, for reading only
-//! ([`Session::preview_row`]): a batch row previewed with the row's values in the variables
-//! module. It equals a full build of the same files, builds the slides that read the module
-//! alone, does nothing for an edit of the session until it is shown again, and leaves the
-//! session's files, history and build as they stand.
+//! A build of the session's files with some of them replaced, for reading only: a batch row
+//! previewed with the row's values in the variables module ([`Session::preview_row`]), the deck
+//! as a version of it had it ([`Session::preview_files`]). It equals a full build of the same
+//! files, builds the slides the files replaced reach alone, does nothing for an edit of the
+//! session until it is shown again, and leaves the session's files, history and build as they
+//! stand.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use typecore_doc::{Built, DocError, Files, Work};
@@ -15,7 +16,9 @@ use typeslides_doc::{Axis, CONFIG, DeckModel, ENTRY, VariantSelection, build_var
 use typeslides_registry::kinds::SLIDE;
 use typeslides_session::SlidesSession;
 
-use crate::common::{self, Rng, corrected_deck, deck_files, deck_of, next_step};
+use crate::common::{
+    self, Rng, blue_png, corrected_deck, deck_copy, deck_files, deck_of, next_step,
+};
 
 /// The module a row's values are written in.
 const ROW: &str = "row.ts";
@@ -434,4 +437,96 @@ fn a_preview_computes_no_picture_the_session_puts_off() {
     let shown = p.work();
     p.show(&s, row("Hanbit")).expect("builds");
     assert_eq!(p.work(), shown, "and nothing more until the next one");
+}
+
+/// The files a deck of `then` has otherwise than one of `now`, with no bytes for those it has
+/// not.
+fn otherwise(then: &Files, now: &Files) -> BTreeMap<String, Option<Vec<u8>>> {
+    let paths: BTreeSet<&String> = then.keys().chain(now.keys()).collect();
+    let differs = |path: &&String| then.get(*path) != now.get(*path);
+    let file = |path: &String| (path.clone(), then.get(path).cloned());
+    paths.into_iter().filter(differs).map(file).collect()
+}
+
+/// The deck as a version had it, beside the deck of the session: a slide written otherwise, one
+/// taken out since with its file, a module another slide reads, and a file made since.
+#[test]
+fn a_version_builds_beside_the_session_as_it_does_alone() {
+    for n in [20, 80] {
+        let then = deck(n + 1, &[3]);
+        let mut now = deck(n, &[3]);
+        let s4 = String::from_utf8(now["slides/s4.tsx"].clone()).unwrap();
+        let written = |s4: &str| s4.replace("Slide 4<", "Retitled<").into_bytes();
+        now.insert("slides/s4.tsx".into(), written(&s4));
+        now.insert(ROW.into(), row("Hanbit"));
+        now.insert("img/new.png".into(), blue_png());
+        let files = otherwise(&then, &now);
+        assert_eq!(files.len(), 5, "{:?}", files.keys());
+        assert_eq!(files["img/new.png"], None);
+        let expected = build_variant(&then, ENTRY, None, &plain()).expect("the version builds");
+
+        let s = Session::from_files(now.clone(), ENTRY, None);
+        let (work, mark) = (s.work(), s.files_mark());
+        let mut p = s.preview_files(files.clone(), plain());
+        assert_eq!(
+            p.work(),
+            Work::default(),
+            "{n} slides: nothing is built yet"
+        );
+        block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
+        assert!(p.session().built() == Some(&expected), "{n} slides");
+        assert_eq!(p.session().files().to_files().unwrap(), then);
+        assert_eq!(
+            slide_work(&Work::default(), &p.work()),
+            (3, 3, 3),
+            "{n} slides: those that differ alone"
+        );
+        let drawn = p.snapshot(describe).drawn_changes;
+        assert!(
+            ["s3", "s4"]
+                .iter()
+                .all(|slide| slides(&drawn).contains(slide))
+        );
+        assert_eq!(
+            (s.work(), s.files_mark()),
+            (work, mark),
+            "nothing of the session"
+        );
+
+        // A deck that does not build now has versions that did.
+        now.insert("slides/s4.tsx".into(), written(&s4.replace("</Title>", "")));
+        let s = Session::from_files(now, ENTRY, None);
+        assert!(s.problem().is_some());
+        let mut p = s.preview_files(files, plain());
+        block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
+        assert!(p.session().built() == Some(&expected), "{n} slides");
+    }
+}
+
+/// A picture the version has otherwise is the version's own however little of the deck's files
+/// is held: at its path the folder holds the deck's.
+#[test]
+fn a_picture_of_a_version_is_not_read_from_the_folder() {
+    const PICTURE: &str = "img/a.png";
+    let root = deck_copy("version-picture");
+    let mut s = Session::open(&root, None).unwrap();
+    let original = std::fs::read(root.join(PICTURE)).unwrap();
+    let mut p = s.preview_files(
+        BTreeMap::from([(PICTURE.into(), Some(blue_png()))]),
+        plain(),
+    );
+    block_on(p.build()).unwrap_or_else(|e| panic!("{e}"));
+    s.set_asset_budget(0);
+    let assets = |s: &Session| {
+        DeckModel::of(s.built().expect("builds"))
+            .deck
+            .assets
+            .clone()
+    };
+    assert_eq!(assets(&s).get(PICTURE), None, "the session's is released");
+    assert_eq!(
+        assets(p.session()).load(PICTURE).map(|b| b.to_vec()),
+        Ok(blue_png())
+    );
+    assert_eq!(assets(&s).load(PICTURE).map(|b| b.to_vec()), Ok(original));
 }
