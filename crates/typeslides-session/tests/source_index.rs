@@ -8,7 +8,8 @@
 //!
 //! An element is looked up by its path through the same index, with no chip asked (what typing
 //! does): after any such edit the node found is the one the tree holds, and an edit and a
-//! lookup on its slide cost the index the same at 20 slides and at 2000.
+//! lookup on its slide cost the index the same at 20 slides and at 2000, before a chip was
+//! asked for and after one was.
 
 use crate::common;
 
@@ -569,23 +570,47 @@ fn a_node_is_found_through_the_index_at_the_cost_of_its_piece() {
 }
 
 /// What a lookup of an element of the slide edited costs the index, the edit's update in its
-/// build included, on the middle slide of a deck of `count`.
-fn edit_and_lookup(count: usize) -> SourceIndexWork {
+/// build included, on the middle slide of a deck of `count`: before a chip was asked for, and
+/// once one was.
+fn edit_and_lookup(count: usize) -> [SourceIndexWork; 2] {
     let mut s = Session::from_files(deck(count), ENTRY, None);
     assert!(s.problem().is_none(), "{:?}", s.problem());
     let middle = count / 2;
     let badge = element(&s, middle, |n| n.key.as_deref() == Some("badge"));
     // Warm: the pieces filled by a lookup before the edit.
     s.evaluated_node(&badge).expect("the badge");
+    let unasked = edit_and_lookup_work(&mut s, middle, &badge, "first", "second");
+    // The chip fills the runs and the copies, which count over every slide.
+    let text = ["children".to_string(), "0".to_string()];
+    let tile = element(&s, middle, |n| {
+        n.props
+            .get("name")
+            .is_some_and(|p| format!("{p:?}").contains(&format!("single{middle}")))
+    });
+    s.value_source(&badge, &["fill".into()]).unwrap();
+    s.value_source(&tile, &text).unwrap();
+    let asked = edit_and_lookup_work(&mut s, middle, &badge, "second", "third");
+    [unasked, asked]
+}
+
+/// The index's work for `from` made `to` in the title of slide `i` and a lookup of the slide's
+/// element at `badge` after it.
+fn edit_and_lookup_work(
+    s: &mut Session,
+    i: usize,
+    badge: &str,
+    from: &str,
+    to: &str,
+) -> SourceIndexWork {
     let before = s.source_index_work();
     let p = replace(
-        &s,
-        &format!("slides/s{middle}.tsx"),
-        "first</Title>",
-        "second</Title>",
+        s,
+        &format!("slides/s{i}.tsx"),
+        &format!("{from}</Title>"),
+        &format!("{to}</Title>"),
     );
     s.edit(&[p]).unwrap();
-    let node = s.evaluated_node(&badge).expect("the badge after the edit");
+    let node = s.evaluated_node(badge).expect("the badge after the edit");
     let after = s.source_index_work();
     let tree = &s.evaluated().unwrap().root;
     let mut all = Vec::new();
@@ -599,7 +624,8 @@ fn edit_and_lookup(count: usize) -> SourceIndexWork {
 }
 
 /// A typed letter's build brings the index to its tree, and the canvas then looks up the
-/// element typed in: the index's work for both is the same at 20 slides and at 2000.
+/// element typed in: the index's work for both is the same at 20 slides and at 2000, whether
+/// or not a chip was asked for before.
 #[test]
 fn an_edit_and_a_lookup_on_its_slide_cost_the_index_the_same_at_20_slides_and_at_2000() {
     let small = edit_and_lookup(20);
