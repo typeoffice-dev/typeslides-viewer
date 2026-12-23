@@ -145,10 +145,10 @@ impl SlideCache {
     /// Makes the drawing threads draw from `source` from now on, the deck of the build the
     /// screens show; `None` draws what is asked for in a still frame instead
     /// ([`SlideCache::pump`]). Set once a build, after the build's drops
-    /// ([`PageCache::invalidate`]).
-    pub fn set_source(&mut self, source: Option<DrawSource>) {
+    /// ([`PageCache::invalidate`]). Answers the source it replaces.
+    pub fn set_source(&mut self, source: Option<DrawSource>) -> Option<Source<DrawnSlide>> {
         self.pages
-            .set_source(source.map(|s| Arc::new(s) as Source<DrawnSlide>));
+            .set_source(source.map(|s| Arc::new(s) as Source<DrawnSlide>))
     }
 
     /// The size in slide px of the slide at `index` as kept, else the deck's slide size;
