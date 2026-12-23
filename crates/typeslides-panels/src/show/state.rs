@@ -47,12 +47,12 @@ impl View {
     }
 }
 
-/// A slide drawn with recorded strokes held back: the slide, the places of the parts held back,
-/// the deck it was made from and the deck without them.
+/// A slide drawn with recorded strokes held back: the slide, how many strokes are held back, the
+/// deck it was made from and the deck without them.
 #[derive(Debug, Clone)]
 pub(crate) struct HeldInk {
     pub(crate) slide: usize,
-    pub(crate) parts: Vec<usize>,
+    pub(crate) waiting: usize,
     pub(crate) from: Arc<Deck>,
     pub(crate) deck: Arc<Deck>,
 }
