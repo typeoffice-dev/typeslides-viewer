@@ -4,7 +4,7 @@
 //! The logger is installed once a process, so this file holds one test and installs it once.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::Path;

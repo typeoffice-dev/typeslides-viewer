@@ -2,7 +2,7 @@
 //! builds after it report nothing and do the work an unfollowed session does. A session told to
 //! follow its builds reports an edit's build the same way until it is told to stop.
 
-mod common;
+use crate::common;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

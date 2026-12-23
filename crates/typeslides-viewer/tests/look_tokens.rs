@@ -9,10 +9,8 @@
     reason = "the token test reads the look's colours to compare them with the document's"
 )]
 
-#[path = "../../typeslides-panels/tests/common/tables.rs"]
-mod tables;
-#[path = "support/viewer_md.rs"]
-mod viewer_md;
+use crate::tables;
+use crate::viewer_md;
 
 use egui::Color32;
 use tables::{colors, expect, hex, names, number, percent, row, section, tables, white};

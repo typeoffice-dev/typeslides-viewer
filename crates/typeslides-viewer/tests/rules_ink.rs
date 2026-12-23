@@ -1,7 +1,7 @@
 //! Rules of the ink a window holds (viewer.md 「상태의 소유와 한도」): picked ink is let go when
 //! the window goes to another slide.
 
-mod support;
+use crate::support;
 
 use egui::{Key, vec2};
 use support::draw::{WINDOW, drawing, run, traces, until};

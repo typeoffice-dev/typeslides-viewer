@@ -2,7 +2,7 @@
 //! table's order and only while they hold, and a sentence the bar shortens is whole in its
 //! tooltip.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

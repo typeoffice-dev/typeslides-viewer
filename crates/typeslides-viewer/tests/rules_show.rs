@@ -2,7 +2,7 @@
 //! options (viewer.md 「보기」 슬라이드 쇼), each driven through the window as a person drives
 //! it. The show is the frames' presentation: five slides, the fourth hidden.
 
-mod support;
+use crate::support;
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
 use egui_kittest::Harness;

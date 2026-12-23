@@ -6,7 +6,7 @@
 //! made again and again keep what the index holds flat. A document variant other than the
 //! default is refused.
 
-mod common;
+use crate::common;
 
 use common::deck_files;
 use typecore_doc::Files;

@@ -4,8 +4,7 @@
 //! language.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../../crates/typeslides-viewer/tests/typecore/mod.rs"]
-mod typecore;
+use crate::typecore;
 
 use std::collections::BTreeSet;
 use std::fs;

@@ -9,15 +9,13 @@
 
 // The deck the drawing threads share nests deep enough that the compiler checks it is `Send`
 // and `Sync` past its default depth.
-#![recursion_limit = "256"]
 
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use crate::harness;
 use typeslides_doc::DeckModel;
-mod common;
-mod harness;
 
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase};
 use egui::{pos2, vec2};

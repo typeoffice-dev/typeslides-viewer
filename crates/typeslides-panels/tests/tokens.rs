@@ -9,10 +9,8 @@
     reason = "the token test reads colours as the look's own token test does"
 )]
 
-#[path = "common/tables.rs"]
-mod tables;
-#[path = "../../typeslides-viewer/tests/support/viewer_md.rs"]
-mod viewer_md;
+use crate::tables;
+use crate::viewer_md;
 
 use std::env;
 use std::fs;

@@ -4,9 +4,8 @@
 //! row pressed selects its shape and a shape selected lights its row.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};

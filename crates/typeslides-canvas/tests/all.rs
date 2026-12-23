@@ -1,0 +1,35 @@
+//! The integration tests of the crate, linked as one binary: each test file is a module here.
+
+#![recursion_limit = "256"]
+
+mod common;
+mod harness;
+mod screen;
+
+mod accents;
+mod ahead;
+mod answers;
+mod arriving_faces;
+mod candidates;
+mod composed;
+mod composed_memo;
+mod composed_retouch;
+mod composing;
+mod deletion;
+mod drawn;
+mod hits;
+mod host_pixels;
+mod installed_memo;
+mod layout;
+mod layouts;
+mod master_page;
+mod notes_master;
+mod notes_page;
+mod notes_pane;
+mod overlay_reference;
+mod overlay_style;
+mod read;
+mod typing;
+mod widget;
+mod words;
+mod words_mode;

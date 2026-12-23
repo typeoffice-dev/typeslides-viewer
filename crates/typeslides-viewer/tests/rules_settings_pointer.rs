@@ -1,7 +1,7 @@
 //! The settings only a pointer uses (viewer.md 「터치 치수」): 「쇼 도구 표시」 shows only on a
 //! device that has a pointer.
 
-mod support;
+use crate::support;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

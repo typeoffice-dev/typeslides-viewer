@@ -1,7 +1,7 @@
 //! What a frameless viewer says of the deck's content: the facts of the deck and of each slide,
 //! the outline, the notes, and the slides a build changed.
 
-mod support;
+use crate::support;
 
 use support::{deck_in, scratch, viewer_in};
 use typecore_app::AppCore;

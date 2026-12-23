@@ -4,7 +4,7 @@
 //! to its pixels; and each step of a drag rasters the box again. The drawing the canvas keeps
 //! for a retouch and the box it rasters are the canvas's, proved by its unit tests.
 
-mod screen;
+use crate::screen;
 
 use std::sync::Arc;
 

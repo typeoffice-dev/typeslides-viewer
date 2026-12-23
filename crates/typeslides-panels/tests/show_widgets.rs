@@ -9,10 +9,8 @@
     reason = "the gallery draws the widgets with egui as the look's own gallery does"
 )]
 
-#[path = "common/mod.rs"]
-mod common;
-#[path = "../../typeslides-viewer/tests/support/pseudo.rs"]
-mod pseudo;
+use crate::common;
+use typecore_look::fit as pseudo;
 
 use std::cell::Cell;
 use std::sync::Arc;

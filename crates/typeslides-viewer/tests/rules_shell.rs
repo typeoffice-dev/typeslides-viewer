@@ -2,7 +2,7 @@
 //! centre line at every height, the bar draws no diagnostic count, the toolbar's narrow-window
 //! steps name what they hide in a tooltip and keep 「열기」 and 「설정」 in the row.
 
-mod support;
+use crate::support;
 
 use egui::{Pos2, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;

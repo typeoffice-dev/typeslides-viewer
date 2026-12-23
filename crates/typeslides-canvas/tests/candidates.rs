@@ -8,8 +8,7 @@
 //! zoom, kept within the canvas). While a composition stands without a clause being converted
 //! the candidates follow the caret drawn after it.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, ImeEvent, Modifiers, Pos2, Rect, vec2};
 use egui_kittest::Harness;

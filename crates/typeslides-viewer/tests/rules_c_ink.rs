@@ -3,7 +3,7 @@
 //! the history of the first.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use support::draw::{drawing, opened, run, traces, until};
 use support::pointer::{drag, line};

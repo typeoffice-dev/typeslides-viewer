@@ -5,9 +5,8 @@
 //! the work one step costs, what the show holds after many rounds, and an edit made while the
 //! show plays.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

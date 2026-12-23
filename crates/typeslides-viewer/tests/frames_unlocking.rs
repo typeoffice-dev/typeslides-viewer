@@ -18,9 +18,8 @@
 //! file 「2026 사업계획.pptx」 (the desktop opens a presentation chosen in a window that shows one
 //! in a window of its own), and the password is typed into the dialog and given with Return.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -3,7 +3,7 @@
 //! panels draw them, and in the viewer's component module when only the viewer does, each named
 //! in a catalogue with the mockup drawing it follows, and UI text laid out by egui alone.
 
-mod typecore;
+use crate::typecore;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

@@ -3,7 +3,7 @@
 //! way to and from a hidden slide, what a theme change leaves alone, the settings a deck's own
 //! show settings stay out of, and the presenter's clock in English.
 
-mod support;
+use crate::support;
 
 use egui::{Key, Modifiers, Role, Theme};
 use egui_kittest::kittest::{NodeT, Queryable};

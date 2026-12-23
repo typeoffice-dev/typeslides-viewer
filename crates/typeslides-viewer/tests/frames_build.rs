@@ -17,9 +17,8 @@
 //! folder or the file moved away after it opened. The writer's name is read from a lock file
 //! held the way a writer holds it.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::io;
 use std::io::{Cursor, Read, Write};

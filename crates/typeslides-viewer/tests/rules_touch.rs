@@ -1,7 +1,7 @@
 //! The gestures a touch brings to a window whose main input is the pointer (viewer.md 「너비
 //! 등급과 터치 배치」 입력 종류): a window takes them whatever its input kind is.
 
-mod support;
+use crate::support;
 
 use egui::{Event, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;

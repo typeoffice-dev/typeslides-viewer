@@ -1,7 +1,7 @@
 //! Rules of drawing and editing ink that the viewer's own commands decide (viewer.md 「보기」
 //! 그리기 켜고 끄기, 잉크 편집, 잉크 저장).
 
-mod support;
+use crate::support;
 
 use egui::Context;
 use support::draw::opened;

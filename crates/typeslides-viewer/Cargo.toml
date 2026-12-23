@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -81,3 +82,7 @@ image.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 cpu-time.workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

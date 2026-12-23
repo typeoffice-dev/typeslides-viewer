@@ -50,8 +50,7 @@ mod drawn;
 #[path = "../../tests/support/export.rs"]
 mod support;
 
-#[path = "../../tests/support/pseudo.rs"]
-mod pseudo;
+use typecore_look::fit as pseudo;
 
 use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};
 

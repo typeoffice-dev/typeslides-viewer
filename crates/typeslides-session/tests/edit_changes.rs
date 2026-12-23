@@ -4,7 +4,7 @@
 //! fast path (equal to the full path), taken back by one undo, and does the work of the modules
 //! it touches alone. The tree a build evaluated is read by borrow (`Session::evaluated`).
 
-mod common;
+use crate::common;
 
 use common::{blue_png, compare, deck_copy, deck_files, session};
 use typecore_doc::Built;

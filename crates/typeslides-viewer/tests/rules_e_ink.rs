@@ -3,7 +3,7 @@
 //! the slide zoom, the replay's end, what one edit rewrites and when it is saved, where a new
 //! stroke goes and the inputs a stroke is drawn with.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 

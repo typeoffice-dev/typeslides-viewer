@@ -3,7 +3,7 @@
 //! the build the full path makes of the same files, whatever changes waited for it. A change
 //! that judges its own build (an agent's) builds at once all the same.
 
-mod common;
+use crate::common;
 
 use common::{Rng, compare, next_step, session};
 use typecore_registry::steps::block_on;

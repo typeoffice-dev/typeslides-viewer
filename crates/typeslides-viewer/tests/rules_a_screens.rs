@@ -1,9 +1,9 @@
 //! Rules of the screens' structure (viewer.md 「화면 원칙」) and the presenter view's next preview
 //! (viewer.md 「트리거」).
 
-mod support;
+use crate::support;
 
-mod typecore;
+use crate::typecore;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

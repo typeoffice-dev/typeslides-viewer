@@ -2,7 +2,7 @@
 //! language's file and how a failure to read or write it is told.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

@@ -1,8 +1,7 @@
 //! Rules of the font settings and of the fonts the viewer fetches (viewer.md 「설정」 글꼴).
 
-mod support;
-#[path = "support/viewer_md.rs"]
-mod viewer_md;
+use crate::support;
+use crate::viewer_md;
 
 use std::path::Path;
 use std::sync::Arc;

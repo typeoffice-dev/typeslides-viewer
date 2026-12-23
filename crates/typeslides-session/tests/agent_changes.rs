@@ -4,7 +4,7 @@
 //! with a part per element, written to the folder and taken back by one undo. The work of one
 //! agent change does not grow with the deck.
 
-mod common;
+use crate::common;
 
 use common::{compare, deck_copy, deck_of, session};
 use typecore_doc::Files;

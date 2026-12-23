@@ -2,7 +2,7 @@
 //! folder that goes and comes back, and a PPTX file imported again when it changes; and the
 //! states the screens draw of all of it.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

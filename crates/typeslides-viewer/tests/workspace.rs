@@ -6,7 +6,7 @@
 //! presentation's own words.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod typecore;
+use crate::typecore;
 
 use std::path::{Path, PathBuf};
 

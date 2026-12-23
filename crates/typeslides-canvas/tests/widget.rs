@@ -8,9 +8,8 @@
 
 use std::slice;
 
+use crate::harness;
 use typeslides_doc::DeckModel;
-mod common;
-mod harness;
 
 use egui::Rect as ScreenRect;
 use egui::{Key, Modifiers, Pos2, pos2, vec2};

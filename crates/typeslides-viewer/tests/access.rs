@@ -5,9 +5,8 @@
 //! 내용 알리기」 is on, and Tab reaches every control.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::collections::BTreeSet;
 use std::path::Path;

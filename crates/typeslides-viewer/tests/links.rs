@@ -5,8 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-mod drawn;
-mod support;
+use crate::drawn;
+use crate::support;
 
 use drawn::texts;
 use egui::{

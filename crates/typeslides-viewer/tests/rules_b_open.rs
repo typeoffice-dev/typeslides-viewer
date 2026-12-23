@@ -2,9 +2,8 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
-#[path = "support/viewer_md.rs"]
-mod viewer_md;
+use crate::support;
+use crate::viewer_md;
 
 use std::time::{Duration, Instant};
 

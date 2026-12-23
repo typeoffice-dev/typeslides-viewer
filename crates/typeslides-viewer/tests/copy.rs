@@ -19,11 +19,8 @@ use typecore_l10n::{Args, Key, Language, Localizer, Message, SUPPORTED};
 use typecore_l10n_build::{FtlFile, check_tree, declared, read_strings, strings_folders};
 use typeslides_viewer::{keys, resources};
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-#[allow(dead_code)]
-mod common;
-#[path = "support/copy_rules.rs"]
-mod copy_rules;
+use crate::common;
+use crate::copy_rules;
 
 /// What a screen puts in a variable, by the variable's name: a number, a name a user wrote
 /// (shown as given), or a sentence of `errors.ftl`. A variable not named here is refused,

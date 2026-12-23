@@ -1,7 +1,7 @@
 //! A drag in the normal view starts where the button went down, however far the first move is
 //! (viewer.md 「잉크 편집」).
 
-mod support;
+use crate::support;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;

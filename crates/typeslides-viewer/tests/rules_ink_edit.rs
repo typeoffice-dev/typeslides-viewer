@@ -1,6 +1,6 @@
 //! Rules of editing the ink a slide holds (viewer.md 「보기」 잉크 편집).
 
-mod support;
+use crate::support;
 
 use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;

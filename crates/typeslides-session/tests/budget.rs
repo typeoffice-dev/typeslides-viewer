@@ -1,7 +1,7 @@
 //! Memory and work are budgeted: repeating an edit K times keeps what the session holds flat,
 //! and each edit does only the work its change needs, counted per step rather than timed.
 
-mod common;
+use crate::common;
 
 use std::cell::Cell;
 

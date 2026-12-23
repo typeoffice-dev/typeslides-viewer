@@ -3,8 +3,7 @@
 //! composition write through the same words as edit mode; outside the words no key and no drag
 //! acts; and every intent handed back is a replace or the words edited.
 
-mod common;
-mod harness;
+use crate::harness;
 
 use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;

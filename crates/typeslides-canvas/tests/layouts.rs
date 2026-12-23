@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-mod common;
+use crate::common;
 
 use common::app_fonts;
 use image::{ImageFormat, Rgb, RgbImage};

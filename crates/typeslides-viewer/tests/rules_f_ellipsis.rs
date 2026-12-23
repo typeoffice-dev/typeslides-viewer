@@ -4,7 +4,7 @@
 //! text are these and no others.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod typecore;
+use crate::typecore;
 
 use std::collections::BTreeSet;
 use std::fs::{read_dir, read_to_string};

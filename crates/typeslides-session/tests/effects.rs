@@ -2,7 +2,7 @@
 //! source, the fast path builds the same deck the full path builds from the same files, the
 //! slide's effect rows are what the edit says, and undo and redo return through each step.
 
-mod common;
+use crate::common;
 
 use common::session;
 use typecore_author::edit::Patch;

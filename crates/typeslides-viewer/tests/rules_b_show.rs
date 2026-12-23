@@ -1,7 +1,7 @@
 //! Rules of the show's pen menu and of the presenter view's hiding (viewer.md 「보기」 펜 보조
 //! 기능, 발표자 보기), each driven through the window as a person drives it.
 
-mod support;
+use crate::support;
 
 use egui::{Event, Role, pos2};
 use egui_kittest::Harness;

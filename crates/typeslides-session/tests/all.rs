@@ -1,0 +1,31 @@
+//! The integration tests of the crate, linked as one binary: each test file is a module here.
+
+mod common;
+#[path = "common/signed.rs"]
+mod signed;
+
+mod agent_changes;
+mod background;
+mod baking;
+mod budget;
+mod completion;
+mod counting;
+mod differential;
+mod draft;
+mod edit_changes;
+mod effects;
+mod export;
+mod folder;
+mod follow;
+mod hidden;
+mod history;
+mod ink;
+mod outside;
+mod pptx;
+mod progress;
+mod put_off;
+mod recent_file;
+mod source_index;
+mod variants;
+mod watch;
+mod writing;

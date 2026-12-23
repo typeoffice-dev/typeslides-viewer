@@ -4,7 +4,7 @@
 //! path a full build equals; writes the folder refused are taken back
 //! ([`Session::refuse_writes`]).
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 

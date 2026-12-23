@@ -1,7 +1,7 @@
 //! A writing session puts off computing its corrected pictures and computes them apart; a
 //! viewing session computes them in its builds (`typeslides-session`'s `session/baking.rs`).
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::sync::Arc;

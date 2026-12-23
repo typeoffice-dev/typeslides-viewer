@@ -2,8 +2,7 @@
 //! 곳」): the model a presentation is built to and the PPTX it exports are the same in every UI
 //! language.
 
-#[path = "../../typeslides-canvas/tests/common/mod.rs"]
-mod common;
+use crate::common;
 
 use typecore_app::AppCore;
 use typecore_app::refusal::RefusalCore;

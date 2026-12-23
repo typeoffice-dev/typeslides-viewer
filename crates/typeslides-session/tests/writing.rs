@@ -7,7 +7,7 @@
 //! session built (a job that failed after it built is followed by the snapshot of that build,
 //! a job that only read by none) and the history, which a job may change without building.
 
-mod common;
+use crate::common;
 
 #[cfg(unix)]
 use std::fs::{self, Permissions};

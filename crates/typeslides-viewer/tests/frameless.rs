@@ -3,9 +3,8 @@
 //! comes out as state and events, and the questions the dialogs ask are prompts answered by a
 //! call.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

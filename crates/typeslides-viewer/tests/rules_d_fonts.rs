@@ -6,7 +6,7 @@
 //! drawn after an edit is the canvas's redraw set.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 

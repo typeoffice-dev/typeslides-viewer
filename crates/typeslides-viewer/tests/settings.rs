@@ -4,7 +4,7 @@
 //! read, holds an older schema or was saved by a newer app is read as the defaults with the
 //! reason shown and a newer app's file is never written.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

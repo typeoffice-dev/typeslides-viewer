@@ -4,9 +4,8 @@
 //! the design asset byte for byte.
 #![cfg(not(target_arch = "wasm32"))]
 
-mod typecore;
-#[path = "support/viewer_md.rs"]
-mod viewer_md;
+use crate::typecore;
+use crate::viewer_md;
 
 use std::time::Duration;
 

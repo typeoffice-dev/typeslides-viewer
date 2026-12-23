@@ -6,7 +6,7 @@
 //! playing is not opened again; the depth is bounded; every failure is told by a dialog and
 //! leaves the show as it stood.
 
-mod support;
+use crate::support;
 
 use std::io;
 use std::path::{Path, PathBuf};

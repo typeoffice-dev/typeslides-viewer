@@ -17,9 +17,8 @@
 //! in their order (viewer.md 「창 구성」 좁은 창). The title bar's 「열기」, its drag and its double
 //! click, the find field's popup and the 「더 보기」 menu are driven as a user drives them.
 
-#[path = "support/pseudo.rs"]
-mod pseudo;
-mod support;
+use crate::support;
+use typecore_look::fit as pseudo;
 
 use std::array;
 use std::path::Path;
@@ -202,7 +201,9 @@ fn stage(h: &Harness<'_, State>, language: Language, width: f32, full_field: f32
 /// stage first shows in `language`; the stages show in their order as the window narrows.
 fn stage_widths(language: Language) -> Vec<(Stage, f32)> {
     // Each test that measures the stages measures them in a folder of its own.
-    let test = current().name().unwrap_or("main").to_owned();
+    let thread = current();
+    let test = thread.name().and_then(|n| n.rsplit("::").next());
+    let test = test.unwrap_or("main");
     let dir = scratch(&format!("shell-stages-{language:?}-{test}"));
     let mut found: Vec<(Stage, f32)> = Vec::new();
     let mut width = WINDOW.0;

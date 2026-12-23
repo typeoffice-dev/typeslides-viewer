@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-mod common;
+use crate::common;
 
 use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};

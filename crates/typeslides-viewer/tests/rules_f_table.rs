@@ -4,8 +4,7 @@
 //! defined in the viewer's workspace or in the builder it builds against.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "support/viewer_md.rs"]
-mod viewer_md;
+use crate::viewer_md;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
