@@ -8,6 +8,8 @@ use crate::common;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::{self, Sender};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
@@ -213,6 +215,28 @@ fn enlarge(root: &Path, count: usize) {
         )
         .replace("    <Two />\n", &format!("    <Two />\n{slides}"));
     std::fs::write(file, source).unwrap();
+}
+
+/// Tells the name of the thread it is dropped on.
+struct DroppedOn(Sender<Option<String>>);
+
+impl Drop for DroppedOn {
+    fn drop(&mut self) {
+        let _ = self.0.send(thread::current().name().map(str::to_owned));
+    }
+}
+
+#[test]
+fn what_the_window_lets_go_is_dropped_on_the_session_s_thread() {
+    let root = deck_copy("background-let-go");
+    let (thread, _) = start(&root);
+    let (tell, told) = mpsc::channel();
+    thread.let_go(DroppedOn(tell));
+    let on = told.recv_timeout(PATIENCE).expect("it is dropped");
+    assert_eq!(on.as_deref(), Some("document-session"));
+    // Nothing is told of it, and the thread follows the folder as before.
+    retitle(&root, "Later");
+    next_built(&thread);
 }
 
 #[test]

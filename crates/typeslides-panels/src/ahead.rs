@@ -15,7 +15,8 @@ use std::mem;
 use std::sync::Arc;
 
 use egui::{Context, Event, Vec2};
-use typeslides_canvas::DrawSource;
+use typecore_canvas::ahead::Source;
+use typeslides_canvas::{DrawSource, DrawnSlide};
 
 use crate::SlidesShownOf;
 use crate::view::DeckView;
@@ -68,16 +69,16 @@ impl DeckView {
     /// them. A build that failed leaves the threads the deck before it, which the screens still
     /// show. Called after each build's drops ([`DeckView::rebuilt`]) that changed a slide or
     /// the faces, and when the threads have no deck yet. Where no thread runs (the web) the
-    /// cache keeps no source ([`typeslides_canvas::SlideCache::set_source`]).
-    pub fn share_build(&mut self, shown: Option<&Shown>) {
+    /// cache keeps no source ([`typeslides_canvas::SlideCache::set_source`]). Answers what the
+    /// threads drew from before, for a window that frees no build itself.
+    pub fn share_build(&mut self, shown: Option<&Shown>) -> Option<Source<DrawnSlide>> {
         let Some(shown) = shown else {
-            self.canvas.cache_mut().set_source(None);
-            return;
+            return self.canvas.cache_mut().set_source(None);
         };
         let (Some(built), Some(Ok(fonts))) = (shown.built(), shown.deck_fonts()) else {
-            return;
+            return None;
         };
         let source = DrawSource::new(Arc::clone(&built.deck), fonts.clone());
-        self.canvas.cache_mut().set_source(Some(source));
+        self.canvas.cache_mut().set_source(Some(source))
     }
 }
