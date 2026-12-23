@@ -163,6 +163,28 @@ async fn a_local_folder_changed_from_outside_rebuilds_the_slide_it_changed() {
 }
 
 #[wasm_bindgen_test]
+async fn a_file_written_aside_is_none_of_the_documents() {
+    let private = seeded("aside").await;
+    let folder = BrowserFolder::local(private.handle().clone(), &PRESENTATION_FOLDER);
+    let s = Session::open_browser(folder.clone(), None, None)
+        .await
+        .unwrap();
+    let settings = ".typeslides/batch.json";
+    assert_eq!(folder.read_aside(settings).await.unwrap(), None);
+    folder.write_aside(settings, b"{}").await.unwrap();
+    assert_eq!(
+        folder.read_aside(settings).await.unwrap(),
+        Some(b"{}".to_vec())
+    );
+    let seen = s.outside_poll().unwrap().read().await.unwrap();
+    assert!(seen.is_empty(), "{:?}", seen.keys().collect::<Vec<_>>());
+    let names = folder.names().await.unwrap();
+    for name in [".typeslides", "deck.tsx", "slides"] {
+        assert!(names.contains(name), "{name}: {names:?}");
+    }
+}
+
+#[wasm_bindgen_test]
 async fn a_private_folder_is_written_by_its_tab_alone() {
     let folder = seeded("private").await;
     let s = Session::open_browser(folder, None, None).await.unwrap();
