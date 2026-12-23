@@ -20,12 +20,13 @@ use std::ops::Range;
 
 use crate::tokens::slides::LIST_HEADER_GAP;
 use crate::tokens::window::SLIDE_LIST_WIDTH;
-use egui::{CursorIcon, Modifiers, Response, TextureId, Ui, vec2};
+use egui::{CursorIcon, Modifiers, Rect, Response, TextureId, Ui, vec2};
 use typecore_canvas::Ahead;
 use typecore_canvas::CanvasError;
 use typecore_canvas::Need;
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::Look;
+use typecore_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET};
 use typecore_look::tokens::list::SECTION_INSET;
 use typecore_look::widgets::{
     ContextItem, ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
@@ -293,6 +294,10 @@ impl<R> From<MenuRow<R>> for ContextItem<R> {
 /// lines between their groups and submenus.
 pub type SlideMenu<'a, R> = &'a dyn Fn(&BTreeSet<usize>) -> Vec<ContextItem<R>>;
 
+/// What an app draws over a slide's preview: called for each preview on the screen with the
+/// slide's position and the part of the preview under the badges at its upper right corner.
+pub type OverPreview<'a> = &'a dyn Fn(&Ui, usize, Rect);
+
 /// What a secondary press on a slide of a list asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TileMenu<R> {
@@ -375,6 +380,8 @@ pub struct SlideListOptions<'a, R> {
     pub across: bool,
     /// The rows of the slide menu.
     pub menu: SlideMenu<'a, R>,
+    /// What the app draws over the previews.
+    pub over: Option<OverPreview<'a>>,
     /// Editing: none for an app that only views (the viewer app), which drags nothing.
     pub editing: Option<ListEditing<'a, R>>,
     /// For a list slides are chosen from, beside the presentation shown: the title of the slide at
@@ -545,6 +552,10 @@ pub fn slide_list<R: Copy>(
             )
             .draggable(editing.is_some());
         let response = ui.add(tile);
+        if let Some(over) = options.over {
+            let picture = SlideTile::picture_in(response.rect, size, place);
+            over(ui, index, under_badges(picture, hits > 0 || just_changed));
+        }
         if response.drag_started() {
             drag_started = Some(index);
         }
@@ -588,6 +599,15 @@ pub fn slide_list<R: Copy>(
         }
     }
     answers
+}
+
+/// The part of the preview `picture` under the badges at its upper right corner; all of it when
+/// it has no badge.
+fn under_badges(picture: Rect, badges: bool) -> Rect {
+    match badges {
+        true => picture.with_min_y(picture.top() + BADGE_INSET + BADGE_HEIGHT),
+        false => picture,
+    }
 }
 
 /// What the slide list's frame left for its editing parts to answer.

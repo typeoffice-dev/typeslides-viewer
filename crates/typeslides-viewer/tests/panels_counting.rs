@@ -10,6 +10,7 @@
 //!
 //! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -18,7 +19,7 @@ use std::sync::Arc;
 use crate::support::motion::record;
 use crate::support::scratch;
 use egui::accesskit::Role;
-use egui::{Context, Event, RawInput, Rect, Vec2, pos2, vec2};
+use egui::{Context, Event, RawInput, Rect, Ui, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use typeslides_session::SlidesSession;
@@ -51,7 +52,7 @@ use typeslides_panels::show::{
     ShowStart, ShowState, View, WindowScreen,
 };
 use typeslides_panels::{
-    DeckComments, DeckView, STILL_AFTER, ShownZone, SlideListOptions, slide_list,
+    DeckComments, DeckView, STILL_AFTER, ShownZone, SlideListOptions, THUMBNAIL_WIDTH, slide_list,
 };
 use typeslides_playback::{CaptionTrack, MediaSource, Position};
 use typeslides_registry::kinds::SLIDE;
@@ -944,6 +945,8 @@ struct ListWindow {
     view: DeckView,
     look: Look,
     l10n: Localizer,
+    /// The previews the app was asked to draw over in the last frame, and where each stands.
+    over: RefCell<Vec<(usize, Rect)>>,
 }
 
 /// The size of [`list_window`]'s window: the slide list's width and a window's height.
@@ -967,6 +970,7 @@ fn list_window(n: usize, language: Language) -> Harness<'static, ListWindow> {
         view,
         look: Look::new(),
         l10n: Localizer::new(language, &resources()),
+        over: RefCell::default(),
     };
     Harness::builder()
         .with_step_dt(0.05)
@@ -975,9 +979,14 @@ fn list_window(n: usize, language: Language) -> Harness<'static, ListWindow> {
         .build_ui_state(
             |ui, w: &mut ListWindow| {
                 let menu = |_: &BTreeSet<usize>| Vec::new();
+                w.over.borrow_mut().clear();
+                let over = |_: &Ui, slide: usize, preview: Rect| {
+                    w.over.borrow_mut().push((slide, preview));
+                };
                 let options = SlideListOptions::<()> {
                     across: false,
                     menu: &menu,
+                    over: Some(&over),
                     editing: None,
                     titles: None,
                     dots: None,
@@ -1008,6 +1017,23 @@ fn previews(h: &Harness<'static, ListWindow>) -> (usize, usize) {
         .filter(|l| l.contains(pending.as_str()))
         .count();
     (tiles.len(), waiting)
+}
+
+/// What an app draws over the previews is asked for once a preview on the screen, where that
+/// preview stands.
+#[test]
+fn an_app_draws_over_each_preview_on_the_screen() {
+    let mut h = list_window(20, Language::Korean);
+    h.step();
+    let (shown, _) = previews(&h);
+    let over = h.state().over.borrow().clone();
+    let slides: Vec<usize> = over.iter().map(|(slide, _)| *slide).collect();
+    assert_eq!(slides, (0..shown).collect::<Vec<_>>());
+    for pair in over.windows(2) {
+        let (above, below) = (pair[0].1, pair[1].1);
+        assert!((above.width() - THUMBNAIL_WIDTH).abs() < 0.5, "{above}");
+        assert!(above.bottom() < below.top(), "{above} {below}");
+    }
 }
 
 /// Without drawing threads, as on the web, a preview is drawn in a frame only once nothing has

@@ -73,7 +73,7 @@ pub use find::{
 pub use fonts::FONT_TEXTS;
 pub use l10n::{RESOURCES, keys};
 pub use list::{
-    Dragging, LIST_GAP, ListEditing, ListMotion, ListState, MenuRow, SectionRename,
+    Dragging, LIST_GAP, ListEditing, ListMotion, ListState, MenuRow, OverPreview, SectionRename,
     SlideListAnswer, SlideListOptions, SlideMenu, SlidePlace, SlideTitles, SorterState,
     THUMBNAIL_WIDTH, TileMenu, TileParts, list_leading, list_sections, shown_in_show, slide_list,
     targets_of, tile_menu, tile_parts, toggle_fold,

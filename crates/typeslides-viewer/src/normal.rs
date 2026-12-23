@@ -638,6 +638,7 @@ impl Viewer {
         let options = SlideListOptions {
             across,
             menu: &menu,
+            over: None,
             editing: None,
             titles: None,
             dots: None,
