@@ -1,0 +1,379 @@
+//! A build of the session's files with one module replaced, for reading only
+//! ([`Session::preview_row`]): a batch row previewed with the row's values in the variables
+//! module. It equals a full build of the same files, builds the slides that read the module
+//! alone, does nothing for an edit of the session until it is shown again, and leaves the
+//! session's files, history and build as they stand.
+
+use std::sync::Arc;
+
+use typecore_doc::{Built, DocError, Files, Work};
+use typecore_registry::part::PartChanges;
+use typecore_registry::steps::block_on;
+use typecore_session::{PreviewBuild, Session, SourcePatch};
+use typeslides_doc::{Axis, CONFIG, DeckModel, ENTRY, VariantSelection, build_variant};
+use typeslides_registry::kinds::SLIDE;
+use typeslides_session::SlidesSession;
+
+use crate::common::{self, Rng, corrected_deck, deck_files, deck_of, next_step};
+
+/// The module a row's values are written in.
+const ROW: &str = "row.ts";
+
+/// The stack an app gives the worker that builds a deck, in bytes.
+const WORKER_STACK: usize = 8 * 1024 * 1024;
+
+fn row(client: &str) -> Vec<u8> {
+    format!("export const client = \"{client}\";\n").into_bytes()
+}
+
+/// A deck of `n` slides, a container laying out the note of each, the slides `reading` titled
+/// by the module [`ROW`].
+fn deck(n: usize, reading: &[usize]) -> Files {
+    let mut files = deck_of(n);
+    files.insert(ROW.into(), row("Document"));
+    for i in 0..n {
+        let file = format!("slides/s{i}.tsx");
+        let mut source = String::from_utf8(files[&file].clone())
+            .unwrap()
+            .replace("import { P,", "import { Box, P,")
+            .replace(
+                "<TextBox key=\"note\" frame={{ x: \"2cm\", y: \"5cm\", width: \"20cm\", height: \"4cm\" }}>",
+                "<Box display=\"flex\" padding=\"1cm\"><TextBox key=\"note\" flexGrow={1}>",
+            )
+            .replace("</TextBox>", "</TextBox></Box>");
+        assert!(source.contains("import { Box,") && source.contains("flexGrow={1}"));
+        if reading.contains(&i) {
+            source = format!("import {{ client }} from \"../row\";\n{source}")
+                .replace(&format!("Slide {i}</Title>"), "{client}</Title>");
+            assert!(source.contains("{client}"));
+        }
+        files.insert(file, source.into_bytes());
+    }
+    files
+}
+
+fn plain() -> VariantSelection {
+    VariantSelection::default()
+}
+
+/// The full build of the files `s` holds with `text` in the module at `path`, in `variant`.
+fn full(s: &Session, path: &str, text: &[u8], variant: &VariantSelection) -> Built {
+    let mut files = s.files().to_files().expect("the files read");
+    files.insert(path.into(), text.to_vec());
+    build_variant(&files, ENTRY, None, variant).expect("the files build")
+}
+
+fn preview(s: &Session, path: &str, text: &[u8]) -> PreviewBuild {
+    s.preview_row(path, text.to_vec(), plain())
+        .unwrap_or_else(|e| panic!("the preview builds: {e}"))
+}
+
+fn assert_full(p: &PreviewBuild, s: &Session, text: &[u8], what: &str) {
+    let expected = full(s, p.path(), text, p.session().variant());
+    assert!(
+        p.session().built() == Some(&expected),
+        "{what}: the preview is the full build"
+    );
+}
+
+fn describe(e: &DocError) -> String {
+    e.to_string()
+}
+
+/// The patch retitling the slide `slides/s<i>.tsx`, which reads no module of its own.
+fn retitle(s: &Session, i: usize, title: &str) -> SourcePatch {
+    let file = format!("slides/s{i}.tsx");
+    let source = String::from_utf8(s.files().read(&file).unwrap().to_vec()).unwrap();
+    let from = source.find("<Title>").unwrap() + "<Title>".len();
+    let to = source.find("</Title>").unwrap();
+    SourcePatch {
+        file,
+        range: from..to,
+        text: title.to_owned(),
+    }
+}
+
+fn slides(changes: &PartChanges) -> Vec<&str> {
+    assert!(!changes.all, "the slides alone");
+    changes.keys(SLIDE).collect()
+}
+
+/// What a build did of the slides: built, laid out, hashed.
+fn slide_work(before: &Work, after: &Work) -> (u64, u64, u64) {
+    (
+        after.parts.parts_built - before.parts.parts_built,
+        after.parts.parts_laid_out - before.parts.parts_laid_out,
+        after.parts.parts_hashed - before.parts.parts_hashed,
+    )
+}
+
+#[test]
+fn a_row_builds_the_slides_that_read_it_and_the_next_row_does_the_same() {
+    for n in [20, 80] {
+        let s = Session::from_files(deck(n, &[3, 17]), ENTRY, None);
+        let mut p = preview(&s, ROW, &row("Hanbit"));
+        assert_full(&p, &s, &row("Hanbit"), "the first row");
+        let first = p.work();
+        assert_eq!(
+            slide_work(&Work::default(), &first),
+            (2, 2, 2),
+            "{n} slides"
+        );
+        assert_eq!(first.transforms, 1, "{n} slides: the module replaced alone");
+        let shown = p.snapshot(describe);
+        assert_eq!(slides(&shown.drawn_changes), ["s17", "s3"]);
+        assert!(shown.viewing && shown.problem.is_none());
+
+        p.show(&s, row("Mirae")).expect("builds");
+        assert_full(&p, &s, &row("Mirae"), "the next row");
+        let next = p.work();
+        assert_eq!(slide_work(&first, &next), (2, 2, 2), "{n} slides");
+        assert_eq!(next.evaluations, first.evaluations + 1);
+        assert_eq!(
+            next.full_evaluations, first.full_evaluations,
+            "{n} slides: the engine is kept"
+        );
+        assert_eq!(slides(&p.snapshot(describe).drawn_changes), ["s17", "s3"]);
+
+        // The same row again builds nothing.
+        p.show(&s, row("Mirae")).expect("builds");
+        assert_eq!(p.work(), next);
+        assert!(slides(&p.snapshot(describe).drawn_changes).is_empty());
+    }
+}
+
+#[test]
+fn a_live_edit_with_a_preview_open_does_no_preview_work() {
+    let files = deck(40, &[3, 17]);
+    let mut s = Session::from_files(files.clone(), ENTRY, None);
+    let mut alone = Session::from_files(files, ENTRY, None);
+    let mut p = preview(&s, ROW, &row("Hanbit"));
+    let shown = p.work();
+    for title in ["One", "Two", "Three"] {
+        let edit = retitle(&s, 8, title);
+        s.edit(std::slice::from_ref(&edit)).unwrap();
+        alone.edit(&[edit]).unwrap();
+        assert_eq!(p.work(), shown, "an edit builds nothing of the preview");
+        assert!(p.is_stale(&s));
+        assert_eq!(s.work(), alone.work(), "nor anything more of the session");
+    }
+    assert!(s.built() == alone.built());
+    // Shown again: one build takes the edited slide, the row's values kept.
+    p.show(&s, row("Hanbit")).expect("builds");
+    assert!(!p.is_stale(&s));
+    assert_full(&p, &s, &row("Hanbit"), "after the edits");
+    let after = p.work();
+    assert_eq!(slide_work(&shown, &after), (1, 1, 1));
+    assert_eq!(after.evaluations, shown.evaluations + 1);
+    assert_eq!(
+        slides(&p.snapshot(describe).drawn_changes),
+        ["s17", "s3", "s8"]
+    );
+}
+
+#[test]
+fn the_session_previewed_is_left_as_it_stands() {
+    let files = deck(6, &[1]);
+    let mut s = Session::from_files(files.clone(), ENTRY, None);
+    s.edit(&[retitle(&s, 4, "Edited")]).unwrap();
+    s.take_changes();
+    s.take_drawn_changes();
+    let live = s.built().expect("builds").clone();
+    let (work, mark, depth, builds) = (
+        s.work(),
+        s.files_mark(),
+        s.history().depth(),
+        s.build_number(),
+    );
+    let mut p = preview(&s, ROW, &row("Hanbit"));
+    p.show(&s, row("Mirae")).expect("builds");
+    drop(p);
+    assert!(s.built() == Some(&live));
+    assert_eq!(s.work(), work);
+    assert_eq!(s.files_mark(), mark);
+    assert_eq!((s.history().depth(), s.build_number()), (depth, builds));
+    assert!(slides(&s.take_drawn_changes()).is_empty() && slides(&s.take_changes()).is_empty());
+    assert_eq!(s.files().read(ROW).unwrap().to_vec(), files[ROW]);
+    // The next edit is still one slide's.
+    s.edit(&[retitle(&s, 4, "Again")]).unwrap();
+    assert_eq!(slide_work(&work, &s.work()), (1, 1, 1));
+}
+
+/// Through every change of the session, those of the module replaced among them, the preview
+/// shown again is the full build of the session's files with its own text in that module.
+#[test]
+fn the_preview_equals_the_full_build_through_every_change_of_the_session() {
+    const TWO: &str = "slides/two.tsx";
+    let own = |title: &str| {
+        String::from_utf8(deck_files()[TWO].clone())
+            .unwrap()
+            .replace("지역별 현황", title)
+            .into_bytes()
+    };
+    for seed in [5, 29] {
+        let mut s = common::session();
+        let mut rng = Rng::new(seed);
+        let mut p = preview(&s, TWO, &own("Row 0"));
+        for i in 1..=30 {
+            let step = next_step(&s.files().to_files().unwrap(), &mut rng, true);
+            step.run(&mut s);
+            // Every third change waits for the one after it.
+            if i % 3 == 0 {
+                continue;
+            }
+            let text = own(&format!("Row {}", i / 4));
+            p.show(&s, text.clone())
+                .unwrap_or_else(|e| panic!("seed {seed} step {i} {step:?}: {e}"));
+            assert_full(&p, &s, &text, &format!("seed {seed} step {i} {step:?}"));
+            // What the two share is the session's as it was: its own build is the full one too.
+            let files = s.files().to_files().expect("the files read");
+            let own = build_variant(&files, ENTRY, None, s.variant()).expect("the files build");
+            assert!(
+                s.built() == Some(&own),
+                "seed {seed} step {i} {step:?}: the session's build"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_preview_builds_in_the_variant_asked_for() {
+    let mut files = deck(6, &[1]);
+    files.insert(
+        CONFIG.into(),
+        br#"{ "variants": { "size": [
+          { "id": "a4", "label": "A4", "width": "21cm", "height": "29.7cm" } ] } }"#
+            .to_vec(),
+    );
+    let s = Session::from_files(files, ENTRY, None);
+    let mut a4 = plain();
+    a4.set(Axis::Size, Some("a4".into()));
+    let mut p = s
+        .preview_row(ROW, row("Hanbit"), a4.clone())
+        .unwrap_or_else(|e| panic!("builds: {e}"));
+    assert_eq!(p.session().variant(), &a4);
+    assert!(s.variant().is_default(), "the session's stays");
+    assert_full(&p, &s, &row("Hanbit"), "A4");
+    p.show(&s, row("Mirae")).expect("builds");
+    assert_full(&p, &s, &row("Mirae"), "A4, the next row");
+}
+
+#[test]
+fn a_text_that_does_not_build_keeps_the_build_before() {
+    let s = Session::from_files(deck(6, &[1]), ENTRY, None);
+    assert!(
+        s.preview_row(ROW, b"export const other = 1;\n".to_vec(), plain())
+            .is_err()
+    );
+    let mut p = preview(&s, ROW, &row("Hanbit"));
+    assert!(p.show(&s, b"export const other = 1;\n".to_vec()).is_err());
+    let failed = p.snapshot(describe);
+    assert!(failed.problem.is_some() && failed.sites.is_some());
+    assert_full(&p, &s, &row("Hanbit"), "the row before");
+    p.show(&s, row("Mirae")).expect("builds again");
+    assert_full(&p, &s, &row("Mirae"), "the next row");
+}
+
+/// A preview is made in steps between a window's frames, and holds what the session has not
+/// built yet.
+#[test]
+fn a_preview_built_in_steps_holds_the_change_the_session_put_off() {
+    let mut s = Session::from_files(deck(6, &[1]), ENTRY, None);
+    s.put_off_builds(true);
+    s.edit(&[retitle(&s, 4, "Put off")]).unwrap();
+    assert!(s.build_waits());
+    let p = block_on(s.preview_row_unbuilt(ROW, row("Hanbit"), plain()).built())
+        .unwrap_or_else(|e| panic!("builds: {e}"));
+    assert_full(&p, &s, &row("Hanbit"), "the change put off is in it");
+    assert!(s.build_waits(), "the session's build still waits");
+}
+
+/// Runs `build` on a thread of its own with an app worker's stack.
+fn apart<T: Send + 'static>(build: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new()
+        .stack_size(WORKER_STACK)
+        .spawn(build)
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+/// Each row of a preview is built on a thread of its own, the engine and the memo kept from the
+/// one before.
+#[test]
+fn each_row_of_a_preview_builds_on_a_thread_of_its_own() {
+    let mut s = Session::from_files(deck(6, &[1]), ENTRY, None);
+    let unbuilt = s.preview_row_unbuilt(ROW, row("Hanbit"), plain());
+    let mut p = apart(move || block_on(unbuilt.built()).unwrap_or_else(|e| panic!("builds: {e}")));
+    assert_full(&p, &s, &row("Hanbit"), "the first row, built apart");
+    let first = p.work();
+    for (i, client) in ["Mirae", "Donghae", "Seohae"].iter().enumerate() {
+        s.edit(&[retitle(&s, 4, &format!("Edited {i}"))]).unwrap();
+        p.set(&s, row(client));
+        p = apart(move || {
+            block_on(p.build()).unwrap_or_else(|e| panic!("builds: {e}"));
+            p
+        });
+        assert_full(&p, &s, &row(client), "another row, built apart");
+    }
+    assert_eq!(
+        p.work().full_evaluations,
+        first.full_evaluations,
+        "the engine is kept from thread to thread"
+    );
+}
+
+/// Previews opened and closed, and rows shown one after another, leave held what one holds.
+#[test]
+fn k_previews_and_k_rows_leave_nothing_held() {
+    let s = Session::from_files(deck(12, &[1]), ENTRY, None);
+    let live = s.built().expect("builds");
+    let held = || {
+        let deck = &DeckModel::of(live).deck;
+        (
+            Arc::strong_count(&live.model),
+            Arc::strong_count(deck),
+            Arc::strong_count(&deck.slides[5]),
+            Arc::strong_count(&live.sites),
+        )
+    };
+    let before = held();
+    let mut open = Vec::new();
+    for k in 0..5 {
+        let mut p = preview(&s, ROW, &row(&format!("Row {k}")));
+        let first = Arc::downgrade(&p.session().built().unwrap().model);
+        open.push(held());
+        for next in 0..4 {
+            p.show(&s, row(&format!("Row {k}.{next}"))).expect("builds");
+        }
+        assert!(first.upgrade().is_none(), "the first row's build is let go");
+        assert!(held().2 <= open[0].2, "the rows share a slide they leave");
+    }
+    assert!(open.iter().all(|o| *o == open[0]), "{open:?}");
+    assert_eq!(held(), before);
+}
+
+/// A corrected picture the session puts off is its provisional one in the preview too, with
+/// nothing computed for it; once the session has computed it, the next row shows it.
+#[test]
+fn a_preview_computes_no_picture_the_session_puts_off() {
+    let mut files = corrected_deck("20%", None);
+    files.insert(ROW.into(), row("Document"));
+    let two = String::from_utf8(files["slides/two.tsx"].clone())
+        .unwrap()
+        .replace("지역별 현황", "{client}");
+    files.insert(
+        "slides/two.tsx".into(),
+        format!("import {{ client }} from \"../row\";\n{two}").into_bytes(),
+    );
+    let mut s = Session::from_files(files, ENTRY, None);
+    assert_eq!(s.work().pictures_previewed, 1);
+    let mut p = preview(&s, ROW, &row("Hanbit"));
+    let work = p.work();
+    assert_eq!((work.pictures_corrected, work.pictures_previewed), (0, 0));
+    assert!(p.session().bakes_idle(), "and nothing started");
+    assert!(common::landed(&mut s), "the session computes it");
+    p.show(&s, row("Mirae")).expect("builds");
+    assert_eq!(p.work().pictures_corrected, 0);
+    assert_full(&p, &s, &row("Mirae"), "with the picture computed");
+}
