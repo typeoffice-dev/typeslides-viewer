@@ -20,7 +20,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use egui::{CursorIcon, Key, Modifiers, Pos2, Rect, Ui, pos2, vec2};
+use egui::{CursorIcon, InputState, Key, Modifiers, Pos2, Rect, Ui, pos2, vec2};
 use typecore_canvas::Need;
 use typecore_l10n::Args;
 use typecore_look::tokens::list::{
@@ -80,33 +80,28 @@ pub enum SorterKey {
     Open,
 }
 
-/// The key of this frame the sorter reads, while no field holds the keyboard: → and ← step one
-/// slide, ↓ and ↑ a row of the grid as it last stood, Return opens the slide shown.
+/// The key of this frame the sorter reads ([`sorter_step`]), while no field holds the keyboard.
 #[must_use]
 pub fn sorter_key(ui: &Ui, view: &DeckView) -> Option<SorterKey> {
-    if ui.ctx().memory(|m| m.focused().is_some()) {
-        return None;
-    }
+    let field = ui.ctx().memory(|m| m.focused().is_some());
+    (!field).then(|| ui.input(|i| sorter_step(i, view)))?
+}
+
+/// What the keys of `input` ask of the sorter: → and ← step one slide, ↓ and ↑ a row of the grid
+/// as it last stood, Return opens the slide shown.
+#[must_use]
+pub fn sorter_step(input: &InputState, view: &DeckView) -> Option<SorterKey> {
     let columns = view.sorter.columns.max(1);
     let slide = view.slide;
-    let (right, left, down, up, open) = ui.input(|i| {
-        (
-            i.key_pressed(Key::ArrowRight),
-            i.key_pressed(Key::ArrowLeft),
-            i.key_pressed(Key::ArrowDown),
-            i.key_pressed(Key::ArrowUp),
-            i.key_pressed(Key::Enter),
-        )
-    });
-    if right {
+    if input.key_pressed(Key::ArrowRight) {
         Some(SorterKey::Go(slide + 1))
-    } else if left {
+    } else if input.key_pressed(Key::ArrowLeft) {
         Some(SorterKey::Go(slide.saturating_sub(1)))
-    } else if down {
+    } else if input.key_pressed(Key::ArrowDown) {
         Some(SorterKey::Go(slide + columns))
-    } else if up && slide >= columns {
+    } else if input.key_pressed(Key::ArrowUp) && slide >= columns {
         Some(SorterKey::Go(slide - columns))
-    } else if open {
+    } else if input.key_pressed(Key::Enter) {
         Some(SorterKey::Open)
     } else {
         None
