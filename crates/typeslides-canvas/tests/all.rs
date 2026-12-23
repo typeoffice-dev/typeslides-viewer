@@ -20,6 +20,7 @@ mod drawn;
 mod hits;
 mod host_pixels;
 mod installed_memo;
+mod keys_apart;
 mod layout;
 mod layouts;
 mod master_page;
