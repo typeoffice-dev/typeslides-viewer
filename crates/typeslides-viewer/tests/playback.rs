@@ -824,6 +824,9 @@ fn a_step_rasterises_as_much_after_many_steps_as_after_the_first() {
         Some((1, MANY)),
         "every shape faded in"
     );
+    // On the last step the change into the next slide is drawn ahead on a thread, and what of it has
+    // landed in these frames is counted with the step's own: that step is left out.
+    per_step.pop();
     // One step, the first fold, draws the layer below again to keep its pixels for the folds.
     let heavy: Vec<usize> = per_step
         .iter()
