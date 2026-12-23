@@ -6,12 +6,13 @@
 //! slide and outlines the element it points at for a moment.
 //!
 //! What one edit does through the pane: the build that carries it reads again only the threads of
-//! the slides it changed (`CommentsPane::rebuilt` through [`DeckView::rebuilt`]); the other
-//! slides' threads are kept and renumbered.
+//! the slides it changed (`CommentsPane::rebuilt` through [`DeckView::rebuilt`]), each found in
+//! the slide key index the builds share; the other slides' threads are left as they stand.
 //!
 //! Bound: one thread for each comment of the build shown, read again when a build changes the
 //! slides holding them; the outline is one box, released when its time passes.
 
+use std::any::Any;
 use std::sync::Arc;
 
 use egui::{Context, Rect as Rect2, Theme, Ui};
@@ -24,7 +25,7 @@ use typecore_look::tokens::window::COMMENTS_WIDTH;
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typecore_render::units::EMU_PER_PX;
 use typeslides_canvas::DrawnSlide;
-use typeslides_doc::body_text;
+use typeslides_doc::{SlideKeys, body_text};
 use typeslides_model::deck::{Deck, Slide};
 use typeslides_model::schema::{p, p188};
 
@@ -43,13 +44,6 @@ use typecore_registry::part::PartChanges;
 use typecore_registry::part::PartKind;
 use typeslides_registry::kinds::SLIDE;
 
-/// The deck's comment threads, slide by slide, each slide's modern comments before its legacy
-/// ones, each in the order the slide holds them; the times of the modern ones in `zone`.
-#[must_use]
-pub fn threads(deck: &Deck, zone: &TimeZone) -> Vec<Thread> {
-    comments::threads(&DeckComments { deck, zone })
-}
-
 /// The time zone the comments pane shows a modern comment's time in: the system's unless set
 /// ([`DeckView::set_time_zone`]).
 #[derive(Clone, Debug)]
@@ -61,16 +55,42 @@ impl Default for ShownZone {
     }
 }
 
-/// A deck as the shared pane reads its comment threads: its slides, by their keys, the times of
-/// their modern comments shown in `zone`.
+/// A deck as the shared pane reads its comment threads: its slides, by their keys, each slide's
+/// modern comments before its legacy ones, the times of the modern ones shown in `zone`.
 pub struct DeckComments<'d> {
     pub deck: &'d Deck,
+    /// The key index of the deck's slides, shared by the builds that keep every slide where it
+    /// stands ([`SlidesShownOf::slide_keys`]).
+    pub keys: &'d Arc<SlideKeys>,
     pub zone: &'d TimeZone,
+}
+
+impl<'d> DeckComments<'d> {
+    /// The comments of the deck `shown`, their times in `zone`; `None` while none was built.
+    #[must_use]
+    pub fn of(shown: &'d Shown, zone: &'d ShownZone) -> Option<Self> {
+        Some(DeckComments {
+            deck: &shown.built()?.deck,
+            keys: shown.slide_keys(),
+            zone: &zone.0,
+        })
+    }
 }
 
 impl CommentSource for DeckComments<'_> {
     fn kind(&self) -> PartKind {
         SLIDE
+    }
+
+    fn pages(&self) -> Option<Arc<dyn Any + Send + Sync>> {
+        match self.keys.has_shared_keys() {
+            true => None,
+            false => Some(Arc::clone(self.keys) as Arc<dyn Any + Send + Sync>),
+        }
+    }
+
+    fn page_of(&self, key: &str) -> Option<usize> {
+        self.keys.index(key)
     }
 
     fn keys(&self) -> Vec<&str> {
@@ -473,11 +493,7 @@ impl DeckView {
     /// Shows the times of the modern comments of `shown` in `zone`: every thread is read again.
     pub fn set_time_zone(&mut self, shown: &Shown, zone: TimeZone) {
         self.time_zone = ShownZone(zone);
-        let deck = shown.built().map(|b| b.deck.as_ref());
-        let source = deck.map(|deck| DeckComments {
-            deck,
-            zone: &self.time_zone.0,
-        });
+        let source = DeckComments::of(shown, &self.time_zone);
         self.comments.rebuilt(
             source.as_ref().map(|c| c as &dyn CommentSource),
             &PartChanges::everything(),

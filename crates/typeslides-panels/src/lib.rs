@@ -56,7 +56,7 @@ pub use animations::{
 pub use build_errors::{SlidePlaces, build_errors};
 pub use comments::{
     DeckComments, PlacedMarker, ShownZone, comment_markers, comments_body, comments_pane,
-    element_found, element_key, has_comments, threads,
+    element_found, element_key, has_comments,
 };
 pub use find::{
     Find, FindPage, Hit, HitPlace, SearchFailure, TemplateFind, find_results, template_part,

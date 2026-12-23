@@ -114,10 +114,7 @@ impl DeckView {
                 self.slide = i;
             }
         }
-        let comments = deck.map(|deck| DeckComments {
-            deck,
-            zone: &self.time_zone.0,
-        });
+        let comments = DeckComments::of(shown, &self.time_zone);
         self.comments
             .rebuilt(comments.as_ref().map(|c| c as &dyn CommentSource), changes);
         // A build that drew no slide again may still have changed a master's or a layout's own
