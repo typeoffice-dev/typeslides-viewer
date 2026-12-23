@@ -10,6 +10,9 @@ use std::path::Path;
 
 use crate::common;
 
+#[path = "layout_select/mod.rs"]
+mod layout_select;
+
 use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
