@@ -2,6 +2,7 @@
 // Chrome: wasm-bindgen-test-runner serves the test page (NO_HEADLESS=1), and Chrome, driven by
 // playwright-core, opens it and reads the result the page prints.
 // Usage: node run.mjs <test.wasm> [--filter <test name part>] [--chrome <path>]
+//        [--chrome-arg=<switch>]...
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -24,6 +25,9 @@ const filter = filterAt >= 0 ? [args[filterAt + 1]] : [];
 const chromeAt = args.indexOf("--chrome");
 const chrome =
   chromeAt >= 0 ? args[chromeAt + 1] : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// The switches Chrome is started with besides the driver's own, one an option.
+const ARG = "--chrome-arg=";
+const switches = args.filter((arg) => arg.startsWith(ARG)).map((arg) => arg.slice(ARG.length));
 const runner = process.env.WASM_BINDGEN_TEST_RUNNER ?? "wasm-bindgen-test-runner";
 // How long the page may take to report every test.
 const PATIENCE_MS = Number(process.env.BROWSER_TEST_PATIENCE_MS ?? 1_800_000);
@@ -71,7 +75,7 @@ try {
     server.stderr.on("data", read);
     server.on("exit", (status) => reject(new Error(`the runner ended (${status}):\n${seen}`)));
   });
-  browser = await chromium.launch({ executablePath: chrome, headless: true });
+  browser = await chromium.launch({ executablePath: chrome, headless: true, args: switches });
   const page = await browser.newPage();
   await page.route(`**${ENV_PATH}`, (route) =>
     route.fulfill({ contentType: "text/javascript", body: envScript }),
