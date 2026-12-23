@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*"]
+# A development build may patch the sibling repositories to checkouts linked under `.cargo/`.
+exclude = [".cargo"]
 
 [workspace.package]
 version = "0.1.0-preview.24"
