@@ -5,8 +5,14 @@
 //! and its fix), while one edit and one query read the same at 20 slides and at 200, and edits
 //! made again and again keep what the index holds flat. A document variant other than the
 //! default is refused.
+//!
+//! An element is looked up by its path through the same index, with no chip asked (what typing
+//! does): after any such edit the node found is the one the tree holds, and an edit and a
+//! lookup on its slide cost the index the same at 20 slides and at 2000.
 
 use crate::common;
+
+use std::ptr;
 
 use common::deck_files;
 use typecore_doc::Files;
@@ -303,12 +309,7 @@ fn one_edit(count: usize) -> (SourceIndexWork, String) {
     let fill = s.value_source(&badge, &["fill".into()]).unwrap();
     let words = s.value_source(&tile, &text).unwrap();
     let after = s.source_index_work();
-    let work = SourceIndexWork {
-        modules_read: after.modules_read - before.modules_read,
-        calls_resolved: after.calls_resolved - before.calls_resolved,
-        pieces_made: after.pieces_made - before.pieces_made,
-        nodes_walked: after.nodes_walked - before.nodes_walked,
-    };
+    let work = work_between(before, after);
     let tree = &s.evaluated().unwrap().root;
     assert_eq!(
         Some(&fill),
@@ -365,6 +366,162 @@ fn a_document_variant_other_than_the_default_is_refused() {
     agrees(&mut s, "back in the default variant");
 }
 
+/// Looks up every element of the tree the session holds, the last first, and checks that each
+/// is the node the tree holds there, and that a path of `before` it no longer has names no
+/// node; answers its paths. No chip is asked, so the index counts nothing over the slides.
+fn finds(s: &mut Session, before: &[String], what: &str) -> Vec<String> {
+    let tree = s
+        .evaluated()
+        .unwrap_or_else(|| panic!("{what}: no tree stands"))
+        .root
+        .clone();
+    let mut all = Vec::new();
+    nodes(&tree, &mut all);
+    let paths: Vec<String> = all.iter().map(|n| n.path.to_string()).collect();
+    for (node, path) in all.iter().zip(&paths).rev() {
+        let found = s
+            .evaluated_node(path)
+            .unwrap_or_else(|| panic!("{what}: {path} names no node"));
+        // The root is answered as a copy, every other node as the one the tree holds.
+        let same = match path == &paths[0] {
+            true => *found == **node,
+            false => ptr::eq(found.as_ptr(), *node),
+        };
+        assert!(same, "{what}: {path} is not the node the tree holds");
+    }
+    for gone in before.iter().filter(|p| !paths.contains(p)) {
+        assert!(s.evaluated_node(gone).is_none(), "{what}: {gone} is gone");
+    }
+    paths
+}
+
+#[test]
+fn a_node_is_found_where_the_tree_holds_it_after_every_kind_of_edit() {
+    let mut s = Session::from_files(deck(6), ENTRY, None);
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    // Filled before the edits, so each lookup after them reaches pieces an update left.
+    let mut paths = finds(&mut s, &[], "fresh");
+    let write = |file: &'static str, from: &'static str, to: &'static str| -> Box<Step> {
+        Box::new(move |s: &mut Session| {
+            let p = replace(s, file, from, to);
+            s.edit(&[p]).unwrap();
+        })
+    };
+    let steps: Vec<(&str, Box<Step>)> = vec![
+        (
+            "a word typed on one slide",
+            write("slides/s2.tsx", "first</Title>", "first and more</Title>"),
+        ),
+        (
+            "words typed on two slides before a lookup",
+            Box::new(|s: &mut Session| {
+                for file in ["slides/s1.tsx", "slides/s3.tsx"] {
+                    let p = replace(s, file, "first</Title>", "next</Title>");
+                    s.edit(&[p]).unwrap();
+                }
+            }),
+        ),
+        (
+            "an element added before the others of a slide",
+            write(
+                "slides/s4.tsx",
+                "      <Title>",
+                "      <Shape geometry=\"rect\" frame={{ x: \"1cm\", y: \"15cm\", width: \"2cm\", height: \"1cm\" }} />\n      <Title>",
+            ),
+        ),
+        (
+            "an element taken off a slide",
+            write(
+                "slides/s1.tsx",
+                "      <Shape key=\"toned\" fill={tone} geometry=\"rect\" frame={{ x: \"4cm\", y: \"12cm\", width: \"2cm\", height: \"1cm\" }} />\n",
+                "",
+            ),
+        ),
+        (
+            "two slides in each other's places",
+            write(
+                ENTRY,
+                "    <S1 />\n    <S2 />\n",
+                "    <S2 />\n    <S1 />\n",
+            ),
+        ),
+        (
+            "undo",
+            Box::new(|s: &mut Session| {
+                s.undo().unwrap();
+            }),
+        ),
+        (
+            "redo",
+            Box::new(|s: &mut Session| {
+                s.redo().unwrap();
+            }),
+        ),
+        (
+            "a slide with another key",
+            write("slides/s3.tsx", "key=\"s3\"", "key=\"third\""),
+        ),
+        ("a slide taken out", write(ENTRY, "    <S5 />\n", "")),
+        (
+            "a build that fails before it evaluates, then its fix",
+            Box::new(|s: &mut Session| {
+                let broken = replace(s, "slides/s0.tsx", "export default", "export default =");
+                s.edit(&[broken]).unwrap();
+                assert!(s.problem().is_some(), "the module does not transform");
+                assert!(s.evaluated_node("x").is_none(), "no tree stands");
+                let fixed = replace(s, "slides/s0.tsx", "export default =", "export default");
+                s.edit(&[fixed]).unwrap();
+                assert!(s.problem().is_none(), "{:?}", s.problem());
+            }),
+        ),
+    ];
+    for (what, step) in steps {
+        step(&mut s);
+        paths = finds(&mut s, &paths, what);
+    }
+}
+
+/// The index's work for the second lookup on a slide whose key an edit changed, the middle
+/// slide of a deck of `count`: the first lookup meets the slide's new path.
+fn second_lookup_at_a_new_path(count: usize) -> SourceIndexWork {
+    let mut s = Session::from_files(deck(count), ENTRY, None);
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    let middle = count / 2;
+    let badge = element(&s, middle, |n| n.key.as_deref() == Some("badge"));
+    // Warm: the pieces filled by a lookup before the edit.
+    s.evaluated_node(&badge).expect("the badge");
+    let p = replace(
+        &s,
+        &format!("slides/s{middle}.tsx"),
+        &format!("key=\"s{middle}\""),
+        "key=\"renamed\"",
+    );
+    s.edit(&[p]).unwrap();
+    let badge = badge.replace(&format!("\"s{middle}\""), "\"renamed\"");
+    s.evaluated_node(&badge).expect("the badge at its new path");
+    let before = s.source_index_work();
+    s.evaluated_node(&badge).expect("the badge once more");
+    work_between(before, s.source_index_work())
+}
+
+#[test]
+fn a_slide_whose_path_changed_is_looked_up_at_the_cost_of_its_piece() {
+    let small = second_lookup_at_a_new_path(20);
+    let large = second_lookup_at_a_new_path(200);
+    eprintln!("a lookup at a new path: 20 slides {small:?}, 200 slides {large:?}");
+    assert_eq!(small, large);
+}
+
+/// The index's work between `before` and `after`.
+fn work_between(before: SourceIndexWork, after: SourceIndexWork) -> SourceIndexWork {
+    SourceIndexWork {
+        modules_read: after.modules_read - before.modules_read,
+        calls_resolved: after.calls_resolved - before.calls_resolved,
+        pieces_made: after.pieces_made - before.pieces_made,
+        nodes_walked: after.nodes_walked - before.nodes_walked,
+    }
+}
+
 /// The node the index finds for an element after an edit, and the index's work for it, on the
 /// last slide of a deck of `count`.
 fn node_after_an_edit(count: usize) -> (SourceIndexWork, bool) {
@@ -384,12 +541,7 @@ fn node_after_an_edit(count: usize) -> (SourceIndexWork, bool) {
     let before = s.source_index_work();
     let node = s.evaluated_node(&badge).expect("the badge after the edit");
     let after = s.source_index_work();
-    let work = SourceIndexWork {
-        modules_read: after.modules_read - before.modules_read,
-        calls_resolved: after.calls_resolved - before.calls_resolved,
-        pieces_made: after.pieces_made - before.pieces_made,
-        nodes_walked: after.nodes_walked - before.nodes_walked,
-    };
+    let work = work_between(before, after);
     let tree = &s.evaluated().unwrap().root;
     let mut all = Vec::new();
     nodes(tree, &mut all);
@@ -443,12 +595,7 @@ fn edit_and_lookup(count: usize) -> SourceIndexWork {
             .any(|n| n.path.to_string() == badge && **n == *node),
         "the node the tree holds"
     );
-    SourceIndexWork {
-        modules_read: after.modules_read - before.modules_read,
-        calls_resolved: after.calls_resolved - before.calls_resolved,
-        pieces_made: after.pieces_made - before.pieces_made,
-        nodes_walked: after.nodes_walked - before.nodes_walked,
-    }
+    work_between(before, after)
 }
 
 /// A typed letter's build brings the index to its tree, and the canvas then looks up the
