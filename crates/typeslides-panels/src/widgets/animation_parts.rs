@@ -671,7 +671,7 @@ impl<'a> EffectSettings<'a> {
                             self.look,
                             ui.scope_id().with(("fx delay", detail.index)),
                             &n.delay,
-                            detail.delay,
+                            Some(detail.delay),
                         );
                         if let Some(v) = delay.show(ui) {
                             answer = Some(EffectChange::Delay(v.unwrap_or(0.0)));
@@ -680,7 +680,7 @@ impl<'a> EffectSettings<'a> {
                             self.look,
                             ui.scope_id().with(("fx duration", detail.index)),
                             &n.duration,
-                            detail.duration.unwrap_or(0.0),
+                            detail.duration,
                         );
                         if let Some(v) = duration.show(ui) {
                             answer = Some(EffectChange::Duration(v));
@@ -701,19 +701,20 @@ fn field_label(ui: &mut Ui, name: &ScreenText) {
 }
 
 /// A field of seconds under its label (mockup `vaeField`): the text being typed is kept in egui's
-/// memory under the field's id until Enter or leaving the field commits it.
+/// memory under the field's id until Enter or leaving the field commits it. It stands empty for
+/// a time that no number of seconds states.
 #[derive(Debug)]
 pub struct SecondsField<'a> {
     look: &'a Look,
     id: Id,
     name: &'a ScreenText,
-    value: f64,
+    value: Option<f64>,
 }
 
 impl<'a> SecondsField<'a> {
-    /// The field `id` named `name`, holding `value` seconds.
+    /// The field `id` named `name`, holding `value` seconds or none.
     #[must_use]
-    pub fn new(look: &'a Look, id: Id, name: &'a ScreenText, value: f64) -> Self {
+    pub fn new(look: &'a Look, id: Id, name: &'a ScreenText, value: Option<f64>) -> Self {
         SecondsField {
             look,
             id,
@@ -732,7 +733,7 @@ impl<'a> SecondsField<'a> {
             value,
         } = self;
         field_label(ui, name);
-        let shown = format!("{value}");
+        let shown = value.map(|v| v.to_string()).unwrap_or_default();
         let mut text = ui
             .ctx()
             .data_mut(|d| d.get_temp::<String>(key))
@@ -749,11 +750,11 @@ impl<'a> SecondsField<'a> {
         }
         ui.ctx().data_mut(|d| d.remove::<String>(key));
         match text.trim() {
-            "" => (value != 0.0).then_some(None),
+            "" => value.is_some_and(|v| v != 0.0).then_some(None),
             t => t
                 .parse::<f64>()
                 .ok()
-                .filter(|v| *v >= 0.0 && *v != value)
+                .filter(|v| *v >= 0.0 && Some(*v) != value)
                 .map(Some),
         }
     }

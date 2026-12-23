@@ -332,8 +332,8 @@ fn animation_parts_snapshot() {
                         ui.set_width(300.0);
                         EffectSettings::new(&s.look, &names, &detail, true).show(ui);
                         ui.add_space(8.0);
-                        SecondsField::new(&s.look, ui.scope_id().with("lone"), &names.delay, 0.0)
-                            .show(ui);
+                        let id = ui.scope_id().with("lone");
+                        SecondsField::new(&s.look, id, &names.delay, Some(0.0)).show(ui);
                     });
                 });
             });
