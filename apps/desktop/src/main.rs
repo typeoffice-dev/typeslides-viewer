@@ -191,10 +191,10 @@ mod desktop {
     use typecore_apphost::app_data::AppData;
     use typecore_apphost::app_log::AppLog;
     use typecore_apphost::fetch::HttpTransport;
+    use typecore_apphost::file_manager;
     #[cfg(target_os = "macos")]
     use typecore_desktop::dialog_language;
     use typecore_desktop::editor::Editor;
-    use typecore_desktop::export::open_file;
     use typeslides_panels::keys::VIEWER_FONTS_INSTALLED_ONLY;
     use typeslides_viewer::APP_ICON_PNG;
     use typeslides_viewer::LinkHost;
@@ -220,7 +220,7 @@ mod desktop {
 
     impl LinkHost for Links {
         fn open(&self, file: &Path) -> io::Result<()> {
-            open_file(file)
+            file_manager::open(file)
         }
     }
 
