@@ -13,9 +13,9 @@
 //!
 //! Bound: the plan holds one summary a slide of the deck (its step ends, transition, timings
 //! and trigger shapes); the timelines the show holds are at most
-//! [`typeslides_playback::HELD`]; the trigger sequences played are those of the slide shown,
-//! at most one entry a sequence, let go when the show leaves the slide. All of it is released
-//! when the show ends.
+//! [`typeslides_playback::HELD`]; what has come on the slide shown (the trigger sequences
+//! started, the events its nodes wait for) stands in the route, which lets it go when the show
+//! leaves the slide. All of it is released when the show ends.
 
 use std::sync::Arc;
 
@@ -24,9 +24,9 @@ use typecore_model::schema::a;
 use typeslides_model::deck::Deck;
 use typeslides_model::schema::p;
 use typeslides_playback::{
-    At, Fired, Input, LaserTraces, MediaState, NextChange, PlayerCommand, PlayerId, Position,
-    RecordedInk, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt,
-    TriggerEvent,
+    At, Fired, Heard, Input, LaserTraces, MediaState, NextChange, PlayerCommand, PlayerId,
+    Position, RecordedInk, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines,
+    TriggerAt, TriggerEvent,
 };
 use typeslides_render::{CUSTOM_SHOW, slide_size};
 
@@ -61,11 +61,9 @@ pub enum Drawn {
 pub struct Playback {
     plan: ShowPlan,
     position: Position,
-    /// The way the show came: a custom show a link started and the slide viewed before, which
-    /// every move goes through.
+    /// The way the show came: a custom show a link started, the slide viewed before and what
+    /// has come on the slide shown, which every move goes through.
     route: Route,
-    /// The trigger sequences played on the slide shown, in the order they were started.
-    triggers: Vec<TriggerAt>,
     timelines: Timelines,
     /// egui's input time the position stands at, in seconds; `None` before the first frame.
     clock: Option<f64>,
@@ -154,7 +152,6 @@ impl Playback {
             plan,
             position,
             route,
-            triggers: Vec::new(),
             timelines: Timelines::seeded(seed),
             clock: None,
             carry: 0.0,
@@ -190,8 +187,10 @@ impl Playback {
     }
 
     /// The trigger sequences played on the slide shown, in the order they were started.
-    pub fn played_triggers(&self) -> &[TriggerAt] {
-        &self.triggers
+    pub fn played_triggers(&self) -> Vec<TriggerAt> {
+        self.route
+            .at(&self.position)
+            .map_or_else(Vec::new, |at| at.triggers)
     }
 
     pub fn position(&self) -> &Position {
@@ -377,13 +376,9 @@ impl Playback {
 
     /// Moves the show by `input`, as of egui's input time `now`.
     pub fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
-        let before = self.slide();
         self.position = self
             .plan
             .next_routed(&self.position, &mut self.route, input);
-        if self.slide() != before {
-            self.triggers.clear();
-        }
         if let Some(now) = now.or(self.clock) {
             self.input_at = Some(now);
         }
@@ -419,7 +414,6 @@ impl Playback {
         {
             self.position = self.plan.start();
             self.route = Route::new();
-            self.triggers.clear();
             self.input_at = Some(now);
             self.carry = 0.0;
             self.hold(deck);
@@ -441,49 +435,10 @@ impl Playback {
             self.follow_media(deck);
             return;
         }
-        let before = self.slide();
-        // How long the slide had been shown, 0 while its transition played.
-        let shown_before = match self.position {
-            Position::Step { shown, .. } => shown,
-            _ => 0,
-        };
         self.position = self
             .plan
             .next_routed(&self.position, &mut self.route, Input::Elapsed(ms));
-        if self.slide() == before {
-            self.triggers = ShowPlan::elapse_triggers(&self.triggers, ms);
-        } else {
-            self.triggers.clear();
-        }
-        if let Position::Step { slide, shown, .. } = self.position {
-            let from = if before == Some(slide) {
-                shown_before
-            } else {
-                0
-            };
-            self.recorded_triggers(slide, from, shown);
-        }
         self.hold(deck);
-    }
-
-    /// Plays the recorded clicks on trigger shapes of slide `slide` that fall after `from` and no
-    /// later than `to` ms into it, each started at its recorded time.
-    fn recorded_triggers(&mut self, slide: usize, from: u32, to: u32) {
-        for (at, fired) in self.plan.recorded_triggers(slide, from, to) {
-            let Some(played) = self.plan.fire(slide, &self.triggers, &fired) else {
-                continue;
-            };
-            let started: Vec<TriggerAt> = played
-                .into_iter()
-                .map(|mut t| {
-                    if !self.triggers.contains(&t) {
-                        t.t = to - at;
-                    }
-                    t
-                })
-                .collect();
-            self.triggers = started;
-        }
     }
 
     /// Takes the show's clock up again at egui's input time `now` after a time it was not
@@ -524,8 +479,8 @@ impl Playback {
         self.show_ms().saturating_sub(self.media.entered())
     }
 
-    /// Tells the media clock where the show stands and plays the trigger sequences the media
-    /// events it answers start on the slide shown.
+    /// Tells the media clock what the show did and delivers the media events it answers to the
+    /// slide shown, whose trigger sequences and nodes may wait for them.
     fn follow_media(&mut self, deck: &Deck) {
         let now = self.show_ms();
         for _ in 0..MEDIA_ROUNDS {
@@ -535,33 +490,23 @@ impl Playback {
             let recorded = self
                 .slide()
                 .map_or(&[][..], |slide| self.plan.recorded_media(slide));
+            let cues = self.plan.take_cues(&self.position, &mut self.route);
             let fired = self.media.follow(
                 deck,
                 &self.position,
-                &self.triggers,
+                cues,
                 timeline.as_deref(),
                 recorded,
                 now,
             );
-            if !self.fire_media(fired) {
+            let mut heard = false;
+            for f in fired {
+                heard |= self.plan.fire(&self.position, &mut self.route, &f) != Heard::No;
+            }
+            if !heard {
                 break;
             }
         }
-    }
-
-    /// Plays the trigger sequences `fired` starts on the slide shown; whether one played.
-    fn fire_media(&mut self, fired: Vec<Fired>) -> bool {
-        let Position::Step { slide, .. } = self.position else {
-            return false;
-        };
-        let mut played = false;
-        for f in fired {
-            if let Some(started) = self.plan.fire(slide, &self.triggers, &f) {
-                self.triggers = started;
-                played = true;
-            }
-        }
-        played
     }
 
     /// The show ends: every media object and sound stops.
@@ -588,10 +533,8 @@ impl Playback {
     /// The media host reports that `ended` reached the end of their files.
     pub fn media_ended(&mut self, deck: &Deck, ended: &[PlayerId]) {
         let now = self.show_ms();
-        let fired = self.media.ended(ended, now);
-        if self.fire_media(fired) {
-            self.follow_media(deck);
-        }
+        self.media.ended(ended, now);
+        self.follow_media(deck);
     }
 
     /// A press on the element `key` that no trigger sequence took: its hyperlink's sound, or
@@ -604,7 +547,9 @@ impl Playback {
             return false;
         };
         let now = self.show_ms();
-        self.media.press(&spid, now)
+        let did = self.media.press(&spid, now);
+        self.follow_media(deck);
+        did
     }
 
     /// The media host reports the lengths of the files its players opened.
@@ -627,10 +572,8 @@ impl Playback {
     /// The media controls stop `id`.
     pub fn media_stop(&mut self, deck: &Deck, id: &PlayerId) {
         let now = self.show_ms();
-        let fired = self.media.stop(id, now);
-        if self.fire_media(fired) {
-            self.follow_media(deck);
-        }
+        self.media.stop(id, now);
+        self.follow_media(deck);
     }
 
     /// The media controls set the volume of `id`.
@@ -711,10 +654,7 @@ impl Playback {
             Position::Transition { .. } => Some(0),
             Position::End => None,
             Position::Step {
-                slide,
-                step,
-                t,
-                shown,
+                slide, t, shown, ..
             } => {
                 // The recorded laser dot moves at its trace's points, and a recorded stroke
                 // appears at its start.
@@ -726,19 +666,11 @@ impl Playback {
                     }
                     false => None,
                 };
-                let timeline = self.timelines.get(deck, slide).ok();
-                let own = timeline
-                    .as_ref()
-                    .map_or(NextChange::Settled, |tl| self.plan.wake(&self.position, tl));
-                let triggers = match (&timeline, self.triggers.is_empty()) {
-                    (Some(tl), false) => tl.next_change(&At {
-                        step,
-                        t,
-                        triggers: self.triggers.clone(),
-                    }),
-                    _ => NextChange::Settled,
+                let own = match self.timelines.get(deck, slide) {
+                    Ok(timeline) => self.plan.wake(&self.position, &self.route, &timeline),
+                    Err(_) => NextChange::Settled,
                 };
-                sooner(sooner(after(own, t), after(triggers, t)), laser)
+                sooner(after(own, t), laser)
             }
         };
         let due = sooner(due, self.media.wait(self.show_ms()));
@@ -758,11 +690,10 @@ impl Playback {
                 Ok(timeline) => Drawn::Step {
                     index: slide,
                     timeline,
-                    at: At {
-                        step,
-                        t,
-                        triggers: self.triggers.clone(),
-                    },
+                    at: self
+                        .route
+                        .at(&self.position)
+                        .unwrap_or_else(|| At::step(step, t)),
                 },
                 Err(_) => Drawn::End,
             },
@@ -893,59 +824,41 @@ impl Playback {
         ahead
     }
 
-    /// A press on the element `key` of the slide shown: when it starts one of the slide's
-    /// trigger sequences, or plays its next click, that is played and `true` is answered;
-    /// `false` leaves the press to the show.
-    pub fn press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+    /// A press on the element `key` of the slide shown: one of the slide's trigger sequences
+    /// takes it, or a node waits for it as well, or it is the show's alone.
+    pub fn press(&mut self, deck: &Deck, key: &NodeKey) -> Heard {
         self.fire(deck, key, TriggerEvent::Click)
     }
 
-    /// The input `event` on the element `key` of the slide shown: when one of the slide's
-    /// trigger sequences waits for it, that sequence plays (or its next click) and `true` is
-    /// answered.
-    pub fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> bool {
+    /// The input `event` on the element `key` of the slide shown, delivered to the trigger
+    /// sequences and the nodes of the slide that wait for it ([`ShowPlan::fire`]).
+    pub fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> Heard {
         let Position::Step { slide, .. } = self.position else {
-            return false;
+            return Heard::No;
         };
         let Some(spid) = self.spid_of(deck, slide, key) else {
-            return false;
+            return Heard::No;
         };
-        let before = self.triggers.clone();
-        let sequence = self.plan.slide(slide).and_then(|s| {
-            s.triggers
-                .iter()
-                .zip(&s.trigger_events)
-                .position(|((shape, _), e)| *shape == spid && *e == event)
-        });
-        let played = self.fire_on(slide, spid, event);
-        if played {
+        let heard = self.fire_on(spid, event);
+        if heard != Heard::No {
             self.follow_media(deck);
-            // A sequence on its last click plays no new click; its media commands play again,
-            // as each press on a video plays or pauses it (`togglePause`).
-            if let Some(sequence) = sequence
-                && let Some(at) = self.triggers.iter().find(|t| t.sequence == sequence)
-                && before
-                    .iter()
-                    .any(|t| t.sequence == sequence && t.click == at.click)
-            {
-                let now = self.show_ms();
-                self.media.replay(sequence, at.click, now);
-            }
         }
-        played
+        heard
     }
 
-    /// Whether the slide shown has a shape whose hyperlink plays a sound when the pointer comes
-    /// onto it (`a:hlinkHover`), which the show follows the pointer for with no trigger sequence
-    /// to name that shape.
-    pub fn has_hover_sounds(&self) -> bool {
-        self.media.sound().is_some_and(|s| !s.hovers.is_empty())
+    /// Whether the slide shown hears what the pointer does on its shapes: a trigger sequence or
+    /// a node of it waits for an input on one, or a hyperlink sounds when the pointer comes onto
+    /// its shape (`a:hlinkHover`).
+    pub fn follows_pointer(&self) -> bool {
+        let slide = self.slide().and_then(|slide| self.plan.slide(slide));
+        slide.is_some_and(|s| s.awaits_input())
+            || self.media.sound().is_some_and(|s| !s.hovers.is_empty())
     }
 
     /// The pointer standing on the element `key` of the slide shown, or on none of it: moving
     /// off a shape fires [`TriggerEvent::PointerOut`] on it and moving onto one
-    /// [`TriggerEvent::PointerOver`] (`p:cond evt="onMouseOut"`, `"onMouseOver"`); `true` when a
-    /// sequence played. A pointer standing still fires nothing.
+    /// [`TriggerEvent::PointerOver`] (`p:cond evt="onMouseOut"`, `"onMouseOver"`); `true` when
+    /// something of the slide heard one. A pointer standing still fires nothing.
     pub fn pointer_on(&mut self, deck: &Deck, key: Option<&NodeKey>) -> bool {
         let Position::Step { slide, .. } = self.position else {
             self.pointed = None;
@@ -958,22 +871,22 @@ impl Playback {
             return false;
         }
         let before = std::mem::replace(&mut self.pointed, now.clone());
-        let mut played = false;
+        let mut heard = false;
         // A shape of a slide the show has left is not left again.
         if let Some((was, spid)) = before
             && was == slide
         {
-            played |= self.fire_on(slide, spid, TriggerEvent::PointerOut);
+            heard |= self.fire_on(spid, TriggerEvent::PointerOut) != Heard::No;
         }
         if let Some((_, spid)) = now {
             let at = self.show_ms();
             self.media.hover(&spid, at);
-            played |= self.fire_on(slide, spid, TriggerEvent::PointerOver);
+            heard |= self.fire_on(spid, TriggerEvent::PointerOver) != Heard::No;
         }
-        if played {
+        if heard {
             self.follow_media(deck);
         }
-        played
+        heard
     }
 
     /// Whether one of the shown slide's trigger sequences starts on `event` on the element
@@ -1014,18 +927,13 @@ impl Playback {
             .map(|(spid, _)| spid.clone())
     }
 
-    fn fire_on(&mut self, slide: usize, spid: String, event: TriggerEvent) -> bool {
-        match self
-            .plan
-            .fire(slide, &self.triggers, &Fired { spid, event })
-        {
-            Some(played) => {
-                self.triggers = played;
-                self.input_at = self.clock;
-                true
-            }
-            None => false,
+    fn fire_on(&mut self, spid: String, event: TriggerEvent) -> Heard {
+        let fired = Fired { spid, event };
+        let heard = self.plan.fire(&self.position, &mut self.route, &fired);
+        if heard != Heard::No {
+            self.input_at = self.clock;
         }
+        heard
     }
 
     /// The shapes of the slide shown whose press starts one of its trigger sequences, or plays
@@ -1082,7 +990,6 @@ impl Playback {
         };
         if slide >= deck.slides.len() {
             self.position = Position::End;
-            self.triggers.clear();
             return;
         }
         if let Position::Step { step, shown, .. } = self.position
@@ -1097,11 +1004,6 @@ impl Playback {
                 shown,
             };
         }
-        self.triggers.retain(|t| {
-            self.plan
-                .slide(slide)
-                .is_some_and(|s| t.sequence < s.triggers.len())
-        });
         if changes.all
             || deck
                 .slides

@@ -693,12 +693,13 @@ fn a_still_show_draws_the_previous_slide_ahead_and_going_back_draws_nothing_new(
     v.go_to(3);
     v.set_view(View::Show);
     // Slide 4 stands still on its first step: its frames draw ahead slide 3 as a press back
-    // shows it, at the step it ended on.
+    // shows it, at the step it ended on, once the drawing threads have drawn it.
     let mut ms = 0;
     for _ in 0..20 {
         frame_at(&ctx, &mut v, ms, Vec::new());
         ms += 16;
     }
+    drawn_by_threads(&ctx, &mut v, ms);
     assert_eq!(v.showing(), Some(3));
     let before = v.canvas().cache().work();
     let ahead = v.canvas().played().work();
@@ -1240,7 +1241,7 @@ fn the_pointer_moving_onto_off_and_double_clicking_a_shape_plays_its_sequence() 
         v.set_view(View::Show);
         frame_at(&ctx, &mut v, 0, Vec::new());
         frame_at(&ctx, &mut v, 10, vec![Event::PointerMoved(off)]);
-        let played = |v: &Viewer| v.show_triggers().map(<[_]>::len);
+        let played = |v: &Viewer| v.show_triggers().map(|played| played.len());
         assert_eq!(
             played(&v),
             Some(0),
@@ -1300,7 +1301,7 @@ fn a_single_press_on_a_shape_waiting_for_a_double_press_does_not_step_on() {
         Some((3, 0)),
         "the show did not step"
     );
-    assert_eq!(v.show_triggers().map(<[_]>::len), Some(0), "nothing played");
+    assert_eq!(v.show_triggers(), Some(Vec::new()), "nothing played");
     assert_eq!(v.showing(), Some(3));
 }
 
@@ -1494,11 +1495,11 @@ fn a_trigger_shape_is_a_button_named_after_it_that_plays_its_sequence() {
     );
 }
 
-/// A sequence a media bookmark or a sound stopping starts is read with the slide's timing and
-/// reported as not played until media plays (plan V20); the shape it names is no trigger a press
-/// plays, so a press on it steps on.
+/// A sequence waiting for a bookmark of a shape that names none is reported as not played, and one
+/// waiting for a shape's sound to stop never starts, as PowerPoint plays neither; the shape is no
+/// trigger a press plays, so a press on it steps on.
 #[test]
-fn a_sequence_a_media_event_starts_is_read_and_left_to_the_media_playback() {
+fn a_shape_whose_media_event_a_sequence_waits_for_leaves_a_press_to_the_show() {
     for (name, deck) in [
         (
             "play-bookmark",
@@ -1520,26 +1521,15 @@ fn a_sequence_a_media_event_starts_is_read_and_left_to_the_media_playback() {
         {
             let built = v.session().unwrap().built().unwrap();
             let timeline = SlideTimeline::read(&DeckModel::of(built).deck, 3).unwrap();
-            if deck.bookmark {
-                assert!(
-                    timeline.trigger_shapes().is_empty(),
-                    "{name}: no shape starts it"
-                );
-                assert!(
-                    timeline.unplayed().iter().any(|u| u
-                        .what
-                        .contains("trigger sequence started by something other")),
-                    "{name}: {:?}",
-                    timeline.unplayed()
-                );
-            } else {
-                // A sound stopping names its shape, and waits for the media clock's event.
-                let events = timeline.trigger_events();
-                assert!(
-                    !events.is_empty() && events.iter().all(|e| e.from_media()),
-                    "{name}: {events:?}"
-                );
-            }
+            assert!(
+                timeline.trigger_shapes().is_empty(),
+                "{name}: no shape starts it"
+            );
+            let reported = timeline.unplayed().iter().any(|u| {
+                u.what
+                    .contains("trigger sequence started by something other")
+            });
+            assert_eq!(reported, deck.bookmark, "{name}: {:?}", timeline.unplayed());
             assert_eq!(
                 timeline.steps(),
                 2,

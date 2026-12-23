@@ -891,7 +891,7 @@ impl Viewer {
     /// The trigger sequences played on the slide the show stands on, in the order they were
     /// started; `None` with no show.
     #[must_use]
-    pub fn show_triggers(&self) -> Option<&[TriggerAt]> {
+    pub fn show_triggers(&self) -> Option<Vec<TriggerAt>> {
         Some(self.show_on_screen()?.played_triggers())
     }
 
