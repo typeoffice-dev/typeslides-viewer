@@ -28,6 +28,7 @@ use typecore_l10n::{Language, Localizer, Message};
 use typecore_look::Look;
 use typecore_look::form::Form;
 use typecore_look::widgets::MenuKind;
+use typecore_panels::comments::{CommentsWork, Thread, threads};
 use typecore_panels::shown::Shown;
 use typecore_panels::{FontWaits, PanelEnv};
 use typecore_render::UiLanguage;
@@ -44,7 +45,9 @@ use typeslides_panels::show::{
     AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
     ShowStart, ShowState, View, WindowScreen,
 };
-use typeslides_panels::{DeckView, STILL_AFTER, SlideListOptions, slide_list};
+use typeslides_panels::{
+    DeckComments, DeckView, STILL_AFTER, ShownZone, SlideListOptions, slide_list,
+};
 use typeslides_playback::{CaptionTrack, MediaSource};
 use typeslides_registry::kinds::SLIDE;
 use typeslides_viewer::reason::doc_error;
@@ -248,6 +251,142 @@ fn a_renamed_section_makes_the_runs_again_while_the_keys_stay() {
     );
     assert_eq!(shown.runs_made(), runs + 1, "the runs are made again");
     assert_eq!(names(&shown), [Some("Results".to_owned())]);
+}
+
+/// [`deck_of`] with a comment 「On i」 on every slide.
+fn commented(n: usize) -> Files {
+    let mut files = deck_of(n);
+    for i in 0..n {
+        let file = format!("slides/s{i}.tsx");
+        let source = String::from_utf8(files[&file].clone()).unwrap();
+        let source = source
+            .replace("import { P,", "import { Comment, P,")
+            .replace(
+                "    </Slide>",
+                &format!(
+                    "      <Comment key=\"c\" author=\"Jiwon\" initials=\"JW\" \
+                     created=\"2026-10-01T09:00:00.000\" pos={{{{ x: \"20cm\", y: \"5cm\" }}}}>\n        \
+                     On {i}\n      </Comment>\n    </Slide>"
+                ),
+            );
+        files.insert(file, source.into_bytes());
+    }
+    files
+}
+
+/// The threads of the deck `shown`, every slide's read.
+fn threads_of(shown: &Shown) -> Vec<Thread> {
+    let zone = ShownZone::default();
+    threads(&DeckComments::of(shown, &zone).expect("the deck builds"))
+}
+
+/// Edits `patch` and hands the build to the panels as [`edit`] does.
+fn patch(s: &mut Session, shown: &mut Shown, view: &mut DeckView, patch: SourcePatch) {
+    s.edit(&[patch]).expect("the edit applies");
+    shown.update(Snapshot::take(s, doc_error));
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(shown, &changes);
+}
+
+/// One edit reads the comments of the slide it changed and goes through no other slide, in a
+/// deck of 20 slides with a comment on each and in one of 2000: an edit of the slide's title
+/// and an edit of its comment alike.
+#[test]
+fn one_edit_reads_the_comments_of_its_slide_alone_at_20_slides_and_at_2000() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    for n in [20, 2000] {
+        let mut s = Session::from_files(commented(n), ENTRY, Some(Arc::clone(&fonts)));
+        let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+        let mut view = DeckView::default();
+        let changes = shown.take_drawn_changes();
+        view.rebuilt(&shown, &changes);
+        assert_eq!(view.comments.threads.len(), n, "{n}: a thread on each");
+        let (i, one) = (
+            n / 2,
+            CommentsWork {
+                pages_read: 1,
+                pages_walked: 0,
+            },
+        );
+        let mut before = view.comments.work();
+        let mut cost = |view: &DeckView| {
+            let after = view.comments.work();
+            let cost = CommentsWork {
+                pages_read: after.pages_read - before.pages_read,
+                pages_walked: after.pages_walked - before.pages_walked,
+            };
+            before = after;
+            cost
+        };
+
+        edit(&mut s, &mut shown, &mut view, i, "Slide edited");
+        assert_eq!(cost(&view), one, "{n}: the title");
+        assert_eq!(view.comments.threads, threads_of(&shown), "{n}");
+
+        let file = format!("slides/s{i}.tsx");
+        let source = String::from_utf8(s.files().read(&file).unwrap().to_vec()).unwrap();
+        let words = format!("On {i}");
+        let from = source.find(&words).expect("the comment's words");
+        let change = SourcePatch {
+            file,
+            range: from..from + words.len(),
+            text: "Is this final?".to_owned(),
+        };
+        patch(&mut s, &mut shown, &mut view, change);
+        assert_eq!(cost(&view), one, "{n}: the comment");
+        assert_eq!(
+            view.comments.threads[i].comment.text.trim(),
+            "Is this final?"
+        );
+        assert_eq!(view.comments.threads, threads_of(&shown), "{n}");
+    }
+}
+
+/// A slide taken out, put in or moved changes no other slide's content, so the build names no
+/// slide or the new one alone: the threads still stand at the slides that hold them, and the
+/// thread last shown stays the one shown.
+#[test]
+fn the_comments_follow_their_slides_when_a_slide_goes_comes_or_moves() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut s = Session::from_files(commented(20), ENTRY, Some(fonts));
+    let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+    let mut view = DeckView::default();
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    view.comments.current = Some(5);
+    let mut entry = |what: &str, from: &str, to: &str| {
+        let source = String::from_utf8(s.files().read("deck.tsx").unwrap().to_vec()).unwrap();
+        let at = source.find(from).expect("the words changed");
+        let change = SourcePatch {
+            file: "deck.tsx".to_owned(),
+            range: at..at + from.len(),
+            text: to.to_owned(),
+        };
+        patch(&mut s, &mut shown, &mut view, change);
+        assert_eq!(view.comments.threads, threads_of(&shown), "{what}");
+        let shown = view.comments.current.map(|i| &view.comments.threads[i]);
+        assert_eq!(
+            shown.map(|t| t.comment.text.trim()),
+            Some("On 5"),
+            "{what}: the thread shown"
+        );
+    };
+    entry("a slide in front taken out", "    <S1 />\n", "");
+    entry(
+        "a slide put back",
+        "    <S2 />\n",
+        "    <S2 />\n    <S1 />\n",
+    );
+    entry(
+        "two slides swapped",
+        "    <S5 />\n    <S6 />\n",
+        "    <S6 />\n    <S5 />\n",
+    );
+    entry("the first slide taken out", "    <S0 />\n", "");
 }
 
 /// The app's records a show writes while it draws, which these tests do not read.
