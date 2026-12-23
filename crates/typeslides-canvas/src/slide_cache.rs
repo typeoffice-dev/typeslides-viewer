@@ -7,8 +7,9 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use egui::{Context, TextureId};
+use typecore_canvas::ahead::Source;
 use typecore_canvas::error::CanvasError;
-use typecore_canvas::page::{Need, PageSource};
+use typecore_canvas::page::Need;
 use typecore_font::DrawingFonts;
 use typeslides_model::deck::Deck;
 use typeslides_render::{RenderOptions, slide_size};
@@ -147,7 +148,7 @@ impl SlideCache {
     /// ([`PageCache::invalidate`]).
     pub fn set_source(&mut self, source: Option<DrawSource>) {
         self.pages
-            .set_source(source.map(|s| Arc::new(s) as Arc<dyn PageSource<Drawing = DrawnSlide>>));
+            .set_source(source.map(|s| Arc::new(s) as Source<DrawnSlide>));
     }
 
     /// The size in slide px of the slide at `index` as kept, else the deck's slide size;
