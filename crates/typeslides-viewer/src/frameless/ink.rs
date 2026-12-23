@@ -126,6 +126,7 @@ fn stroke_of(info: &StrokeInfo, height: f32) -> Option<Stroke> {
         points,
         force,
         at: info.at,
+        times: Vec::new(),
     })
 }
 

@@ -3,13 +3,15 @@
 //! other and each at the screen's own size, whether the show was started on the screen or taken
 //! there from the presenter view by 「슬라이드 쇼 사용」, on a screen so large that the pictures of
 //! three slides do not fit in the canvas's budget, on the audience's display beside the
-//! presenter view, and for a press that comes before the next slide is drawn.
+//! presenter view, for a press that comes before the next slide is drawn, and for a slide whose
+//! recorded strokes play on it.
 
 use crate::support;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::sleep;
@@ -24,7 +26,7 @@ use egui::{
     Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, TextureId, Vec2, ViewportId,
     ViewportInfo, pos2, vec2,
 };
-use support::motion::MotionDeck;
+use support::motion::{MotionDeck, POINT_MS, STROKE_POINTS, record};
 use support::{common, scratch};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
@@ -60,9 +62,9 @@ impl DisplayHost for TwoDisplays {
     }
 }
 
-/// A viewer over a deck of [`SLIDES`] still slides, each coming on by `change` (the attribute of
+/// The folder of a deck of [`SLIDES`] still slides, each coming on by `change` (the attribute of
 /// `<Slide>`, empty for a cut).
-fn viewer(name: &str, change: &str) -> Viewer {
+fn deck(name: &str, change: &str) -> PathBuf {
     let root = MotionDeck::default().write(&scratch(name), "turns");
     let (mut imports, mut places) = (String::new(), String::new());
     for i in 0..SLIDES {
@@ -93,7 +95,12 @@ export default (
 "#
     );
     fs::write(root.join("deck.tsx"), deck).unwrap();
-    let files = typeslides_doc::read_folder(&root).unwrap();
+    root
+}
+
+/// A viewer over the deck in `root`.
+fn viewer(root: &Path) -> Viewer {
+    let files = typeslides_doc::read_folder(root).unwrap();
     let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
     let problem = v.session().unwrap().problem();
     assert!(problem.is_none(), "{problem:?}");
@@ -106,8 +113,8 @@ export default (
 enum Seen {
     /// The picture of a slide, drawn at the screen's size or a smaller one stretched to it.
     Slide { key: String, sharp: bool },
-    /// The layers of a change between two slides.
-    Change,
+    /// The layers of a change between two slides, or of a slide something of which plays.
+    Layers,
     /// No picture: the show's black.
     Nothing,
 }
@@ -180,8 +187,13 @@ struct Windows {
 }
 
 impl Windows {
-    /// The app over the deck of [`viewer`], its window as large as a document window.
+    /// The app over the deck of [`deck`], its window as large as a document window.
     fn open(name: &str, change: &str) -> Self {
+        Self::over(viewer(&deck(name, change)))
+    }
+
+    /// The app showing `v`, its window as large as a document window.
+    fn over(v: Viewer) -> Self {
         let ctx = Context::default();
         ctx.set_embed_viewports(false);
         let audience: Rc<RefCell<Option<FullOutput>>> = Rc::default();
@@ -194,7 +206,7 @@ impl Windows {
         });
         let mut w = Windows {
             ctx,
-            v: viewer(name, change),
+            v,
             ms: 0,
             size: vec2(1280.0, 800.0),
             audience,
@@ -225,7 +237,7 @@ impl Windows {
                 key: name.next().unwrap_or_default().to_owned(),
                 sharp: *width as f32 + 1.0 >= rect.width() * PIXELS_PER_POINT,
             },
-            _ => Seen::Change,
+            _ => Seen::Layers,
         }
     }
 
@@ -354,7 +366,7 @@ fn a_cut_on_a_large_display_shows_one_slide_and_then_the_next() {
 fn a_fade_on_a_large_display_ends_on_its_slide() {
     let mut w = Windows::open("turn-fade", r#"transition={{ fade: true, spd: "fast" }}"#);
     w.show_on(LARGE, true);
-    turns_show(&mut w, &[Seen::Change], "a fade");
+    turns_show(&mut w, &[Seen::Layers], "a fade");
 }
 
 #[test]
@@ -489,4 +501,42 @@ fn a_show_holds_no_more_pictures_than_the_budget_whatever_the_displays_size() {
             );
         }
     }
+}
+
+#[test]
+fn a_recorded_slide_comes_on_once_it_is_drawn_and_its_strokes_draw_no_slide_again() {
+    // Long after the slide comes on, so what is drawn ahead there is done.
+    const START_MS: u32 = 300_000;
+    let root = deck("turn-recorded", "");
+    let slide = root.join("slides/p1.tsx");
+    let source = fs::read_to_string(&slide).unwrap();
+    fs::write(&slide, record(&root, &source, 2 * START_MS, START_MS)).unwrap();
+    let mut w = Windows::over(viewer(&root));
+    w.show_on(LARGE, false);
+    w.press_next();
+    w.settle();
+    assert_eq!(
+        w.seen,
+        [sharp(0), Seen::Layers],
+        "the turn to the recorded slide"
+    );
+    let shown = |w: &Windows| match w.v.show_position() {
+        Some(Position::Step {
+            slide: 1, shown, ..
+        }) => *shown,
+        at => panic!("not on the recorded slide: {at:?}"),
+    };
+    w.ms += u64::from(START_MS - 100 - shown(&w));
+    w.frame(Vec::new());
+    assert!(shown(&w) < START_MS, "{} ms", shown(&w));
+    let slides = w.v.canvas().cache().work();
+    let layers = w.v.canvas().played().work().layers;
+    while shown(&w) < START_MS + POINT_MS * STROKE_POINTS {
+        w.frame(Vec::new());
+        assert_eq!(w.v.show_waits(), Some(false), "at {} ms", shown(&w));
+    }
+    let points = u64::from(STROKE_POINTS);
+    assert_eq!(w.v.canvas().played().work().layers, layers + points);
+    assert_eq!(w.v.canvas().cache().work(), slides);
+    assert_eq!(w.seen, [sharp(0), Seen::Layers], "while the points play");
 }

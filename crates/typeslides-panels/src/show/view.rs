@@ -48,7 +48,7 @@ use super::platform::CaptionTracks;
 use super::play::{Drawn, Playback};
 use super::prefs::ToolsBar;
 use super::presenter::DisplayInfo;
-use super::replay::{held_ink, replayed_deck};
+use super::replay::replayed_deck;
 use super::rows::ShowSlot;
 use super::state::{LastDrawn, ShowState, View, playing_of};
 use super::strokes::Tool;
@@ -133,7 +133,6 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     ink,
                     fitted: None,
                     media_rects: BTreeMap::new(),
-                    held_ink: None,
                     media_placed: BTreeMap::new(),
                     cameras: BTreeMap::new(),
                     media_controls,
@@ -958,11 +957,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
         let shown = match &drawn {
-            Drawn::Step { .. } => held_ink(
-                show,
-                replayed_deck(self.replay.as_ref(), &deck, index),
-                index,
-            ),
+            Drawn::Step { .. } => replayed_deck(self.replay.as_ref(), &deck, index),
             _ => Arc::clone(&deck),
         };
         let (page, played) = self.canvas.split();
@@ -1159,12 +1154,6 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // the drawing went while they are in use. A slide whose ink is replayed is drawn
         // without it.
         let deck = self.replay_deck(&session.built()?.deck, index);
-        // A recording's strokes not yet started are held back while the show plays the
-        // recorded times (playback.md 「녹음한 잉크」).
-        let deck = match (current, self.show.as_mut()) {
-            (true, Some(show)) => held_ink(show, deck, index),
-            _ => deck,
-        };
         let fonts = fonts.clone();
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;

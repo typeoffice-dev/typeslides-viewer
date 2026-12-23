@@ -20,7 +20,8 @@ use egui::{
 };
 use egui_kittest::kittest::Queryable;
 use support::motion::{
-    ADVANCE_MS, FADE_MS, MANY, MORPH_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS,
+    ADVANCE_MS, FADE_MS, MANY, MORPH_MS, MotionDeck, POINT_MS, RECORDED_MS, STEP_1_MS, STEP_2_MS,
+    STEPS, STROKE_MS, STROKE_POINTS,
 };
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
@@ -795,6 +796,75 @@ fn an_animation_is_drawn_by_its_state_and_a_step_rasterises_only_the_shape_it_mo
         frame_at(&ctx, &mut v, ms, Vec::new());
     }
     assert_eq!(v.canvas().played().work().layers, settled.layers);
+}
+
+#[test]
+fn a_recorded_stroke_grows_point_by_point_and_a_frame_of_it_rasterises_its_ink_alone() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        recorded: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-recorded-ink");
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    let slide = slide_key(&v, 0);
+    let ink = {
+        let deck = &DeckModel::of(v.session().unwrap().built().unwrap()).deck;
+        let timeline = SlideTimeline::read(deck, 0)
+            .unwrap()
+            .with_recorded_ink(deck, 0);
+        let keys: Vec<String> = timeline.recorded_keys().map(str::to_owned).collect();
+        assert_eq!(keys.len(), 1, "one part of ink: {keys:?}");
+        keys[0].clone()
+    };
+    let elements = elements(&v, 0);
+    assert!(elements.contains(&ink), "{ink} in {elements:?}");
+    let rastered = |v: &Viewer| {
+        let played = v.canvas().played();
+        let others: Vec<u64> = elements
+            .iter()
+            .filter(|k| **k != ink)
+            .map(|k| played.rastered(&slide, k))
+            .collect();
+        (played.rastered(&slide, &ink), others)
+    };
+    // Before its first point the part draws nothing, and the show waits for it.
+    let out = frame_at(&ctx, &mut v, STROKE_MS - 10, Vec::new());
+    assert!(
+        asked(&out).is_some_and(|d| d <= Duration::from_millis(10)),
+        "a frame at the stroke's start: {:?}",
+        asked(&out)
+    );
+    let (drawn, still) = rastered(&v);
+    // The layers the frames themselves rasterised: what comes next is drawn ahead meanwhile.
+    let shown = |v: &Viewer| {
+        let work = v.canvas().played().work();
+        work.layers - work.prepared
+    };
+    let layers = shown(&v);
+    for point in 0..STROKE_POINTS {
+        let at = STROKE_MS + POINT_MS * point;
+        frame_at(&ctx, &mut v, at, Vec::new());
+        // Between two points nothing changes.
+        let out = frame_at(&ctx, &mut v, at + POINT_MS / 2, Vec::new());
+        let last = point + 1 == STROKE_POINTS;
+        assert_eq!(
+            asked(&out).is_some_and(|d| d <= Duration::from_millis(u64::from(POINT_MS / 2))),
+            !last,
+            "a frame at the next point: {:?}",
+            asked(&out)
+        );
+        let more = u64::from(point) + 1;
+        assert_eq!(
+            rastered(&v),
+            (drawn + more, still.clone()),
+            "point {point}: the ink alone"
+        );
+        assert_eq!(shown(&v), layers + more);
+    }
+    const { assert!(STROKE_MS + POINT_MS * STROKE_POINTS < RECORDED_MS) };
+    assert_eq!(step(&v).map(|(s, ..)| s), Some(0), "still on the slide");
 }
 
 #[test]

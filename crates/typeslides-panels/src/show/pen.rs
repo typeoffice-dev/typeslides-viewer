@@ -1012,10 +1012,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             .collect();
         let strokes: Vec<Stroke> = line_strokes(&lines)
             .into_iter()
-            .map(|[a, b]| Stroke {
-                points: vec![a / slide_px, b / slide_px],
-                ..stroke.clone()
-            })
+            .map(|[a, b]| stroke.along(vec![a / slide_px, b / slide_px]))
             .collect();
         if strokes.is_empty() {
             return;

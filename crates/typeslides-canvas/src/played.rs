@@ -1724,14 +1724,16 @@ fn intersection(a: PageRect, b: PageRect) -> Option<PageRect> {
     (x1 > x0 && y1 > y0).then(|| PageRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
-/// Whether every shape `timeline`'s effects target draws at `at` as it rests.
+/// Whether every shape `timeline`'s effects target draws at `at` as it rests, and every recorded
+/// stroke is drawn whole.
 fn at_rest(timeline: &SlideTimeline, at: &At) -> bool {
     let targets = timeline.targets();
-    timeline
-        .state(at)
-        .shapes
-        .iter()
-        .all(|(spid, state)| targets.get(spid).is_some_and(|t| state.is_rest(&t.rest)))
+    timeline.strokes_whole(at)
+        && timeline
+            .state(at)
+            .shapes
+            .iter()
+            .all(|(spid, state)| targets.get(spid).is_some_and(|t| state.is_rest(&t.rest)))
 }
 
 /// Whether `list` draws a GIF picture, which may be animated.
@@ -1739,10 +1741,11 @@ fn holds_gif(list: &DisplayList) -> bool {
     list.images().iter().any(|i| i.format == ImageFormat::Gif)
 }
 
-/// The keys of the groups that draw the shapes `timeline`'s effects target.
+/// The keys of the groups that draw the shapes `timeline`'s effects target and the recorded
+/// strokes it draws along their times.
 pub(crate) fn moving_keys(timeline: &SlideTimeline) -> BTreeSet<String> {
     let targets = timeline.targets();
-    let mut keys = BTreeSet::new();
+    let mut keys: BTreeSet<String> = timeline.recorded_keys().map(str::to_owned).collect();
     for spid in timeline.state(&At::step(0, 0)).shapes.keys() {
         // A range of a shape's paragraphs is targeted under its shape's id and the range.
         let shape = spid.split('#').next().unwrap_or(spid);

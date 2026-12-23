@@ -28,6 +28,12 @@ pub const STEP_2_MS: u32 = 500;
 pub const ADVANCE_MS: u32 = 1000;
 /// How long each morph of [`MotionDeck::morph`] lasts.
 pub const MORPH_MS: u32 = 2000;
+/// How long slide 1's recording is ([`MotionDeck::recorded`]), when its stroke starts, how many
+/// points the stroke has and how far apart they were drawn, in ms.
+pub const RECORDED_MS: u32 = 5000;
+pub const STROKE_MS: u32 = 1000;
+pub const STROKE_POINTS: u32 = 6;
+pub const POINT_MS: u32 = 100;
 
 /// A slide `key` of one text box named for the morph to pair, holding `text`, entered by a
 /// morph by `option` (`byWord`, `byChar`) or by nothing.
@@ -83,6 +89,9 @@ pub struct MotionDeck {
     /// Whether slide 2 holds a straight line with no height, wiped in from the left by a third
     /// click step (a connector of a flow diagram, whose box has no area).
     pub line: bool,
+    /// Whether slide 1 holds a recording of [`RECORDED_MS`] with one stroke, drawn from
+    /// [`STROKE_MS`] on, a point every [`POINT_MS`].
+    pub recorded: bool,
 }
 
 impl MotionDeck {
@@ -101,6 +110,10 @@ impl MotionDeck {
                 r#"key="still" transition={{ fade: true, spd: "fast" }}>"#,
             ),
             false => STILL.to_owned(),
+        };
+        let still = match self.recorded {
+            true => record(&root, &still, RECORDED_MS, STROKE_MS),
+            false => still,
         };
         std::fs::write(root.join("slides/still.tsx"), still).unwrap();
         let steps = match (self.many, self.large, self.line) {
@@ -292,6 +305,42 @@ export default function Still() {
   );
 }
 "#;
+
+/// The slide `source` of the deck folder `root` with a recording of `length` ms, whose files are
+/// written there: its narration and one stroke of [`STROKE_POINTS`] points, drawn from `start` ms
+/// on, a point every [`POINT_MS`].
+pub fn record(root: &Path, source: &str, length: u32, start: u32) -> String {
+    let media = root.join("media/narration");
+    std::fs::create_dir_all(&media).unwrap();
+    std::fs::write(media.join("recorded.wav"), SILENT_WAVE).unwrap();
+    std::fs::write(media.join("icon.png"), PIXEL).unwrap();
+    std::fs::write(media.join("recorded-ink.xml"), stroke(start)).unwrap();
+    let narration = format!(
+        r#"      <Narration src="media/narration/recorded.wav" recorded={{{}}} ink={{{{ src: "media/narration/recorded-ink.xml", frame: {{ x: "12cm", y: "5cm", width: "10cm", height: "4cm" }} }}}} />
+"#,
+        f64::from(length) / 1000.0
+    );
+    source
+        .replacen("import { ", "import { Narration, ", 1)
+        .replace("    </Slide>", &format!("{narration}    </Slide>"))
+}
+
+/// A WAVE file of no samples.
+const SILENT_WAVE: &[u8] = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\xbb\x00\x00\x00\x77\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00";
+
+/// A picture of one clear pixel: the narration's icon.
+const PIXEL: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0b\x49\x44\x41\x54\x78\x9c\x63\x60\x00\x02\x00\x00\x05\x00\x01\x7a\x5e\xab\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
+/// The ink action file of a recording: one stroke started at `start` ms.
+fn stroke(start: u32) -> String {
+    let points: Vec<String> = (0..STROKE_POINTS)
+        .map(|i| format!("{} {} {}", 1000 * i, 1000 * (i % 2), POINT_MS * i))
+        .collect();
+    format!(
+        r##"<iact:actions xmlns:iact="http://schemas.microsoft.com/office/powerpoint/2014/inkAction" lengthUnit="cm" timeUnit="ms"><inkml:definitions xmlns:inkml="http://www.w3.org/2003/InkML"><inkml:context xml:id="ctx0"><inkml:inkSource xml:id="inkSrc0"><inkml:traceFormat><inkml:channel name="X" type="integer" units="cm"/><inkml:channel name="Y" type="integer" units="cm"/><inkml:channel name="T" type="integer" units="dev"/></inkml:traceFormat><inkml:channelProperties><inkml:channelProperty channel="X" name="resolution" value="1000" units="1/cm"/><inkml:channelProperty channel="Y" name="resolution" value="1000" units="1/cm"/><inkml:channelProperty channel="T" name="resolution" value="1" units="1/dev"/></inkml:channelProperties></inkml:inkSource></inkml:context><inkml:brush xml:id="br0"><inkml:brushProperty name="width" value="0.1" units="cm"/><inkml:brushProperty name="height" value="0.1" units="cm"/><inkml:brushProperty name="color" value="#FF0000"/></inkml:brush></inkml:definitions><iact:action type="add" startTime="{start}"><iact:actionData><inkml:trace xmlns:inkml="http://www.w3.org/2003/InkML" contextRef="#ctx0" brushRef="#br0">{}</inkml:trace></iact:actionData></iact:action></iact:actions>"##,
+        points.join(", ")
+    )
+}
 
 /// The slide whose source an edit changes: `steps.tsx`.
 pub const STEPS: &str = r#"import { Animate, Fade, FlyIn, Shape, Slide, Title } from "@typeslides/components";
