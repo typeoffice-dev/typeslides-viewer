@@ -13,7 +13,7 @@ use typecore_doc::Work;
 use typecore_registry::part::PartChanges;
 use typecore_session::Session;
 use typecore_session::SessionError;
-use typecore_session::{Change, SourcePatch};
+use typecore_session::{Change, Origin, SourcePatch};
 use typeslides_doc::evaluate;
 use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_registry::kinds::SLIDE;
@@ -131,6 +131,22 @@ fn a_new_slide_is_one_step_that_builds_that_slide_alone() {
     compare(&s).unwrap();
     assert_eq!(slides(&s), 3);
     assert_eq!(text(&s, "slides/three.tsx"), THREE);
+}
+
+#[test]
+fn a_step_the_app_names_keeps_its_name_through_undo_and_redo() {
+    let mut s = session();
+    let steps = s.history().entries().len();
+    let named = Origin::Named {
+        name: "Put back".to_string(),
+    };
+    s.named_changes(&add_slide(&s), "Put back").unwrap();
+    assert!(s.undo().unwrap());
+    assert!(s.redo().unwrap());
+    compare(&s).unwrap();
+    let entries = s.history().entries();
+    assert_eq!(entries.len(), steps + 1);
+    assert_eq!(entries.last().map(|e| &e.origin), Some(&named));
 }
 
 #[test]
