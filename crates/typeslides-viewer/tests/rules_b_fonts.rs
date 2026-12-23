@@ -265,7 +265,6 @@ fn the_pdf_dialog_names_the_slides_laid_out_with_an_installed_font_and_still_exp
     let report = h.state().viewer.font_report().clone();
     assert_eq!(report.installed.len(), 1, "{report:?}");
     let used = report.installed[0].used.clone();
-    let slides = report.installed[0].pages.len();
     let ctx = h.ctx.clone();
     assert!(h.state_mut().viewer.run(
         &ctx,
@@ -289,6 +288,8 @@ fn the_pdf_dialog_names_the_slides_laid_out_with_an_installed_font_and_still_exp
         .trim_start_matches("슬라이드 ")
         .trim_end_matches(&tail)
         .trim_end_matches(['은', '는']);
+    // The slides are laid out one after another: the line names those laid out when it was drawn.
+    let slides = h.state().viewer.font_report().installed[0].pages.len();
     assert_eq!(numbers.split(" · ").count(), slides, "{line}");
     // The dialog still offers the export beside the line.
     h.get_by_label("내보내기");
