@@ -125,10 +125,40 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 [profile.release]
 debug = "line-tables-only"
 
-# Picture decoding and corrections, optimized in test builds too, as the builder's workspace
-# has them: a test that computes a corrected picture takes a fraction of a second, not seconds.
+# What the tests run most is optimized in test builds too: the engine's interpreter (a deck's
+# evaluation), the hashes (SHA-256 for the identity of a package's parts and of the app's fonts,
+# CRC-32 for the archive check), picture decoding and corrections, and the raster backend's inner
+# loops. The workspaces of the repositories carry the same list, so that a crate they share is
+# compiled once for all of them.
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.crc32fast]
+opt-level = 3
+
 [profile.dev.package.typecore-image]
 opt-level = 3
+
+[profile.dev.package.fearless_simd]
+opt-level = 3
+
+[profile.dev.package.vello_common]
+opt-level = 3
+
+[profile.dev.package.vello_cpu]
+opt-level = 3
+
+# emf-core and wmf-core compute coordinates and sizes with plain arithmetic, which a hostile
+# metafile's extreme values overflow. A release build wraps; a debug build would panic instead,
+# so it wraps too and plays a metafile the way the shipped build does.
+[profile.dev.package.emf-core]
+overflow-checks = false
+
+[profile.dev.package.wmf-core]
+overflow-checks = false
 
 # The page the web viewer serves (apps/web, scripts/build-web.sh): one optimised module, as
 # small as the size measurements in the script's notes found, with no debug data or names.
