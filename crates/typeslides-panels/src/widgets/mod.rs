@@ -87,7 +87,7 @@ pub use show_parts::{
     named_extra,
 };
 pub use slide_tile::{
-    DropMark, NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height,
+    DropMark, NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, TileDot, thumbnail_height,
 };
 
 use typecore_panels::widgets::PanelWidget;

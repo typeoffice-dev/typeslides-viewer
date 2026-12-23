@@ -122,6 +122,16 @@ fn the_presentation_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "슬라이드 목록 색 점"],
+            vec![
+                format!("지름 {}", number(slides::DOT_SIDE)),
+                format!("테 {}", number(slides::DOT_RING)),
+                format!("아래끝에서 {}", number(slides::DOT_INSET)),
+                format!("점 사이 {}", number(slides::DOT_GAP)),
+                format!("검정 {}", percent(f32::from(slides::DOT_EDGE.a()) / 255.0)),
+            ],
+        ),
+        (
             &["창", "슬라이드 목록 첫 미리 보기"],
             vec![
                 format!("위 {}", number(slides::LIST_FIRST)),

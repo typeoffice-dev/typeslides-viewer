@@ -45,6 +45,14 @@ const LIST_NUMBER_GAP: f32 = 16.0;
 const HIDDEN_PLATE: f32 = 18.0;
 const HIDDEN_RADIUS: u8 = 4;
 
+/// A colour the app marks a slide with, a dot at its preview's lower right, and what it stands
+/// for in the words screen readers say after the slide's number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TileDot {
+    pub color: Color32,
+    pub means: ScreenText,
+}
+
 /// A slide's preview: the canvas's picture `size` points large with a 1 point border, the
 /// accent border outside it when chosen, drawn at 45 % when the deck hides the slide (its
 /// number struck through, an eye mark at its lower right), and its number beside or below it,
@@ -52,7 +60,8 @@ const HIDDEN_RADIUS: u8 = 4;
 /// other end of the number's line in the sorter, where the time the slide moves on after follows
 /// it. A list slides are chosen from writes the slide's title under the preview, cut to its width.
 /// Its marks: the number of find hits on the slide and 「방금 바뀜」 as badges at its top right,
-/// and the mark of a slide that could not be drawn in place of its picture.
+/// the colour dots the app gives at its lower right, and the mark of a slide that could not be
+/// drawn in place of its picture.
 #[derive(Debug)]
 pub struct SlideTile<'a> {
     look: Option<&'a Look>,
@@ -71,6 +80,7 @@ pub struct SlideTile<'a> {
     no_font: bool,
     hits: Option<ScreenText>,
     changed: Option<ScreenText>,
+    dots: Vec<TileDot>,
     states: Vec<ScreenText>,
     draggable: bool,
     unshown: Vec<Rect>,
@@ -99,6 +109,7 @@ impl<'a> SlideTile<'a> {
             no_font: false,
             hits: None,
             changed: None,
+            dots: Vec::new(),
             states: Vec::new(),
             draggable: false,
             unshown: Vec::new(),
@@ -227,6 +238,13 @@ impl<'a> SlideTile<'a> {
         self
     }
 
+    /// The colours the app marks the slide with, from left to right.
+    #[must_use]
+    pub fn dots(mut self, dots: Vec<TileDot>) -> Self {
+        self.dots = dots;
+        self
+    }
+
     /// What the screen reader says of the tile after its number: its marks in words.
     #[must_use]
     pub fn states(mut self, states: Vec<ScreenText>) -> Self {
@@ -280,6 +298,7 @@ impl<'a> SlideTile<'a> {
                 look.paint_icon(ui, icon, IconSize::S28, at, p.ink_3, true);
             }
         }
+        let mut dots_end = picture.right() - slides::DOT_INSET;
         if self.hidden
             && let Some(look) = self.look
         {
@@ -296,6 +315,18 @@ impl<'a> SlideTile<'a> {
             let side = f32::from(IconSize::S12.points());
             let at = plate.center() - vec2(side, side) / 2.0;
             look.paint_icon(ui, Icon::EyeOff, IconSize::S12, at, p.ink_2, true);
+            dots_end = plate.left() - slides::DOT_GAP;
+        }
+        let radius = slides::DOT_SIDE / 2.0;
+        for dot in self.dots.iter().rev() {
+            let center = pos2(
+                dots_end - radius,
+                picture.bottom() - slides::DOT_INSET - radius,
+            );
+            painter.circle_filled(center, radius + LINE_WIDTH, slides::DOT_EDGE);
+            painter.circle_filled(center, radius, AS_DRAWN);
+            painter.circle_filled(center, radius - slides::DOT_RING, dot.color);
+            dots_end -= slides::DOT_SIDE + slides::DOT_GAP;
         }
         if self.place == NumberPlace::Beside {
             self.star(ui, picture.left_top() + slides::MOTION_MARK);
@@ -467,7 +498,9 @@ impl Widget for SlideTile<'_> {
             .as_str()
             .to_owned();
         let title = self.title.as_deref().into_iter();
-        for part in title.chain(self.states.iter().map(ScreenText::as_str)) {
+        let states = self.states.iter().map(ScreenText::as_str);
+        let dots = self.dots.iter().map(|dot| dot.means.as_str());
+        for part in title.chain(states).chain(dots) {
             name.push_str(", ");
             name.push_str(part);
         }

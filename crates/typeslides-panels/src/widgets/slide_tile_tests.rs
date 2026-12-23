@@ -1,6 +1,7 @@
 //! A hidden slide's tile as viewer.md 「창 구성」 draws it: the preview at 45 % opacity, the
-//! number struck through and, with the look, the eye mark at the preview's lower right. Each is
-//! read from the pixels of a tile beside a visible one drawn from the same picture.
+//! number struck through and, with the look, the eye mark at the preview's lower right; and the
+//! colour dots an app marks a slide with. Each is read from the pixels of a tile beside a
+//! visible one drawn from the same picture.
 
 use std::sync::Arc;
 
@@ -13,9 +14,10 @@ use typecore_font::AppFonts;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Look;
 use typecore_look::palette::colors;
+use typecore_look::tokens::find::BADGE_INSET;
 use typecore_look::widgets::Surface;
 
-use super::{NumberPlace, SlideTile};
+use super::{NumberPlace, SlideTile, TileDot};
 use crate::tokens::slides;
 use crate::widgets::{test_app_fonts, test_resources};
 
@@ -29,17 +31,24 @@ struct State {
     look: Look,
     app: Arc<AppFonts>,
     picture: Option<TextureHandle>,
-    /// Where each tile's preview stands, left to right: visible, hidden, hidden with the look.
+    /// Where each tile's preview stands, left to right: visible, hidden, hidden with the look,
+    /// and a visible and a hidden one marked with [`DOTS`].
     previews: Vec<Rect>,
 }
 
-/// Three tiles of one picture, the number below: a visible one, a hidden one and a hidden one
-/// drawn with the look (which draws the eye mark); the harness's picture and where the previews
-/// stand.
+/// The colours the marked tiles are given.
+const DOTS: [Color32; 2] = [
+    Color32::from_rgb(0x16, 0xA3, 0x4A),
+    Color32::from_rgb(0xC4, 0x2B, 0x1C),
+];
+
+/// Five tiles of one picture, the number below: a visible one, a hidden one, a hidden one drawn
+/// with the look (which draws the eye mark), and a visible and a hidden one marked with
+/// [`DOTS`]; the harness's picture and where the previews stand.
 fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
-        .with_size(vec2(640.0, 200.0))
+        .with_size(vec2(960.0, 200.0))
         .build_ui_state(
             |ui: &mut Ui, s: &mut State| {
                 if s.look.fonts().is_none() {
@@ -79,6 +88,19 @@ fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
                                 .look(&s.look);
                             let at = ui.add(tile).rect.min;
                             s.previews.push(Rect::from_min_size(at, SIZE));
+                            for (hidden, words) in [(false, 4.0), (true, 5.0)] {
+                                let dot = |(i, color): (usize, Color32)| TileDot {
+                                    color,
+                                    means: l10n.number(words * 10.0 + i as f64, Some(0)),
+                                };
+                                let tile = SlideTile::new(Some(texture), SIZE, number())
+                                    .number_place(NumberPlace::Below)
+                                    .hidden(hidden)
+                                    .look(&s.look)
+                                    .dots(DOTS.into_iter().enumerate().map(dot).collect());
+                                let at = ui.add(tile).rect.min;
+                                s.previews.push(Rect::from_min_size(at, SIZE));
+                            }
                         });
                     });
             },
@@ -90,6 +112,10 @@ fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
             },
         );
     h.run();
+    assert!(
+        h.query_by_label("10, 40, 41").is_some(),
+        "what the dots mean"
+    );
     let image = h.render().expect("the tiles render");
     let panel = Surface::Panel.fill(&typecore_look::palette::LIGHT);
     let image = ColorImage::from_rgba_unmultiplied(
@@ -185,6 +211,31 @@ fn a_hidden_slide_in_the_list_has_the_eye_mark_at_its_lower_right() {
         channel_gap(plain, marked) > 20,
         "the plate stands where the plain hidden preview shows {plain:?}, the marked one {marked:?}"
     );
+}
+
+/// The colours an app marks a slide with stand at the preview's lower right in their order, each
+/// in a white ring; left of the eye mark on a hidden slide.
+#[test]
+fn an_apps_colours_are_dots_at_the_previews_lower_right() {
+    let (image, previews, _) = drawn();
+    let at = |x: f32, y: f32| image[(x as usize, y as usize)];
+    let step = slides::DOT_SIDE + slides::DOT_GAP;
+    let half = slides::DOT_SIDE / 2.0;
+    let dots = |end: f32, preview: Rect| {
+        let y = preview.bottom() - slides::DOT_INSET - half;
+        for (i, color) in DOTS.into_iter().rev().enumerate() {
+            let x = end - half - step * i as f32;
+            let (dot, ring) = (at(x, y), at(x, y - half + slides::DOT_RING / 2.0));
+            assert!(channel_gap(dot, color) <= 2, "{dot:?} is not {color:?}");
+            assert!(
+                channel_gap(ring, Color32::WHITE) < 60,
+                "the ring is {ring:?}"
+            );
+        }
+    };
+    dots(previews[3].right() - slides::DOT_INSET, previews[3]);
+    let plate = previews[4].right() - BADGE_INSET - super::HIDDEN_PLATE;
+    dots(plate - slides::DOT_GAP, previews[4]);
 }
 
 /// A row that is not a slide: a tile is called by the name it is given in place of its number,

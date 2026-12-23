@@ -980,6 +980,7 @@ fn list_window(n: usize, language: Language) -> Harness<'static, ListWindow> {
                     menu: &menu,
                     editing: None,
                     titles: None,
+                    dots: None,
                 };
                 let env = PanelEnv {
                     look: &w.look,

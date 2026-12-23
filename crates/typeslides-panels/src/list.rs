@@ -43,7 +43,7 @@ use crate::keys::{
     VIEWER_SLIDES_STATE_HITS, VIEWER_SLIDES_STATE_MOTION, VIEWER_SLIDES_STATE_PENDING,
 };
 use crate::sections::SlideRun;
-use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
+use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, TileDot, thumbnail_height};
 use crate::{DeckView, Panel};
 use typecore_panels::shown::Shown;
 
@@ -381,6 +381,9 @@ pub struct SlideListOptions<'a, R> {
     /// an index, asked for the rows on the screen alone. It stands under the preview and is read
     /// after the number, and no slide is marked as the one shown.
     pub titles: Option<SlideTitles<'a>>,
+    /// The colours the app marks a slide with, by the slide's place in the deck: asked for the
+    /// previews on the screen alone. None for an app that marks none (the viewer app).
+    pub dots: Option<&'a dyn Fn(usize) -> Vec<TileDot>>,
 }
 
 /// The title of the slide at an index; none for a slide without one.
@@ -534,6 +537,7 @@ pub fn slide_list<R: Copy>(
             .motion(motion.then_some(look))
             .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
             .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
+            .dots(options.dots.map_or_else(Vec::new, |dots| dots(index)))
             .states(states)
             .unshown(
                 unshown,

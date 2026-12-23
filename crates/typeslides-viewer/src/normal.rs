@@ -640,6 +640,7 @@ impl Viewer {
             menu: &menu,
             editing: None,
             titles: None,
+            dots: None,
         };
         let answers = slide_list(ui, shown, &mut self.slides.deck_view, &env, &options);
         let ctx = ui.ctx().clone();

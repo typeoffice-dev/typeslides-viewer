@@ -431,6 +431,14 @@ pub mod slides {
     /// How opaque the plate under a hidden slide's eye mark is (viewer.md 「색」 숨긴 슬라이드
     /// 표시: 90 %).
     pub const HIDDEN_PLATE_OPACITY: f32 = 0.9;
+    /// A colour dot at a preview's lower right (viewer.md 「치수」 창 · 슬라이드 목록 색 점): its
+    /// diameter with the white ring in it, how wide the ring is, the space to the preview's
+    /// right and lower edges and between two dots, and the line round each.
+    pub const DOT_SIDE: f32 = 10.0;
+    pub const DOT_RING: f32 = 1.5;
+    pub const DOT_INSET: f32 = 5.0;
+    pub const DOT_GAP: f32 = 3.0;
+    pub const DOT_EDGE: Color32 = Color32::from_black_alpha(51);
     /// A slide number's text size under a preview (viewer.md 「치수」 여러 슬라이드 · 번호).
     pub const NUMBER_TEXT: f32 = 13.0;
     /// Where the middle of the star of a slide with a transition or effects stands from its slide
