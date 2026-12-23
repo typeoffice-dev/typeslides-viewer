@@ -38,6 +38,8 @@ pub mod ink;
 pub mod media;
 pub mod platform;
 pub mod play;
+#[cfg(test)]
+mod play_tests;
 pub mod prefs;
 pub mod strokes;
 pub mod tools;

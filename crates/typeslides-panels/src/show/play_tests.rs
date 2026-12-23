@@ -1,0 +1,153 @@
+//! What comes on the slide shown while its show runs (playback.md 「슬라이드에서 일어난 일」): a press
+//! on a shape an effect waits for, a step taken back, and the media the slide's steps play.
+
+use std::sync::Arc;
+
+use typecore_draw::NodeKey;
+use typecore_model::relationship::{RelKind, RelTarget, Relationship};
+use typecore_ooxml::read_fragment;
+use typeslides_model::deck::Deck;
+use typeslides_model::schema::p;
+use typeslides_playback::{Heard, Input, PlayerCommand, Position, SlideTimeline};
+
+use super::play::{Drawn, Playback};
+use crate::test_decks::deck;
+
+const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main""#;
+
+/// A box `spid`, `x` EMU from the left.
+fn shape(spid: u32, x: i64) -> String {
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{spid}" name="Shape {spid}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="2540000"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>"#
+    )
+}
+
+/// A sound object, spid 4, of the file `ppt/media/tone.wav`.
+const SOUND: &str = r#"<p:pic><p:nvPicPr><p:cNvPr id="4" name="Tone"/><p:cNvPicPr/><p:nvPr><a:audioFile r:link="rIdA"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media r:embed="rIdM"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="812800" cy="812800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#;
+
+/// A step a click starts, playing `effect`; its time nodes are `id` and the one after it.
+fn click(id: u32, effect: &str) -> String {
+    format!(
+        r#"<p:par><p:cTn id="{id}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="{}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>{effect}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>"#,
+        id + 1
+    )
+}
+
+/// The box 3 turning once in 10 s, until the box 2 is clicked.
+fn turn(id: u32) -> String {
+    format!(
+        r#"<p:par><p:cTn id="{id}" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:endCondLst><p:cond evt="onClick" delay="0"><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cond></p:endCondLst><p:childTnLst><p:animRot by="21600000"><p:cBhvr><p:cTn id="{}" dur="10000" fill="hold"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par>"#,
+        id + 1
+    )
+}
+
+/// The sound played from its start.
+fn sound(id: u32) -> String {
+    format!(
+        r#"<p:par><p:cTn id="{id}" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="{}" dur="9000" fill="hold"/><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>"#,
+        id + 1
+    )
+}
+
+/// A deck whose first slide holds the boxes 2 and 3 and the sound 4, played by `clicks`.
+fn played_by(clicks: &[String]) -> Deck {
+    let mut deck = deck(
+        r#"    <Slide layout="l" key="a" />
+    <Slide layout="l" key="b" />"#,
+    );
+    let xml = format!(
+        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{SOUND}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
+        shape(2, 1_016_000),
+        shape(3, 7_620_000),
+        clicks.concat()
+    );
+    let slide = Arc::make_mut(&mut deck.slides[0]);
+    slide.slide = read_fragment::<p::Slide>(xml.as_bytes()).expect("the slide reads");
+    for (id, kind) in [("rIdA", RelKind::Audio), ("rIdM", RelKind::Media)] {
+        slide.rels.push(Relationship {
+            id: id.into(),
+            kind,
+            target: RelTarget::Asset("ppt/media/tone.wav".into()),
+        });
+    }
+    deck
+}
+
+/// The show of `deck`, its first frame drawn at 0 s.
+fn begun(deck: &Deck) -> Playback {
+    let mut show = Playback::new(deck, 0, false, false, 0);
+    show.tick(deck, 0.0);
+    show
+}
+
+/// The step the show stands in on the first slide.
+fn step(show: &Playback) -> usize {
+    match show.position() {
+        Position::Step { slide: 0, step, .. } => *step,
+        other => panic!("on the first slide, not {other:?}"),
+    }
+}
+
+/// How far the box 3 is turned in the frame the show draws.
+fn angle(show: &mut Playback, deck: &Deck) -> f64 {
+    let Drawn::Step { timeline, at, .. } = show.drawn(deck) else {
+        panic!("a step is drawn");
+    };
+    timeline.state(&at).shapes["3"].rot
+}
+
+/// Where in its file each start since the last call plays from, and the stops, in order.
+fn starts_and_stops(show: &mut Playback) -> Vec<Option<f64>> {
+    let told = |command| match command {
+        PlayerCommand::Start { from, .. } => Some(Some(from)),
+        PlayerCommand::Stop { .. } => Some(None),
+        _ => None,
+    };
+    show.media_commands().into_iter().filter_map(told).collect()
+}
+
+#[test]
+fn a_press_on_a_shape_an_effect_waits_for_ends_the_effect_and_stays_the_shows_click() {
+    let d = played_by(&[click(10, &turn(12)), click(20, &turn(22))]);
+    let targets = SlideTimeline::read(&d, 0).expect("reads").targets().clone();
+    let button = NodeKey::new(targets["2"].key.clone()).expect("a key");
+    let mut show = begun(&d);
+    assert!(show.follows_pointer(), "a shape of the slide is waited for");
+    show.input(&d, Input::Click, Some(0.0));
+    show.tick(&d, 1.0);
+    assert_eq!(show.press(&d, &button), Heard::Noted);
+    show.tick(&d, 3.0);
+    assert!((angle(&mut show, &d) - 36.0).abs() < 1e-6, "stopped at 1 s");
+    assert_eq!(step(&show), 1, "the press itself moves nothing on");
+    show.input(&d, Input::Click, Some(3.0));
+    assert_eq!(step(&show), 2);
+}
+
+#[test]
+fn a_step_taken_back_stops_the_media_it_started_and_no_other() {
+    let d = played_by(&[click(10, &sound(12)), click(20, &turn(22))]);
+    let mut show = begun(&d);
+    show.input(&d, Input::Click, Some(0.0));
+    assert_eq!(starts_and_stops(&mut show), [Some(0.0)]);
+    show.tick(&d, 1.0);
+    show.input(&d, Input::Click, Some(1.0));
+    show.input(&d, Input::Back, Some(1.0));
+    assert_eq!(step(&show), 1);
+    assert_eq!(starts_and_stops(&mut show), [], "the sound's step stands");
+    show.tick(&d, 2.0);
+    show.input(&d, Input::Back, Some(2.0));
+    assert_eq!(step(&show), 0);
+    assert_eq!(starts_and_stops(&mut show), [None]);
+}
+
+#[test]
+fn media_read_again_plays_on_from_where_the_step_on_show_had_come_to() {
+    let d = played_by(&[click(10, &sound(12))]);
+    let mut show = begun(&d);
+    show.input(&d, Input::Click, Some(0.0));
+    show.tick(&d, 1.5);
+    assert_eq!(starts_and_stops(&mut show), [Some(0.0)]);
+    show.play_recorded(&d, false);
+    show.tick(&d, 2.0);
+    assert_eq!(starts_and_stops(&mut show), [None, Some(2000.0)]);
+}

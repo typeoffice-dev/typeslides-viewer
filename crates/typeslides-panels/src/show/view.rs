@@ -33,7 +33,7 @@ use typecore_panels::unshown::{unshown_mark, unshown_words};
 use typecore_render::RenderError;
 use typeslides_canvas::{Canvas, PlayedScene, SlideDrawer};
 use typeslides_playback::{
-    Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
+    Heard, Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
 };
 use typeslides_render::{notes_text, slide_size};
 
@@ -221,7 +221,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// The trigger sequences played on the slide the show stands on, in the order they were
     /// started; `None` with no show.
     #[must_use]
-    pub fn show_triggers(&self) -> Option<&[TriggerAt]> {
+    pub fn show_triggers(&self) -> Option<Vec<TriggerAt>> {
         Some(self.show.as_ref()?.playback.played_triggers())
     }
 
@@ -881,8 +881,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         pressed
     }
 
-    /// Delivers what the pointer did on the show's own slide this frame to the slide's trigger
-    /// sequences: moving onto or off a shape, and a double click on one.
+    /// Delivers what the pointer did on the show's own slide this frame to what the slide waits
+    /// for: moving onto or off a shape, and a double click on one.
     fn pointer_moved(&mut self, ctx: &Context) {
         let (Some(session), Some(show)) = (self.shown, self.show.as_mut()) else {
             return;
@@ -893,13 +893,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let Some(built) = session.built() else {
             return;
         };
-        let mut played = show.playback.pointer_on(&built.deck, over.as_ref());
+        let mut heard = show.playback.pointer_on(&built.deck, over.as_ref());
         if let Some(key) = double {
-            played |= show
-                .playback
-                .fire(&built.deck, &key, TriggerEvent::DoubleClick);
+            let playback = &mut show.playback;
+            heard |= playback.fire(&built.deck, &key, TriggerEvent::DoubleClick) != Heard::No;
         }
-        if played {
+        if heard {
             ctx.request_repaint();
         }
     }
@@ -1219,16 +1218,16 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // drawing is laid out here (no raster) only when a press needs it or its trigger
         // shapes take presses; else the pointer over a link waits for it to land.
         let key = deck.slides.get(index).map(|s| s.key.as_str());
-        let hovers = self
-            .show
-            .as_ref()
-            .is_some_and(|s| s.playback.has_hover_sounds());
+        let hears = main
+            && self
+                .show
+                .as_ref()
+                .is_some_and(|s| s.playback.follows_pointer());
         let cache = self.canvas.cache();
         let drawn_here = cache.source().is_none()
             || key.is_some_and(|k| cache.kept(k, index).is_some())
             || press.is_some()
-            || !triggers.is_empty()
-            || hovers;
+            || hears;
         let rest = match drawn_here {
             true => self.canvas.cache_mut().drawn(&deck, index, &options).ok(),
             false => None,
@@ -1237,8 +1236,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return press.map(|_| None);
         };
         // The element under the pointer on the show's own slide, and the one double clicked,
-        // for the sequences a pointer starts (`Self::pointer_moved`).
-        if main && (!triggers.is_empty() || hovers) {
+        // for what a pointer starts (`Self::pointer_moved`).
+        if hears {
             let pointer = ui
                 .ctx()
                 .pointer_hover_pos()
@@ -1365,6 +1364,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             self.clicked("trigger", on);
             return;
         }
+        // A node that starts or ends with a press on the shape leaves the press to the show.
+        if let Some(key) = on
+            && self.rows.shape_press
+        {
+            self.press_heard(key);
+        }
         // A hyperlink's sound and a media object's play and pause, which no trigger took.
         if let Some(key) = on
             && self.media_pressed(key)
@@ -1440,6 +1445,16 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             .is_some_and(|built| show.playback.media_press(&built.deck, key))
     }
 
+    /// Delivers a press on `key` to the slide shown and says what it did there.
+    fn press_heard(&mut self, key: &NodeKey) -> Heard {
+        let (Some(session), Some(show)) = (self.shown, self.show.as_mut()) else {
+            return Heard::No;
+        };
+        session
+            .built()
+            .map_or(Heard::No, |built| show.playback.press(&built.deck, key))
+    }
+
     /// Whether a sequence of the slide shown starts on a double click on `key`: a single press
     /// there is the first half of one and does not step the show on.
     fn waits_double_click(&mut self, key: &NodeKey) -> bool {
@@ -1469,12 +1484,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// whether it played.
     pub fn play_trigger(&mut self) -> bool {
         let key = self.show.as_ref().and_then(|s| s.trigger_press.clone());
-        let (Some(key), Some(session), Some(show)) = (key, self.shown, self.show.as_mut()) else {
-            return false;
-        };
-        session
-            .built()
-            .is_some_and(|built| show.playback.press(&built.deck, &key))
+        key.is_some_and(|key| self.press_heard(&key) == Heard::Taken)
     }
 
     /// The end screen, and whether it was pressed.

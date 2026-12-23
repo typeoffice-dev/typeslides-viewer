@@ -160,7 +160,7 @@ impl ShowState {
     /// The trigger sequences played on the slide the show stands on, in the order they were
     /// started.
     #[must_use]
-    pub fn played_triggers(&self) -> &[TriggerAt] {
+    pub fn played_triggers(&self) -> Vec<TriggerAt> {
         self.playback.played_triggers()
     }
 

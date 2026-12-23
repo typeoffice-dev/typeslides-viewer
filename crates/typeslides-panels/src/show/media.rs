@@ -1,20 +1,21 @@
 //! A show's media (`docs/design/playback.md`, 「미디어 시계」, 「뷰어가 하는 일」): the playback
-//! tells the media clock when the show enters a slide and when a step or a trigger click
-//! starts, on the show clock; the clock answers the commands the media host carries out (the
-//! system player on the desktop, HTML media over the canvas in a browser, decision D4) and the
-//! media events (`onMediaBookmark`, `onStopAudio`) the playback fires on the slide shown.
+//! tells the media clock when the show enters a slide and what it does there
+//! ([`MediaCue`]), on the show clock; the clock answers the commands the media host carries out
+//! (the system player on the desktop, HTML media over the canvas in a browser, decision D4) and
+//! the media events (a bookmark, the start and the end of a media node) the playback fires on
+//! the slide shown.
 //!
 //! Live editing: an edit to the slide shown reads its sound and media calls again
 //! ([`ShowMedia::edited`]); what plays plays on. Nothing of another slide is read.
 //!
 //! Bound: the sound of the slide shown and the media playing, which the clock lets go when
 //! its slides are over; the commands wait in the outbox until the show's next frame takes
-//! them.
+//! them, the media events until the show next follows its media.
 
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
-    Fired, MediaClock, MediaEvent, MediaState, PlayerCommand, PlayerId, Position, SlideSound,
-    SlideTimeline, TimedCall, TriggerAt,
+    Fired, MediaClock, MediaCue, MediaEvent, MediaState, PlayerCommand, PlayerId, Position,
+    SlideSound, SlideTimeline, TimedCall,
 };
 
 /// The media of one show.
@@ -23,16 +24,14 @@ pub struct ShowMedia {
     clock: MediaClock,
     /// The slide the clock was told the show entered.
     slide: Option<usize>,
-    /// The main sequence step the clock was told started.
-    step: Option<usize>,
-    /// The trigger clicks the clock was told started, as (sequence, click).
-    triggers: Vec<(usize, usize)>,
     /// The sound of the slide shown.
     sound: Option<SlideSound>,
     /// When the show entered the slide shown, on the show clock.
     entered: u64,
     /// The commands for the media host, in order.
     outbox: Vec<PlayerCommand>,
+    /// The media events on the slide shown the playback has not taken, in order.
+    fired: Vec<Fired>,
 }
 
 impl ShowMedia {
@@ -61,6 +60,9 @@ impl ShowMedia {
 
     /// When the clock has something to answer next, in ms after `now`.
     pub fn wait(&self, now: u64) -> Option<u32> {
+        if !self.fired.is_empty() {
+            return Some(0);
+        }
         self.clock
             .next_change(now)
             .map(|t| u32::try_from(t.saturating_sub(now)).unwrap_or(u32::MAX))
@@ -71,67 +73,60 @@ impl ShowMedia {
         std::mem::take(&mut self.outbox)
     }
 
-    /// Tells the clock where the show stands at `now`: a slide entered, a step or a trigger
-    /// click started (each at `now` less the time into it); answers the media events due on
-    /// the slide shown.
+    /// Tells the clock where the show stands at `now`, a slide entered, and what it did there
+    /// since it was told last (`cues`, each with how long before `now` it happened); answers the
+    /// media events due on the slide shown.
     pub fn follow(
         &mut self,
         deck: &Deck,
         position: &Position,
-        triggers: &[TriggerAt],
+        mut cues: Vec<(MediaCue, u32)>,
         timeline: Option<&SlideTimeline>,
         recorded: &[TimedCall],
         now: u64,
     ) -> Vec<Fired> {
-        let (slide, step, t) = match *position {
-            Position::Transition { slide, t, .. } => (Some(slide), None, t),
-            Position::Step { slide, step, t, .. } => (Some(slide), Some(step), t),
-            Position::End => (None, None, 0),
-        };
-        let since = now.saturating_sub(u64::from(t));
-        match slide {
-            None => {
+        // The slide, how long it has been shown and the step it stands in.
+        let (slide, shown, standing) = match *position {
+            Position::Transition { slide, t, .. } => (slide, t, None),
+            Position::Step {
+                slide,
+                step,
+                t,
+                shown,
+            } => (slide, shown, Some((MediaCue::Stands(step), t))),
+            Position::End => {
                 if self.slide.take().is_some() {
                     let events = self.clock.stop_all(now);
                     self.take(events);
                 }
-                self.step = None;
                 self.sound = None;
-                self.triggers.clear();
+                self.fired.clear();
                 return Vec::new();
             }
-            Some(slide) if self.slide != Some(slide) => {
-                let sound = SlideSound::read(deck, slide);
-                let calls = slide_calls(timeline, recorded);
-                self.clock.enter(slide, sound.clone(), calls, since);
-                self.entered = since;
-                self.sound = Some(sound);
-                self.slide = Some(slide);
-                self.step = None;
-                self.triggers.clear();
+        };
+        if self.slide != Some(slide) {
+            let since = now.saturating_sub(u64::from(shown));
+            let sound = SlideSound::read(deck, slide);
+            let calls = slide_calls(timeline, recorded);
+            self.clock.enter(slide, sound.clone(), calls, since);
+            self.entered = since;
+            self.sound = Some(sound);
+            self.slide = Some(slide);
+            self.fired.clear();
+            // A clock begun anew on a slide the show stands on already is told the step it
+            // stands in.
+            let told =
+                |(cue, _): &(MediaCue, u32)| matches!(cue, MediaCue::Step(_) | MediaCue::Stands(_));
+            if !cues.iter().any(told) {
+                cues.extend(standing);
             }
-            Some(_) => {}
         }
-        if let Some(step) = step
-            && self.step != Some(step)
-        {
-            self.clock.step(step, since);
-            self.step = Some(step);
+        for (cue, ago) in cues {
+            self.clock.cue(cue, ago, now);
         }
-        let started: Vec<&TriggerAt> = triggers
-            .iter()
-            .filter(|t| !self.triggers.contains(&(t.sequence, t.click)))
-            .collect();
-        for trigger in started {
-            self.clock.trigger(
-                trigger.sequence,
-                trigger.click,
-                now.saturating_sub(u64::from(trigger.t)),
-            );
-        }
-        self.triggers = triggers.iter().map(|t| (t.sequence, t.click)).collect();
         let events = self.clock.advance(now);
-        self.take(events)
+        self.take(events);
+        std::mem::take(&mut self.fired)
     }
 
     /// Plays the slides' narrations from now on when `narrations` is on, leaves them unplayed
@@ -149,14 +144,7 @@ impl ShowMedia {
         let events = self.clock.stop_all(now);
         self.take(events);
         self.slide = None;
-    }
-
-    /// Click `click` of trigger sequence `sequence`, which plays no new click, is pressed again
-    /// at `now`: its media commands play again.
-    pub fn replay(&mut self, sequence: usize, click: usize, now: u64) {
-        self.clock.trigger(sequence, click, now);
-        let events = self.clock.advance(now);
-        self.take(events);
+        self.fired.clear();
     }
 
     /// The slide `slide` was edited: its sound and media calls are read again.
@@ -215,14 +203,13 @@ impl ShowMedia {
         }
     }
 
-    /// The media host reports that `ended` reached the end of their files at `now`; answers
-    /// the media events that follow.
-    pub fn ended(&mut self, ended: &[PlayerId], now: u64) -> Vec<Fired> {
+    /// The media host reports that `ended` reached the end of their files at `now`.
+    pub fn ended(&mut self, ended: &[PlayerId], now: u64) {
         for id in ended {
             self.clock.ended(id, now);
         }
         let events = self.clock.advance(now);
-        self.take(events)
+        self.take(events);
     }
 
     /// The player reports the lengths of the files it opened.
@@ -246,11 +233,11 @@ impl ShowMedia {
         self.take(events);
     }
 
-    /// The controls stop `id` at `now`; answers the media events that follow.
-    pub fn stop(&mut self, id: &PlayerId, now: u64) -> Vec<Fired> {
+    /// The controls stop `id` at `now`.
+    pub fn stop(&mut self, id: &PlayerId, now: u64) {
         self.clock.stop_media(id, now);
         let events = self.clock.advance(now);
-        self.take(events)
+        self.take(events);
     }
 
     /// The controls set the volume of `id`.
@@ -272,18 +259,18 @@ impl ShowMedia {
         self.clock.bookmarks(id).iter().map(|b| b.at).collect()
     }
 
-    /// The commands of `events` go to the outbox; the media events on the slide shown are
-    /// answered.
-    fn take(&mut self, events: Vec<MediaEvent>) -> Vec<Fired> {
-        let mut fired = Vec::new();
+    /// The commands of `events` go to the outbox; the media events on the slide shown are kept
+    /// for the playback.
+    fn take(&mut self, events: Vec<MediaEvent>) {
         for event in events {
             match event {
                 MediaEvent::Player(command) => self.outbox.push(command),
-                MediaEvent::Fired { slide, fired: f } if Some(slide) == self.slide => fired.push(f),
+                MediaEvent::Fired { slide, fired } if Some(slide) == self.slide => {
+                    self.fired.push(fired);
+                }
                 MediaEvent::Fired { .. } => {}
             }
         }
-        fired
     }
 }
 
