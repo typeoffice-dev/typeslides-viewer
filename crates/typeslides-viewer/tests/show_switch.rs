@@ -1,0 +1,415 @@
+//! What a show's screen shows in every frame around a page turn, with the drawing threads
+//! running: the slide before, the change between the two and the slide after, one after the
+//! other and each at the screen's own size, whether the show was started on the screen or taken
+//! there from the presenter view by 「슬라이드 쇼 사용」, on a screen so large that the pictures of
+//! three slides do not fit in the canvas's budget, on the audience's display beside the
+//! presenter view, and for a press that comes before the next slide is drawn.
+
+use crate::support;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use egui::{
+    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, Shape, TextureId, Vec2, ViewportId,
+    ViewportInfo, pos2, vec2,
+};
+use support::motion::MotionDeck;
+use support::{common, scratch};
+use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
+use typecore_session::Session;
+use typeslides_doc::ENTRY;
+use typeslides_playback::Position;
+use typeslides_session::SlidesSession;
+use typeslides_viewer::commands::{Command, ViewerCommand};
+use typeslides_viewer::presenter::{DisplayHost, DisplayInfo};
+use typeslides_viewer::{View, Viewer};
+
+/// The display's size in points, at two device pixels a point: a 5K display.
+const LARGE: Vec2 = vec2(2560.0, 1440.0);
+/// The size of a notebook's display in points, at two device pixels a point.
+const SMALL: Vec2 = vec2(1728.0, 1117.0);
+const PIXELS_PER_POINT: f32 = 2.0;
+/// The slides of the deck.
+const SLIDES: usize = 5;
+
+struct TwoDisplays;
+
+impl DisplayHost for TwoDisplays {
+    fn displays(&self) -> Vec<DisplayInfo> {
+        ["Notebook", "Projector"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| DisplayInfo {
+                name: name.to_owned(),
+                main: i == 0,
+            })
+            .collect()
+    }
+}
+
+/// A viewer over a deck of [`SLIDES`] still slides, each coming on by `change` (the attribute of
+/// `<Slide>`, empty for a cut).
+fn viewer(name: &str, change: &str) -> Viewer {
+    let root = MotionDeck::default().write(&scratch(name), "turns");
+    let (mut imports, mut places) = (String::new(), String::new());
+    for i in 0..SLIDES {
+        imports += &format!("import P{i} from \"./slides/p{i}\";\n");
+        places += &format!("    <P{i} />\n");
+        let source = format!(
+            r#"import {{ Slide, Title }} from "@typeslides/components";
+export default function P() {{
+  return (
+    <Slide layout="title-content" key="p{i}" {change}>
+      <Title>Slide {i}</Title>
+    </Slide>
+  );
+}}
+"#
+        );
+        fs::write(root.join(format!("slides/p{i}.tsx")), source).unwrap();
+    }
+    let deck = format!(
+        r#"import {{ Presentation }} from "@typeslides/components";
+import {{ CorporateMaster }} from "./masters/corporate";
+{imports}
+export default (
+  <Presentation slideSize={{{{ width: "33.867cm", height: "19.05cm" }}}}>
+    <CorporateMaster />
+{places}  </Presentation>
+);
+"#
+    );
+    fs::write(root.join("deck.tsx"), deck).unwrap();
+    let files = typeslides_doc::read_folder(&root).unwrap();
+    let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
+    let problem = v.session().unwrap().problem();
+    assert!(problem.is_none(), "{problem:?}");
+    v.set_display_host(Arc::new(TwoDisplays));
+    v
+}
+
+/// What a frame showed where the show's slide stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Seen {
+    /// The picture of a slide, drawn at the screen's size or a smaller one stretched to it.
+    Slide { key: String, sharp: bool },
+    /// The layers of a change between two slides.
+    Change,
+    /// No picture: the show's black.
+    Nothing,
+}
+
+fn sharp(slide: usize) -> Seen {
+    Seen::Slide {
+        key: format!("p{slide}"),
+        sharp: true,
+    }
+}
+
+/// The textured places `shape` paints that are not wholly clear.
+fn pictures(shape: &Shape, out: &mut Vec<(TextureId, Rect)>) {
+    match shape {
+        Shape::Vec(all) => all.iter().for_each(|s| pictures(s, out)),
+        Shape::Rect(r) if r.fill.a() > 0 => {
+            if let Some(brush) = &r.brush {
+                out.push((brush.fill_texture_id, r.rect));
+            }
+        }
+        Shape::Mesh(m)
+            if m.texture_id != TextureId::default()
+                && m.vertices.first().is_some_and(|v| v.color.a() > 0) =>
+        {
+            out.push((m.texture_id, m.calc_bounds()));
+        }
+        _ => {}
+    }
+}
+
+/// The input of a frame of the viewport `id` of `size` points at `ms`.
+fn input(id: ViewportId, size: Vec2, ms: u64, events: Vec<Event>) -> RawInput {
+    let mut input = RawInput {
+        viewport_id: id,
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+        time: Some(ms as f64 / 1000.0),
+        max_texture_side: Some(16384),
+        events,
+        ..RawInput::default()
+    };
+    input.viewports.insert(
+        id,
+        ViewportInfo {
+            native_pixels_per_point: Some(PIXELS_PER_POINT),
+            ..ViewportInfo::default()
+        },
+    );
+    input
+}
+
+/// The app's window, and the audience's beside it where the app opens one.
+struct Windows {
+    ctx: Context,
+    v: Viewer,
+    ms: u64,
+    size: Vec2,
+    /// What the audience's window drew this frame.
+    audience: Rc<RefCell<Option<FullOutput>>>,
+    /// The name and the width in pixels of each texture the window system holds: one painted
+    /// after it was let go of would be drawn from nothing.
+    textures: BTreeMap<TextureId, (String, usize)>,
+    /// What the show's screen showed, a run of frames alike once.
+    seen: Vec<Seen>,
+}
+
+impl Windows {
+    /// The app over the deck of [`viewer`], its window as large as a document window.
+    fn open(name: &str, change: &str) -> Self {
+        let ctx = Context::default();
+        ctx.set_embed_viewports(false);
+        let audience: Rc<RefCell<Option<FullOutput>>> = Rc::default();
+        let drew = Rc::clone(&audience);
+        Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+            let ms = (ctx.input(|i| i.time) * 1000.0).round() as u64;
+            let input = input(viewport.ids.this, LARGE, ms, Vec::new());
+            let out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+            *drew.borrow_mut() = Some(out);
+        });
+        let mut w = Windows {
+            ctx,
+            v: viewer(name, change),
+            ms: 0,
+            size: vec2(1280.0, 800.0),
+            audience,
+            textures: BTreeMap::new(),
+            seen: Vec::new(),
+        };
+        w.settle();
+        w
+    }
+
+    /// What `out` shows of a slide fitted to a window of `size` points, whose pictures are named
+    /// by the canvas after their slide.
+    fn seen_in(&self, out: &FullOutput, size: Vec2) -> Seen {
+        let slide = Rect::from_min_size(pos2(0.0, 0.0), size).area();
+        let mut painted = Vec::new();
+        for shape in &out.shapes {
+            pictures(&shape.shape, &mut painted);
+        }
+        painted.retain(|(id, rect)| rect.area() > 0.8 * slide && self.textures.contains_key(id));
+        let Some((id, rect)) = painted.last() else {
+            return Seen::Nothing;
+        };
+        let (name, width) = &self.textures[id];
+        let mut name = name.split(' ');
+        match name.next() {
+            Some("page") => Seen::Slide {
+                key: name.next().unwrap_or_default().to_owned(),
+                sharp: *width as f32 + 1.0 >= rect.width() * PIXELS_PER_POINT,
+            },
+            _ => Seen::Change,
+        }
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        self.ms += 16;
+        let input = input(ViewportId::ROOT, self.size, self.ms, events);
+        let v = &mut self.v;
+        let mut out = self.ctx.run_ui(input, |ui| {
+            v.logic_at(ui.ctx(), Instant::now());
+            v.show(ui);
+        });
+        let mut audience = self.audience.borrow_mut().take();
+        // What a frame lets go of goes after it is painted.
+        let mut gone = Vec::new();
+        for out in [Some(&mut out), audience.as_mut()].into_iter().flatten() {
+            let textures = self.ctx.tex_manager();
+            let textures = textures.read();
+            for id in out.textures_delta.set.keys() {
+                if let Some(meta) = textures.meta(*id) {
+                    self.textures
+                        .insert(*id, (meta.name.clone(), meta.resolution[0]));
+                }
+            }
+            gone.extend(out.textures_delta.free.iter().copied());
+            out.textures_delta.clear();
+        }
+        let seen = match &audience {
+            Some(audience) => self.seen_in(audience, LARGE),
+            None => self.seen_in(&out, self.size),
+        };
+        if self.seen.last() != Some(&seen) {
+            self.seen.push(seen);
+        }
+        for id in gone {
+            self.textures.remove(&id);
+        }
+    }
+
+    /// Frames until the show stands on a slide and nothing is drawn ahead or waits to be.
+    fn settle(&mut self) {
+        let end = Instant::now() + Duration::from_secs(120);
+        let mut quiet = 0;
+        while quiet < 3 {
+            let ahead = self.v.canvas().cache().ahead_count();
+            assert!(
+                Instant::now() < end,
+                "never still: {ahead:?} {:?}",
+                self.seen
+            );
+            self.frame(Vec::new());
+            let moves = matches!(self.v.show_position(), Some(Position::Transition { .. }))
+                || self.v.show_waits() == Some(true);
+            let still = !moves && self.v.canvas().cache().ahead_count() == (0, 0);
+            quiet = if still { quiet + 1 } else { 0 };
+            sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Presses 「다음」, and answers what the show's screen showed from the frame before it.
+    fn press_next(&mut self) {
+        let last = self.seen.pop();
+        self.seen = last.into_iter().collect();
+        let next = [true, false].map(|pressed| Event::Key {
+            key: Key::Space,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        self.frame(next.to_vec());
+    }
+
+    /// The show started on the whole screen of `size`, or taken there from the presenter view by
+    /// 「슬라이드 쇼 사용」 when `presenter_first`, and settled there.
+    fn show_on(&mut self, size: Vec2, presenter_first: bool) {
+        if presenter_first {
+            self.v.set_view(View::Presenter);
+            self.settle();
+            let ctx = self.ctx.clone();
+            let command = Command::Product(ViewerCommand::UseSlideShow);
+            assert!(self.v.run(&ctx, command), "the command runs");
+        } else {
+            self.v.set_view(View::Show);
+        }
+        assert_eq!(self.v.view(), View::Show);
+        // The window system takes a frame to give the window its display.
+        self.frame(Vec::new());
+        self.size = size;
+        self.settle();
+        assert_eq!(self.seen.last(), Some(&sharp(0)));
+    }
+}
+
+/// Turns two pages of a settled show, each pressed once nothing is being drawn, and compares
+/// what the screen showed with the slide before, `change` and the slide after.
+fn turns_show(w: &mut Windows, change: &[Seen], arm: &str) {
+    for slide in 0..2 {
+        w.press_next();
+        w.settle();
+        let mut expected = vec![sharp(slide)];
+        expected.extend_from_slice(change);
+        expected.push(sharp(slide + 1));
+        assert_eq!(w.seen, expected, "{arm}, the turn from slide {slide}");
+    }
+}
+
+#[test]
+fn a_cut_on_a_large_display_shows_one_slide_and_then_the_next() {
+    for presenter_first in [false, true] {
+        let mut w = Windows::open(&format!("turn-cut-{presenter_first}"), "");
+        w.show_on(LARGE, presenter_first);
+        turns_show(&mut w, &[], &format!("presenter first: {presenter_first}"));
+    }
+}
+
+#[test]
+fn a_fade_on_a_large_display_ends_on_its_slide() {
+    let mut w = Windows::open("turn-fade", r#"transition={{ fade: true, spd: "fast" }}"#);
+    w.show_on(LARGE, true);
+    turns_show(&mut w, &[Seen::Change], "a fade");
+}
+
+#[test]
+fn a_cut_on_the_audiences_large_display_shows_one_slide_and_then_the_next() {
+    let mut w = Windows::open("turn-audience", "");
+    w.size = SMALL;
+    w.v.set_view(View::Presenter);
+    w.settle();
+    assert_eq!(w.seen.last(), Some(&sharp(0)), "the audience's slide");
+    turns_show(&mut w, &[], "the audience's display");
+}
+
+#[test]
+fn a_window_resized_during_a_show_keeps_the_slide_on_it() {
+    let mut w = Windows::open("turn-resized", "");
+    w.show_on(SMALL, false);
+    w.seen.clear();
+    for size in [LARGE, SMALL] {
+        w.size = size;
+        w.settle();
+    }
+    let shown = |seen: &Seen| matches!(seen, Seen::Slide { key, .. } if key == "p0");
+    assert!(w.seen.iter().all(shown), "{:?}", w.seen);
+    assert_eq!(w.seen.last(), Some(&sharp(0)));
+    turns_show(&mut w, &[], "after the resize");
+}
+
+#[test]
+fn the_audiences_slide_stays_while_the_presenter_view_is_hidden_and_the_displays_swap() {
+    let mut w = Windows::open("turn-hidden", "");
+    w.size = SMALL;
+    w.v.set_view(View::Presenter);
+    w.settle();
+    w.seen = vec![sharp(0)];
+    for (command, slide) in [
+        (ViewerCommand::SwapDisplays, 0),
+        (ViewerCommand::HidePresenter, 1),
+    ] {
+        let ctx = w.ctx.clone();
+        assert!(w.v.run(&ctx, Command::Product(command)), "{command:?} runs");
+        w.settle();
+        assert_eq!(w.seen, [sharp(slide)], "{command:?}");
+        w.press_next();
+        w.settle();
+        assert_eq!(
+            w.seen,
+            [sharp(slide), sharp(slide + 1)],
+            "after {command:?}"
+        );
+        w.seen = vec![sharp(slide + 1)];
+    }
+    // Both windows draw the slide show now. A press on a slide not drawn yet waits in each.
+    w.press_next();
+    w.press_next();
+    w.settle();
+    assert_eq!(w.seen, [sharp(3), sharp(4)]);
+}
+
+#[test]
+fn a_press_before_the_next_slide_is_drawn_keeps_the_one_shown_until_it_is() {
+    let mut w = Windows::open("turn-early", "");
+    w.show_on(SMALL, false);
+    // The first press comes on a slide drawn ahead, the next ones on slides that are not.
+    w.press_next();
+    let mut waited = false;
+    for slide in 1..4 {
+        w.press_next();
+        waited |= w.v.show_waits() == Some(true);
+        while w.v.show_waits() == Some(true) {
+            sleep(Duration::from_millis(2));
+            w.frame(Vec::new());
+        }
+        assert_eq!(
+            w.seen,
+            [sharp(slide), sharp(slide + 1)],
+            "the turn from slide {slide}"
+        );
+    }
+    assert!(waited, "a slide not drawn yet is waited for");
+}

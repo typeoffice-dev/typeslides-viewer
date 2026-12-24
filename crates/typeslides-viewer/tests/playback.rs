@@ -603,8 +603,9 @@ fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
         "one played picture a frame"
     );
     assert!(
-        fade.layers - still.layers <= 2 && fade.composed - still.composed >= frames - 1,
-        "each slide rasterised once and composed from its picture as it fades: {still:?} {fade:?}"
+        fade.layers - still.layers <= 4 && fade.composed - still.composed >= frames - 1,
+        "each slide rasterised once and composed from its picture as it fades, and the two \
+         layers of the step it ends on drawn ahead: {still:?} {fade:?}"
     );
     assert!(
         v.canvas()

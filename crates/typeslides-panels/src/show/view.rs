@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
-    WidgetInfo, vec2,
+    ViewportIdMap, WidgetInfo, vec2,
 };
 use typecore_canvas::CanvasError;
 use typecore_canvas::Prepared;
@@ -47,9 +47,9 @@ use super::platform::CaptionTracks;
 use super::play::{Drawn, Playback};
 use super::prefs::ToolsBar;
 use super::presenter::DisplayInfo;
-use super::replay::held_ink;
+use super::replay::{held_ink, replayed_deck};
 use super::rows::ShowSlot;
-use super::state::{ShowState, View, playing_of};
+use super::state::{LastDrawn, ShowState, View, playing_of};
 use super::strokes::Tool;
 use super::tools::ToolsShown;
 use crate::SlidesShownOf;
@@ -125,8 +125,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     swipes: SwipeReader::default(),
                     wheel: WheelPager::default(),
                     still_since: None,
-                    last_step: None,
-                    ahead_drawn: None,
+                    last_drawn: ViewportIdMap::default(),
+                    ahead_drawn: ViewportIdMap::default(),
                     pointed: None,
                     ink,
                     fitted: None,
@@ -244,7 +244,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// differently now.
     pub fn forget_ahead(&mut self) {
         if let Some(show) = self.show.as_mut() {
-            show.ahead_drawn = None;
+            show.ahead_drawn.clear();
         }
     }
 
@@ -511,6 +511,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         if let Some(show) = self.show.as_mut() {
             show.media_rects.clear();
+            // Each window that draws the show this frame says again whether it waits.
+            show.playback.wait_for_slide(false);
         }
         match *self.view {
             View::Presenter => self.presenter_screens(ui),
@@ -871,9 +873,13 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // The canvas takes the whole space left, which the slide drawn ahead is fitted to.
         let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
         // A change from black waits on black.
-        let drawn = self.change_ready(ui.ctx(), rect, drawn)?;
-        if let (Drawn::Step { .. }, Some(show)) = (&drawn, self.show.as_mut()) {
-            show.last_step = Some(drawn.clone());
+        let drawn = self.ready_or_last(ui.ctx(), rect, drawn)?;
+        if let Some(show) = self.show.as_mut() {
+            let last = LastDrawn {
+                drawn: drawn.clone(),
+                frame: ui.ctx().cumulative_frame_nr(),
+            };
+            show.last_drawn.insert(ui.ctx().viewport_id(), last);
         }
         let pressed = self.draw_played(ui, drawn, true);
         self.pointer_moved(ui.ctx());
@@ -903,20 +909,37 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
     }
 
-    /// What the show draws in place of `drawn`, fitted to `rect`: a transition whose slides
-    /// are not all drawn yet waits for them, its time held at its start, and the slide it
-    /// comes from stays on the screen meanwhile (`None` for a change from black, which waits
-    /// on black). The drawing threads draw them and wake the window as they land; without
-    /// threads it is drawn in the frame and never waits. A transition that started drawn is
-    /// not asked again.
-    fn change_ready(&mut self, ctx: &Context, rect: Rect, drawn: Drawn) -> Option<Drawn> {
-        let Drawn::Transition { index, from, .. } = &drawn else {
-            return Some(drawn);
+    /// What the show draws in place of `drawn`, fitted to `rect`: a transition whose
+    /// slides are not all drawn yet and a slide coming on whose picture is not, wait for them,
+    /// their time held, and what the window last drew stays on it meanwhile (`None` for a change
+    /// from black, which waits on black). The drawing threads draw them and wake the window as
+    /// they land; without threads they are drawn in the frame and never wait. A transition that
+    /// started drawn is not asked again, nor is a slide that is on the screen already.
+    fn ready_or_last(&mut self, ctx: &Context, rect: Rect, drawn: Drawn) -> Option<Drawn> {
+        let show = self.show.as_ref()?;
+        let last = show.last_drawn.get(&ctx.viewport_id());
+        let (index, stays) = match &drawn {
+            Drawn::Transition { index, from, .. } => {
+                if !show.playback.waits() {
+                    return Some(drawn);
+                }
+                let frame = ctx.cumulative_frame_nr();
+                let stays =
+                    last.filter(|l| from.is_some() && (l.slide() == *from || l.just_drawn(frame)));
+                (*index, stays)
+            }
+            // What was drawn before the grid or a blank screen covered it is not brought back.
+            Drawn::Step { index, .. } => {
+                let frame = ctx.cumulative_frame_nr();
+                let Some(last) = last.filter(|l| l.just_drawn(frame) && !l.stands_on(*index))
+                else {
+                    return Some(drawn);
+                };
+                (*index, Some(last))
+            }
+            Drawn::End => return Some(drawn),
         };
-        if !self.show.as_ref()?.playback.waits() {
-            return Some(drawn);
-        }
-        let (index, from) = (*index, *from);
+        let stays = stays.map(|l| l.drawn.clone());
         let (Some(session), Some(show), Some(Ok(fonts))) = (
             self.shown,
             self.show.as_mut(),
@@ -927,9 +950,17 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let deck = Arc::clone(&session.built()?.deck);
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
+        let shown = match &drawn {
+            Drawn::Step { .. } => held_ink(
+                show,
+                replayed_deck(self.replay.as_ref(), &deck, index),
+                index,
+            ),
+            _ => Arc::clone(&deck),
+        };
         let (page, played) = self.canvas.split();
         let scene = PlayedScene::new(playing, played);
-        let ready = Canvas::new(SlideDrawer::new(&deck, &options), index)
+        let ready = Canvas::new(SlideDrawer::new(&shown, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
             .ahead()
@@ -938,25 +969,27 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Ok(ready) => !ready,
             // A change whose drawing stopped part way is passed over to its slide, its
             // failure reported: drawing it in the frame would stop the window too.
-            Err(CanvasError::Stopped) => {
+            Err(CanvasError::Stopped) if matches!(drawn, Drawn::Transition { .. }) => {
                 show.playback.pass_change(&deck);
                 self.host.drew(index, Some(&CanvasError::Stopped));
                 return self.drawn_now(false);
             }
-            // A change whose slides cannot be drawn ahead is drawn in the frame, which
-            // reports the failure.
+            // What cannot be drawn ahead is drawn in the frame, which reports the failure.
             Err(_) => false,
         };
         if !waits {
             show.playback.change_drawn();
             return Some(drawn);
         }
-        match (&show.last_step, from) {
-            (Some(step @ Drawn::Step { index, .. }), Some(from)) if *index == from => {
-                Some(step.clone())
+        show.playback.wait_for_slide(true);
+        // A build may have taken away the slide that stays.
+        stays.filter(|d| match d {
+            Drawn::Step { index, .. } => *index < deck.slides.len(),
+            Drawn::Transition { index, from, .. } => {
+                *index < deck.slides.len() && from.is_none_or(|f| f < deck.slides.len())
             }
-            _ => None,
-        }
+            Drawn::End => true,
+        })
     }
 
     /// Draws ahead what the next press shows first when it moves to another slide
@@ -991,8 +1024,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Position::Transition { slide, .. } => (slide, 0),
             Position::End => return,
         };
-        // A transition waiting for its slides has the drawing threads to itself.
-        if show.ahead_drawn == Some((here, rect.size())) || show.playback.waits() {
+        // What waits to come on has the drawing threads to itself.
+        let window = ctx.viewport_id();
+        if show.ahead_drawn.get(&window) == Some(&(here, rect.size())) || show.playback.waits() {
             return;
         }
         let ahead = show.playback.ahead(&deck);
@@ -1045,7 +1079,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             && failed.is_none()
             && let Some(show) = self.show.as_mut()
         {
-            show.ahead_drawn = Some((here, rect.size()));
+            show.ahead_drawn.insert(window, (here, rect.size()));
         }
         // A slide that cannot be drawn ahead is reported as its drawing failing.
         if let Some((index, e)) = failed {
@@ -1072,13 +1106,16 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         drawn: Drawn,
         main: bool,
     ) -> Option<Option<NodeKey>> {
-        let triggers = match main {
-            true => self.trigger_shapes(),
-            false => Vec::new(),
-        };
         let index = match &drawn {
             Drawn::Step { index, .. } | Drawn::Transition { index, .. } => *index,
             Drawn::End => return self.end_screen(ui).then_some(None),
+        };
+        // Whether it is the slide the show stands on, whose triggers, media and ink it has,
+        // rather than one that stays while that slide waits to be drawn (`Self::ready_or_last`).
+        let current = main && self.showing() == Some(index);
+        let triggers = match current {
+            true => self.trigger_shapes(),
+            false => Vec::new(),
         };
         let (Some(session), Some(Ok(fonts))) = (self.shown, self.shown.and_then(Shown::deck_fonts))
         else {
@@ -1090,7 +1127,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let deck = self.replay_deck(&session.built()?.deck, index);
         // A recording's strokes not yet started are held back while the show plays the
         // recorded times (playback.md 「녹음한 잉크」).
-        let deck = match (main, self.show.as_mut()) {
+        let deck = match (current, self.show.as_mut()) {
             (true, Some(show)) => held_ink(show, deck, index),
             _ => deck,
         };
@@ -1104,7 +1141,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             &Args::new().number("number", (index + 1) as f64),
         );
         // The animated GIFs of the show's own slide stand at the time it has been shown.
-        if main && let Some(show) = self.show.as_ref() {
+        if current && let Some(show) = self.show.as_ref() {
             let since = show.playback.slide_ms();
             self.canvas.played_mut().set_since(since);
         }
@@ -1140,7 +1177,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             show.fitted = Some(fitted);
             // Where the slide's media and cameo shapes stand, for the media host and the
             // media controls.
-            if let (Drawn::Step { timeline, .. }, Some(t)) = (&drawn, out.transform) {
+            if current && let (Drawn::Step { timeline, .. }, Some(t)) = (&drawn, out.transform) {
                 let spids: Vec<String> = show
                     .playback
                     .sound()
@@ -1209,7 +1246,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // With a tool on, a press on the slide is the tool's (`super::pen`).
         if main && self.show.is_some() {
             let slide = out.page.unwrap_or(place);
-            self.ink_over(ui, space, fitted, slide);
+            match (current, deck.slides.get(index)) {
+                (false, Some(stays)) => self.ink_that_stays(ui, space, slide, &stays.key),
+                _ => self.ink_over(ui, space, fitted, slide),
+            }
             if self.tool_takes_presses() {
                 press = None;
             }
@@ -1218,7 +1258,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // drawing is laid out here (no raster) only when a press needs it or its trigger
         // shapes take presses; else the pointer over a link waits for it to land.
         let key = deck.slides.get(index).map(|s| s.key.as_str());
-        let hears = main
+        let hears = current
             && self
                 .show
                 .as_ref()

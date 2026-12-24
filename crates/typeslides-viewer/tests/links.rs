@@ -3,7 +3,8 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 use crate::drawn;
 use crate::support;
@@ -274,6 +275,12 @@ fn the_last_slide_viewed_goes_back_to_the_slide_shown_before() {
     frame(&ctx, &mut v, vec![right()]);
     frame(&ctx, &mut v, vec![right()]);
     assert_eq!(v.showing(), Some(2));
+    // The press is on the link of the slide on the screen, which comes on once it is drawn.
+    let drawing = Instant::now() + Duration::from_secs(60);
+    while v.show_waits() == Some(true) && Instant::now() < drawing {
+        sleep(Duration::from_millis(2));
+        frame(&ctx, &mut v, Vec::new());
+    }
     press(&ctx, &mut v);
     assert_eq!(v.showing(), Some(1), "the slide viewed before the third");
 }
