@@ -3,9 +3,10 @@
 //! show's played slides ([`PlayedScene`], [`PlayedCache`]), the notes pane's notes on the shared
 //! canvas ([`NotesCanvas`] over the [`NotesCache`]), the notes page view's pages on the shared canvas ([`NotesPageCanvas`] over
 //! the [`NotesPageCache`]), the slide master view's pages on the shared canvas ([`MasterPageCanvas`]
-//! over the [`MasterPageCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the slide's
-//! reading order and layout, and the state a presentation keeps beside the canvas's own
-//! ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
+//! over the [`MasterPageCache`]), the page of the notes master view and of the handout master view
+//! ([`PageMasterCanvas`] over the [`PageMasterCache`]), the pictures of the deck's slide layouts
+//! ([`LayoutPictures`]), the slide's reading order and layout, and the state a presentation keeps
+//! beside the canvas's own ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
 //! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every other
 //! slide is reused. Edit mode and its intents, the picture cache and its drawing threads are the
 //! shared canvas's, imported from `typecore_canvas`.
@@ -31,8 +32,8 @@ mod layer_pixels;
 mod layouts;
 mod master_page;
 mod notes;
-mod notes_master;
 mod notes_page;
+mod page_master;
 mod played;
 mod slide_cache;
 mod slide_drawn;
@@ -50,8 +51,8 @@ pub use master_page::{
     MasterListWork, MasterPageCache, MasterPageCanvas, MasterPageDrawer, MasterPageState,
 };
 pub use notes::{DrawnNotes, NotesCache, NotesCanvas, NotesPaneDrawer, NotesState};
-pub use notes_master::{NotesMasterCache, NotesMasterCanvas, NotesMasterDrawer, NotesMasterState};
 pub use notes_page::{NotesPageCache, NotesPageCanvas, NotesPageDrawer, NotesPageState};
+pub use page_master::{PageMasterCache, PageMasterCanvas, PageMasterDrawer, PageMasterState};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing,
 };
