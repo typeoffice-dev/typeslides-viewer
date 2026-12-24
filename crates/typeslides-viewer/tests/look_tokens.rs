@@ -15,19 +15,21 @@ use crate::viewer_md;
 use egui::Color32;
 use tables::{colors, expect, hex, names, number, percent, row, section, tables, white};
 use typecore_look::IconSize;
-use typecore_look::palette::{DARK, LIGHT, MessageColors, Palette};
+use typecore_look::palette::{DARK, DARK_BEHIND, LIGHT, LIGHT_BEHIND, MessageColors, Palette};
 use typecore_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
-    SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark, dark_menu, dialog, dropdown, errors,
-    field, icon, keys, list, menu, message, page, picker, popover, preview, progress, recent,
-    settings, status, swatch, table, text, toolbar, unshown, window, zoom,
+    SIDE_GAP, SIDE_WIDTH, about, backstage, behind, button, dark, dark_menu, dialog, dropdown,
+    errors, field, icon, keys, list, menu, message, page, picker, popover, preview, progress,
+    recent, settings, status, swatch, table, text, toolbar, unshown, window, zoom,
 };
 use viewer_md::viewer_md;
 
-/// The palette fields each row of 「색」 gives, in the order the row writes its values.
-fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
+/// The palette fields each row of 「색」 gives, in the order the row writes its values: of the
+/// theme's palette `p` and of the one of a window behind another.
+fn rows(p: &Palette, behind: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
     vec![
         ("크롬", vec![p.chrome]),
+        ("뒤에 있는 창의 크롬", vec![behind.chrome]),
         ("작업 영역", vec![p.workspace]),
         ("상태 표시줄", vec![p.status]),
         ("강조색", vec![p.accent]),
@@ -95,7 +97,7 @@ fn the_colour_tokens_are_viewer_mds() {
     let tables = tables(&doc, "### 색");
     let mut failures = Vec::new();
     let tokens = &tables[0];
-    let (light, dark) = (rows(&LIGHT), rows(&DARK));
+    let (light, dark) = (rows(&LIGHT, &LIGHT_BEHIND), rows(&DARK, &DARK_BEHIND));
     for r in tokens {
         let name = r[0].as_str();
         let Some(at) = light.iter().position(|(n, _)| *n == name) else {
@@ -177,6 +179,17 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
                 format!("글자 {}", number(text::BODY)),
                 hex(LIGHT.chrome),
+            ],
+        ),
+        (
+            &["창", "뒤에 있는 창의 제목 표시줄 · 도구 막대"],
+            vec![
+                hex(LIGHT_BEHIND.chrome),
+                format!("이름과 아이콘 불투명도 {}", percent(behind::OPACITY)),
+                format!(
+                    "문서 이름과 저장 상태 불투명도 {}",
+                    percent(behind::TITLE_OPACITY)
+                ),
             ],
         ),
         (

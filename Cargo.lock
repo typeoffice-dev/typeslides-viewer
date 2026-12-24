@@ -5967,6 +5967,7 @@ dependencies = [
  "typecore-commands",
  "typecore-font",
  "typecore-l10n",
+ "typecore-look",
  "windows",
 ]
 

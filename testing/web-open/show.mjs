@@ -81,7 +81,7 @@ function bottomBar(shot) {
 /** Whether the page bar (40 points of the chrome colour across the top) is drawn. */
 async function pageBar(page) {
   const shot = decodePng(await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 40 }, scale: "css" }));
-  return same(pixel(shot, 290, 20), [0xe5, 0xe5, 0xe5]);
+  return same(pixel(shot, 290, 20), [0xf3, 0xf3, 0xf3]);
 }
 
 async function marks(page) {

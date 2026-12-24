@@ -44,8 +44,9 @@ function pixel(shot, x, y) {
 }
 
 // Which theme a toolbar pixel reads as: the chrome of each theme (viewer.md 「색」 크롬, light
-// `#E5E5E5`, dark `#212121`) as the capture holds it after the display's colour management, which
-// moves each channel by a few steps; read in the toolbar's empty middle.
+// `#F3F3F3`, or `#E5E5E5` in a window behind another, dark `#212121`) as the capture holds it after
+// the display's colour management, which moves each channel by a few steps; read in the toolbar's
+// empty middle.
 const TOOLBAR_GAP = [1100, 52];
 function themeOf(hex) {
   const grey = parseInt(hex.slice(1, 3), 16);

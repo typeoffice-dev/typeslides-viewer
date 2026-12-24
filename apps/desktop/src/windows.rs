@@ -24,6 +24,7 @@ use typecore_apphost::app_data::AppData;
 use typecore_apphost::recent::RecentList;
 use typecore_desktop::host::{Host, MenuSlot, Placement, Seams};
 use typecore_font::{AppFonts, DirectorySource};
+use typecore_look::front::in_front;
 use typeslides_viewer::VIEWER;
 use typeslides_viewer::Viewer;
 
@@ -121,13 +122,25 @@ fn host_with_data(ctx: &Context, fonts: &Arc<AppFonts>, data: &Path) -> Host<Vie
     )
 }
 
-/// One frame of the first window, which registers every other window; `close` when the first
-/// window is asked to close.
-fn frame(host: &mut Host<ViewerDesktop>, ctx: &Context, close: bool) -> FullOutput {
-    let mut input = RawInput {
+/// What the system gives the first window in a frame: its size, and the keyboard.
+fn window_input() -> RawInput {
+    RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        focused: true,
         ..RawInput::default()
-    };
+    }
+}
+
+/// One frame of the first window given `input`, which registers every other window.
+fn drawn(host: &mut Host<ViewerDesktop>, ctx: &Context, input: RawInput) -> FullOutput {
+    let mut output = ctx.run_ui(input, |ui| host.root_ui(ui));
+    output.textures_delta.clear();
+    output
+}
+
+/// One frame of the first window; `close` when it is asked to close.
+fn frame(host: &mut Host<ViewerDesktop>, ctx: &Context, close: bool) -> FullOutput {
+    let mut input = window_input();
     if close {
         input.viewports.insert(
             ViewportId::ROOT,
@@ -137,9 +150,7 @@ fn frame(host: &mut Host<ViewerDesktop>, ctx: &Context, close: bool) -> FullOutp
             },
         );
     }
-    let mut output = ctx.run_ui(input, |ui| host.root_ui(ui));
-    output.textures_delta.clear();
-    output
+    drawn(host, ctx, input)
 }
 
 /// How many windows beside the first a frame's output registers.
@@ -207,6 +218,27 @@ fn closing_a_window_lets_go_of_its_viewer_and_its_session() {
     );
     frame(&mut host, &ctx, true);
     until_held("the app font set", held, || Arc::strong_count(&fonts));
+}
+
+/// A window that loses the keyboard to another window or another app is told that it stands behind,
+/// which its chrome is drawn by, and that it is in front again from the frame it has the keyboard back.
+#[test]
+fn a_window_without_the_keyboard_is_told_that_it_stands_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = context();
+    let mut host = host_with_data(&ctx, &app_fonts(), dir.path());
+    for focused in [true, false, true] {
+        let input = RawInput {
+            focused,
+            ..window_input()
+        };
+        drawn(&mut host, &ctx, input);
+        assert_eq!(
+            in_front(&ctx),
+            focused,
+            "the window has the keyboard: {focused}"
+        );
+    }
 }
 
 /// The paths given on the command line open in the order given: the first in the first window,

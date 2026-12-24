@@ -143,7 +143,7 @@ const LOOK = {
   dark: ["rgb(45, 45, 45)", "rgb(255, 255, 255)", "rgb(69, 69, 69)"],
 };
 /** The chrome grey of the app's page bar (viewer.md 「색」), light and dark. */
-const CHROME = { light: 0xe5, dark: 0x21 };
+const CHROME = { light: 0xf3, dark: 0x21 };
 
 async function check(opts, mode, locale, problems, look = {}) {
   const { browser, seconds } = opts;
@@ -290,7 +290,7 @@ async function check(opts, mode, locale, problems, look = {}) {
     else if (!hidden.canvas) say("the loading display hid before the viewer's canvas existed");
     const before = log.filter((e) => !e.hidden);
     if (before.length && before[before.length - 1].stage !== wanted[2]) say("the display hid before the start stage");
-    // The app is drawn where the frame stood: its page bar in the chrome colour (`#E5E5E5`, dark
+    // The app is drawn where the frame stood: its page bar in the chrome colour (`#F3F3F3`, dark
     // `#212121`) at the top, which the frame drew at half strength.
     await page.waitForTimeout(500);
     const shot = decodePng(await page.screenshot({ clip: { x: 600, y: 4, width: 4, height: 4 } }));
