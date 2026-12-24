@@ -9,7 +9,8 @@
 //! their slide's key, `PageCache::invalidate`); a pane set otherwise (another width or ink) or a
 //! notes master other than the one the notes were drawn under drops every drawing
 //! ([`NotesCache::follow`]), which costs one comparison of each, whatever the deck's length. A
-//! letter typed into the pane draws the notes' body alone with the letter until its build lands.
+//! letter typed into the pane draws the notes' body alone with the letter until its build lands,
+//! and the pane is as tall as the body with it (`PageDrawer::compose_page`).
 //!
 //! Bound: the picture cache's (`typecore_canvas::drawn::DRAWN_LIMIT` drawings, its picture
 //! budget).
@@ -34,7 +35,7 @@ use typeslides_render::{
     render_notes_pane_composing,
 };
 
-use crate::slide_drawn::{DrawnSlide, drawn_for, drawn_page};
+use crate::slide_drawn::{DrawnSlide, composed_as, drawn_for, drawn_page};
 
 /// The notes pane over the notes a [`NotesPaneDrawer`] draws, kept in a [`NotesCache`].
 pub type NotesCanvas<'a> = Canvas<'a, NotesPaneDrawer<'a>, NotesCache>;
@@ -161,6 +162,29 @@ impl PageDrawer for NotesPaneDrawer<'_> {
         };
         render_notes_pane_composing(self.deck, page, self.pane, composing, &options)
             .map_err(CanvasError::Render)
+    }
+
+    /// The pane is its one body on no ground: a line more makes it taller.
+    fn compose_page(
+        &self,
+        page: usize,
+        composing: &[Composing<'_>],
+        asked: DrawnFor,
+    ) -> Result<Option<DrawnSlide>, CanvasError> {
+        let slide = self
+            .deck
+            .slides
+            .get(page)
+            .ok_or(CanvasError::NoPage(page))?;
+        for body in composing {
+            let drawn = composed_as(slide.key.clone(), page, &self.options(asked), |options| {
+                render_notes_pane_composing(self.deck, page, self.pane, body, options)
+            })?;
+            if drawn.is_some() {
+                return Ok(drawn);
+            }
+        }
+        Ok(None)
     }
 }
 

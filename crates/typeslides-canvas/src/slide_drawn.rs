@@ -233,6 +233,8 @@ impl PageDrawing for DrawnSlide {
         let mut rendered = base.rendered.clone();
         let mut boxes = base.boxes.clone();
         for (key, drawn) in redrawn {
+            // A notes page runs on past its foot with the lines of its note.
+            rendered.list.cover(drawn.list.bounds());
             put_element(&mut rendered, drawn, key).map_err(CanvasError::Merge)?;
             let alone = element_boxes(&drawn.list, drawn.faces.as_slice())
                 .map_err(|e| CanvasError::MissingFace(e.0))?;
@@ -499,7 +501,44 @@ pub(crate) fn drawn_as<'a>(
         ..*options
     };
     let (rendered, fonts) = DrawingFonts::recording(|| render(&options));
-    let rendered = rendered.map_err(CanvasError::Render)?;
+    answered(
+        key,
+        index,
+        &options,
+        rendered.map_err(CanvasError::Render)?,
+        fonts,
+    )
+}
+
+/// The page keyed `key`, the one at `index` of what its canvas shows, as `render` draws it whole
+/// with edits not built yet, with the answers read off it; `None` where `render` draws none, as
+/// for edits of a page that holds none of their elements.
+pub(crate) fn composed_as<'a>(
+    key: String,
+    index: usize,
+    options: &RenderOptions<'a>,
+    render: impl FnOnce(&RenderOptions<'a>) -> Result<Option<Rendered>, RenderError>,
+) -> Result<Option<DrawnSlide>, CanvasError> {
+    let options = RenderOptions {
+        text_geometry: true,
+        ..*options
+    };
+    let (rendered, fonts) = DrawingFonts::recording(|| render(&options));
+    rendered
+        .map_err(CanvasError::Render)?
+        .map(|rendered| answered(key, index, &options, rendered, fonts))
+        .transpose()
+}
+
+/// `rendered`, the page keyed `key` drawn with `options` in `fonts`, with the answers the canvas
+/// reads off it.
+fn answered(
+    key: String,
+    index: usize,
+    options: &RenderOptions<'_>,
+    rendered: Rendered,
+    fonts: DrawingFonts,
+) -> Result<DrawnSlide, CanvasError> {
     let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
         .map_err(|e| CanvasError::MissingFace(e.0))?;
     let bodies = bodies_of(&rendered, options.edit_geometry);
