@@ -817,7 +817,11 @@ fn a_step_rasterises_as_much_after_many_steps_as_after_the_first() {
             frame_at(&ctx, &mut v, ms, Vec::new());
         }
         let after = v.canvas().played().work();
-        per_step.push((after.layers - before.layers, after.items - before.items));
+        // What is drawn ahead of the next scene is not this step's drawing.
+        per_step.push((
+            (after.layers - before.layers) - (after.prepared - before.prepared),
+            (after.items - before.items) - (after.prepared_items - before.prepared_items),
+        ));
     }
     assert_eq!(
         step(&v).map(|(s, k, _)| (s, k)),

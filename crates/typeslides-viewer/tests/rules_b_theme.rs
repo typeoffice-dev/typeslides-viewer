@@ -9,6 +9,7 @@ use egui_kittest::kittest::Queryable;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
+use typeslides_viewer::settings::ToolsBar;
 use typeslides_viewer::{View, Viewer};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -19,6 +20,8 @@ fn themed(name: &str, system: Theme, view: View) -> Harness<'static, Framed> {
     let mut v: Viewer = viewer_in(&dir);
     v.open_path(&deck_in(&dir, "분기 보고"));
     support::opened(&mut v);
+    // The show tools stand for the first seconds of a show and are not the slide.
+    v.change_settings(|s| s.show_tools = ToolsBar::Never);
     v.go_to(0);
     v.set_view(view);
     let mut h = framed(v, Language::Korean, WINDOW);

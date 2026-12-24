@@ -103,8 +103,15 @@ fn only_a_name_a_location_and_a_status_sentence_are_shortened_each_with_its_tool
             found.insert(relative.to_string_lossy().replace('\\', "/"));
             let name = relative.to_string_lossy().replace('\\', "/");
             if CUTTING.iter().any(|(f, _)| *f == name) {
+                // A list row stands its whole name over itself in a tooltip layer, as
+                // PowerPoint's lists do (viewer.md), where the others use a tooltip.
+                let whole = if name.ends_with("widgets/list_option.rs") {
+                    "Order::Tooltip"
+                } else {
+                    "on_hover_text"
+                };
                 assert!(
-                    text.contains("on_hover_text"),
+                    text.contains(whole),
                     "{name} cuts a text and gives no tooltip with the whole of it"
                 );
             }

@@ -213,6 +213,8 @@ pub struct PlayWork {
     pub composed: u64,
     /// Of the layers rasterised, the ones drawn ahead of the scene they show.
     pub prepared: u64,
+    /// Of the items those layers drew, the ones drawn ahead.
+    pub prepared_items: u64,
     /// Elements folded onto a layer's pixels.
     pub folded: u64,
     /// The most bytes of pixels held at once, counted at each allocation with the raster
@@ -1015,6 +1017,7 @@ impl PlayedCache {
         self.pending
             .retain(|p| slots.iter().any(|s| s.scene == p.scene && s.size == p.size));
         let before = self.work.layers;
+        let items_before = self.work.items;
         let frame = Arc::new(frame);
         let pool = drawers.map(|drawers| Pool {
             drawers,
@@ -1048,6 +1051,7 @@ impl PlayedCache {
         let waiting = slot.waiting;
         let drawn = self.work.layers - before;
         self.work.prepared += drawn;
+        self.work.prepared_items += self.work.items - items_before;
         Ok(if drawn >= budget as u64 {
             Prepared::More
         } else if waiting {

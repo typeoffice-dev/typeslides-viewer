@@ -11,6 +11,7 @@ use typecore_app::AppCore;
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 use typeslides_doc::{Axis, VariantSelection};
+use typeslides_viewer::settings::ToolsBar;
 use typeslides_viewer::{View, Viewer};
 
 const CONFIG: &str = r#"{
@@ -59,6 +60,8 @@ fn the_show_plays_the_variant_viewed() {
             v.set_variant(selection.clone());
             until(&ctx, &mut v, |v| v.variant() == Some(&selection));
         }
+        // The show tools stand in the black beside the slide for the first seconds of a show.
+        v.change_settings(|s| s.show_tools = ToolsBar::Never);
         v.set_view(View::Show);
         let mut h = framed(v, Language::Korean, (1280.0, 800.0));
         support::settle(&mut h, |s| &s.viewer);
