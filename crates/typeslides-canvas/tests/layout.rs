@@ -23,6 +23,8 @@ mod layout_room;
 mod layout_select;
 #[path = "layout_size/mod.rs"]
 mod layout_size;
+#[path = "layout_span/mod.rs"]
+mod layout_span;
 #[path = "layout_told/mod.rs"]
 mod layout_told;
 
@@ -99,6 +101,10 @@ impl DragWords for Words {
                 let (width, height) = (size.frame.width, size.frame.height);
                 let text = format!("size {} {}", cm(width), cm(height));
                 (vec![size.key.clone()], text)
+            }
+            Dragging::Span(span) => {
+                let text = format!("over {} {}", span.columns, span.rows);
+                (vec![span.key.clone()], text)
             }
             Dragging::Gap(gap) => (vec![gap.layout.clone()], format!("gap {}", cm(gap.gap))),
             Dragging::Padding(new) => {
