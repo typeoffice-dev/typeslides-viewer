@@ -11,6 +11,7 @@ mod ahead;
 mod answers;
 mod arriving_faces;
 mod candidates;
+mod cells;
 mod composed;
 mod composed_memo;
 mod composed_retouch;

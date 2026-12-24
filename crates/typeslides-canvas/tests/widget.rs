@@ -16,10 +16,11 @@ use egui::{Key, Modifiers, Pos2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use harness::{
-    State, click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
+    State, click, elements, frame, frame_of, harness, harness_at, harness_of, off_words,
+    slide_size, smallest,
 };
 use typecore_canvas::Answers;
-use typecore_canvas::{Editing, Intent, Mode, Overlay};
+use typecore_canvas::{Editing, Guide, Intent, Mode, Overlay};
 use typecore_canvas::{PageTransform, Zoom};
 use typecore_draw::Rect;
 use typeslides_canvas::{Canvas, SlideCache, SlideDrawer};
@@ -106,6 +107,33 @@ fn a_drag_in_edit_mode_moves_the_elements_picture_without_drawing_the_slide_agai
         other => panic!("{other:?}"),
     }
     assert_eq!(h.state().canvas.edit.selected, [key]);
+}
+
+/// The first press on the page reads how near a drawing guide is by the scale the page is drawn at:
+/// away from the guide it begins a rectangle, on it the guide's drag.
+#[test]
+fn the_first_press_away_from_a_guide_leaves_it_where_it_is() {
+    for (away, moves) in [(40.0, false), (2.0, true)] {
+        let mut state = harness::state(Mode::Edit, 0, false);
+        state.canvas.edit.guides = vec![Guide {
+            horizontal: false,
+            at: 6.0,
+        }];
+        let mut h = harness_of(state);
+        h.run();
+        let t = h.state().transform.unwrap();
+        let size = slide_size(h.state());
+        let from = t.to_screen(6.0, size.1 - 6.0) + vec2(away, 0.0);
+        h.hover_at(from);
+        h.run();
+        h.drag_at(from);
+        h.run();
+        h.drop_at(from + vec2(30.0, -3.0));
+        h.run();
+        let moved = |i: &Intent| matches!(i, Intent::MoveGuide { index: 0, .. });
+        let intents = &h.state().intents;
+        assert_eq!(intents.iter().any(moved), moves, "{away}: {intents:?}");
+    }
 }
 
 #[test]
