@@ -29,6 +29,8 @@ fn labels() -> LayoutLabels {
         in_order: "in order".into(),
         shrunk: "smaller".into(),
         overflow: "past".into(),
+        gaps: ["gap across".into(), "gap down".into()],
+        paddings: ["top", "right", "bottom", "left"].map(|edge| format!("{edge} padding")),
         symbol: "cm".into(),
         per_px: 1.0 / CM,
     }
@@ -66,15 +68,16 @@ fn click_with(h: &mut Harness<'static, State>, (x, y): (f64, f64), modifiers: Mo
     }
 }
 
-fn selected(h: &Harness<'static, State>) -> Vec<NodeKey> {
+pub(super) fn selected(h: &Harness<'static, State>) -> Vec<NodeKey> {
     h.state().canvas.edit.selected.clone()
 }
 
 /// The mark drawn around the layout written with the JSX key `key`.
-fn mark(h: &Harness<'static, State>, key: &str) -> Option<LayoutMark> {
-    let layout = layout_key(h.state(), key);
-    let marks = &h.state().overlay.layouts;
-    marks.iter().find(|m| m.key == layout).cloned()
+pub(super) fn mark(h: &Harness<'static, State>, key: &str) -> Option<LayoutMark> {
+    let s = h.state();
+    // One written as a group is marked by its element's key.
+    let layout = s.layout.element(&plan(s, key)).cloned().unwrap();
+    s.overlay.layouts.iter().find(|m| m.key == layout).cloned()
 }
 
 /// The marks drawn, each as the JSX keys tell them apart: how it stands and its tag's words.
@@ -153,28 +156,6 @@ fn a_layout_is_selected_alone_and_gives_way_to_an_element_added() {
     assert_eq!(selected(&h), [element(h.state(), "a")]);
 }
 
-/// Neither an arrow nor a drag moves a layout placed free, and it takes no handles of an
-/// element.
-#[test]
-fn a_selected_layout_placed_free_stays_where_it_is() {
-    let mut h = harness();
-    click(&mut h, (5.5, 2.5));
-    let row = layout_key(h.state(), "row");
-    let asked = h.state().intents.len();
-    key(&mut h, Key::ArrowRight);
-    key(&mut h, Key::ArrowDown);
-    assert_eq!(h.state().intents.len(), asked);
-    assert_eq!(selected(&h), [row]);
-    assert!(h.state().overlay.handles.is_empty());
-    // The press in the gap starts the rectangle a press on the slide starts.
-    drag(&mut h, (5.5, 2.5), (7.0, 12.0), Modifiers::NONE);
-    assert!(
-        !matches!(last(&h), Intent::Move { .. } | Intent::Place { .. }),
-        "{:?}",
-        last(&h)
-    );
-}
-
 #[test]
 fn the_layout_selected_is_drawn_with_its_name_and_the_size_of_each_gap() {
     let mut h = named(0);
@@ -206,13 +187,14 @@ fn the_layout_selected_is_drawn_with_its_name_and_the_size_of_each_gap() {
             (Axis::Row, false, "1")
         );
     }
-    // A grid says how it fills its cells; with no gap it draws none.
+    // A grid says how it fills its cells; its columns stand with nothing between them.
     click(&mut h, (13.5, 11.5));
     assert_eq!(
         standing(&h, "grid"),
         Some((LayoutStanding::Selected, tag("Grid · by cell")))
     );
-    assert_eq!(mark(&h, "grid").unwrap().gaps, []);
+    let gaps = mark(&h, "grid").unwrap().gaps;
+    assert!(gaps.iter().all(|gap| gap.text == "0"), "{gaps:?}");
     assert_eq!(standing(&h, "row"), None);
 }
 

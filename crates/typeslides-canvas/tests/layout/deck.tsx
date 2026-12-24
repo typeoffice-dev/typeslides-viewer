@@ -6,6 +6,7 @@ import Spanning from "./slides/spanning";
 import Listed from "./slides/listed";
 import Full from "./slides/full";
 import Past from "./slides/past";
+import Sized from "./slides/sized";
 
 // Layout containers edit mode drags among: a row, a grid whose items state their cells, a
 // column holding a row, and a shape placed free on the slide; a second slide with a row where
@@ -13,7 +14,8 @@ import Past from "./slides/past";
 // with a row written with no position or size, which the layout spreads over the whole slide; a
 // fourth slide with a row that holds the items of a list among shapes of its own; a fifth slide
 // with layouts that have no room left for their shapes; a sixth slide with layouts their shapes
-// reach past.
+// reach past; a seventh slide with a row of cards of words that share it, a row written as a
+// group and one the editor does not write.
 export default (
   <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>
     <Master id="plain">
@@ -26,5 +28,6 @@ export default (
     <Listed />
     <Full />
     <Past />
+    <Sized />
   </Presentation>
 );

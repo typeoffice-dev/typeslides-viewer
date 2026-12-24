@@ -43,6 +43,7 @@ pub fn slide_layout(built: &Built, index: usize) -> Option<PageLayout> {
                     plan: node.key.clone(),
                     form: BoxForm::of(&node.style.style()),
                     group: drawn,
+                    given: node.key == plan.root.key || plan.areas.contains_key(&node.key),
                 },
             );
         }

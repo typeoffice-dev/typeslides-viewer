@@ -64,11 +64,11 @@ fn an_item_dragged_leaves_its_box_and_says_the_place_it_takes() {
     assert!(overlay.origins.is_empty());
     assert_eq!(said(&h).map(|(_, text)| text), Some("place 2".into()));
     click(&mut h, (3.0, 2.5));
-    let asked = h.state().words.asked.borrow().len();
     let handle = drag(&mut h, (5.0, 2.5), (6.0, 2.5), Modifiers::NONE);
     assert!(handle.origins.is_empty());
     assert!(matches!(last(&h), Intent::Resize { .. }), "{:?}", last(&h));
-    assert_eq!(h.state().words.asked.borrow().len(), asked);
+    let told = said(&h).map(|(_, text)| text);
+    assert_eq!(told, Some("size 5.00 3.00".into()));
 }
 
 /// Out of its layout an item still shows the box it left, and the tip says where it stands.

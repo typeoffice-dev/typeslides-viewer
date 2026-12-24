@@ -19,6 +19,8 @@ mod layout_preview;
 mod layout_room;
 #[path = "layout_select/mod.rs"]
 mod layout_select;
+#[path = "layout_size/mod.rs"]
+mod layout_size;
 #[path = "layout_told/mod.rs"]
 mod layout_told;
 
@@ -26,8 +28,8 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
-use typecore_canvas::{DropWords, Dropping, EditState, Flip, Intent, LayoutPreview, Mode, Overlay};
-use typecore_canvas::{PageLayout, PageTransform, Place, RoomPressed};
+use typecore_canvas::{DragWords, Dragging, EditState, Flip, Intent, LayoutPreview, Mode, NewSize};
+use typecore_canvas::{Overlay, PageLayout, PageTransform, Place, RoomPressed, TipWords};
 use typecore_draw::NodeKey;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
@@ -65,23 +67,43 @@ struct State {
     rooms: Vec<RoomPressed>,
 }
 
-/// The words of a drop's tip: the place it takes, or that it stays; and what each asked.
+/// The words of a drag's tip: the place a drop takes, or that it stays, and the length anything
+/// else takes; what each asked, and the sizes asked for.
 #[derive(Default)]
 struct Words {
     asked: RefCell<Vec<(Vec<NodeKey>, String)>>,
+    sizes: RefCell<Vec<NewSize>>,
 }
 
-impl DropWords for Words {
-    fn tip(&self, dropping: Dropping<'_>) -> Option<String> {
-        let text = match &dropping.drop.place {
-            _ if dropping.drop.stays => "stays".to_string(),
-            Place::Among { index, .. } => format!("place {}", index + 1),
-            Place::Cell { column, row, .. } => format!("cell {column} {row}"),
+impl DragWords for Words {
+    fn tip(&self, dragging: Dragging<'_>) -> Option<TipWords> {
+        let cm = |px: f64| format!("{:.2}", px / CM);
+        let (keys, text) = match dragging {
+            Dragging::Drop { keys, drop } => {
+                let text = match &drop.place {
+                    _ if drop.stays => "stays".to_string(),
+                    Place::Among { index, .. } => format!("place {}", index + 1),
+                    Place::Cell { column, row, .. } => format!("cell {column} {row}"),
+                };
+                (keys.to_vec(), text)
+            }
+            Dragging::Size(size) => {
+                self.sizes.borrow_mut().push(size.clone());
+                let (width, height) = (size.frame.width, size.frame.height);
+                let text = format!("size {} {}", cm(width), cm(height));
+                (vec![size.key.clone()], text)
+            }
+            Dragging::Gap(gap) => (vec![gap.layout.clone()], format!("gap {}", cm(gap.gap))),
+            Dragging::Padding(new) => {
+                let text = format!("padding {}", cm(new.padding));
+                (vec![new.layout.clone()], text)
+            }
         };
-        self.asked
-            .borrow_mut()
-            .push((dropping.keys.to_vec(), text.clone()));
-        Some(text)
+        self.asked.borrow_mut().push((keys, text.clone()));
+        Some(TipWords {
+            text,
+            ..TipWords::default()
+        })
     }
 }
 
@@ -128,7 +150,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
                 let mut canvas = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(Mode::Edit)
                     .layout(&s.layout)
-                    .drop_words(&s.words);
+                    .drag_words(&s.words);
                 if let Some(build) = s.drawn_build {
                     canvas = canvas.build(build);
                 }
