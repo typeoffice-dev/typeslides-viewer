@@ -43,6 +43,7 @@ viewer-diagnostic = { $code ->
     [layout-overflow] Content overflows its box.
     [layout-off-slide] An element lies outside the slide.
     [layout-overlap] Elements overlap.
+    [gap-below-limit] The gap of a layout is too small to keep its items in order.
     [layout-items-overflow] Items overflow their layout.
     [layout-items-shrunk] Items are smaller than their size for lack of room.
     [font-substituted] A font is missing and another is drawn in its place.

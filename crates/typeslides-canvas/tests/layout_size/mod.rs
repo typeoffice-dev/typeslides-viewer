@@ -208,11 +208,24 @@ fn a_gap_is_dragged_by_the_band_between_two_items() {
             gap: 1.8 * CM,
         }
     );
-    // In whole steps with ⇧, and never less than nothing.
+    // In whole steps with ⇧, below nothing too.
     drag(&mut h, (5.5, 4.5), (5.8, 4.5), Modifiers::SHIFT);
     assert!(matches!(last(&h), Intent::Gap { gap, .. } if cm(gap) == 1.5));
-    drag(&mut h, (5.5, 4.5), (3.0, 4.5), Modifiers::NONE);
-    assert!(matches!(last(&h), Intent::Gap { gap, .. } if gap == 0.0));
+    drag(&mut h, (5.5, 4.5), (3.9, 4.5), Modifiers::SHIFT);
+    assert!(matches!(last(&h), Intent::Gap { gap, .. } if cm(gap) == -0.5));
+    // Where the items would overlap the band is what both would cover.
+    let overlay = drag(&mut h, (5.5, 4.5), (3.0, 4.5), Modifiers::NONE);
+    let t = h.state().transform.unwrap();
+    let marked = overlay.layouts.iter().find(|m| m.key == row).unwrap();
+    let first = &marked.gaps[0];
+    let across = [first.band.left(), first.band.right()];
+    let across = across.map(|x| cm(t.to_page(egui::pos2(x, 0.0)).0));
+    assert_eq!((across, first.overlaps), ([3.5, 5.0], true));
+    assert_eq!(first.text, "-1.5 cm · overlap");
+    assert!(matches!(last(&h), Intent::Gap { gap, .. } if cm(gap) == -1.5));
+    // The items are 4 cm wide, and each begins after the one before it.
+    drag(&mut h, (5.5, 4.5), (0.2, 4.5), Modifiers::NONE);
+    assert!(matches!(last(&h), Intent::Gap { gap, .. } if cm(gap) == -3.99));
     let asked = h.state().intents.len();
     drag(&mut h, (5.5, 4.5), (5.502, 4.5), Modifiers::NONE);
     assert_eq!(h.state().intents.len(), asked, "the gap keeps its length");

@@ -40,6 +40,7 @@ viewer-diagnostic = { $code ->
     [layout-overflow] 내용이 상자를 넘칩니다.
     [layout-off-slide] 요소가 슬라이드 밖에 있습니다.
     [layout-overlap] 요소가 서로 겹칩니다.
+    [gap-below-limit] 배치의 간격이 너무 작아 항목의 순서가 뒤바뀝니다.
     [layout-items-overflow] 항목이 배치를 넘칩니다.
     [layout-items-shrunk] 공간이 모자라 항목이 줄어들었습니다.
     [font-substituted] 지정한 글꼴이 없어 다른 글꼴로 그립니다.

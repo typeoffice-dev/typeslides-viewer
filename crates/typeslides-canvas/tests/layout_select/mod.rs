@@ -29,6 +29,7 @@ fn labels() -> LayoutLabels {
         in_order: "in order".into(),
         shrunk: "smaller".into(),
         overflow: "past".into(),
+        overlap: "overlap".into(),
         share: "part".into(),
         content: "content".into(),
         gaps: ["gap across".into(), "gap down".into()],
