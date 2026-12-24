@@ -30,6 +30,7 @@ mod notes_pane;
 mod overlay_reference;
 mod overlay_style;
 mod read;
+mod stand_in;
 mod typing;
 mod widget;
 mod words;

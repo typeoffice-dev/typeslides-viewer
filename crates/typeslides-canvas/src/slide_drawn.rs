@@ -4,13 +4,14 @@
 
 use std::sync::Arc;
 
-// The display list's picture item is renamed apart from the cache's slide picture.
+use typecore_canvas::StandIn;
 use typecore_canvas::error::CanvasError;
 use typecore_canvas::hit::Answers;
 use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing, PageSource};
 use typecore_canvas::reading::Reading;
 use typecore_canvas::surface::Surface;
 use typecore_canvas::transform::{Arrangement, PageBox};
+// The display list's picture item is renamed apart from the cache's slide picture.
 use typecore_draw::Picture as ListPicture;
 use typecore_draw::{
     Affine, DisplayList, DrawError, ImageData, ImageId, Item, NodeKey, Point, Rect,
@@ -22,7 +23,7 @@ use typecore_render::boxes::text::SlideText;
 use typecore_render::boxes::{ElementBox, element_boxes};
 use typecore_render::element_style::Composing;
 use typecore_render::error::RenderError;
-use typecore_render::merge::put_element;
+use typecore_render::merge::{put_element, put_instead};
 use typecore_text::editing::Placed;
 use typeslides_model::deck::Deck;
 use typeslides_registry::kinds::SLIDE;
@@ -119,6 +120,23 @@ impl DrawnSlide {
     #[must_use]
     pub fn list(&self) -> &DisplayList {
         &self.rendered.list
+    }
+
+    /// This slide with its items drawn as `rendered` holds them, and every answer read off the
+    /// slide its own: `rendered` records what this slide's drawing records.
+    fn painted(&self, rendered: Rendered) -> DrawnSlide {
+        DrawnSlide {
+            key: self.key.clone(),
+            index: self.index,
+            rendered,
+            fonts: self.fonts.clone(),
+            boxes: self.boxes.clone(),
+            edit: self.edit,
+            ranges: self.ranges,
+            units: self.units,
+            parts: self.parts,
+            bodies: self.bodies.clone(),
+        }
     }
 }
 
@@ -255,18 +273,17 @@ impl PageDrawing for DrawnSlide {
             .ok_or(CanvasError::ImageTable)?;
         let to = (f64::from(image.width), f64::from(image.height));
         retarget(&mut rendered.list.items, key, false, &sizes, (id, to))?;
-        Ok(DrawnSlide {
-            key: base.key.clone(),
-            index: base.index,
-            rendered,
-            fonts: base.fonts.clone(),
-            boxes: base.boxes.clone(),
-            edit: base.edit,
-            ranges: base.ranges,
-            units: base.units,
-            parts: base.parts,
-            bodies: base.bodies.clone(),
-        })
+        Ok(base.painted(rendered))
+    }
+
+    /// This slide with the elements a stand-in names drawn as its drawing draws its own: only
+    /// the items change, so the boxes, the edit geometry and where the words stand answer for
+    /// the elements the deck holds.
+    fn with_stand_in(&self, stand_in: &StandIn) -> Result<DrawnSlide, CanvasError> {
+        let mut rendered = self.rendered.clone();
+        let keys: Vec<&str> = stand_in.keys.iter().map(NodeKey::as_str).collect();
+        put_instead(&mut rendered, &stand_in.drawn, &keys).map_err(CanvasError::Merge)?;
+        Ok(self.painted(rendered))
     }
 }
 
