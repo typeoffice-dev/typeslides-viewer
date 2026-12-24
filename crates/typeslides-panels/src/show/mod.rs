@@ -68,7 +68,8 @@ pub use answers::{
     FramelessEvent, KeptInk, SavedInkEdit, ShowAnswer, ShowEndCause, ShowHost, ShowNotice,
 };
 pub use bars::{Bar, BarDrag, INK_BAR, INK_BAR_FIT, InkBarItem};
-pub use cx::{InkPicks, NormalInk, Picked, SavedInk, ShowCx, ShowOptions, ShowPrefs, TitleBarSpec};
+pub use cx::{InkPicks, NormalInk, Picked, ShowCx, ShowOptions, ShowPrefs, TitleBarSpec};
+pub use ink::held::SavedStrokes;
 pub use keep::{keep_ink_body, keep_ink_spec};
 pub use linked::{LINKED_DEPTH, LinkedMedia, LinkedShow, LinkedShows, ShowParts};
 pub use links::{Follow, LinkRequest, Links, follow, open_web};

@@ -21,7 +21,6 @@ use crate::commands::Command;
 use crate::commands::ViewerCommand;
 use crate::components::InkLayer;
 use crate::frameless::InkTarget;
-use crate::inking::slide_height_emu;
 use crate::keys::{
     VIEWER_DRAW_AREA_ERASER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PART_ERASER,
     VIEWER_DRAW_AREA_PEN, VIEWER_DRAW_AREA_PENCIL, VIEWER_DRAW_AREA_SEGMENT_ERASER,
@@ -32,6 +31,7 @@ use typeslides_panels::keys::VIEWER_SLIDES_SHOWN;
 use typeslides_panels::show::Bar;
 use typeslides_panels::show::NormalInk;
 use typeslides_panels::show::ShowState;
+use typeslides_panels::show::ink::geometry::slide_height_emu;
 use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
 use typeslides_panels::show::starting_ink;
 use typeslides_panels::show::strokes::{ShowInk, Tool};
@@ -136,7 +136,7 @@ impl Viewer {
         let pending = self.shown_key().map_or(0, |key| {
             self.slides.drawing.ink.tools.ink.strokes(&key).len()
         });
-        let held = self.slides.ink.placed_strokes() + pending;
+        let held = self.slides.ink.saved.strokes() + pending;
         self.app.l10n().text_with(
             key,
             &Args::new()
@@ -278,9 +278,6 @@ impl Viewer {
     /// 「슬라이드의 모든 잉크 지우기」 in the normal view: every stroke the presentation holds on
     /// the slide shown, in one edit.
     fn clear_slide_ink(&mut self) -> bool {
-        let (Some(deck), Some(index)) = (self.deck_arc(), self.ink_slide()) else {
-            return false;
-        };
         self.slides.ink.picks.picked.clear();
         // Strokes that go to the host are the ones the viewer holds for it.
         if self.slides.ink_target == InkTarget::Host
@@ -290,12 +287,7 @@ impl Viewer {
             self.slides.drawing.sent.remove(&key);
             return true;
         }
-        self.slides.ink.change_parts(&deck, index, |parts| {
-            for (_, traces) in parts.iter_mut() {
-                traces.clear();
-            }
-            Vec::new()
-        })
+        self.with_hand(None, |hand| hand.clear())
     }
 
     /// Draws the normal view's tools over the slide at `slide` within `space` (screen points)
@@ -308,7 +300,7 @@ impl Viewer {
         self.slides.drawing.ink.tools.follow(self.ink_slide());
         // The ink the slide holds, read once per build, which the screen reader's name counts.
         if let (Some(deck), Some(index)) = (self.deck_arc(), self.ink_slide()) {
-            self.slides.ink.parts(&deck, index);
+            self.slides.ink.saved.parts(&deck, index);
         }
         // The place over the slide is the tool's only while the touch that presses it may
         // draw: a finger when 「터치로 그리기」 is on, a pen always (a touch that gives its
@@ -545,8 +537,8 @@ mod tests {
             slide_height_emu(&deck),
             rgb_of,
         );
-        v.slides.ink.clipboard = copied.into_iter().flatten().collect();
-        assert!(!v.slides.ink.clipboard.is_empty());
+        v.slides.ink.saved.clipboard = copied.into_iter().flatten().collect();
+        assert!(v.slides.ink.saved.has_clip());
         v.slides.ink_bar = None;
         assert!(!v.paste_ink());
         assert_eq!(
