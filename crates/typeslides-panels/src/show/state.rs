@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use egui::{Rect, Vec2};
+use egui::{Rect, Vec2, ViewportIdMap};
 use typecore_canvas::AheadLimits;
 use typecore_draw::NodeKey;
 use typecore_look::gesture::SwipeReader;
@@ -57,6 +57,33 @@ pub(crate) struct HeldInk {
     pub(crate) deck: Arc<Deck>,
 }
 
+/// What a window last drew of the show's own slide, and the frame of the window it drew it in.
+#[derive(Clone, Debug)]
+pub(crate) struct LastDrawn {
+    pub(crate) drawn: Drawn,
+    pub(crate) frame: u64,
+}
+
+impl LastDrawn {
+    /// Whether the frame before `frame` drew it, or `frame` itself in an earlier pass.
+    pub(crate) fn just_drawn(&self, frame: u64) -> bool {
+        frame.saturating_sub(self.frame) <= 1
+    }
+
+    /// The slide it shows, or the one a transition goes to; `None` for the end screen.
+    pub(crate) fn slide(&self) -> Option<usize> {
+        match self.drawn {
+            Drawn::Step { index, .. } | Drawn::Transition { index, .. } => Some(index),
+            Drawn::End => None,
+        }
+    }
+
+    /// Whether it is a step of the slide `slide`.
+    pub(crate) fn stands_on(&self, slide: usize) -> bool {
+        matches!(self.drawn, Drawn::Step { index, .. } if index == slide)
+    }
+}
+
 /// A show in progress.
 #[derive(Clone, Debug)]
 pub struct ShowState {
@@ -82,11 +109,13 @@ pub struct ShowState {
     /// egui's input time since which nothing has moved or been due, in seconds, and the slide
     /// and step the show stood at then; `None` while something moves or is due.
     pub(crate) still_since: Option<(f64, (usize, usize))>,
-    /// The step the show's own slide last drew, which stays on the screen while a transition
-    /// from it waits for its slides to be drawn.
-    pub(crate) last_step: Option<Drawn>,
-    /// The slide and step whose next press is drawn ahead whole, and the size it is drawn at.
-    pub(crate) ahead_drawn: Option<((usize, usize), Vec2)>,
+    /// What each window last drew of the show's own slide, which stays on it while what comes
+    /// next waits to be drawn: the presenter view and the show beside it draw the slide in the
+    /// same frame, each at its own size.
+    pub(crate) last_drawn: ViewportIdMap<LastDrawn>,
+    /// The slide and step whose next press is drawn ahead whole for each window, and the size it
+    /// is drawn at there.
+    pub(crate) ahead_drawn: ViewportIdMap<((usize, usize), Vec2)>,
     /// What the pointer did on the show's own slide in the frame just drawn: the element it
     /// stands on, and the element it double clicked; `None` before the slide is drawn.
     pub(crate) pointed: Option<(Option<NodeKey>, Option<NodeKey>)>,
@@ -209,7 +238,7 @@ impl ShowState {
     /// Draws ahead again what the show drew ahead: the slides were dropped or are drawn
     /// differently now.
     pub fn forget_ahead(&mut self) {
-        self.ahead_drawn = None;
+        self.ahead_drawn.clear();
     }
 
     /// How long the show has played, on the show clock, in ms.
@@ -276,7 +305,7 @@ impl ShowState {
     /// is gone; what was drawn ahead is drawn again. The slide the show then stands on.
     pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) -> Option<usize> {
         self.playback.edited(deck, changes);
-        self.ahead_drawn = None;
+        self.ahead_drawn.clear();
         self.playback.slide()
     }
 }

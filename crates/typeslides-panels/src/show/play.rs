@@ -76,6 +76,9 @@ pub struct Playback {
     /// The transition, by its slide and the slide it comes from, whose slides the screen
     /// has drawn: until then its time does not pass, so it plays whole from its start.
     change_drawn: Option<(usize, Option<usize>)>,
+    /// Whether a screen still shows what came before the slide the show stands on, whose
+    /// picture is not drawn yet ([`Playback::wait_for_slide`]).
+    slide_waits: bool,
     /// The frames asked for because something moved or was due.
     asked: u64,
     /// How many slides the deck had when the plan was read.
@@ -158,6 +161,7 @@ impl Playback {
             input_at: None,
             reduced,
             change_drawn: None,
+            slide_waits: false,
             asked: 0,
             slides: deck.slides.len(),
             pointed: None,
@@ -365,12 +369,20 @@ impl Playback {
         }
     }
 
-    /// Whether the show stands in a transition whose slides the screen has not drawn yet,
-    /// held at the time it stands at.
+    /// Whether a screen keeps what it showed before the slide the show stands on until that
+    /// slide's picture is drawn. The show's time stands still meanwhile, so the slide's timings
+    /// begin when it is seen. Said again by every frame that draws the show.
+    pub fn wait_for_slide(&mut self, waits: bool) {
+        self.slide_waits = waits;
+    }
+
+    /// Whether the show stands in a transition whose slides, or on a slide whose picture, the
+    /// screen has not drawn yet, held at the time it stands at.
     pub fn waits(&self) -> bool {
         match self.position {
             Position::Transition { slide, from, .. } => self.change_drawn != Some((slide, from)),
-            _ => false,
+            Position::Step { .. } => self.slide_waits,
+            Position::End => false,
         }
     }
 
@@ -419,7 +431,8 @@ impl Playback {
             self.hold(deck);
             return;
         }
-        // A transition waiting for its slides starts when they are drawn, not before.
+        // A transition waiting for its slides starts when they are drawn, not before, and so
+        // do the timings of a slide waiting for its picture.
         if self.waits() {
             self.carry = 0.0;
             return;
@@ -649,8 +662,8 @@ impl Playback {
             return None;
         }
         let due = match self.position {
-            // A transition waiting for its slides is woken by their landing.
-            Position::Transition { .. } if self.waits() => None,
+            // What waits to be drawn is woken by its landing.
+            Position::Transition { .. } | Position::Step { .. } if self.waits() => None,
             Position::Transition { .. } => Some(0),
             Position::End => None,
             Position::Step {
@@ -776,8 +789,8 @@ impl Playback {
     /// while the show stands on its last step: the change into that slide at its start and the
     /// slide at its first step's start; then, on a slide's first step, the slide a press back
     /// moves to at the step it ended on. A transition is read as the first step it ends on, so
-    /// what follows is drawn ahead while it plays. Nothing before a step of the same slide, or
-    /// past the end.
+    /// what follows is drawn ahead while it plays, after that step itself, which comes on
+    /// first. Nothing before a step of the same slide, or past the end.
     pub fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
         let here = match self.position {
             Position::Step { .. } => self.position.clone(),
@@ -796,17 +809,20 @@ impl Playback {
         let next = self
             .plan
             .next_routed(&here, &mut self.route.clone(), Input::Click);
-        let mut ahead = match next {
-            Position::Transition { slide, from, .. } => self
-                .change(deck, slide, from, 0)
-                .into_iter()
-                .chain([self.step_start(deck, slide)])
-                .collect(),
-            Position::Step { slide, .. } if slide != shown => {
-                vec![self.step_start(deck, slide)]
-            }
+        let mut ahead = match self.position {
+            Position::Transition { .. } => vec![self.step_start(deck, shown)],
             _ => Vec::new(),
         };
+        match next {
+            Position::Transition { slide, from, .. } => {
+                ahead.extend(self.change(deck, slide, from, 0));
+                ahead.push(self.step_start(deck, slide));
+            }
+            Position::Step { slide, .. } if slide != shown => {
+                ahead.push(self.step_start(deck, slide));
+            }
+            _ => {}
+        }
         // Then what a press back to another slide shows: that slide at the step it ended on.
         let back = self
             .plan

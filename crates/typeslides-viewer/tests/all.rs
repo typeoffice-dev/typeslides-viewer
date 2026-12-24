@@ -124,6 +124,7 @@ mod rules_views;
 mod screens;
 mod settings;
 mod show_after_open;
+mod show_switch;
 mod show_tools;
 mod viewer;
 mod windows;

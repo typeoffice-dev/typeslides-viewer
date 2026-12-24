@@ -3,7 +3,8 @@
 //! drawing threads land it; a slide a build changed is drawn again alone, its old picture
 //! standing in meanwhile; a picture asked for before its slide changed is not taken; and
 //! asking for every slide again and again keeps what the cache holds flat. The slides next to
-//! the one shown are drawn ahead at its size once it is drawn. A fitted slide
+//! the one shown are drawn ahead at its size once it is drawn, as far as they fit in the budget
+//! beside it: the picture on the screen is never let go for one drawn ahead. A fitted slide
 //! keeps the margin it is given, and a finger dragged over a zoomed slide scrolls it where a
 //! mouse drag does not.
 
@@ -326,6 +327,87 @@ fn asking_for_every_slide_k_times_keeps_what_the_cache_holds_flat() {
             Some(was) => assert_eq!(now, was, "pass {pass}"),
         }
     }
+}
+
+#[test]
+fn a_picture_on_the_screen_is_never_let_go_for_one_drawn_ahead() {
+    // Two pictures of this size fit in the budget and three do not.
+    const SCALE: f64 = 4.0;
+    let ctx = Context::default();
+    ctx.input_mut(|i| i.max_texture_side = 16384);
+    let s = state(Mode::View, 0, false);
+    let deck = Arc::new(many_slides(&s, 4));
+    let options = s.fonts.options();
+    let mut cache = SlideCache::default();
+    cache.set_source(Some(DrawSource::new(Arc::clone(&deck), s.fonts.clone())));
+    // A show's frame: the slide shown, then the next and the previous ones ahead.
+    let frame = |cache: &mut SlideCache, [shown, next, previous]: [usize; 3]| {
+        let shown = cache.picture_ahead(&ctx, &deck, shown, SCALE, Need::Shown, true);
+        let ahead =
+            [next, previous].map(|i| cache.picture_ahead(&ctx, &deck, i, SCALE, Need::Ahead, true));
+        cache.pump(&ctx, &deck, &options, true);
+        (shown, ahead)
+    };
+    let settle = |cache: &mut SlideCache, slides: [usize; 3]| {
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut came = false;
+        loop {
+            let (shown, _) = frame(cache, slides);
+            let drawn = matches!(shown, Ahead::Drawn(_));
+            assert!(drawn || !came, "the picture shown went: {shown:?}");
+            came = drawn;
+            if came && cache.ahead_count() == (0, 0) {
+                break;
+            }
+            assert!(Instant::now() < end, "the drawing threads never landed");
+            sleep(Duration::from_millis(2));
+        }
+    };
+    settle(&mut cache, [1, 2, 0]);
+    let one = cache.pictures().1 / cache.pictures().0;
+    assert!(
+        2 * one <= PICTURE_BUDGET && 3 * one > PICTURE_BUDGET,
+        "{one}"
+    );
+    let (_, [next, previous]) = frame(&mut cache, [1, 2, 0]);
+    assert!(matches!(next, Ahead::Drawn(_)), "the next slide: {next:?}");
+    assert!(matches!(previous, Ahead::Waiting), "no room: {previous:?}");
+    // What does not fit is not drawn over and over.
+    let rastered = cache.work().rastered;
+    for _ in 0..8 {
+        frame(&mut cache, [1, 2, 0]);
+        assert_eq!(cache.ahead_count(), (0, 0));
+    }
+    assert_eq!(cache.work().rastered, rastered);
+    // The turn shows the slide drawn ahead at once, and it stays while the one after is drawn.
+    let (shown, _) = frame(&mut cache, [2, 3, 1]);
+    assert!(matches!(shown, Ahead::Drawn(_)), "{shown:?}");
+    settle(&mut cache, [2, 3, 1]);
+    assert_eq!(cache.work().rastered, rastered + 1);
+}
+
+#[test]
+fn a_canvas_whose_cache_is_not_pumped_lets_go_of_the_pictures_it_showed() {
+    let mut h = Harness::builder()
+        .with_size(vec2(1280.0, 720.0))
+        .build_ui_state(
+            |ui, s: &mut State| {
+                let deck = &DeckModel::of(s.session.built().unwrap()).deck;
+                let options = s.fonts.options();
+                Canvas::new(SlideDrawer::new(deck, &options), s.index).show(ui, &mut s.canvas);
+            },
+            state(Mode::View, 0, false),
+        );
+    // Each zoom is a picture of its own; together they pass the budget.
+    let mut made = 0;
+    for step in 0..40 {
+        let zoom = 1.2 + 0.01 * step as f32;
+        h.state_mut().canvas.zoom = Zoom::Scale(zoom);
+        h.step();
+        made += (1280.0 * 720.0 * 4.0 * zoom * zoom) as usize;
+        assert!(h.state().canvas.cache().pictures().1 <= PICTURE_BUDGET);
+    }
+    assert!(made > PICTURE_BUDGET, "{made}");
 }
 
 /// A finger touching at `from`, moved to `to` in `steps` and lifted; `fingers` 2 puts a
