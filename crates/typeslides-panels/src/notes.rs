@@ -202,7 +202,12 @@ pub fn notes_body(
         .cache_mut()
         .drawn(&deck, slide, &pane, &options)
     {
-        Ok(drawn) => (drawn.has_text, drawn.size()),
+        Ok(notes) => {
+            // Letters typed and not built yet that take another line have its room at once.
+            let typed = view.canvas.notes.composed_over(&notes.drawn);
+            let size = typed.map_or_else(|| notes.size(), |typed| typed.size());
+            (notes.has_text, size)
+        }
         Err(_) => (false, (0.0, 0.0)),
     };
     let points = vec2(size.0 as f32, size.1 as f32) * POINTS_PER_PX;

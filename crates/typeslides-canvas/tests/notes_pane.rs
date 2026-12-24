@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::common;
 
 use common::app_fonts;
-use egui::{Event, Pos2, vec2};
+use egui::{Event, ImeEvent, Pos2, Shape, TextureId, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::hit::Answers;
 use typecore_canvas::page::{PageDrawer, PageDrawing};
@@ -158,6 +158,62 @@ fn the_notes_body_takes_a_caret_and_its_words_not_built_yet_are_drawn_alone() {
     assert_ne!(composed.list(), notes.drawn.list());
 }
 
+/// Words typed in the middle of the notes and not built yet: the pane drawn whole with them is
+/// the pane their build draws, a line taller when they take one.
+#[test]
+fn the_notes_with_words_not_built_yet_are_drawn_as_their_build_draws_them() {
+    let mut s = session();
+    let before = deck(&s);
+    let fonts = DeckFonts::new(&before, s.files(), s.fonts()).unwrap();
+    let options = fonts.edit_options();
+    let pane = pane(600.0);
+    let mut cache = NotesCache::default();
+    let notes = cache.drawn(&before, 0, &pane, &options).unwrap();
+    let key = body(&before, 0);
+
+    let words = "every one of them, the smallest first and then the next, so that nobody has to \
+                 ask where theirs went, and ";
+    let at = TextPos::new(0, "Open with ".chars().count());
+    let edits = [Composed {
+        range: TextSpan { start: at, end: at },
+        text: words,
+    }];
+    let composing = [Composing {
+        key: key.as_str(),
+        cell: None,
+        edits: &edits,
+        refit: false,
+    }];
+    let typed = NotesPaneDrawer::new(&before, &options, &pane)
+        .compose_page(0, &composing, notes.drawn.drawn_for())
+        .unwrap()
+        .expect("the notes hold the body");
+    assert!(
+        typed.size().1 > notes.drawn.size().1,
+        "the words take another line: {:?} over {:?}",
+        typed.size(),
+        notes.drawn.size()
+    );
+
+    insert(&mut s, &mut cache, "slides/words.tsx", "Open with ", words);
+    let after = deck(&s);
+    let fonts = DeckFonts::new(&after, s.files(), s.fonts()).unwrap();
+    let built = cache
+        .drawn(&after, 0, &pane, &fonts.edit_options())
+        .unwrap();
+    assert_eq!(typed.list(), built.drawn.list());
+
+    let elsewhere = [Composing {
+        key: "words/note",
+        ..composing[0]
+    }];
+    let options = fonts.edit_options();
+    let other = NotesPaneDrawer::new(&after, &options, &pane)
+        .compose_page(0, &elsewhere, built.drawn.drawn_for())
+        .unwrap();
+    assert!(other.is_none(), "the slide's own words are not the notes'");
+}
+
 struct Pane {
     session: Session,
     fonts: DeckFonts,
@@ -268,6 +324,71 @@ fn a_press_on_the_notes_enters_their_body_and_a_letter_is_one_replace_of_its_wor
             "{intent:?}"
         );
     }
+}
+
+/// The places of the pictures the last frame laid.
+fn pictures(h: &Harness<'static, Pane>) -> Vec<egui::Rect> {
+    h.output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            Shape::Mesh(mesh) if mesh.texture_id != TextureId::default() => {
+                Some(mesh.calc_bounds())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A composition in the notes shows one picture, the notes with it, in place of the notes as
+/// built: under words moved on, the words before them do not show.
+#[test]
+fn a_composition_in_the_notes_shows_in_place_of_the_notes_as_built() {
+    let mut h = harness();
+    let at = on_body(&h);
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    h.run();
+    let built = pictures(&h);
+    assert_eq!(built.len(), 1, "the notes as built");
+    assert!(h.state().state.composed().is_none());
+
+    let long = "가나다라 ".repeat(40);
+    for text in ["ㄱ", "가", long.as_str()] {
+        h.event(Event::Ime(ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        }));
+        h.run();
+        let shown = pictures(&h);
+        assert_eq!(
+            shown.len(),
+            1,
+            "one picture with {} letters",
+            text.chars().count()
+        );
+        assert!(h.state().state.composed().is_some());
+    }
+    let shown = pictures(&h);
+    assert!(
+        shown[0].height() > built[0].height(),
+        "the lines the composition takes: {shown:?} over {built:?}"
+    );
+
+    h.event(Event::Ime(ImeEvent::Preedit {
+        text: String::new(),
+        active_range_chars: None,
+    }));
+    h.run();
+    assert_eq!(pictures(&h), built, "the notes as built stand again");
 }
 
 /// A slide without notes: the pane draws the empty body its first letter gives it, a press
