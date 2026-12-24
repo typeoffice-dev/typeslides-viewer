@@ -346,6 +346,23 @@ fn with_the_marks_undrawn_the_caret_and_a_press_treat_computed_text_the_same() {
 }
 
 #[test]
+fn words_stated_elsewhere_are_locked_as_computed_text_is_and_carry_no_mark() {
+    let run = TextSpan::between(TextPos::new(1, 0), TextPos::new(1, 5));
+    let mut h = at(8);
+    computed(&mut h);
+    h.state_mut().canvas.edit.linked[0].kind = LinkKind::Elsewhere;
+    let inside = on_char(h.state(), 2, 0.5);
+    h.hover_at(inside);
+    h.run();
+    assert!(h.state().overlay.linked.is_empty());
+    assert!(h.query_by_label(NUMBER_READ).is_none());
+    handed(&mut h);
+    click(&mut h, inside, Modifiers::NONE);
+    assert_eq!(caret(&h), TextPos::new(1, 8));
+    assert_eq!(handed(&mut h), [(note(), run)]);
+}
+
+#[test]
 fn a_drag_out_of_computed_text_selects_it_whole_with_what_it_passes() {
     let mut h = at(8);
     computed(&mut h);
