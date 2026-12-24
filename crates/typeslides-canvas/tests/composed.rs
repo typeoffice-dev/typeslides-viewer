@@ -91,6 +91,7 @@ fn keeps_the_boxes(case: Case) {
         cell: case.cell,
         edits: &edits,
         refit: layout.as_ref().is_some_and(|l| l.refits(&words.key)),
+        crop: None,
     };
     let alone = SlideDrawer::new(deck, &options)
         .compose(0, &composing, asked)

@@ -102,6 +102,7 @@ fn composed(
         cell: words.cell,
         edits: &edits,
         refit: layout.is_some_and(|l| l.refits(&words.key)),
+        crop: None,
     };
     match SlideDrawer::new(deck, options)
         .compose(index, &composing, asked(options))

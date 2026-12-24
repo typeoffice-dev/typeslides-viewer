@@ -197,6 +197,7 @@ fn every_element_of_the_page_is_its_own_and_a_placeholders_words_are_composed_al
         cell: None,
         edits: &edits,
         refit: false,
+        crop: None,
     };
     let alone = drawer
         .compose(0, &composing, page.drawn_for())

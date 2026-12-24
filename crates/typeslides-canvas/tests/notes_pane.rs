@@ -217,6 +217,7 @@ fn the_notes_body_takes_a_caret_and_its_words_not_built_yet_are_drawn_alone() {
         cell: None,
         edits: &edits,
         refit: false,
+        crop: None,
     };
     let alone = drawer
         .compose(0, &composing, notes.drawn.drawn_for())

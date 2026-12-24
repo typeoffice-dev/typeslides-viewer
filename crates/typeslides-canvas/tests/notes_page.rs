@@ -188,6 +188,7 @@ fn a_page_answers_edit_mode_over_its_body_alone() {
         cell: None,
         edits: &edits,
         refit: false,
+        crop: None,
     };
     let asked = page.drawn_for();
     let alone = drawer.compose(0, &composing, asked).unwrap().unwrap();

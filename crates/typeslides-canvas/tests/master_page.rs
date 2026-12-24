@@ -386,6 +386,7 @@ fn the_words_being_typed_in_the_masters_title_are_drawn_alone_on_its_page() {
         cell: None,
         edits: &edits,
         refit: false,
+        crop: None,
     };
     // Page 0 is the master's own.
     let alone = drawer
