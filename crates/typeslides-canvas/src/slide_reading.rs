@@ -23,9 +23,24 @@ use typeslides_render::outline_rows;
 
 use typecore_canvas::reading::Reading;
 
-/// The elements of `slide` a screen reader reads, in reading order.
+/// An element a screen reader reads: where it stands in the slide's shape tree and what is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElementReading {
+    /// Its index in the shape tree, then in each group it stands in.
+    pub at: Vec<usize>,
+    pub reading: Reading,
+}
+
+/// What a screen reader reads of `slide`, in reading order.
 #[must_use]
 pub fn slide_reading(slide: &Slide) -> Vec<Reading> {
+    let elements = elements_read(slide);
+    elements.into_iter().map(|e| e.reading).collect()
+}
+
+/// The elements of `slide` a screen reader reads, in reading order.
+#[must_use]
+pub fn elements_read(slide: &Slide) -> Vec<ElementReading> {
     let mut out = Vec::new();
     if let Some(tree) = slide
         .slide
@@ -33,7 +48,7 @@ pub fn slide_reading(slide: &Slide) -> Vec<Reading> {
         .as_ref()
         .and_then(|c| c.sp_tree.as_deref())
     {
-        read_group(tree, &mut out);
+        read_group(tree, &mut Vec::new(), &mut out);
     }
     out
 }
@@ -64,48 +79,54 @@ pub(crate) fn outline_reading(deck: &Deck, index: usize) -> Vec<Reading> {
         .collect()
 }
 
-fn read_group(group: &p::GroupShape, out: &mut Vec<Reading>) {
-    for child in &group.choice {
+fn read_group(group: &p::GroupShape, at: &mut Vec<usize>, out: &mut Vec<ElementReading>) {
+    for (i, child) in group.choice.iter().enumerate() {
+        at.push(i);
         match child {
             p::GroupShapeChoiceChoice::Sp(sp) => {
                 let props = sp.nv_sp_pr.as_ref().and_then(|n| n.c_nv_pr.as_deref());
-                push(out, props, sp.tx_body.as_deref().and_then(body_text));
+                push(out, at, props, sp.tx_body.as_deref().and_then(body_text));
             }
             p::GroupShapeChoiceChoice::GrpSp(inner) => {
                 let props = inner
                     .nv_grp_sp_pr
                     .as_ref()
                     .and_then(|n| n.c_nv_pr.as_deref());
-                if skipped(props) {
-                    continue;
+                if !skipped(props) {
+                    push(out, at, props, None);
+                    read_group(inner, at, out);
                 }
-                push(out, props, None);
-                read_group(inner, out);
             }
             p::GroupShapeChoiceChoice::GraphicFrame(frame) => {
                 let props = frame
                     .nv_graphic_frame_pr
                     .as_ref()
                     .and_then(|n| n.c_nv_pr.as_deref());
-                push(out, props, frame_text(frame));
+                push(out, at, props, frame_text(frame));
             }
             p::GroupShapeChoiceChoice::CxnSp(cxn) => {
                 let props = cxn.nv_cxn_sp_pr.as_ref().and_then(|n| n.c_nv_pr.as_deref());
-                push(out, props, None);
+                push(out, at, props, None);
             }
             p::GroupShapeChoiceChoice::Pic(pic) => {
                 let props = pic.nv_pic_pr.as_ref().and_then(|n| n.c_nv_pr.as_deref());
-                push(out, props, None);
+                push(out, at, props, None);
             }
             p::GroupShapeChoiceChoice::ContentPart(_)
             | p::GroupShapeChoiceChoice::ContentPart14(_) => {}
         }
+        at.pop();
     }
 }
 
-/// Adds the element whose properties are `props` and whose words are `text`, unless it is
+/// Adds the element at `at` whose properties are `props` and whose words are `text`, unless it is
 /// hidden, decorative or has nothing to read, not even a name.
-fn push(out: &mut Vec<Reading>, props: Option<&a::NonVisualDrawingProps>, text: Option<String>) {
+fn push(
+    out: &mut Vec<ElementReading>,
+    at: &[usize],
+    props: Option<&a::NonVisualDrawingProps>,
+    text: Option<String>,
+) {
     if skipped(props) {
         return;
     }
@@ -127,7 +148,10 @@ fn push(out: &mut Vec<Reading>, props: Option<&a::NonVisualDrawingProps>, text: 
     };
     let reading = Reading { alt, text, name };
     if reading.alt.is_some() || reading.text.is_some() || reading.name.is_some() {
-        out.push(reading);
+        out.push(ElementReading {
+            at: at.to_vec(),
+            reading,
+        });
     }
 }
 
@@ -341,6 +365,12 @@ mod tests {
         }))
     }
 
+    /// How many elements the slide's shape tree holds at its top.
+    fn at_top(s: &Slide) -> usize {
+        let tree = s.slide.c_sld.as_ref().and_then(|c| c.sp_tree.as_ref());
+        tree.map_or(0, |tree| tree.choice.len())
+    }
+
     fn spoken(s: &Slide) -> Vec<String> {
         slide_reading(s).iter().map(Reading::spoken).collect()
     }
@@ -473,7 +503,16 @@ mod tests {
                 "picture alt"
             ]
         );
+        let at: Vec<Vec<usize>> = elements_read(&s).into_iter().map(|e| e.at).collect();
+        assert_eq!(
+            at.last(),
+            Some(&vec![at_top(&s) - 2]),
+            "the last has nothing to read"
+        );
+        assert!(at.contains(&vec![3, 0]), "a member after its group: {at:?}");
+        assert!(at.is_sorted(), "in the tree's order: {at:?}");
     }
+
     /// A shape marked decorative is left out whether it holds words, a description or nothing,
     /// and so is a decorative picture; a shape marked `val="0"` is not decorative.
     #[test]

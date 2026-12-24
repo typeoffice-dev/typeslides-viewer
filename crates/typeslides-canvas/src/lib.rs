@@ -66,7 +66,7 @@ pub use slide_cache::SlideCache;
 pub use slide_drawn::{DrawSource, DrawnSlide, SlideDrawer};
 pub use slide_error::SlideError;
 pub use slide_layout::slide_layout;
-pub use slide_reading::slide_reading;
+pub use slide_reading::{ElementReading, elements_read, slide_reading};
 pub use slide_state::CanvasState;
 pub use slide_surface::SlideSurface;
 pub use typecore_raster::ImageCache;
