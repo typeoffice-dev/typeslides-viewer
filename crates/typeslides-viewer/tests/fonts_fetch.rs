@@ -149,8 +149,17 @@ fn a_group_is_fetched_only_once_confirmed_and_draws_only_its_slides_again() {
     // and no other. The slides drawn ahead before it land first, so the count starts at rest.
     rest(&ctx, &mut v);
     let before = v.canvas().cache().work().drawn;
-    v.fetch_missing_fonts();
     let generation = store.generation();
+    v.fetch_missing_fonts();
+    // The files arrive one at a time and a frame between two of them draws the slide with the
+    // first alone, so only the app's logic runs, which draws nothing, until the whole group stands in the store.
+    let files = store.group("sans-jp").expect("sans-jp").files.len() as u64;
+    let end = Instant::now() + Duration::from_secs(120);
+    while store.generation() < generation + files {
+        assert!(Instant::now() < end, "the group never arrived");
+        sleep(Duration::from_millis(5));
+        v.logic(&ctx);
+    }
     until(&ctx, &mut v, "the group arriving", |v| {
         !v.font_downloads().busy() && v.missing_fonts().is_empty()
     });
