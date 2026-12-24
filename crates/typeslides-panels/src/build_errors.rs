@@ -10,7 +10,7 @@ use typeslides_registry::meta::Area;
 // The shared module holds a function of the same name, which this gives the slides' places.
 use typecore_panels::build_errors as shared;
 use typecore_panels::build_errors::{BuildError, DiagnosticPlaces};
-use typecore_registry::diagnostic::Code;
+use typecore_registry::diagnostic::{Code, Diagnostic};
 
 use crate::keys::{
     VIEWER_DIAGNOSTIC, VIEWER_ELEMENT_AREA, VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
@@ -22,8 +22,8 @@ use crate::keys::{
 pub struct SlidePlaces;
 
 impl DiagnosticPlaces for SlidePlaces {
-    fn sentence(&self, code: Code) -> Message {
-        Message::new(VIEWER_DIAGNOSTIC, Args::new().text("code", code.as_str()))
+    fn sentence(&self, diagnostic: &Diagnostic) -> Message {
+        sentence(diagnostic.code, diagnostic.expected.len())
     }
 
     fn place(&self, place: &DiagnosticPlace) -> Option<Message> {
@@ -44,6 +44,12 @@ impl DiagnosticPlaces for SlidePlaces {
             (None, None) => Message::new(VIEWER_SLIDES_LOCATION_SLIDE, number),
         })
     }
+}
+
+/// The sentence of a diagnostic with `code` that names `count` things.
+fn sentence(code: Code, count: usize) -> Message {
+    let args = Args::new().text("code", code.as_str());
+    Message::new(VIEWER_DIAGNOSTIC, args.number("count", count as f64))
 }
 
 /// The errors among `placed`, or every diagnostic when none is an error, in the order given,
@@ -81,7 +87,6 @@ fn area_name(area: Area) -> &'static str {
 #[cfg(test)]
 mod tests {
     use typecore_l10n::{Language, Localizer};
-    use typeslides_doc::Code;
     use typeslides_registry::meta::AREAS;
 
     use super::*;
@@ -100,8 +105,12 @@ mod tests {
             };
             let fallback = text(VIEWER_DIAGNOSTIC, "code", "no-such-code");
             for code in Code::ALL {
-                let sentence = text(VIEWER_DIAGNOSTIC, "code", code.as_str());
-                assert_ne!(sentence, fallback, "{language:?} {code:?} has no sentence");
+                let sentence = l10n.message(&sentence(*code, 1));
+                assert_ne!(
+                    sentence.as_str(),
+                    fallback,
+                    "{language:?} {code:?} has no sentence"
+                );
             }
             let fallback = text(VIEWER_ELEMENT_AREA, "area", "no-such-area");
             for area in AREAS {
@@ -113,5 +122,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// What a design leaves out is counted as the diagnostic names it.
+    #[test]
+    fn a_design_that_leaves_content_out_is_told_with_how_much() {
+        let left = Diagnostic::new(Code::DesignContentHidden, "").expected(["delta", "items[6]"]);
+        let told = |language| {
+            let l10n = Localizer::new(language, &[&typecore_l10n::RESOURCES, &RESOURCES]);
+            let text = l10n.message(&SlidePlaces.sentence(&left));
+            text.as_str().to_owned()
+        };
+        assert_eq!(
+            told(Language::Korean),
+            "내용 2개가 이 디자인에 표시되지 않습니다."
+        );
+        assert_eq!(
+            told(Language::English),
+            "2 items of content are not shown in this design."
+        );
     }
 }

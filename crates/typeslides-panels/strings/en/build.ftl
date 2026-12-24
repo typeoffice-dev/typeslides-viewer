@@ -1,6 +1,7 @@
 # The deck that did not build: the slide area's list of errors (viewer.md 「빌드와 오류」 빌드하지
-# 못함). Each error is one sentence chosen by its diagnostic code ($code), never the builder's own
-# text, and where it stands: the slide and the element by its words or by its area ($area).
+# 못함). Each error is one sentence chosen by its diagnostic code ($code), which may count what the
+# diagnostic names ($count), never the builder's own text, and where it stands: the slide and the
+# element by its words or by its area ($area).
 
 viewer-diagnostic = { $code ->
     [syntax] The source has a syntax error.
@@ -32,8 +33,11 @@ viewer-diagnostic = { $code ->
     [library-invalid] The library cannot be read.
     [design-unknown] A design that does not exist is used.
     [design-alias] A design is used by another name.
-    [design-content-hidden] A design leaves some content out.
-    [design-needs-contract] A design is missing the content it needs.
+    [design-content-hidden] { $count ->
+        [one] { $count } item of content is not shown in this design.
+       *[other] { $count } items of content are not shown in this design.
+    }
+    [design-needs-contract] This design needs a newer version of its component.
     [frame-in-box] An element inside a layout box has its own position.
     [layout-estimated] The layout was estimated.
     [layout-overflow] Content overflows its box.
