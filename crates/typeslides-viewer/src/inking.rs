@@ -2,25 +2,24 @@
 //! 「잉크 편집」): the edit [`crate::ink_edit::InkEditor`] queues is asked of the session on
 //! its thread or at once, its answer moves the step onto the undo list and says on the bar when
 //! the ink lives in memory only or could not be saved; the show's ink is kept when it ends
-//! after the keep prompt; and the picked stroke is deleted, recoloured or given another width.
+//! after the keep prompt; and an edit of the strokes picked, copied or passed over by an eraser
+//! is done with the shared hand on them ([`InkHand`]), whose step the session is asked for.
 //!
 //! Live editing: one edit is one source patch and one InkML file of one slide, which the
 //! session's fast path builds again alone; the canvas drops that slide's picture and its
 //! thumbnail and draws them again, and the placed strokes of the slide shown are read again
 //! once from the new build.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 use egui::{Context, Pos2, Rect, Response, Ui};
 use typecore_canvas::PageTransform;
 use typecore_l10n::{Args, Message};
 use typecore_look::widgets::{DialogOutcome, MenuKind, MessageKind};
-use typecore_model::ink::InkTrace;
 use typecore_session::Saved;
 use typecore_session::SessionError;
 use typeslides_doc::InkEditError;
-use typeslides_model::deck::Deck;
-use typeslides_render::slide_size;
 use typeslides_session::SlidesSession;
 #[cfg(not(target_arch = "wasm32"))]
 use typeslides_session::SlidesThread;
@@ -29,22 +28,16 @@ use typeslides_session::{InkSaved, SlidesError};
 use crate::components::InkPick;
 use crate::frameless::{FrameEvent, InkTarget};
 use crate::hosts::SlidesDialog;
-use crate::ink_edit::{InkEditor, PICK_REACH_PX};
+use crate::ink_edit::InkEditor;
 use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SIGNATURE_DROPPED,
 };
 use crate::{Viewer, reason};
-use typeslides_panels::show::Picked;
-pub(crate) use typeslides_panels::show::ink::geometry::slide_height_emu;
-use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
-use typeslides_panels::show::ink::saved;
+use typeslides_panels::show::ink::geometry::PICK_REACH_PX;
+use typeslides_panels::show::ink::hand::{InkDone, InkHand};
 use typeslides_panels::show::ink::select::{Dragging, HANDLE_REACH, start};
-use typeslides_panels::show::platform::now_ms;
-use typeslides_panels::show::strokes::{InkColor, ShowInk, Stroke, Width};
-use typeslides_panels::show::{keep_ink_body, keep_ink_spec};
-
-/// What the text a copy of ink puts on the platform's clipboard starts with.
-pub(crate) const INK_CLIPBOARD_TEXT: &str = "TypeSlides ink";
+use typeslides_panels::show::strokes::ShowInk;
+use typeslides_panels::show::{ShowState, keep_ink_body, keep_ink_spec};
 
 /// What a frameless viewer's host is told of how the session answered an ink edit.
 fn ink_event(slide: Option<usize>, result: &Result<InkSaved, SessionError>) -> FrameEvent {
@@ -103,8 +96,8 @@ impl Viewer {
     /// The session answered the ink edit that waited: the step is kept, the bar says once
     /// that the ink lives in memory only, or why it could not be saved.
     pub(crate) fn ink_answered(&mut self, result: Result<InkSaved, SessionError>) {
+        let slide = self.slides.ink.waiting.as_ref().map(|asked| asked.slide);
         if self.slides.frameless.on {
-            let slide = self.slides.ink.waiting.as_ref().map(|asked| asked.slide);
             self.slides.frameless.push(ink_event(slide, &result));
         }
         match &result {
@@ -114,10 +107,12 @@ impl Viewer {
         // A session on its own thread sends its build after the answer: strokes drawn wait for
         // it, or they would be added to the slide as it was.
         #[cfg(not(target_arch = "wasm32"))]
-        if result.is_ok() && self.app.thread().is_some() {
-            self.slides
-                .ink
-                .awaiting_build(self.deck_arc().map(|d| Arc::as_ptr(&d) as usize));
+        if result.is_ok()
+            && self.app.thread().is_some()
+            && let Some(slide) = slide
+        {
+            let shown = self.deck_arc().map(|d| Arc::as_ptr(&d) as usize);
+            self.slides.ink.awaiting_build(slide, shown);
         }
         self.release_drawn();
         // The notice that a slide takes no more ink stays through the answers of the strokes
@@ -244,7 +239,8 @@ impl Viewer {
             self.slides.ink.picks.picked.clear();
             return self.tools_mut().and_then(|t| t.ink.undo()).is_some();
         }
-        self.slides.ink.undo()
+        self.deck_arc()
+            .is_some_and(|deck| self.slides.ink.undo(&deck))
     }
 
     /// The tools whose strokes the viewer holds itself: the show's while a show runs, and the
@@ -266,238 +262,62 @@ impl Viewer {
             self.slides.ink.picks.picked.clear();
             return self.tools_mut().and_then(|t| t.ink.redo()).is_some();
         }
-        self.slides.ink.redo()
+        self.deck_arc()
+            .is_some_and(|deck| self.slides.ink.redo(&deck))
     }
 
-    /// Deletes the strokes picked: the show's, and the presentation's in one edit (a part goes
-    /// with its last trace).
-    pub(crate) fn delete_picked_ink(&mut self) -> bool {
-        let picked = std::mem::take(&mut self.slides.ink.picks.picked);
-        self.change_strokes(
-            &picked,
-            |strokes, indices| {
-                for i in indices.iter().rev() {
-                    if *i < strokes.len() {
-                        strokes.remove(*i);
-                    }
-                }
-            },
-            saved::delete,
-        )
-    }
-
-    /// Gives the strokes picked the colour at `index` of the pen's colours, a highlighter's too.
-    pub(crate) fn recolour_picked(&mut self, index: usize) -> bool {
-        let picked = self.slides.ink.picks.picked.clone();
-        self.change_strokes(
-            &picked,
-            |strokes, indices| {
-                for i in indices {
-                    if let Some(s) = strokes.get_mut(*i) {
-                        s.color = InkColor::Menu(index);
-                    }
-                }
-            },
-            |traces, indices| saved::recolour(traces, indices, index),
-        )
-    }
-
-    /// Gives the strokes picked the width `width`.
-    pub(crate) fn rewidth_picked(&mut self, width: Width) -> bool {
-        let picked = self.slides.ink.picks.picked.clone();
-        self.change_strokes(
-            &picked,
-            |strokes, indices| {
-                for i in indices {
-                    if let Some(s) = strokes.get_mut(*i) {
-                        s.width = width;
-                    }
-                }
-            },
-            |traces, indices| saved::rewidth(traces, indices, width),
-        )
-    }
-
-    /// Moves and scales the strokes picked by `map`, a map of slide pixels (the show's strokes
-    /// are in slide heights, which it takes through the slide's height in pixels); the pen's
-    /// width stays.
-    pub(crate) fn transform_picked(&mut self, map: impl Fn(Pos2) -> Pos2 + Copy) -> bool {
-        let Some(deck) = self.deck_arc() else {
-            return false;
-        };
-        let height = slide_size(&deck).1 as f32;
-        let picked = self.slides.ink.picks.picked.clone();
-        self.change_strokes(
-            &picked,
-            |strokes, indices| {
-                for i in indices {
-                    if let Some(s) = strokes.get_mut(*i) {
-                        for p in &mut s.points {
-                            *p = (map((*p * height).to_vec2().to_pos2()).to_vec2() / height)
-                                .to_pos2();
-                        }
-                    }
-                }
-            },
-            |traces, indices| saved::transform(traces, indices, map),
-        )
-    }
-
-    /// Changes the strokes `picked`: the show's of one slide with `show` (its strokes and the
-    /// places picked, in order), the presentation's with `deck` once per part (its traces and the
-    /// places picked), all of the presentation's in one edit.
-    fn change_strokes(
+    /// Does an edit of ink on the strokes the window holds ([`InkHand`]) and what it leaves to
+    /// the window: its step is asked of the session, the line naming the strokes copied goes
+    /// onto the platform's clipboard of `ctx`, which brings a paste only with text on it, and
+    /// the bar says when the slide takes no more ink. Answers whether the edit did anything.
+    pub(crate) fn with_hand(
         &mut self,
-        picked: &[Picked],
-        show: impl FnOnce(&mut Vec<Stroke>, &[usize]),
-        deck: impl Fn(&mut Vec<InkTrace>, &[usize]),
+        ctx: Option<&Context>,
+        edit: impl FnOnce(&mut InkHand<'_>) -> InkDone,
     ) -> bool {
-        let mut changed = false;
-        let mut shown: Vec<(String, usize)> = picked
-            .iter()
-            .filter_map(|p| match p {
-                Picked::Show { key, index } => Some((key.clone(), *index)),
-                Picked::Deck { .. } => None,
-            })
-            .collect();
-        shown.sort();
-        if let Some((key, _)) = shown.first().cloned() {
-            let indices: Vec<usize> = shown
-                .iter()
-                .filter(|(k, _)| *k == key)
-                .map(|(_, i)| *i)
-                .collect();
-            if let Some(tools) = self.show_ink_mut() {
-                tools
-                    .ink
-                    .change_all(&key, |strokes| show(strokes, &indices));
-                changed = true;
-            }
-        }
-        let mut on_deck = InkEditor::picked_deck_of(picked);
-        on_deck.sort();
-        if let (Some((slide, _, _)), Some(d)) = (on_deck.first().cloned(), self.deck_arc()) {
-            let picks: Vec<(String, usize)> = on_deck
-                .iter()
-                .filter(|(s, _, _)| *s == slide)
-                .map(|(_, asset, i)| (asset.clone(), *i))
-                .collect();
-            changed |= self.slides.ink.change_parts(&d, slide, |parts| {
-                saved::change_picked(parts, &picks, deck);
-                Vec::new()
-            });
-        }
-        changed
-    }
-
-    /// Copies the strokes picked onto the window's ink clipboard, in EMU on their slide, and a line
-    /// naming them onto the platform's.
-    pub(crate) fn copy_picked_ink(&mut self, ctx: &Context) -> bool {
         let Some(deck) = self.deck_arc() else {
             return false;
         };
-        let mut copied: Vec<InkTrace> = Vec::new();
-        let on_deck = self.slides.ink.picked_deck();
-        if let Some((slide, _, _)) = on_deck.first().cloned() {
-            let parts = self.slides.ink.parts(&deck, slide).to_vec();
-            for (_, asset, i) in &on_deck {
-                if let Some(t) = parts
-                    .iter()
-                    .find(|p| &p.asset == asset)
-                    .and_then(|p| p.traces.get(*i))
-                {
-                    copied.push(t.clone());
-                }
-            }
-        }
-        let height = slide_height_emu(&deck);
-        if let Some(tools) = self.show_ink() {
-            for p in &self.slides.ink.picks.picked {
-                if let Picked::Show { key, index } = p
-                    && let Some(stroke) = tools.ink.strokes(key).get(*index)
-                {
-                    let parts = kept_parts(std::slice::from_ref(stroke), height, rgb_of);
-                    copied.extend(parts.into_iter().flatten());
-                }
-            }
-        }
-        if copied.is_empty() {
-            return false;
-        }
-        // The platform brings its paste event only with text on its clipboard, so the copy puts
-        // a line on it that names what was copied.
-        ctx.copy_text(format!("{INK_CLIPBOARD_TEXT}: {} strokes", copied.len()));
-        self.slides.ink.clipboard = copied;
-        self.slides.ink.clip_slide = self.showing().or(Some(self.slides.deck_view.slide));
-        true
-    }
-
-    /// Pastes the ink clipboard onto the slide shown as new parts, the highlighter's strokes in
-    /// one and the pen's in another, moved half a centimetre down and right on the slide they
-    /// were copied from.
-    pub(crate) fn paste_ink(&mut self) -> bool {
         let slide = self.showing().unwrap_or(self.slides.deck_view.slide);
-        let Some(deck) = self.deck_arc() else {
-            return false;
+        let unwritten = self.slides.ink.unwritten(slide);
+        let show = match self.slides.linked.top_mut() {
+            Some(top) => top.show_mut(),
+            None => self.slides.deck_view.show.as_mut(),
         };
-        if !self
-            .slides
-            .ink
-            .has_room(&deck, slide, self.slides.ink.clipboard.len())
-        {
-            self.ink_full();
-            return false;
+        let done = edit(&mut InkHand {
+            deck: &deck,
+            slide,
+            picks: &mut self.slides.ink.picks,
+            saved: &mut self.slides.ink.saved,
+            show: show.map(ShowState::ink_mut),
+            unwritten,
+        });
+        if let Some(step) = done.step {
+            self.slides.ink.change(step);
         }
-        let same_slide = self.slides.ink.clip_slide == Some(slide);
-        let [marks, pens] = saved::pasted(&self.slides.ink.clipboard, same_slide, now_ms());
-        self.slides.ink.add_parts(slide, vec![marks, pens])
+        if let (Some(ctx), Some(line)) = (ctx, done.copied) {
+            ctx.copy_text(line);
+        }
+        if done.full {
+            self.ink_full();
+        }
+        done.done
     }
 
-    /// Takes away the part of the presentation's strokes of the slide `slide` that an eraser
-    /// passed over along `path` (slide pixels) reaching `reach`, as one edit whatever parts it
-    /// touched.
-    pub(crate) fn erase_deck_ink(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        path: &[Pos2],
-        reach: f32,
-    ) {
-        self.slides.ink.change_parts(deck, slide, |parts| {
-            saved::erase_part(parts, path, reach);
-            Vec::new()
-        });
+    /// Deletes the strokes picked.
+    pub(crate) fn delete_picked_ink(&mut self) -> bool {
+        self.with_hand(None, |hand| hand.delete())
     }
 
-    /// Takes away the segments of the presentation's strokes of the slide `slide` that a segment
-    /// eraser passed over along `path` (slide pixels) reaching `reach`, as one edit: the stretch
-    /// of a stroke between the places it crosses other strokes of the slide (viewer.md 「잉크
-    /// 편집」 세그먼트 지우개).
-    pub(crate) fn erase_deck_segments(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        path: &[Pos2],
-        reach: f32,
-    ) {
-        self.slides.ink.change_parts(deck, slide, |parts| {
-            saved::erase_segments(parts, path, reach);
-            Vec::new()
-        });
+    /// Copies the strokes picked.
+    pub(crate) fn copy_picked_ink(&mut self, ctx: &Context) -> bool {
+        self.with_hand(Some(ctx), |hand| hand.copy())
     }
 
-    /// Takes away the presentation's strokes of the slide `slide` an eraser's drag touched
-    /// (`picks`: the part's file and the stroke's place), whole, as one edit.
-    pub(crate) fn erase_deck_strokes(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        picks: &[(String, usize)],
-    ) {
-        self.slides.ink.change_parts(deck, slide, |parts| {
-            saved::erase_strokes(parts, picks);
-            Vec::new()
-        });
+    /// Pastes the strokes copied onto the slide shown; a linked show plays another
+    /// presentation, which takes none.
+    pub(crate) fn paste_ink(&mut self) -> bool {
+        self.slides.linked.is_empty() && self.with_hand(None, |hand| hand.paste())
     }
 }
 
@@ -512,8 +332,9 @@ impl Viewer {
             return;
         };
         let index = self.slides.deck_view.slide;
-        self.slides.ink.keep_pick(&deck, index);
-        let holds_ink = !self.slides.ink.parts(&deck, index).is_empty();
+        let InkEditor { picks, saved, .. } = &mut self.slides.ink;
+        saved.keep_picks(&mut picks.picked, &deck, index);
+        let holds_ink = !saved.parts(&deck, index).is_empty();
         // An eraser's ring is drawn over a slide with no ink as well.
         if !holds_ink && self.slides.ink.picks.picked.is_empty() && !self.slides.ink.erasing {
             return;
@@ -538,11 +359,13 @@ impl Viewer {
         let hit = hover.and_then(|p| {
             self.slides
                 .ink
-                .deck_stroke_at(&deck, index, to_px(p), PICK_REACH_PX)
+                .saved
+                .stroke_at(&deck, index, to_px(p), PICK_REACH_PX)
         });
         let screen_box = |editor: &mut InkEditor| {
             editor
-                .picked_box(&deck)
+                .saved
+                .picked_box(&deck, &editor.picks.picked)
                 .map(|r| Rect::from_min_max(to_screen(r.min), to_screen(r.max)))
         };
         let picked = screen_box(&mut self.slides.ink);
@@ -580,22 +403,17 @@ impl Viewer {
                 area.contains(p) && ctx.layer_id_at(p) == Some(layer)
             });
             for p in &stretch.points {
-                self.slides.ink.erase_along(to_px(*p));
+                self.slides.ink.saved.erase_along(to_px(*p));
             }
             let ended = stretch.ended;
             if ended {
-                let path = self.slides.ink.take_erase_path();
-                match self.slides.ink.segment {
-                    true => self.erase_deck_segments(
-                        &deck,
-                        index,
-                        &path,
-                        self.part_eraser_reach() / scale,
-                    ),
-                    false => {
-                        self.erase_deck_ink(&deck, index, &path, self.part_eraser_reach() / scale)
-                    }
-                }
+                let path = self.slides.ink.saved.take_erase_path();
+                let reach = self.part_eraser_reach() / scale;
+                let segment = self.slides.ink.segment;
+                self.with_hand(None, |hand| match segment {
+                    true => hand.erase_segments(index, &path, reach),
+                    false => hand.erase_part(index, &path, reach),
+                });
             }
         } else {
             self.slides.pointer.drop_press();
@@ -608,7 +426,8 @@ impl Viewer {
                 let grabbed =
                     self.slides
                         .ink
-                        .deck_stroke_at(&deck, index, to_px(origin), PICK_REACH_PX);
+                        .saved
+                        .stroke_at(&deck, index, to_px(origin), PICK_REACH_PX);
                 let over_origin = picked.is_some_and(|r| r.expand(HANDLE_REACH).contains(origin));
                 let mut boxed = picked;
                 if !over_origin && let Some(h) = grabbed {
@@ -628,8 +447,9 @@ impl Viewer {
                 && let Some(d) = self.slides.ink.picks.dragging.take()
             {
                 if d.moves() {
-                    let d = &d;
-                    self.transform_picked(move |px| to_px(d.map(to_screen(px))));
+                    self.with_hand(None, |hand| {
+                        hand.transform(|px| to_px(d.map(to_screen(px))))
+                    });
                 }
             } else if response.clicked() || response.secondary_clicked() {
                 match (hit, shift && response.clicked()) {

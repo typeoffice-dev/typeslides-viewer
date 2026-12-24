@@ -3,9 +3,9 @@
 //!
 //! Every change of the presentation's ink is one edit of one content part, asked of the session
 //! (`SlidesSession::set_slide_ink`), which writes it where the presentation
-//! lives and builds the one slide again. This module keeps what the window needs around that:
-//! the parts of the slide shown with their strokes placed on it ([`typeslides_render::slide_inks`],
-//! read once per build of the slide), the stroke picked, and the window's own undo and redo of
+//! lives and builds the one slide again. The strokes of the slide shown, the ones copied and the
+//! eraser's drag are held as in any app's show ([`SavedStrokes`]); this module keeps what the
+//! window needs around them: the strokes picked, and the window's own undo and redo of
 //! the edits it asked for, each step the part as it was before and after. A step that added a
 //! part learns its file when the session answers; a step whose part changed from outside is
 //! dropped.
@@ -23,16 +23,13 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use egui::{Pos2, Rect};
 use typecore_model::ink::InkTrace;
 use typeslides_doc::InkEdit;
 use typeslides_model::deck::Deck;
-use typeslides_render::{PlacedInk, slide_inks};
 
-use typeslides_panels::show::ink::aids::{swept, touches};
-pub(crate) use typeslides_panels::show::ink::geometry::{EMU_PER_PX, PICK_REACH_PX, px_points};
+use typeslides_panels::show::ink::held::{InkStep, PartChange, PartState};
 use typeslides_panels::show::strokes::MAX_STROKES;
-use typeslides_panels::show::{InkPicks, Picked, SavedInk};
+use typeslides_panels::show::{InkPicks, SavedStrokes};
 
 /// The most steps the window undoes, and the most it redoes.
 pub(crate) const HISTORY_LIMIT: usize = 100;
@@ -48,73 +45,6 @@ pub const SLIDE_STROKES: usize = MAX_STROKES;
 /// hundred copies of it.
 pub(crate) const HISTORY_POINTS: usize = 1 << 20;
 
-/// The most the part eraser's path may step between two points, in slide pixels.
-const ERASE_STEP_PX: f32 = 3.0;
-
-/// A content part as one side of a step: its file (none until the session names the file of a
-/// part it adds) and its strokes, placed on the slide in EMU.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PartState {
-    pub(crate) asset: Option<String>,
-    pub(crate) traces: Vec<InkTrace>,
-}
-
-/// One part's change in a step: the part before and after it.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PartChange {
-    pub(crate) before: Option<PartState>,
-    pub(crate) after: Option<PartState>,
-}
-
-/// One change the window made: the parts it changed on the slide `slide`, before and after.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Step {
-    pub(crate) slide: usize,
-    pub(crate) parts: Vec<PartChange>,
-}
-
-impl Step {
-    /// The points the step holds: those of its parts before and after it.
-    fn points(&self) -> usize {
-        let part = |s: &Option<PartState>| {
-            s.as_ref()
-                .map_or(0, |s| s.traces.iter().map(|t| t.points.len()).sum())
-        };
-        self.parts
-            .iter()
-            .map(|c| part(&c.before) + part(&c.after))
-            .sum()
-    }
-
-    /// The edits that turn the parts from their sides `from` into `to` (`undo` reads them
-    /// backward), in order; parts holding no stroke on either side give none.
-    fn edits(&self, undo: bool) -> Vec<InkEdit> {
-        self.parts
-            .iter()
-            .filter_map(|c| match undo {
-                false => Self::edit(&c.before, &c.after),
-                true => Self::edit(&c.after, &c.before),
-            })
-            .collect()
-    }
-
-    /// The edit that turns the part from `from` into `to`; `None` when neither holds a stroke.
-    fn edit(from: &Option<PartState>, to: &Option<PartState>) -> Option<InkEdit> {
-        let to_traces = to.as_ref().filter(|t| !t.traces.is_empty());
-        match (from.as_ref().and_then(|f| f.asset.clone()), to_traces) {
-            (Some(asset), Some(t)) => Some(InkEdit::Replace {
-                asset,
-                traces: t.traces.clone(),
-            }),
-            (Some(asset), None) => Some(InkEdit::Remove { asset }),
-            (None, Some(t)) => Some(InkEdit::Add {
-                traces: t.traces.clone(),
-            }),
-            (None, None) => None,
-        }
-    }
-}
-
 /// What an edit waiting for the session's answer is for.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Purpose {
@@ -122,19 +52,19 @@ pub(crate) enum Purpose {
     /// recorded once the session keeps the edit; `strokes` of them leave the screen's pending
     /// ink with the answer, kept or refused.
     Drawn {
-        steps: Vec<Step>,
+        steps: Vec<InkStep>,
         key: String,
         strokes: usize,
         pen: bool,
     },
     /// A new step, recorded once the session keeps it.
-    Step(Step),
+    Step(InkStep),
     /// The last undone step, moved to the redo list once kept; the files the parts it brings
     /// back had, which the files they now have replace in the history.
-    Undo(Step, Vec<String>),
+    Undo(InkStep, Vec<String>),
     /// The last redone step, moved back to the undo list once kept; the files of the parts it
     /// adds again, as for [`Purpose::Undo`].
-    Redo(Step, Vec<String>),
+    Redo(InkStep, Vec<String>),
 }
 
 /// The edits of one step asked of the session together.
@@ -145,43 +75,24 @@ pub(crate) struct Asked {
     pub(crate) purpose: Purpose,
 }
 
-/// The placed parts of one slide of one build.
-#[derive(Clone, Debug)]
-struct Placed {
-    deck: Arc<Deck>,
-    slide: usize,
-    parts: Vec<PlacedInk>,
-}
-
 /// The window's ink editing.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct InkEditor {
-    placed: Option<Placed>,
     /// The strokes picked, on one slide, and a drag moving, sizing or lassoing them.
     pub(crate) picks: InkPicks,
-    /// The strokes copied, in EMU on their slide, the highlighter's and the pen's alike.
-    pub(crate) clipboard: Vec<InkTrace>,
-    /// The slide the strokes were copied from.
-    pub(crate) clip_slide: Option<usize>,
+    /// The presentation's strokes on the slide shown, the ones copied and an eraser's drag.
+    pub(crate) saved: SavedStrokes,
     /// Whether a drag over the slide in the normal view takes away the part of a stroke it
     /// touches.
     pub(crate) erasing: bool,
     /// Whether that drag takes away the segment between crossings (the segment eraser) rather
     /// than the part under the eraser's circle.
     pub(crate) segment: bool,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
+    undo: Vec<InkStep>,
+    redo: Vec<InkStep>,
     /// The edits not yet asked, and the one asked and not yet answered.
     queue: VecDeque<Asked>,
     pub(crate) waiting: Option<Asked>,
-    /// Where a part eraser's drag passed over the presentation's ink, in slide pixels, at most
-    /// [`ERASE_PATH_LIMIT`] points.
-    erase_path: Vec<Pos2>,
-    /// The presentation's strokes an eraser's drag touched, by their part's file and place, each
-    /// once: taken out in one edit when the drag ends.
-    erase_picks: Vec<(String, usize)>,
-    /// The slide the session's last answer kept an edit on, whose build is this window's own.
-    own: Option<usize>,
     /// The strokes drawn in the normal view and not yet asked, in the order drawn.
     drawn: VecDeque<Drawn>,
     /// The parts of the slides this window added to by drawing, newest last.
@@ -216,14 +127,18 @@ struct DrewPart {
     asset: String,
 }
 
-/// The most points one part eraser's drag keeps.
-const ERASE_PATH_LIMIT: usize = 4096;
-
 impl InkEditor {
-    /// How many strokes the slide `slide` of `deck` holds: those placed on it, those drawn and
-    /// not yet asked of the session, and those asked and not yet answered.
+    /// How many strokes the slide `slide` of `deck` holds: those placed on it and those the
+    /// presentation has yet to take ([`InkEditor::unwritten`]).
     pub(crate) fn strokes_on(&mut self, deck: &Arc<Deck>, slide: usize) -> usize {
-        let placed: usize = self.parts(deck, slide).iter().map(|p| p.traces.len()).sum();
+        let parts = self.saved.parts(deck, slide);
+        let placed: usize = parts.iter().map(|p| p.traces.len()).sum();
+        placed + self.unwritten(slide)
+    }
+
+    /// How many strokes drawn on the slide `slide` the presentation has yet to take: those not
+    /// yet asked of the session, and those asked and not yet answered.
+    pub(crate) fn unwritten(&self, slide: usize) -> usize {
         let drawn: usize = self
             .drawn
             .iter()
@@ -241,7 +156,7 @@ impl InkEditor {
                 _ => 0,
             })
             .sum();
-        placed + drawn + asked
+        drawn + asked
     }
 
     /// Whether `more` strokes fit on the slide `slide` of `deck` within [`SLIDE_STROKES`].
@@ -249,229 +164,35 @@ impl InkEditor {
         self.strokes_on(deck, slide).saturating_add(more) <= SLIDE_STROKES
     }
 
-    /// How many strokes the slide whose parts were read last holds.
-    pub(crate) fn placed_strokes(&self) -> usize {
-        self.placed
-            .as_ref()
-            .map_or(0, |p| p.parts.iter().map(|part| part.traces.len()).sum())
-    }
-
-    /// Whether the slide whose parts were read last holds a stroke.
-    pub(crate) fn holds_ink(&self) -> bool {
-        self.placed
-            .as_ref()
-            .is_some_and(|p| p.parts.iter().any(|part| !part.traces.is_empty()))
-    }
-
-    /// The parts of the slide at `slide` of `deck`, placed; read again for another build or
-    /// slide.
-    pub(crate) fn parts(&mut self, deck: &Arc<Deck>, slide: usize) -> &[PlacedInk] {
-        let fresh = self
-            .placed
-            .as_ref()
-            .is_some_and(|p| p.slide == slide && Arc::ptr_eq(&p.deck, deck));
-        if !fresh {
-            self.placed = Some(Placed {
-                deck: deck.clone(),
-                slide,
-                parts: slide_inks(deck, slide),
-            });
-        }
-        self.placed.as_ref().map_or(&[], |p| p.parts.as_slice())
-    }
-
-    /// The presentation's stroke of the slide at `slide` within `reach` slide pixels of `at`
-    /// (slide pixels), the last drawn first.
-    pub(crate) fn deck_stroke_at(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        at: Pos2,
-        reach: f32,
-    ) -> Option<Picked> {
-        let parts = self.parts(deck, slide);
-        for part in parts.iter().rev() {
-            for (i, trace) in part.traces.iter().enumerate().rev() {
-                let points = px_points(trace);
-                let half = (trace.brush.width.max(trace.brush.height) / EMU_PER_PX / 2.0) as f32;
-                if touches(&points, at, reach + half) {
-                    return Some(Picked::Deck {
-                        slide,
-                        asset: part.asset.clone(),
-                        trace: i,
-                    });
-                }
-            }
-        }
-        None
-    }
-
-    /// The box around the picked strokes of the presentation, in slide pixels.
-    pub(crate) fn picked_box(&mut self, deck: &Arc<Deck>) -> Option<Rect> {
-        let picked = self.picks.picked.clone();
-        self.picked_box_of(deck, &picked)
-    }
-
-    /// The box around the strokes of the presentation among `picked`, in slide pixels.
-    fn picked_box_of(&mut self, deck: &Arc<Deck>, picked: &[Picked]) -> Option<Rect> {
-        let picks: Vec<(usize, String, usize)> = picked
-            .iter()
-            .filter_map(|p| match p {
-                Picked::Deck {
-                    slide,
-                    asset,
-                    trace,
-                } => Some((*slide, asset.clone(), *trace)),
-                Picked::Show { .. } => None,
-            })
-            .collect();
-        let slide = picks.first()?.0;
-        let parts = self.parts(deck, slide);
-        picks
-            .iter()
-            .filter_map(|(_, asset, trace)| {
-                let trace = parts
-                    .iter()
-                    .find(|p| &p.asset == asset)?
-                    .traces
-                    .get(*trace)?;
-                let half = (trace.brush.width.max(trace.brush.height) / EMU_PER_PX / 2.0) as f32;
-                Some(Rect::from_points(&px_points(trace)).expand(half))
-            })
-            .reduce(|a, b| a.union(b))
-    }
-
-    /// The picked strokes of the presentation, each with its part and place in it.
-    pub(crate) fn picked_deck(&self) -> Vec<(usize, String, usize)> {
-        Self::picked_deck_of(&self.picks.picked)
-    }
-
-    /// The strokes of the presentation among `picked`, each with its part and place in it.
-    pub(crate) fn picked_deck_of(picked: &[Picked]) -> Vec<(usize, String, usize)> {
-        picked
-            .iter()
-            .filter_map(|p| match p {
-                Picked::Deck {
-                    slide,
-                    asset,
-                    trace,
-                } => Some((*slide, asset.clone(), *trace)),
-                Picked::Show { .. } => None,
-            })
-            .collect()
-    }
-
-    /// Drops the picks whose slide or stroke is gone from `deck`.
-    pub(crate) fn keep_pick(&mut self, deck: &Arc<Deck>, shown: usize) {
-        let picked = std::mem::take(&mut self.picks.picked);
-        let kept = picked
-            .into_iter()
-            .filter(|p| match p {
-                Picked::Deck {
-                    slide,
-                    asset,
-                    trace,
-                } => {
-                    *slide == shown
-                        && self
-                            .parts(deck, *slide)
-                            .iter()
-                            .any(|part| &part.asset == asset && *trace < part.traces.len())
-                }
-                Picked::Show { .. } => true,
-            })
-            .collect();
-        self.picks.picked = kept;
-    }
-
-    /// One step changing several parts of the slide `slide` of `deck`: `change` gets every part
-    /// (its file and its traces) to change and answers the parts to add, each its traces. A part
-    /// left with no trace is taken out. `false` when nothing changed.
-    pub(crate) fn change_parts(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        change: impl FnOnce(&mut Vec<(String, Vec<InkTrace>)>) -> Vec<Vec<InkTrace>>,
-    ) -> bool {
-        let before: Vec<(String, Vec<InkTrace>)> = self
-            .parts(deck, slide)
-            .iter()
-            .map(|p| (p.asset.clone(), p.traces.clone()))
-            .collect();
-        let mut after = before.clone();
-        let added = change(&mut after);
-        let mut parts: Vec<PartChange> = before
-            .into_iter()
-            .zip(after)
-            .filter(|(b, a)| b.1 != a.1)
-            .map(|((asset, was), (_, now))| PartChange {
-                before: Some(PartState {
-                    asset: Some(asset.clone()),
-                    traces: was,
-                }),
-                after: (!now.is_empty()).then_some(PartState {
-                    asset: Some(asset),
-                    traces: now,
-                }),
-            })
-            .collect();
-        parts.extend(
-            added
-                .into_iter()
-                .filter(|t| !t.is_empty())
-                .map(|traces| PartChange {
-                    before: None,
-                    after: Some(PartState {
-                        asset: None,
-                        traces,
-                    }),
-                }),
-        );
-        if parts.is_empty() {
-            return false;
-        }
-        let step = Step { slide, parts };
-        self.ask(step.clone(), Purpose::Step(step))
-    }
-
-    /// The step that adds parts holding `parts` (each its traces) to the slide `slide`, asked of
-    /// the session.
-    pub(crate) fn add_parts(&mut self, slide: usize, parts: Vec<Vec<InkTrace>>) -> bool {
-        let parts: Vec<PartChange> = parts
-            .into_iter()
-            .filter(|t| !t.is_empty())
-            .map(|traces| PartChange {
-                before: None,
-                after: Some(PartState {
-                    asset: None,
-                    traces,
-                }),
-            })
-            .collect();
-        if parts.is_empty() {
-            return false;
-        }
-        let step = Step { slide, parts };
+    /// Asks the session for `step`, a change of the presentation's strokes, once those asked
+    /// before it are answered.
+    pub(crate) fn change(&mut self, step: InkStep) -> bool {
         self.ask(step.clone(), Purpose::Step(step))
     }
 
     /// The step that adds a part holding `traces` to the slide `slide`, asked of the session.
     #[cfg(test)]
     pub(crate) fn add(&mut self, slide: usize, traces: Vec<InkTrace>) -> bool {
-        self.add_parts(slide, vec![traces])
+        InkStep::adding(slide, vec![traces]).is_some_and(|step| self.change(step))
     }
 
-    fn ask(&mut self, step: Step, purpose: Purpose) -> bool {
+    fn ask(&mut self, step: InkStep, purpose: Purpose) -> bool {
         let edits = step.edits(matches!(purpose, Purpose::Undo(..)));
         if edits.is_empty() {
             return false;
         }
-        self.queue.push_back(Asked {
+        self.push(Asked {
             slide: step.slide,
             edits,
             purpose,
         });
         true
+    }
+
+    /// Puts `asked` behind the edits waiting for the session.
+    fn push(&mut self, asked: Asked) {
+        self.saved.asked(asked.slide);
+        self.queue.push_back(asked);
     }
 
     /// Strokes the window just drew on the slide at `slide` (its key `key`): `traces` of one
@@ -532,6 +253,7 @@ impl InkEditor {
             group.extend(self.drawn.pop_front());
         }
         let parts: Vec<(String, Vec<InkTrace>)> = self
+            .saved
             .parts(deck, slide)
             .iter()
             .map(|p| (p.asset.clone(), p.traces.clone()))
@@ -547,13 +269,14 @@ impl InkEditor {
             .and_then(|asset| parts.iter().find(|(a, _)| a == asset))
             .map(|(_, t)| t.clone())
             .unwrap_or_default();
+        let before = own.is_some().then(|| traces.clone());
         let mut steps = Vec::with_capacity(group.len());
         let mut strokes = 0;
         for gesture in &group {
             let was = traces.clone();
             traces.extend(gesture.traces.iter().cloned());
             strokes += gesture.strokes;
-            steps.push(Step {
+            steps.push(InkStep {
                 slide,
                 parts: vec![PartChange {
                     before: (own.is_some() || !was.is_empty()).then(|| PartState {
@@ -567,13 +290,22 @@ impl InkEditor {
                 }],
             });
         }
-        let edit = match own {
-            Some(asset) => InkEdit::Replace { asset, traces },
-            None => InkEdit::Add { traces },
-        };
-        self.queue.push_back(Asked {
+        // The gestures are one edit of the presentation: from the part before the first to the
+        // part after the last.
+        let step = InkStep {
             slide,
-            edits: vec![edit],
+            parts: vec![PartChange {
+                before: before.map(|traces| PartState {
+                    asset: own.clone(),
+                    traces,
+                }),
+                after: Some(PartState { asset: own, traces }),
+            }],
+        };
+        self.saved.stand(deck, &step, false);
+        self.push(Asked {
+            slide,
+            edits: step.edits(false),
             purpose: Purpose::Drawn {
                 steps,
                 key,
@@ -583,11 +315,13 @@ impl InkEditor {
         });
     }
 
-    /// Says that the deck shown, at the address `shown`, is the one the session's last kept
-    /// edit made its build before: drawn strokes wait for another one.
+    /// Says that the build of the edit just kept, on the slide `slide`, is still to come: the
+    /// deck shown, at the address `shown`, is the one before it, and drawn strokes wait for
+    /// another one.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn awaiting_build(&mut self, shown: Option<usize>) {
+    pub(crate) fn awaiting_build(&mut self, slide: usize, shown: Option<usize>) {
         self.awaiting = shown;
+        self.saved.build_to_come(slide);
     }
 
     /// The strokes drawn that the session answered or the window dropped, by the key of their
@@ -602,55 +336,6 @@ impl InkEditor {
     /// Whether no edit waits to be asked or answered.
     pub(crate) fn idle(&self) -> bool {
         self.waiting.is_none() && self.queue.is_empty() && self.drawn.is_empty()
-    }
-
-    /// The part eraser's drag passed over `at` (slide pixels).
-    pub(crate) fn erase_along(&mut self, at: Pos2) {
-        let from = self.erase_path.last().copied();
-        if from == Some(at) {
-            return;
-        }
-        // A move between two events is swept, as the eraser's circle passes over what lies
-        // between them.
-        for p in swept(from.unwrap_or(at), at, ERASE_STEP_PX) {
-            if self.erase_path.len() < ERASE_PATH_LIMIT {
-                self.erase_path.push(p);
-            }
-        }
-    }
-
-    /// Marks the presentation's stroke of the slide at `slide` that the eraser at `at` (slide
-    /// pixels) touches, within `reach`, to be taken out when the drag ends. Says whether one was
-    /// touched.
-    pub(crate) fn erase_pick(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        at: Pos2,
-        reach: f32,
-    ) -> bool {
-        let Some(Picked::Deck { asset, trace, .. }) = self.deck_stroke_at(deck, slide, at, reach)
-        else {
-            return false;
-        };
-        if !self
-            .erase_picks
-            .iter()
-            .any(|(a, t)| *a == asset && *t == trace)
-        {
-            self.erase_picks.push((asset, trace));
-        }
-        true
-    }
-
-    /// The strokes the eraser's drag touched, which it leaves empty.
-    pub(crate) fn take_erase_picks(&mut self) -> Vec<(String, usize)> {
-        std::mem::take(&mut self.erase_picks)
-    }
-
-    /// The path the part eraser's drag passed over, which it leaves empty.
-    pub(crate) fn take_erase_path(&mut self) -> Vec<Pos2> {
-        std::mem::take(&mut self.erase_path)
     }
 
     /// The next edit to ask of the session, when none waits for its answer.
@@ -671,8 +356,7 @@ impl InkEditor {
         let Some(asked) = self.waiting.take() else {
             return;
         };
-        self.placed = None;
-        self.own = kept.map(|_| asked.slide);
+        self.saved.answered(kept.is_some());
         let Some(added) = kept else {
             // Drawn strokes the session refused, and those waiting on the same slide, leave the
             // screen with the edit.
@@ -682,6 +366,9 @@ impl InkEditor {
             }
             let slide = asked.slide;
             self.queue.retain(|q| q.slide != slide);
+            for asked in &self.queue {
+                self.saved.asked(asked.slide);
+            }
             let (gone, kept): (VecDeque<Drawn>, VecDeque<Drawn>) = std::mem::take(&mut self.drawn)
                 .into_iter()
                 .partition(|d| d.slide == slide);
@@ -804,8 +491,8 @@ impl InkEditor {
         !self.redo.is_empty() && self.idle()
     }
 
-    /// Asks the session to undo the last step.
-    pub(crate) fn undo(&mut self) -> bool {
+    /// Asks the session to undo the last step, whose strokes in `deck` stand undone meanwhile.
+    pub(crate) fn undo(&mut self, deck: &Arc<Deck>) -> bool {
         if !self.can_undo() {
             return false;
         }
@@ -823,11 +510,13 @@ impl InkEditor {
                 olds.extend(b.asset.take());
             }
         }
+        self.saved.stand(deck, &step, true);
         self.ask(step.clone(), Purpose::Undo(step, olds))
     }
 
-    /// Asks the session to redo the last undone step.
-    pub(crate) fn redo(&mut self) -> bool {
+    /// Asks the session to redo the last undone step, whose strokes in `deck` stand redone
+    /// meanwhile.
+    pub(crate) fn redo(&mut self, deck: &Arc<Deck>) -> bool {
         if !self.can_redo() {
             return false;
         }
@@ -844,6 +533,7 @@ impl InkEditor {
                 olds.extend(a.asset.take());
             }
         }
+        self.saved.stand(deck, &step, false);
         self.ask(step.clone(), Purpose::Redo(step, olds))
     }
 
@@ -867,29 +557,20 @@ impl InkEditor {
         self.drew.clear();
         self.awaiting = None;
         self.picks.picked.clear();
-        self.placed = None;
+        self.saved.forget_placed();
     }
 
     /// Forgets the steps and the picked strokes of the slides a build changed (`all` of them,
-    /// or those at `changed`), except the one this window's own edit changed: their ink may
+    /// or those at `changed`), except the ones this window's own edits changed: their ink may
     /// have changed from outside, so a step's part as it was may no longer be there and a
-    /// picked stroke's place may hold another.
+    /// picked stroke's place may hold another ([`SavedStrokes::rebuilt`]).
     pub(crate) fn forget_changed(&mut self, all: bool, changed: &[usize]) {
-        let own = self.own.take();
-        let rebuilt = |slide: usize| Some(slide) != own && (all || changed.contains(&slide));
-        // The places of the strokes an eraser touched mean another stroke once a slide is
-        // rebuilt from outside.
-        if all || changed.iter().any(|s| rebuilt(*s)) {
-            self.erase_picks.clear();
-        }
-        let gone = |s: &Step| rebuilt(s.slide);
-        self.picks
-            .picked
-            .retain(|p| !matches!(p, Picked::Deck { slide, .. } if rebuilt(*slide)));
-        self.undo.retain(|s| !gone(s));
-        self.redo.retain(|s| !gone(s));
-        self.drew
-            .retain(|d| Some(d.slide) == own || !(all || changed.contains(&d.slide)));
+        let rebuilt = |slide: usize| all || changed.contains(&slide);
+        let own = self.saved.rebuilt(&mut self.picks.picked, rebuilt);
+        let stays = |slide: usize| own.contains(&slide) || !rebuilt(slide);
+        self.undo.retain(|s| stays(s.slide));
+        self.redo.retain(|s| stays(s.slide));
+        self.drew.retain(|d| stays(d.slide));
     }
 
     /// Forgets everything: another presentation is shown.
@@ -898,67 +579,28 @@ impl InkEditor {
     }
 }
 
-fn push_bounded(list: &mut Vec<Step>, step: Step) {
+fn push_bounded(list: &mut Vec<InkStep>, step: InkStep) {
     if list.len() >= HISTORY_LIMIT {
         list.remove(0);
     }
     list.push(step);
-    let mut points: usize = list.iter().map(Step::points).sum();
+    let mut points: usize = list.iter().map(InkStep::points).sum();
     while points > HISTORY_POINTS && list.len() > 1 {
         points -= list.remove(0).points();
     }
 }
 
-impl SavedInk for InkEditor {
-    fn has_clip(&self) -> bool {
-        !self.clipboard.is_empty()
-    }
-
-    fn holds_ink(&self) -> bool {
-        InkEditor::holds_ink(self)
-    }
-
-    fn parts(&mut self, deck: &Arc<Deck>, slide: usize) -> &[PlacedInk] {
-        InkEditor::parts(self, deck, slide)
-    }
-
-    fn stroke_at(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        at: Pos2,
-        reach: f32,
-    ) -> Option<Picked> {
-        self.deck_stroke_at(deck, slide, at, reach)
-    }
-
-    fn picked_box(&mut self, deck: &Arc<Deck>, picked: &[Picked]) -> Option<Rect> {
-        self.picked_box_of(deck, picked)
-    }
-
-    fn erase_pick(&mut self, deck: &Arc<Deck>, slide: usize, at: Pos2, reach: f32) {
-        InkEditor::erase_pick(self, deck, slide, at, reach);
-    }
-
-    fn take_erase_picks(&mut self) -> Vec<(String, usize)> {
-        InkEditor::take_erase_picks(self)
-    }
-
-    fn erase_along(&mut self, at: Pos2) {
-        InkEditor::erase_along(self, at);
-    }
-
-    fn take_erase_path(&mut self) -> Vec<Pos2> {
-        InkEditor::take_erase_path(self)
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use egui::pos2;
     use typecore_model::ink::{InkBrush, InkPoint};
+    use typeslides_panels::show::Picked;
 
     use super::*;
+
+    /// The deck the steps stand on: it holds no slide, so the strokes are the steps' own.
+    fn deck() -> Arc<Deck> {
+        Arc::default()
+    }
 
     fn trace(y: f64) -> InkTrace {
         InkTrace {
@@ -980,28 +622,13 @@ mod tests {
     }
 
     #[test]
-    fn a_quick_move_of_the_part_eraser_leaves_no_gap_in_its_path() {
-        let mut ink = InkEditor::default();
-        ink.erase_along(pos2(0.0, 0.0));
-        ink.erase_along(pos2(300.0, 0.0));
-        let path = ink.take_erase_path();
-        assert_eq!(path.first(), Some(&pos2(0.0, 0.0)));
-        assert_eq!(path.last(), Some(&pos2(300.0, 0.0)));
-        assert!(
-            path.windows(2)
-                .all(|w| (w[1] - w[0]).length() <= ERASE_STEP_PX + 1e-3),
-            "{path:?}"
-        );
-    }
-
-    #[test]
     fn parts_that_swap_files_are_renamed_all_at_once() {
         let state = |asset: &str| PartState {
             asset: Some(asset.to_string()),
             traces: vec![trace(0.0)],
         };
         let mut e = InkEditor::default();
-        e.undo.push(Step {
+        e.undo.push(InkStep {
             slide: 0,
             parts: vec![
                 PartChange {
@@ -1035,7 +662,7 @@ mod tests {
         assert!(e.next().is_none(), "one edit waits at a time");
         e.answered(Some(&["ink/ink3.xml".to_string()]));
         assert!(e.can_undo() && !e.can_redo());
-        assert!(e.undo());
+        assert!(e.undo(&deck()));
         let undo = e.next().unwrap();
         assert_eq!(
             undo.edits,
@@ -1045,34 +672,20 @@ mod tests {
         );
         e.answered(Some(&[]));
         assert!(e.can_redo());
-        assert!(e.redo());
+        assert!(e.redo(&deck()));
         let redo = e.next().unwrap();
         assert!(
             matches!(redo.edits[..], [InkEdit::Add { .. }]),
             "a part taken out comes back as its own"
         );
         e.answered(Some(&["ink/ink4.xml".to_string()]));
-        assert!(e.undo());
+        assert!(e.undo(&deck()));
         assert_eq!(
             e.next().unwrap().edits,
             [InkEdit::Remove {
                 asset: "ink/ink4.xml".into()
             }]
         );
-    }
-
-    #[test]
-    fn a_part_erasers_path_keeps_within_its_bound_k_times() {
-        let mut e = InkEditor::default();
-        for round in 0..8 {
-            // A drag that goes on far past the bound, read each time by the frame after it.
-            for i in 0..(2 * ERASE_PATH_LIMIT) {
-                e.erase_along(pos2(i as f32 * 0.5, round as f32));
-                assert!(e.erase_path.len() <= ERASE_PATH_LIMIT);
-            }
-            assert_eq!(e.take_erase_path().len(), ERASE_PATH_LIMIT);
-            assert!(e.erase_path.is_empty());
-        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1084,7 +697,7 @@ mod tests {
             e.next().unwrap();
             e.answered(Some(&[file.to_string()]));
         }
-        assert!(e.undo());
+        assert!(e.undo(&deck()));
         e.next().unwrap();
         e.answered(Some(&[]));
         assert!(e.can_undo() && e.can_redo());
@@ -1119,7 +732,7 @@ mod tests {
             pen: true,
             asset: "ink/ink3.xml".into(),
         });
-        e.undo.push(Step {
+        e.undo.push(InkStep {
             slide: 0,
             parts: vec![PartChange {
                 before: None,
@@ -1129,14 +742,14 @@ mod tests {
                 }),
             }],
         });
-        assert!(e.undo());
+        assert!(e.undo(&deck()));
         e.next().unwrap();
         e.answered(Some(&[]));
-        assert!(e.redo());
+        assert!(e.redo(&deck()));
         e.next().unwrap();
         e.answered(Some(&["ink/ink7.xml".to_string()]));
         assert_eq!(e.drew[0].asset, "ink/ink7.xml");
-        assert!(e.undo());
+        assert!(e.undo(&deck()));
         assert_eq!(
             e.next().unwrap().edits,
             [InkEdit::Remove {
@@ -1180,7 +793,7 @@ mod tests {
                 traces: part.clone(),
             });
             part.push(long(n as f64));
-            let step = Step {
+            let step = InkStep {
                 slide: 0,
                 parts: vec![PartChange {
                     before,
@@ -1191,7 +804,7 @@ mod tests {
                 }],
             };
             push_bounded(&mut e.undo, step);
-            let points: usize = e.undo.iter().map(Step::points).sum();
+            let points: usize = e.undo.iter().map(InkStep::points).sum();
             assert!(
                 points <= HISTORY_POINTS || e.undo.len() == 1,
                 "{points} points in {} steps",
@@ -1206,6 +819,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_history_keeps_its_bound() {
         let mut e = InkEditor::default();
@@ -1215,8 +829,9 @@ mod tests {
             e.answered(Some(&[format!("ink/ink{i}.xml")]));
         }
         assert_eq!(e.undo.len(), HISTORY_LIMIT);
-        // The window's own edit is no change from outside; the next build that changes the
-        // slide is.
+        // The build of the window's own edit is no change from outside; the next one that
+        // changes the slide is.
+        e.awaiting_build(0, None);
         e.forget_changed(false, &[0]);
         assert!(e.can_undo());
         e.forget_changed(false, &[1]);
@@ -1231,39 +846,6 @@ mod tests {
             asset: format!("ink/ink{slide}.xml"),
             trace,
         }
-    }
-
-    /// A slide rebuilt from outside lets go of the strokes picked on it; the slide this window's
-    /// own edit rebuilt, the other slides and a stroke of the show keep their picks.
-    #[test]
-    fn picked_ink_of_a_slide_rebuilt_from_outside_is_let_go() {
-        let mut e = InkEditor {
-            picks: InkPicks {
-                picked: vec![
-                    picked_on(0, 0),
-                    picked_on(1, 0),
-                    Picked::Show {
-                        key: "s".into(),
-                        index: 0,
-                    },
-                ],
-                ..InkPicks::default()
-            },
-            ..InkEditor::default()
-        };
-        e.forget_changed(false, &[1]);
-        assert_eq!(e.picked_deck(), [(0, "ink/ink0.xml".to_string(), 0)]);
-        assert_eq!(e.picks.picked.len(), 2, "the show's stroke stays");
-        e.own = Some(0);
-        e.forget_changed(false, &[0]);
-        assert_eq!(
-            e.picked_deck().len(),
-            1,
-            "the window's own edit keeps its pick"
-        );
-        e.forget_changed(true, &[]);
-        assert!(e.picked_deck().is_empty(), "every slide rebuilt");
-        assert_eq!(e.picks.picked.len(), 1, "the show's stroke stays");
     }
 
     /// Another presentation shown lets go of every step, every pick and every request.
@@ -1282,6 +864,7 @@ mod tests {
     }
 
     /// Picking and letting go, and editing and forgetting, K times leave nothing behind.
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn picking_and_forgetting_k_times_keeps_what_the_editor_holds_flat() {
         let mut e = InkEditor::default();
@@ -1289,10 +872,12 @@ mod tests {
             e.add(0, vec![trace(i as f64)]);
             e.next().unwrap();
             e.answered(Some(&[format!("ink/ink{i}.xml")]));
+            e.awaiting_build(0, None);
             e.picks.picked.push(picked_on(0, 0));
             assert!(e.undo.len() <= HISTORY_LIMIT);
-            // The edit was this window's own; the next build of the slide is from outside.
+            // The first build is this window's own edit's; the next one is from outside.
             e.forget_changed(false, &[0]);
+            assert_eq!((e.undo.len(), e.picks.picked.len()), (1, 1));
             e.forget_changed(false, &[0]);
             assert!(e.picks.picked.is_empty(), "the picks went with the rebuild");
             assert!(e.undo.is_empty(), "so did the steps of the slide");
@@ -1303,14 +888,15 @@ mod tests {
     #[test]
     fn one_step_adds_several_parts_and_names_each_from_the_session_s_answer() {
         let mut e = InkEditor::default();
-        assert!(e.add_parts(2, vec![vec![trace(0.0)], vec![], vec![trace(1.0)]]));
+        let parts = vec![vec![trace(0.0)], vec![], vec![trace(1.0)]];
+        assert!(InkStep::adding(2, parts).is_some_and(|step| e.change(step)));
         let asked = e.next().unwrap();
         assert_eq!(asked.edits.len(), 2, "an empty part adds nothing");
         e.answered(Some(&[
             "ink/ink1.xml".to_string(),
             "ink/ink2.xml".to_string(),
         ]));
-        assert!(e.undo());
+        assert!(e.undo(&deck()));
         assert_eq!(
             e.next().unwrap().edits,
             [

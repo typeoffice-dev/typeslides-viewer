@@ -91,7 +91,7 @@ impl Viewer {
             Need::InkUndo => {
                 self.slides.ink.can_undo() || self.holds_strokes().is_some_and(|t| t.ink.can_undo())
             }
-            Need::InkClip => !self.slides.ink.clipboard.is_empty(),
+            Need::InkClip => self.slides.ink.saved.has_clip(),
             Need::Ruler => self.show_ink().is_some_and(|t| t.ruler.is_some()),
             Need::InkReplay => self.can_replay_ink(),
             Need::InkRedo => {

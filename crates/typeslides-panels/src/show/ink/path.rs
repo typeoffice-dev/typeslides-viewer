@@ -7,9 +7,16 @@
 
 use egui::{Event, PointerButton, Pos2};
 
+use super::aids::swept;
+
+/// The most screen points between two places an eraser is tried at along its path.
+const SWEEP_STEP: f32 = 3.0;
+
 /// What the pointer did in one frame while a press that the tool owns was down.
 #[derive(Debug, Default, PartialEq)]
 pub struct Stretch {
+    /// Where the pointer stood before this frame, when the press began in an earlier one.
+    pub from: Option<Pos2>,
     /// The press began in this frame: `points[0]` is where.
     pub began: bool,
     /// The places the pointer took in this frame in order, from the press when it began here;
@@ -17,6 +24,20 @@ pub struct Stretch {
     pub points: Vec<Pos2>,
     /// The press ended in this frame.
     pub ended: bool,
+}
+
+impl Stretch {
+    /// The places an eraser passes over in this frame: those the pointer took and those between
+    /// them, since a fast pointer leaves strokes between two of its places.
+    pub fn swept(&self) -> Vec<Pos2> {
+        let mut from = self.from;
+        let mut out = Vec::with_capacity(self.points.len());
+        for &to in &self.points {
+            out.extend(swept(from.unwrap_or(to), to, SWEEP_STEP));
+            from = Some(to);
+        }
+        out
+    }
 }
 
 /// Where a press owned by a tool stands from one frame to the next.
@@ -42,7 +63,10 @@ impl PointerPath {
     /// to the tool (the top layer there is the slide's and the place is on it); the moves and the
     /// release that follow count whatever they come over. Linear in the frame's events.
     pub fn read(&mut self, events: &[Event], owns: impl Fn(Pos2) -> bool) -> Stretch {
-        let mut stretch = Stretch::default();
+        let mut stretch = Stretch {
+            from: self.down.then_some(self.last),
+            ..Stretch::default()
+        };
         for event in events {
             match event {
                 Event::PointerButton {
@@ -54,6 +78,7 @@ impl PointerPath {
                     self.down = owns(*pos);
                     if self.down {
                         stretch = Stretch {
+                            from: None,
                             began: true,
                             points: vec![*pos],
                             ended: false,
@@ -141,6 +166,27 @@ mod tests {
         let idle = path.read(&[], anywhere);
         assert_eq!(idle.points, [pos2(4.0, 0.0)]);
         assert!(!idle.began && !idle.ended);
+    }
+
+    /// However the moves fall into frames, an eraser passes over every place between them.
+    #[test]
+    fn an_eraser_passes_over_what_lies_between_two_places() {
+        let close = |points: &[Pos2]| {
+            points
+                .windows(2)
+                .all(|w| (w[1] - w[0]).length() <= SWEEP_STEP + 1e-3)
+        };
+        let mut path = PointerPath::default();
+        let whole = path
+            .read(&[press(0.0, true), press(40.0, false)], anywhere)
+            .swept();
+        assert_eq!(whole.first(), Some(&pos2(0.0, 0.0)));
+        assert_eq!(whole.last(), Some(&pos2(40.0, 0.0)));
+        assert!(close(&whole));
+
+        let mut parted = path.read(&[press(0.0, true)], anywhere).swept();
+        parted.extend(path.read(&[press(40.0, false)], anywhere).swept());
+        assert_eq!(parted, whole);
     }
 
     #[test]

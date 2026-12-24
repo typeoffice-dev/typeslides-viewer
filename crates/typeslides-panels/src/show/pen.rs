@@ -647,7 +647,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 }
             }
             Tool::Eraser => {
-                for p in stretch.points.iter().copied() {
+                for p in stretch.swept() {
                     let erased = self
                         .tools_mut()
                         .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
@@ -669,7 +669,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             }
             Tool::PartEraser => {
                 {
-                    for p in stretch.points.iter().copied() {
+                    for p in stretch.swept() {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_part(&key, to_slide(p), part);
                         }
@@ -692,7 +692,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             }
             Tool::SegmentEraser => {
                 {
-                    for p in stretch.points.iter().copied() {
+                    for p in stretch.swept() {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_segment(&key, to_slide(p), part);
                         }

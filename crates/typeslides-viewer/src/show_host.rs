@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use egui::{Context, Event, Pos2, Rect, Ui};
+use egui::{Context, Event, Rect, Ui};
 use typecore_canvas::AheadLimits;
 use typecore_canvas::CanvasError;
 use typecore_l10n::{Args, Key, Localizer, Message};
@@ -21,13 +21,14 @@ use typecore_look::widgets::MessageKind;
 use typeslides_canvas::Skipped;
 use typeslides_model::deck::Deck;
 use typeslides_panels::DeckView;
+use typeslides_panels::show::ink::held::InkStep;
 use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
 use typeslides_panels::show::platform::show_seed;
 use typeslides_panels::show::strokes::ShowInk;
 use typeslides_panels::show::{
     Bar, Caption, FramelessEvent, Gesture, KeptInk, LinkedMedia, MediaFile, MediaHost, MediaKey,
-    MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions,
-    ShowParts, ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View,
+    MediaState, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions, ShowParts,
+    ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View,
     audience_viewport, eraser_reach, slide_has_ink,
 };
 use typeslides_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
@@ -566,7 +567,7 @@ impl Viewer {
                 picks: &mut picks,
                 saved: match linked {
                     true => None,
-                    false => Some(&mut self.slides.ink),
+                    false => Some(&mut self.slides.ink.saved),
                 },
                 pointer: &mut self.slides.pointer,
                 pen_pressure: self.slides.pen_pressure,
@@ -643,7 +644,9 @@ impl Viewer {
                         ctx.request_repaint();
                     }
                 }
-                ShowAnswer::SavedInk(edit) => self.saved_ink_edit(ctx, edit),
+                ShowAnswer::SavedInk(edit) => {
+                    self.with_hand(ctx, |hand| hand.edit(edit));
+                }
                 ShowAnswer::Strokes { slide, key, before } => {
                     self.tell_strokes(slide, &key, before)
                 }
@@ -726,48 +729,6 @@ impl Viewer {
     #[must_use]
     pub fn linked_showing(&self) -> Option<usize> {
         self.slides.linked.top()?.show()?.slide()
-    }
-
-    /// Writes an edit of the presentation's saved ink the show made.
-    fn saved_ink_edit(&mut self, ctx: Option<&Context>, edit: SavedInkEdit) {
-        let Some(deck) = self.deck_arc() else {
-            return;
-        };
-        match edit {
-            SavedInkEdit::EraseStrokes { slide, picks } => {
-                self.erase_deck_strokes(&deck, slide, &picks);
-            }
-            SavedInkEdit::ErasePart { slide, path, reach } => {
-                self.erase_deck_ink(&deck, slide, &path, reach);
-            }
-            SavedInkEdit::EraseSegments { slide, path, reach } => {
-                self.erase_deck_segments(&deck, slide, &path, reach);
-            }
-            SavedInkEdit::Transform {
-                slide_min,
-                per,
-                drag,
-            } => {
-                let to_screen = move |px: Pos2| slide_min + px.to_vec2() * per;
-                let to_px = move |at: Pos2| ((at - slide_min) / per).to_pos2();
-                let drag = &drag;
-                self.transform_picked(move |px| to_px(drag.map(to_screen(px))));
-            }
-            SavedInkEdit::Copy => {
-                if let Some(ctx) = ctx {
-                    self.copy_picked_ink(ctx);
-                }
-            }
-            SavedInkEdit::Paste => {
-                self.paste_ink();
-            }
-            SavedInkEdit::Recolour(i) => {
-                self.recolour_picked(i);
-            }
-            SavedInkEdit::Rewidth(width) => {
-                self.rewidth_picked(width);
-            }
-        }
     }
 
     /// Tells a frameless viewer's host what the show did.
@@ -868,10 +829,10 @@ impl Viewer {
             let Some(slide) = deck.slides.iter().position(|s| s.key == key) else {
                 continue;
             };
-            // One edit per slide: its highlighter's part and its pen's.
-            self.slides
-                .ink
-                .add_parts(slide, kept_parts(&strokes, height, rgb_of));
+            // One edit for each slide: its highlighter's part and its pen's.
+            if let Some(step) = InkStep::adding(slide, kept_parts(&strokes, height, rgb_of)) {
+                self.slides.ink.change(step);
+            }
         }
     }
 
@@ -1156,7 +1117,8 @@ impl Viewer {
         let (Some(tools), Some(key)) = (self.tools(), self.shown_key()) else {
             return false;
         };
-        tools.ink.has(&key) || (self.slides.view == View::Normal && self.slides.ink.holds_ink())
+        tools.ink.has(&key)
+            || (self.slides.view == View::Normal && self.slides.ink.saved.holds_ink())
     }
 
     /// Whether the slide the window or the show stands on holds ink to replay, and a view that

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use egui::{Pos2, Rect};
+use egui::Rect;
 use serde::{Deserialize, Serialize};
 use typecore_canvas::AheadLimits;
 use typecore_l10n::{Localizer, ScreenText};
@@ -13,10 +13,10 @@ use typecore_look::gesture::Swipe;
 use typecore_look::widgets::MenuKind;
 use typeslides_canvas::CanvasState;
 use typeslides_model::deck::Deck;
-use typeslides_render::PlacedInk;
 
 use super::answers::{ShowAnswer, ShowHost};
 use super::bars::BarDrag;
+use super::ink::held::SavedStrokes;
 use super::ink::path::PointerPath;
 use super::ink::select::Dragging;
 use super::media_frame::MediaHost;
@@ -175,40 +175,6 @@ pub struct InkPicks {
     pub dragging: Option<Dragging>,
 }
 
-/// The app's hold of the presentation's saved ink, which the show's erasers and ink select
-/// reach: the strokes placed on a slide and the eraser's path. The edits themselves are
-/// answered ([`ShowAnswer::SavedInk`]).
-pub trait SavedInk {
-    /// Whether strokes were copied to paste.
-    fn has_clip(&self) -> bool;
-
-    /// Whether the slide last placed holds saved strokes.
-    fn holds_ink(&self) -> bool;
-
-    /// The saved parts of the slide `slide` of `deck`, placed.
-    fn parts(&mut self, deck: &Arc<Deck>, slide: usize) -> &[PlacedInk];
-
-    /// The saved stroke at `at` (slide pixels) of the slide `slide`, within `reach`.
-    fn stroke_at(&mut self, deck: &Arc<Deck>, slide: usize, at: Pos2, reach: f32)
-    -> Option<Picked>;
-
-    /// The box of the saved strokes among `picked`, in slide pixels.
-    fn picked_box(&mut self, deck: &Arc<Deck>, picked: &[Picked]) -> Option<Rect>;
-
-    /// Notes the saved strokes the eraser at `at` (slide pixels) reaching `reach` touches on the
-    /// slide `slide`.
-    fn erase_pick(&mut self, deck: &Arc<Deck>, slide: usize, at: Pos2, reach: f32);
-
-    /// The strokes the eraser's drag touched, taken.
-    fn take_erase_picks(&mut self) -> Vec<(String, usize)>;
-
-    /// Takes the part or segment eraser's path on to `at` (slide pixels).
-    fn erase_along(&mut self, at: Pos2);
-
-    /// The part or segment eraser's path, taken.
-    fn take_erase_path(&mut self) -> Vec<Pos2>;
-}
-
 /// The values and the state one call of the show works with, borrowed from the app.
 pub struct ShowCx<'a, R> {
     /// The build shown.
@@ -237,8 +203,9 @@ pub struct ShowCx<'a, R> {
     pub normal: Option<&'a mut NormalInk>,
     /// The strokes the ink select tool picked and its drag.
     pub picks: &'a mut InkPicks,
-    /// The app's hold of the presentation's saved ink, when the show's tools reach it.
-    pub saved: Option<&'a mut dyn SavedInk>,
+    /// The presentation's saved ink, when the show's tools reach it. What they change of it is
+    /// answered ([`ShowAnswer::SavedInk`]).
+    pub saved: Option<&'a mut SavedStrokes>,
     /// The press a drawing tool owns.
     pub pointer: &'a mut PointerPath,
     /// The pressure of the pen touching the page, where the page tells it.

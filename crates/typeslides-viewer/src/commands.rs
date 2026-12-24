@@ -355,13 +355,13 @@ pub enum Need {
     Ink,
     /// Media of the slide shown playing or paused.
     Media,
-    /// A stroke of ink picked ([`crate::ink_edit::InkEditor::picked`]).
+    /// A stroke of ink picked ([`crate::ink_edit::InkEditor::picks`]).
     InkPicked,
     /// An ink edit of this window to undo, and none waiting for the session.
     InkUndo,
     /// An ink edit undone to redo, and none waiting for the session.
     InkRedo,
-    /// Strokes on the window's ink clipboard ([`crate::ink_edit::InkEditor::clipboard`]).
+    /// Strokes on the window's ink clipboard ([`typeslides_panels::show::SavedStrokes::clipboard`]).
     InkClip,
     /// Ink on the slide shown that a replay draws again.
     InkReplay,
