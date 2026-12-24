@@ -1,10 +1,11 @@
 //! Changes the session builds with before anyone makes them (`Session::suppose`): they are built
 //! as an edit is and written nowhere; the first edit made over them, of any kind, writes them too
 //! and one undo takes both back; an undo, a redo and a change from outside are made on the
-//! document as it was made, in one build; and what the watch reports of the session's own writes
+//! document as it was made, in one build; a recorder is told of them with the edit; and what the watch reports of the session's own writes
 //! leaves them as they are.
 
 use crate::common;
+use crate::recorder::{Kept, replays, told};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -241,6 +242,36 @@ fn the_first_edit_of_any_kind_takes_them_in() {
         assert_eq!(files(&s), edited, "{name}: and a redo makes both again");
         assert_eq!(on_disk(&root), edited, "{name}");
         compare(&s).unwrap();
+    }
+}
+
+/// A recorder hears nothing of changes that are only supposed, and of the edit that takes them in
+/// as one change of the document as it was made, then of each step taken back and made again.
+#[test]
+fn a_recorder_is_told_of_them_with_the_edit_that_takes_them_in() {
+    for (name, steps, edit) in FIRST_EDITS {
+        let mut s = session();
+        let made = files(&s);
+        s.set_recorder(Box::new(Kept::default())).unwrap();
+        s.suppose(&a_slide(&s)).unwrap();
+        let (_, lent) = s.recorder_mut::<Kept>().unwrap();
+        let lent = lent.sources().to_files().unwrap();
+        assert_eq!(lent, made, "{name}: the files lent are those made");
+        assert!(told(&s).is_empty(), "{name}: nobody made them yet");
+        edit(&mut s);
+        let step = match *name {
+            "an agent's edit" => "Made(Agent { name: \"Claude\" })",
+            _ => "Made(Edit)",
+        };
+        let heard: Vec<&str> = told(&s).iter().map(|t| t.step.as_str()).collect();
+        assert_eq!(heard, [step], "{name}");
+        replays(&s, &made);
+        while s.undo().unwrap() {}
+        assert_eq!(files(&s), made, "{name}");
+        replays(&s, &made);
+        while s.redo().unwrap() {}
+        assert_eq!(told(&s).len(), 1 + 2 * steps, "{name}");
+        replays(&s, &made);
     }
 }
 

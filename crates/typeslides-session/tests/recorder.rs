@@ -21,8 +21,8 @@ const ONE: &str = "slides/one.tsx";
 const PICTURE: &str = "img/a.png";
 
 /// One change as it was told.
-struct Told {
-    step: String,
+pub(crate) struct Told {
+    pub(crate) step: String,
     changes: Vec<Change>,
     back: Vec<Change>,
     lost: BTreeSet<String>,
@@ -30,12 +30,17 @@ struct Told {
 
 /// Keeps all it is told.
 #[derive(Default)]
-struct Kept(Vec<Told>);
+pub(crate) struct Kept(Vec<Told>);
 
 impl Recorder for Kept {
     fn record(&mut self, applied: &Applied<'_>, files: &Sources) {
-        for change in applied.changes {
-            if let Change::Write { file, bytes } = change {
+        for (n, change) in applied.changes.iter().enumerate() {
+            let last = applied.changes[n + 1..]
+                .iter()
+                .all(|after| after.file() != change.file());
+            if let Change::Write { file, bytes } = change
+                && last
+            {
                 let held = files.read(file).ok().map(|b| b.to_vec());
                 assert_eq!(&held, bytes, "{file} is held as the change told wrote it");
             }
@@ -53,7 +58,7 @@ impl Recorder for Kept {
     }
 }
 
-fn told(s: &Session) -> &[Told] {
+pub(crate) fn told(s: &Session) -> &[Told] {
     &s.recorder::<Kept>().expect("the recorder is held").0
 }
 
@@ -84,7 +89,7 @@ fn applied<'a>(files: Files, changes: impl Iterator<Item = &'a Change>) -> Files
 }
 
 /// The changes told give `now` from `start`, and what takes them back gives `start` again.
-fn replays(s: &Session, start: &Files) {
+pub(crate) fn replays(s: &Session, start: &Files) {
     let now = files_of(s);
     let there = applied(start.clone(), told(s).iter().flat_map(|t| &t.changes));
     assert!(there == now, "the changes told do not give the files held");
