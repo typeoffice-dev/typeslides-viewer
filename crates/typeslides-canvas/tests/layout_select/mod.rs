@@ -29,6 +29,8 @@ fn labels() -> LayoutLabels {
         in_order: "in order".into(),
         shrunk: "smaller".into(),
         overflow: "past".into(),
+        share: "part".into(),
+        content: "content".into(),
         gaps: ["gap across".into(), "gap down".into()],
         paddings: ["top", "right", "bottom", "left"].map(|edge| format!("{edge} padding")),
         symbol: "cm".into(),

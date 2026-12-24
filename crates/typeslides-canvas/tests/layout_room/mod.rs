@@ -118,12 +118,12 @@ fn the_pointer_on_a_label_reads_how_short_the_item_is() {
     let on = at(&h, 2.0, 2.0);
     hover_at(&mut h, on);
     let label = room(&h, &[0]).remove(0).label.rect;
-    assert_eq!(h.state().overlay.room_note, None);
+    assert_eq!(h.state().overlay.mark_note, None);
     // Just under the shape, and so under the row, on the way to the label.
     hover_at(&mut h, label.center_top() - vec2(0.0, 2.0));
     assert_eq!(room(&h, &[0]).len(), 1);
     hover_at(&mut h, label.center());
-    let (note, lines) = h.state().overlay.room_note.clone().unwrap();
+    let (note, lines) = h.state().overlay.mark_note.clone().unwrap();
     assert_eq!(lines, ["smaller · 5 cm → 4 cm"]);
     assert!(note.top() > label.bottom());
     let away = at(&h, 30.0, 17.0);

@@ -27,13 +27,15 @@ mod layout_size;
 mod layout_span;
 #[path = "layout_told/mod.rs"]
 mod layout_told;
+#[path = "layout_tracks/mod.rs"]
+mod layout_tracks;
 
 use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::{Answers, CellsHeld};
 use typecore_canvas::{DragWords, Dragging, EditState, Flip, Intent, Joining, LayoutPreview};
-use typecore_canvas::{Leaving, Mode, NewSize};
+use typecore_canvas::{Leaving, Mode, NewSize, TrackPressed, TrackSaid};
 use typecore_canvas::{Overlay, PageLayout, PageTransform, Place, RoomPressed, TipWords};
 use typecore_draw::{NodeKey, Rect as PageRect};
 use typecore_session::Session;
@@ -70,6 +72,8 @@ struct State {
     preview: Option<LayoutPreview>,
     /// The marks of layouts short of room pressed.
     rooms: Vec<RoomPressed>,
+    /// The heads of columns and rows whose offers were asked for.
+    heads: Vec<TrackPressed>,
 }
 
 /// The words of a drag's tip: the place a drop takes, or that it stays, and the length anything
@@ -111,6 +115,7 @@ impl DragWords for Words {
                 let text = format!("padding {}", cm(new.padding));
                 (vec![new.layout.clone()], text)
             }
+            Dragging::Tracks(_) => return None,
         };
         self.asked.borrow_mut().push((keys, text.clone()));
         Some(TipWords {
@@ -125,6 +130,14 @@ impl DragWords for Words {
             text: format!("{} left", leaving.left),
             ..TipWords::default()
         })
+    }
+
+    fn track(&self, said: TrackSaid<'_>) -> String {
+        match said {
+            TrackSaid::Head { axis, track, size } => format!("{axis:?} {} · {size}", track + 1),
+            TrackSaid::Border { axis, border } => format!("{axis:?} after {}", border + 1),
+            TrackSaid::Add { axis, size } => format!("add {axis:?} {size}"),
+        }
     }
 }
 
@@ -161,6 +174,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         words: Words::default(),
         preview: None,
         rooms: Vec::new(),
+        heads: Vec::new(),
     };
     let mut h = Harness::builder()
         .with_size(vec2(1280.0, 720.0))
@@ -183,6 +197,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
                 s.intents.extend(out.intents);
                 s.stepped += usize::from(out.stepped);
                 s.rooms.extend(out.room);
+                s.heads.extend(out.track);
                 s.transform = out.transform;
                 s.overlay = out.overlay;
             },

@@ -22,7 +22,7 @@ const PAST: usize = 5;
 const SIZED: usize = 6;
 
 /// The canvas of the slide at `index`, its lengths dragged in centimetres.
-fn measured(index: usize) -> Harness<'static, State> {
+pub(super) fn measured(index: usize) -> Harness<'static, State> {
     let mut h = named(index);
     h.state_mut().canvas.edit.measure = Some(Measure {
         per_px: 1.0 / CM,
@@ -34,7 +34,7 @@ fn measured(index: usize) -> Harness<'static, State> {
 }
 
 /// `px` page px in hundredths of a centimetre.
-fn cm(px: f64) -> f64 {
+pub(super) fn cm(px: f64) -> f64 {
     (px / CM * 100.0).round() / 100.0
 }
 
@@ -74,7 +74,7 @@ fn handle(h: &Harness<'static, State>, side: Side) -> (f64, f64) {
 }
 
 /// Holds the pointer pressed at `from` over `to`, both in centimetres, and reads what is drawn.
-fn hold(h: &mut Harness<'static, State>, from: (f64, f64), to: (f64, f64)) -> Overlay {
+pub(super) fn hold(h: &mut Harness<'static, State>, from: (f64, f64), to: (f64, f64)) -> Overlay {
     let (from, to) = (at(h, from.0, from.1), at(h, to.0, to.1));
     h.hover_at(from);
     h.run();
@@ -85,7 +85,7 @@ fn hold(h: &mut Harness<'static, State>, from: (f64, f64), to: (f64, f64)) -> Ov
     h.state().overlay.clone()
 }
 
-fn select(h: &mut Harness<'static, State>, key: &NodeKey) {
+pub(super) fn select(h: &mut Harness<'static, State>, key: &NodeKey) {
     h.state_mut().canvas.edit.selected = vec![key.clone()];
     h.run();
 }
