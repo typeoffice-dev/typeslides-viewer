@@ -11,7 +11,7 @@ use std::fs::{read_dir, read_to_string};
 use std::path::{Path, PathBuf};
 
 /// The files that cut a text with an ellipsis, with what they cut.
-const CUTTING: [(&str, &str); 5] = [
+const CUTTING: [(&str, &str); 6] = [
     ("typecore-look/src/widgets/title_bar.rs", "a deck's name"),
     (
         "typecore-look/src/widgets/start.rs",
@@ -24,6 +24,10 @@ const CUTTING: [(&str, &str); 5] = [
     (
         "typecore-look/src/widgets/variant_bar.rs",
         "a variant's note, which the deck states",
+    ),
+    (
+        "typecore-look/src/widgets/list_option.rs",
+        "a list row's name, which the pointer on the row spells out",
     ),
     (
         "typecore-look/src/widgets/license_table.rs",
