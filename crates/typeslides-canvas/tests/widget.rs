@@ -292,11 +292,14 @@ fn keys_select_by_tab_and_command_a_and_enter_and_leave_words() {
     assert_eq!(intents.last(), Some(&Intent::Text(None)));
 }
 
+/// How a mode starts and whether it is on.
+type ModeCase = (fn(&mut EditState), fn(&EditState) -> bool);
+
 /// A draw armed, a place asked for and crop mode start by a press outside the canvas, which
 /// leaves the keyboard elsewhere: the canvas takes it, so Escape ends each.
 #[test]
 fn a_mode_started_outside_the_canvas_hears_escape() {
-    let modes: [(fn(&mut EditState), fn(&EditState) -> bool); 3] = [
+    let modes: [ModeCase; 3] = [
         (EditState::start_draw, |e| e.armed),
         (EditState::start_pick, EditState::picks),
         (EditState::start_crop, EditState::crops),

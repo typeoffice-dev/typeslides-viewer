@@ -135,7 +135,7 @@ impl Answers for Altered<'_> {
         x: f64,
         y: f64,
         scale: f64,
-        except: &NodeKey,
+        except: Option<&NodeKey>,
     ) -> Option<(NodeKey, Vec<PlacedSite>)> {
         self.drawn.sites_at(x, y, scale, except)
     }
