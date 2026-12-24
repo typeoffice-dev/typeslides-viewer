@@ -458,19 +458,25 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         taken
     }
 
-    /// Draws the ink of the slide `key` at `slide` within `space`, taking no press: a slide that
-    /// stays on the screen while the one the show stands on waits to be drawn.
-    pub(crate) fn ink_that_stays(&mut self, ui: &mut Ui, space: Rect, slide: Rect, key: &str) {
-        if let Some(tools) = self.tools() {
-            ui.add(InkLayer::new(slide, tools.ink.strokes(key)).clip(space));
-        }
-    }
-
     /// Draws the ink of the slide shown at `slide` (screen points, a zoomed slide's whole
     /// place) within `space` over the slide fitted at `fitted`, and reads the tool's presses
     /// and drags over it. The eraser, the part eraser and 「잉크 선택」 reach the presentation's
     /// own ink too, whose edits are asked of the session at once (viewer.md 「잉크 편집」).
     pub fn ink_over(&mut self, ui: &mut Ui, space: Rect, fitted: Rect, slide: Rect) {
+        self.ink_over_slide(ui, space, fitted, slide, None);
+    }
+
+    /// [`ShowCx::ink_over`] while the slide `stays` is on the screen in place of the one the show
+    /// stands on, which waits to be drawn: the strokes shown are its own, and the tool's presses
+    /// go to the slide the show stands on.
+    pub(crate) fn ink_over_slide(
+        &mut self,
+        ui: &mut Ui,
+        space: Rect,
+        fitted: Rect,
+        slide: Rect,
+        stays: Option<&str>,
+    ) {
         let Some(key) = self.shown_key() else {
             return;
         };
@@ -517,7 +523,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             name: ruler_name,
         });
         let response = ui.add(
-            InkLayer::new(slide, tools.ink.strokes(&key))
+            InkLayer::new(slide, tools.ink.strokes(stays.unwrap_or(&key)))
                 .clip(space)
                 .drawing(tools.ink.drawing(&key))
                 .laser(tools.pointer.or(recorded_laser), tools.laser)

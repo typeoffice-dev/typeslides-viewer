@@ -318,8 +318,11 @@ fn touch_show_end_snapshot() {
         h.state_mut()
             .viewer
             .run(&ctx, Command::Product(ViewerCommand::Next));
-        h.run();
+        // The next slide comes on once it is drawn.
+        support::settle(&mut h, |s| &s.viewer);
     }
+    // The show tools the show started with hide after three seconds.
+    h.run_steps(16);
     h.get_all_by_label("슬라이드 쇼를 마쳤습니다. 화면을 누르면 끝냅니다.")
         .next()
         .expect("the end screen's words for a touch screen");
