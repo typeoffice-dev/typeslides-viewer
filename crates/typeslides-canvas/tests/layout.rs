@@ -11,6 +11,8 @@ use std::path::Path;
 
 use crate::common;
 
+#[path = "layout_crossing/mod.rs"]
+mod layout_crossing;
 #[path = "layout_order/mod.rs"]
 mod layout_order;
 #[path = "layout_preview/mod.rs"]
@@ -28,7 +30,8 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
-use typecore_canvas::{DragWords, Dragging, EditState, Flip, Intent, LayoutPreview, Mode, NewSize};
+use typecore_canvas::{DragWords, Dragging, EditState, Flip, Intent, Joining, LayoutPreview};
+use typecore_canvas::{Leaving, Mode, NewSize};
 use typecore_canvas::{Overlay, PageLayout, PageTransform, Place, RoomPressed, TipWords};
 use typecore_draw::NodeKey;
 use typecore_session::Session;
@@ -68,18 +71,21 @@ struct State {
 }
 
 /// The words of a drag's tip: the place a drop takes, or that it stays, and the length anything
-/// else takes; what each asked, and the sizes asked for.
+/// else takes; what each asked, the sizes asked for, and what goes into a layout and out of one.
 #[derive(Default)]
 struct Words {
     asked: RefCell<Vec<(Vec<NodeKey>, String)>>,
     sizes: RefCell<Vec<NewSize>>,
+    joins: RefCell<Vec<Joining>>,
+    leaves: RefCell<Vec<Leaving>>,
 }
 
 impl DragWords for Words {
     fn tip(&self, dragging: Dragging<'_>) -> Option<TipWords> {
         let cm = |px: f64| format!("{:.2}", px / CM);
         let (keys, text) = match dragging {
-            Dragging::Drop { keys, drop } => {
+            Dragging::Drop { keys, drop, joins } => {
+                self.joins.borrow_mut().extend(joins.cloned());
                 let text = match &drop.place {
                     _ if drop.stays => "stays".to_string(),
                     Place::Among { index, .. } => format!("place {}", index + 1),
@@ -87,6 +93,7 @@ impl DragWords for Words {
                 };
                 (keys.to_vec(), text)
             }
+            Dragging::Over => (Vec::new(), "over".to_string()),
             Dragging::Size(size) => {
                 self.sizes.borrow_mut().push(size.clone());
                 let (width, height) = (size.frame.width, size.frame.height);
@@ -102,6 +109,14 @@ impl DragWords for Words {
         self.asked.borrow_mut().push((keys, text.clone()));
         Some(TipWords {
             text,
+            ..TipWords::default()
+        })
+    }
+
+    fn leaving(&self, leaving: &Leaving) -> Option<TipWords> {
+        self.leaves.borrow_mut().push(*leaving);
+        Some(TipWords {
+            text: format!("{} left", leaving.left),
             ..TipWords::default()
         })
     }
