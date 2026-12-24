@@ -30,6 +30,7 @@ mod put_off;
 mod recent_file;
 mod recorder;
 mod saved_at;
+mod shown_copy;
 mod source_index;
 mod supposed;
 mod variants;
