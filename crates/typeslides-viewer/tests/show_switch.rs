@@ -15,8 +15,13 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+#[allow(
+    clippy::disallowed_types,
+    reason = "reads the pictures a frame painted; it draws nothing"
+)]
+use egui::Shape;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, Shape, TextureId, Vec2, ViewportId,
+    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, TextureId, Vec2, ViewportId,
     ViewportInfo, pos2, vec2,
 };
 use support::motion::MotionDeck;
@@ -114,6 +119,10 @@ fn sharp(slide: usize) -> Seen {
 }
 
 /// The textured places `shape` paints that are not wholly clear.
+#[allow(
+    clippy::disallowed_types,
+    reason = "reads the pictures a frame painted; it draws nothing"
+)]
 fn pictures(shape: &Shape, out: &mut Vec<(TextureId, Rect)>) {
     match shape {
         Shape::Vec(all) => all.iter().for_each(|s| pictures(s, out)),

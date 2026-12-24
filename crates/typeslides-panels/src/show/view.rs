@@ -1246,10 +1246,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // With a tool on, a press on the slide is the tool's (`super::pen`).
         if main && self.show.is_some() {
             let slide = out.page.unwrap_or(place);
-            match (current, deck.slides.get(index)) {
-                (false, Some(stays)) => self.ink_that_stays(ui, space, slide, &stays.key),
-                _ => self.ink_over(ui, space, fitted, slide),
-            }
+            let stays = deck.slides.get(index).filter(|_| !current);
+            let stays = stays.map(|s| s.key.as_str());
+            self.ink_over_slide(ui, space, fitted, slide, stays);
             if self.tool_takes_presses() {
                 press = None;
             }
