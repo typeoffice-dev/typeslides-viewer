@@ -16,6 +16,7 @@ mod composed;
 mod composed_memo;
 mod composed_retouch;
 mod composing;
+mod crop;
 mod deletion;
 mod drawn;
 mod group_frame;
