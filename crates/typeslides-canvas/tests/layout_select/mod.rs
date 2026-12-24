@@ -10,7 +10,7 @@ use typecore_registry::box_edit::box_key;
 use super::*;
 
 /// The key the layout written with the JSX key `key` is selected by.
-fn layout_key(s: &State, key: &str) -> NodeKey {
+pub(super) fn layout_key(s: &State, key: &str) -> NodeKey {
     let plan = plan(s, key);
     let layout = s.layout.element(&plan).cloned().unwrap();
     assert_eq!(layout.as_str(), box_key(&s.layout.page, &plan.path));
@@ -33,7 +33,7 @@ fn labels() -> LayoutLabels {
 }
 
 /// The canvas of the slide at `index`, its layouts named.
-fn named(index: usize) -> Harness<'static, State> {
+pub(super) fn named(index: usize) -> Harness<'static, State> {
     let mut h = harness_on(index, index);
     h.state_mut().canvas.layout_labels = Some(labels());
     h.run();
@@ -76,7 +76,10 @@ fn mark(h: &Harness<'static, State>, key: &str) -> Option<LayoutMark> {
 }
 
 /// The marks drawn, each as the JSX keys tell them apart: how it stands and its tag's words.
-fn standing(h: &Harness<'static, State>, key: &str) -> Option<(LayoutStanding, Option<String>)> {
+pub(super) fn standing(
+    h: &Harness<'static, State>,
+    key: &str,
+) -> Option<(LayoutStanding, Option<String>)> {
     mark(h, key).map(|m| (m.standing, m.tag.map(|t| t.text)))
 }
 

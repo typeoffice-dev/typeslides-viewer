@@ -13,6 +13,8 @@ use crate::common;
 
 #[path = "layout_order/mod.rs"]
 mod layout_order;
+#[path = "layout_preview/mod.rs"]
+mod layout_preview;
 #[path = "layout_select/mod.rs"]
 mod layout_select;
 
@@ -20,7 +22,7 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
-use typecore_canvas::{DropWords, Dropping, EditState, Flip, Intent, Mode, Overlay};
+use typecore_canvas::{DropWords, Dropping, EditState, Flip, Intent, LayoutPreview, Mode, Overlay};
 use typecore_canvas::{PageLayout, PageTransform, Place};
 use typecore_draw::NodeKey;
 use typecore_session::Session;
@@ -53,6 +55,8 @@ struct State {
     transform: Option<PageTransform>,
     overlay: Overlay,
     words: Words,
+    /// What the canvas shows a command would do.
+    preview: Option<LayoutPreview>,
 }
 
 /// The words of a drop's tip: the place it takes, or that it stays; and what each asked.
@@ -106,6 +110,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         transform: None,
         overlay: Overlay::default(),
         words: Words::default(),
+        preview: None,
     };
     let mut h = Harness::builder()
         .with_size(vec2(1280.0, 720.0))
@@ -119,6 +124,9 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
                     .drop_words(&s.words);
                 if let Some(build) = s.drawn_build {
                     canvas = canvas.build(build);
+                }
+                if let Some(preview) = &s.preview {
+                    canvas = canvas.preview(preview);
                 }
                 let out = canvas.show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);
