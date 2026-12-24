@@ -6,10 +6,13 @@
 //! and builds and draws nothing until it is released; the edit it stands for then rebuilds and
 //! redraws one slide.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use crate::common;
 
+#[path = "layout_order/mod.rs"]
+mod layout_order;
 #[path = "layout_select/mod.rs"]
 mod layout_select;
 
@@ -17,7 +20,7 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
-use typecore_canvas::{EditState, Flip, Intent, Mode, Overlay};
+use typecore_canvas::{DropWords, Dropping, EditState, Flip, Intent, Mode, Overlay};
 use typecore_canvas::{PageLayout, PageTransform, Place};
 use typecore_draw::NodeKey;
 use typecore_session::Session;
@@ -45,8 +48,31 @@ struct State {
     drawn_build: Option<u64>,
     canvas: CanvasState,
     intents: Vec<Intent>,
+    /// How many frames gave an item another place by an arrow key.
+    stepped: usize,
     transform: Option<PageTransform>,
     overlay: Overlay,
+    words: Words,
+}
+
+/// The words of a drop's tip: the place it takes, or that it stays; and what each asked.
+#[derive(Default)]
+struct Words {
+    asked: RefCell<Vec<(Vec<NodeKey>, String)>>,
+}
+
+impl DropWords for Words {
+    fn tip(&self, dropping: Dropping<'_>) -> Option<String> {
+        let text = match &dropping.drop.place {
+            _ if dropping.drop.stays => "stays".to_string(),
+            Place::Among { index, .. } => format!("place {}", index + 1),
+            Place::Cell { column, row, .. } => format!("cell {column} {row}"),
+        };
+        self.asked
+            .borrow_mut()
+            .push((dropping.keys.to_vec(), text.clone()));
+        Some(text)
+    }
 }
 
 fn session() -> Session {
@@ -76,8 +102,10 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         drawn_build: None,
         canvas: CanvasState::default(),
         intents: Vec::new(),
+        stepped: 0,
         transform: None,
         overlay: Overlay::default(),
+        words: Words::default(),
     };
     let mut h = Harness::builder()
         .with_size(vec2(1280.0, 720.0))
@@ -87,13 +115,15 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
                 let options = s.fonts.options();
                 let mut canvas = Canvas::new(SlideDrawer::new(deck, &options), s.index)
                     .mode(Mode::Edit)
-                    .layout(&s.layout);
+                    .layout(&s.layout)
+                    .drop_words(&s.words);
                 if let Some(build) = s.drawn_build {
                     canvas = canvas.build(build);
                 }
                 let out = canvas.show(ui, &mut s.canvas);
                 assert!(out.error.is_none(), "{:?}", out.error);
                 s.intents.extend(out.intents);
+                s.stepped += usize::from(out.stepped);
                 s.transform = out.transform;
                 s.overlay = out.overlay;
             },

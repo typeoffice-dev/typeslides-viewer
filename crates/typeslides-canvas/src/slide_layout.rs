@@ -1,13 +1,14 @@
 //! The layout a presentation's build placed on a slide, as the canvas reads it
 //! ([`PageLayout`]): the slide's laid-out tree from the build's layout report, each drawn
-//! element matched to the layout node it was laid out as, the layouts a person can select, and
-//! the elements whose text the build fits.
+//! element matched to the layout node it was laid out as, the layouts a person can select, the
+//! items of each list, and the elements whose text the build fits.
 
 use std::collections::BTreeMap;
 
 use typecore_doc::Built;
 use typecore_draw::NodeKey;
 use typecore_layout::{Laid, NodeKind};
+use typecore_registry::Source;
 use typecore_registry::box_edit::{BoxForm, drawn_key, node_key};
 use typecore_registry::diagnostic::Site;
 use typecore_registry::layout::{BOX, PartPlan, PlanKey, PlanNode};
@@ -53,7 +54,47 @@ pub fn slide_layout(built: &Built, index: usize) -> Option<PageLayout> {
         .iter()
         .filter_map(|l| NodeKey::new(drawn_key(&slide, l).as_str()).ok())
         .collect();
-    Some(PageLayout::new(slide, laid.clone(), plans, refits).with_layouts(layouts))
+    Some(
+        PageLayout::new(slide, laid.clone(), plans, refits)
+            .with_layouts(layouts)
+            .with_lists(lists(built, index, plan)),
+    )
+}
+
+/// The nodes of the slide's `plan` one JSX element makes several of in the same container (one
+/// for each item a `map` runs over), by a number their list has of its own.
+fn lists(built: &Built, index: usize, plan: &PartPlan) -> BTreeMap<PlanKey, usize> {
+    let drawn: BTreeMap<&[usize], &Site> = built
+        .sites
+        .unit_run(index)
+        .iter()
+        .map(|s| (s.location.as_slice(), &s.site))
+        .collect();
+    let mut lists = BTreeMap::new();
+    let mut count = 0;
+    let mut stack = vec![&plan.root];
+    while let Some(container) = stack.pop() {
+        let mut made: BTreeMap<(&Source, &[Source]), Vec<&PlanKey>> = BTreeMap::new();
+        for child in container.children() {
+            stack.push(child);
+            let site = plan
+                .drawn_at(child)
+                .and_then(|at| drawn.get(at).copied())
+                .or_else(|| plan.boxes.get(&child.key));
+            if let Some(site) = site
+                && let Some(source) = &site.source
+            {
+                made.entry((source, &site.call_stack))
+                    .or_default()
+                    .push(&child.key);
+            }
+        }
+        for items in made.into_values().filter(|items| items.len() > 1) {
+            lists.extend(items.into_iter().map(|key| (key.clone(), count)));
+            count += 1;
+        }
+    }
+    lists
 }
 
 /// Whether a person can select the layout `node` of the slide's `plan`: a `Box` of the slide's
