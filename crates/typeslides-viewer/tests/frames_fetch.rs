@@ -286,7 +286,7 @@ fn touch_question_state(
             .viewer
             .run(&ctx, Command::Product(ViewerCommand::FromStart))
     );
-    h.run();
+    support::settle(&mut h, |s| &s.viewer);
     h
 }
 

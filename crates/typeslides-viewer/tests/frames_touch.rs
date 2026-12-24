@@ -75,6 +75,7 @@ use typecore_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
 use typeslides_viewer::keys::VIEWER_PDF_DOWNLOADED;
+use typeslides_viewer::settings::ToolsBar;
 use typeslides_viewer::{View, Viewer, resources};
 
 /// The page sizes of the frames, in points: the tablet held landscape and upright and half of a
@@ -304,6 +305,8 @@ fn touch_show_pen_snapshot() {
 #[test]
 fn touch_show_end_snapshot() {
     let mut v = touch_viewer("touch_show_end");
+    // The show tools stand for the first seconds of a show and are not the end screen.
+    v.change_settings(|s| s.show_tools = ToolsBar::Never);
     v.set_view(View::Show);
     let mut h = drawn(v, TABLET_SCREEN);
     let ctx = h.ctx.clone();
