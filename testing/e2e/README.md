@@ -109,7 +109,8 @@ languages.
 
 `desktop/ax-driver.swift` acts on one app by pid through the accessibility API only: AXPress,
 AXValue, AXFocused, AXSize and AXPosition, keys posted to the app's process, and the window
-captured by its window number (`screencapture -l`), never the screen. It moves the pointer only to scroll: AppKit gives a scroll
+captured by its window number (`screencapture -l`), never the screen. `E2E_SCREENCAPTURE` names a capture
+tool with the same arguments in place of `/usr/sbin/screencapture`. It moves the pointer only to scroll: AppKit gives a scroll
 only to the window under the session's pointer, so `scroll` warps the pointer to the point,
 posts the scroll events and warps it back. `desktop/launch.swift` starts the binary wrapped in a scratch app bundle
 (`dev.typeoffice.typeslides.viewer.e2e`) with `HOME` pointed at a scratch folder, so every scenario's app

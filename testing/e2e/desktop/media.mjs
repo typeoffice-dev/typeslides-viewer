@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
+import { SCREENCAPTURE } from "./capture.mjs";
 import { escapeTo, waitShown } from "./commands.mjs";
 import { DECK_NAME, KEY_CODES, check, chords, label, settle, start, using } from "./helpers.mjs";
 import { SCREEN, showOnMainDisplay, waitWindows } from "./presenter.mjs";
@@ -71,7 +72,7 @@ async function endWithSound(ctx, app, what, file) {
   try {
     await app.until(what, async () => players().length === 0, 10000);
   } catch (e) {
-    execFileSync("/usr/sbin/screencapture", ["-x", file]);
+    execFileSync(SCREENCAPTURE, ["-x", file]);
     const front = await app.driver.ask({ op: "front" });
     throw new StepError(`${e.message}; ${front.name} is in front, the player holds ${players().map((p) => p.file).join(", ")}`);
   }
@@ -447,7 +448,7 @@ export const mediaScenarios = [
         check(players().find((p) => p.file.endsWith(".mp4")).presenting, "the video does not play over the whole screen");
         // The video plays over the whole screen, where the viewer's window has no image of its own:
         // the screen is what the audience sees.
-        execFileSync("/usr/sbin/screencapture", ["-x", join(evidence, "playing.png")]);
+        execFileSync(SCREENCAPTURE, ["-x", join(evidence, "playing.png")]);
         // On the show's own display the player that fills it has the keyboard. Esc ends its full screen:
         // the video stops, the slide is back and the next Esc is the show's, which ends it.
         const front = () => app.driver.ask({ op: "front" });

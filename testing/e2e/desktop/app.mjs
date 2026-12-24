@@ -27,6 +27,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { VIEWER } from "./identity.mjs";
 import { alive, reap, record } from "./registry.mjs";
+import { SCREENCAPTURE } from "./capture.mjs";
 
 /// The code-signing identity the scratch bundle is signed with on every run: a self-signed
 /// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
@@ -502,7 +503,7 @@ export class App {
     if (!number) throw new StepError("capture: the window has no window number");
     for (let tries = 1; ; tries++) {
       try {
-        execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: CAPTURE_TIMEOUT_MS });
+        execFileSync(SCREENCAPTURE, ["-x", "-o", `-l${number}`, file], { timeout: CAPTURE_TIMEOUT_MS });
         break;
       } catch (e) {
         if (tries >= CAPTURE_TRIES) {
@@ -573,13 +574,13 @@ export class App {
   /// The pixels the displays show within `bounds` (x, y, width, height in points), whatever
   /// stands there, written to `file`.
   captureScreen([x, y, w, h], file) {
-    execFileSync("/usr/sbin/screencapture", ["-x", `-R${x},${y},${w},${h}`, file], { timeout: CAPTURE_TIMEOUT_MS });
+    execFileSync(SCREENCAPTURE, ["-x", `-R${x},${y},${w},${h}`, file], { timeout: CAPTURE_TIMEOUT_MS });
     return file;
   }
 
   /// The pixels of the window numbered `number`, written to `file`.
   captureNumber(number, file) {
-    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: CAPTURE_TIMEOUT_MS });
+    execFileSync(SCREENCAPTURE, ["-x", "-o", `-l${number}`, file], { timeout: CAPTURE_TIMEOUT_MS });
     return file;
   }
 

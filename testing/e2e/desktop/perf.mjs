@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { mainNumber } from "./app.mjs";
+import { SCREENCAPTURE } from "./capture.mjs";
 import { menuRow } from "./commands.mjs";
 import { DECK_NAME, KEY_CODES, check, menu, position, settle, start, using, waitPosition } from "./helpers.mjs";
 import { changed } from "./window.mjs";
@@ -113,7 +114,7 @@ async function look(app, file) {
   const number = w.ok ? mainNumber(w.windows) : null;
   if (!number) return null;
   try {
-    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: 10000 });
+    execFileSync(SCREENCAPTURE, ["-x", "-o", `-l${number}`, file], { timeout: 10000 });
   } catch {
     // The window has no image yet: the next turn asks again.
     return null;

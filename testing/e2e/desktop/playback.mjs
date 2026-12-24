@@ -25,6 +25,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { BUILD_CASES, buildDeck, buildFaults, inkOf } from "../lib/builds.mjs";
 import { readPng } from "../lib/png.mjs";
 import { StepError, mainNumber } from "./app.mjs";
+import { RAW_FORMAT, SCREENCAPTURE } from "./capture.mjs";
 import { DECK_NAME, KEY_CODES, attempts, check, settle, start, using } from "./helpers.mjs";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
@@ -113,15 +114,17 @@ const MORPH_ATTEMPTS = 6;
 /// How often the playback's captures are taken again when none fell inside the fade (see `show-playback`).
 const PLAYBACK_ATTEMPTS = 8;
 
-/// The window's pixels, written beside `file` as an uncompressed TIFF (`${file}.tiff`, a third of
-/// the time a PNG takes to write, so more captures fall inside a short change); `toSrgb` makes
+const rawCapture = (file) => `${file}.raw.${RAW_FORMAT}`;
+
+/// The window's pixels, written beside `file` in `RAW_FORMAT` (an uncompressed TIFF takes a third
+/// of the time a PNG takes to write, so more captures fall inside a short change); `toSrgb` makes
 /// `file` of it.
 function grab(number, file) {
   // A window being moved, covered or redrawn has no image for a moment: the capture is tried
   // again, a bounded number of times, before it fails.
   for (let tries = 1; ; tries++) {
     try {
-      execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-t", "tiff", `-l${number}`, `${file}.tiff`], { timeout: 20000 });
+      execFileSync(SCREENCAPTURE, ["-x", "-o", "-t", RAW_FORMAT, `-l${number}`, rawCapture(file)], { timeout: 20000 });
       return;
     } catch (e) {
       if (tries >= 4) throw e;
@@ -153,9 +156,9 @@ async function grabAgain(ctx, app, number, file) {
 
 /// The capture `file` converted to sRGB through the profile it carries.
 export function toSrgb(file) {
-  const raw = `${file}.tiff`;
+  const raw = rawCapture(file);
   if (existsSync(raw)) {
-    // A capture `grab` made: converted to a PNG in sRGB, and the TIFF dropped.
+    // A capture `grab` made: converted to a PNG in sRGB, and the capture dropped.
     execFileSync("/usr/bin/sips", ["-s", "format", "png", "--matchTo", SRGB, raw, "--out", file], { stdio: "ignore" });
     rmSync(raw, { force: true });
     return;
