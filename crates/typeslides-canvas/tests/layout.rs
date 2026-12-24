@@ -27,13 +27,13 @@ mod layout_size;
 mod layout_told;
 
 use common::app_fonts;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
-use typecore_canvas::Answers;
+use typecore_canvas::{Answers, CellsHeld};
 use typecore_canvas::{DragWords, Dragging, EditState, Flip, Intent, Joining, LayoutPreview};
 use typecore_canvas::{Leaving, Mode, NewSize};
 use typecore_canvas::{Overlay, PageLayout, PageTransform, Place, RoomPressed, TipWords};
-use typecore_draw::NodeKey;
+use typecore_draw::{NodeKey, Rect as PageRect};
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 use typeslides_canvas::{
@@ -316,19 +316,18 @@ fn a_grid_item_dropped_on_a_cell_takes_it_and_trades_with_an_item_there() {
     // Columns of 5 cm from 1 cm, rows of 3 cm from 7 cm: g1 in (0, 0), g2 in (1, 1).
     let overlay = drag(&mut h, (3.5, 8.5), (13.5, 8.5), Modifiers::NONE);
     let s = h.state();
-    let (area, taken) = overlay.cells.expect("the cell is marked");
-    assert!(!taken);
+    let [area] = overlay.cells[..] else {
+        panic!("one cell is marked: {:?}", overlay.cells);
+    };
+    assert_eq!(overlay.cells_held, None);
     let t = s.transform.unwrap();
-    let want = t.rect_to_screen(typecore_draw::Rect::new(
-        11.0 * CM,
-        7.0 * CM,
-        5.0 * CM,
-        3.0 * CM,
-    ));
-    assert!(
-        (area.min - want.min).length() < 0.5 && (area.max - want.max).length() < 0.5,
-        "{area:?} {want:?}"
-    );
+    let covers = |area: Rect, column: f64, row: f64| {
+        let (x, y) = (1.0 + column * 5.0, 7.0 + row * 3.0);
+        let cell = PageRect::new(x * CM, y * CM, 5.0 * CM, 3.0 * CM);
+        let want = t.rect_to_screen(cell);
+        (area.min - want.min).length() < 0.5 && (area.max - want.max).length() < 0.5
+    };
+    assert!(covers(area, 2.0, 0.0), "{area:?}");
     let grid = plan(s, "grid");
     assert_eq!(
         last(&h),
@@ -344,11 +343,11 @@ fn a_grid_item_dropped_on_a_cell_takes_it_and_trades_with_an_item_there() {
     );
     let overlay = drag(&mut h, (3.5, 8.5), (8.5, 11.5), Modifiers::NONE);
     let s = h.state();
-    assert_eq!(
-        overlay.cells.map(|(_, taken)| taken),
-        Some(true),
-        "g2's cell is taken"
-    );
+    assert!(covers(overlay.cells[0], 1.0, 1.0), "{:?}", overlay.cells);
+    let Some(CellsHeld::Trades(back)) = overlay.cells_held else {
+        panic!("g2 stands there: {:?}", overlay.cells_held);
+    };
+    assert!(covers(back, 0.0, 0.0), "g2 gets the cell of g1: {back:?}");
     assert_eq!(
         last(&h),
         Intent::Place {
