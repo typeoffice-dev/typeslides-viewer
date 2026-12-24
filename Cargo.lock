@@ -5799,6 +5799,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "typecore-alloc-count"
+version = "0.1.0"
+source = "git+https://github.com/typeoffice-dev/typecore?rev=1d49dfefab0696b84e1be95c3a2b82c2f0cf4eba#1d49dfefab0696b84e1be95c3a2b82c2f0cf4eba"
+
+[[package]]
 name = "typecore-app"
 version = "0.1.0-preview.10"
 source = "git+https://github.com/typeoffice-dev/typecore?rev=ceef4cf8388aa9c421b036e69b519c73e638ee57#ceef4cf8388aa9c421b036e69b519c73e638ee57"
@@ -6686,6 +6691,7 @@ dependencies = [
  "log",
  "notify",
  "sha2",
+ "typecore-alloc-count",
  "typecore-apphost",
  "typecore-author",
  "typecore-doc",

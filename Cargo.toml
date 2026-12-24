@@ -72,6 +72,8 @@ eframe = "0.38"
 egui_kittest = "0.38"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 wasm-bindgen-test = "0.3.79"
+# Counts what a test program allocates; pinned with TypeCORE's other crates.
+typecore-alloc-count = { git = "https://github.com/typeoffice-dev/typecore", rev = "5f7be65eca78755c0d879995d51a2c146e8197fa" }
 # JSON, and `cargo metadata` read by the tests that read TypeCORE's sources.
 serde_json = "1.0.154"
 wasm-bindgen = "0.2.129"

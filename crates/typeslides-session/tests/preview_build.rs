@@ -354,7 +354,7 @@ fn k_previews_and_k_rows_leave_nothing_held() {
 }
 
 /// A corrected picture the session puts off is its provisional one in the preview too, with
-/// nothing computed for it; once the session has computed it, the next row shows it.
+/// nothing computed for it; once the session has computed it, the same row shown again has it.
 #[test]
 fn a_preview_computes_no_picture_the_session_puts_off() {
     let mut files = corrected_deck("20%", None);
@@ -372,8 +372,15 @@ fn a_preview_computes_no_picture_the_session_puts_off() {
     let work = p.work();
     assert_eq!((work.pictures_corrected, work.pictures_previewed), (0, 0));
     assert!(p.session().bakes_idle(), "and nothing started");
+    let mark = s.files_mark();
     assert!(common::landed(&mut s), "the session computes it");
-    p.show(&s, row("Mirae")).expect("builds");
+    assert_eq!(s.files_mark(), mark, "with no file changed");
+    assert!(p.is_stale(&s), "the build of it is told all the same");
+    p.show(&s, row("Hanbit")).expect("builds");
+    assert!(!p.is_stale(&s));
     assert_eq!(p.work().pictures_corrected, 0);
-    assert_full(&p, &s, &row("Mirae"), "with the picture computed");
+    assert_full(&p, &s, &row("Hanbit"), "with the picture computed");
+    let shown = p.work();
+    p.show(&s, row("Hanbit")).expect("builds");
+    assert_eq!(p.work(), shown, "and nothing more until the next one");
 }

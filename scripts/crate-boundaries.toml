@@ -6,6 +6,7 @@ public = true
 git_owners = ["typeoffice-dev"]
 
 neutral = [
+    "typecore-alloc-count",
     "typecore-color",
     "typecore-draw",
     "typecore-font",
