@@ -6,7 +6,6 @@ use crate::keys::{VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRI
 use crate::settings::PDF_SECTION;
 use crate::settings::SHOW_SECTION;
 use crate::settings::VIEW_SECTION;
-use crate::settings_show::ShowIntent;
 use crate::settings_view::ViewIntent;
 use egui::Ui;
 use typecore_app::settings::Section;
@@ -14,6 +13,7 @@ use typecore_app::settings_ui::Intent;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::settings_ui::SettingsUiCore;
 use typecore_look::widgets::SettingRow;
+use typeslides_panels::show::ShowPrefs;
 
 impl Viewer {
     /// The rows of the presentation's own settings sections: 「보기」, 「슬라이드 쇼」 and
@@ -32,8 +32,7 @@ impl Viewer {
             ),
             SHOW_SECTION => intents.extend(
                 self.show_rows(ui)
-                    .into_iter()
-                    .map(|intent| slides_intent(SlidesIntent::Show(intent))),
+                    .map(|prefs| slides_intent(SlidesIntent::Show(Box::new(prefs)))),
             ),
             PDF_SECTION => self.pdf_rows(ui, intents),
             _ => {}
@@ -53,7 +52,7 @@ impl Viewer {
                 Ok(SlidesIntent::PdfHidden(hidden)) => {
                     self.change_settings(|s| s.pdf_hidden = hidden);
                 }
-                Ok(SlidesIntent::Show(intent)) => self.apply_show_intent(intent),
+                Ok(SlidesIntent::Show(prefs)) => self.keep_show_prefs(*prefs),
                 Ok(SlidesIntent::View(intent)) => self.apply_view_intent(intent),
                 Err(_) => {}
             },
@@ -101,8 +100,8 @@ fn slides_intent(intent: SlidesIntent) -> Intent {
 pub(crate) enum SlidesIntent {
     /// Changed 「숨긴 슬라이드 포함」 of the PDF export.
     PdfHidden(bool),
-    /// Changed a value of the 「슬라이드 쇼」 section.
-    Show(ShowIntent),
+    /// Changed a value of the 「슬라이드 쇼」 section: the show's settings as they are now.
+    Show(Box<ShowPrefs>),
     /// Changed a value of the 「보기」 section.
     View(ViewIntent),
 }

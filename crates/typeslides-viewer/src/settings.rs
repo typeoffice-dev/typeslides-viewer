@@ -248,17 +248,8 @@ impl Document for Settings {
             .last_zoom
             .filter(|z| z.is_finite())
             .map(|z| z.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]));
-        for bar in [
-            &mut self.show_bars.controls,
-            &mut self.show_bars.ink,
-            &mut self.draw_bars.ink,
-            &mut self.draw_bars.view,
-        ] {
-            bar.along = match bar.along.is_finite() {
-                true => bar.along.clamp(0.0, 1.0),
-                false => 0.0,
-            };
-        }
+        self.show_bars.bound();
+        self.draw_bars.bound();
         self.recent_count = RECENT_COUNTS
             .into_iter()
             .find(|count| *count >= self.recent_count)

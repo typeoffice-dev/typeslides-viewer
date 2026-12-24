@@ -148,6 +148,17 @@ pub struct BarPlace {
     pub open: bool,
 }
 
+impl BarPlace {
+    /// Holds the place read from a document on its edge; one that is no number is the edge's
+    /// start.
+    pub fn bound(&mut self) {
+        self.along = match self.along.is_finite() {
+            true => self.along.clamp(0.0, 1.0),
+            false => 0.0,
+        };
+    }
+}
+
 /// How large the show's two toolbars draw (설정 › 슬라이드 쇼 「도구 막대 크기」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -220,6 +231,14 @@ impl Default for ShowBars {
     }
 }
 
+impl ShowBars {
+    /// Holds both places read from a document on their edges.
+    pub fn bound(&mut self) {
+        self.controls.bound();
+        self.ink.bound();
+    }
+}
+
 /// The normal view's two toolbars (viewer.md 「기본 보기에서 그리기」): the ink tools bar and the
 /// view tools bar, each closed until 「그리기」 or its command opens it. They share
 /// [`ShowBars::size`] with the show's.
@@ -245,6 +264,14 @@ impl Default for DrawBars {
             ink: bar(Edge::Left, 0.5),
             view: bar(Edge::Bottom, 0.0),
         }
+    }
+}
+
+impl DrawBars {
+    /// Holds both places read from a document on their edges.
+    pub fn bound(&mut self) {
+        self.ink.bound();
+        self.view.bound();
     }
 }
 
