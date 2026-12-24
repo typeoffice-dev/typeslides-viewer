@@ -20,7 +20,7 @@ use harness::{
     slide_size, smallest,
 };
 use typecore_canvas::Answers;
-use typecore_canvas::{Editing, Guide, Intent, Mode, Overlay};
+use typecore_canvas::{EditState, Editing, Guide, Intent, Mode, Overlay};
 use typecore_canvas::{PageTransform, Zoom};
 use typecore_draw::Rect;
 use typeslides_canvas::{Canvas, SlideCache, SlideDrawer};
@@ -290,6 +290,31 @@ fn keys_select_by_tab_and_command_a_and_enter_and_leave_words() {
         cell: None
     }))));
     assert_eq!(intents.last(), Some(&Intent::Text(None)));
+}
+
+/// A draw armed, a place asked for and crop mode start by a press outside the canvas, which
+/// leaves the keyboard elsewhere: the canvas takes it, so Escape ends each.
+#[test]
+fn a_mode_started_outside_the_canvas_hears_escape() {
+    let modes: [(fn(&mut EditState), fn(&EditState) -> bool); 3] = [
+        (EditState::start_draw, |e| e.armed),
+        (EditState::start_pick, EditState::picks),
+        (EditState::start_crop, EditState::crops),
+    ];
+    for (n, (start, on)) in modes.into_iter().enumerate() {
+        let mut h = harness(Mode::Edit);
+        h.run();
+        let (key, _) = smallest(h.state());
+        let edit = &mut h.state_mut().canvas.edit;
+        edit.selected = vec![key];
+        start(edit);
+        assert!(h.ctx.memory(|m| m.focused().is_none()));
+        h.run();
+        assert!(on(&h.state().canvas.edit), "mode {n}");
+        h.key_press(Key::Escape);
+        h.run();
+        assert!(!on(&h.state().canvas.edit), "mode {n} stands after Escape");
+    }
 }
 
 #[test]

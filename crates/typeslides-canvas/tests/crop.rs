@@ -343,7 +343,7 @@ fn a_crop_that_waits_is_asked_for_after_another_picture_is_cropped() {
 #[test]
 fn a_command_crops_from_what_is_drawn_and_waits_its_turn() {
     let (slide, [photo, _]) = drawn(FRAME, CROP);
-    let slide: &dyn Answers = &*slide;
+    let built = slide.element(&photo).unwrap();
     let mut s = cropping(&photo);
     // Takes a tenth of the frame drawn off its right side, the crop as it is.
     let narrowed = |e: &ElementGeometry| {
@@ -360,10 +360,11 @@ fn a_command_crops_from_what_is_drawn_and_waits_its_turn() {
         Some(Intent::Crop { frame, .. }) => frame.width,
         other => panic!("{other:?}"),
     };
-    assert!(s.crop_to(slide, narrowed));
+    assert!(s.crop_to(built, narrowed));
+    assert_eq!(s.crop_of(built).map(|c| c.frame.width.round()), Some(346.0));
     assert!(near(width(s.next_crop()), 345.6));
     // The next one goes from the first, not built yet, and is asked for once that is answered.
-    assert!(s.crop_to(slide, narrowed));
+    assert!(s.crop_to(built, narrowed));
     assert_eq!(s.next_crop(), None);
     s.settle_crop(&photo, Settled::Built);
     assert!(near(width(s.next_crop()), 311.04));
@@ -375,9 +376,9 @@ fn a_command_crops_from_what_is_drawn_and_waits_its_turn() {
             src: e.crop?.src,
         })
     };
-    assert!(!s.crop_to(slide, same));
+    assert!(!s.crop_to(built, same));
     s.stop_crop();
-    assert!(!s.crop_to(slide, narrowed));
+    assert!(!s.crop_to(built, narrowed));
     assert!(s.next_crop().is_none() && s.cropping.is_empty());
 }
 
