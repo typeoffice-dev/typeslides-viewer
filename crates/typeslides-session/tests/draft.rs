@@ -80,6 +80,21 @@ fn a_dropped_draft_leaves_the_files_and_the_history_as_they_were() {
 }
 
 #[test]
+fn a_draft_answers_what_its_files_held_before_its_first_step() {
+    let mut s = session();
+    let original = text(&s);
+    assert!(s.before_draft(FILE).is_none(), "no draft is open");
+    for (from, to) in [("매출 증가", "매출 감소"), ("매출 감소", "매출 유지")] {
+        let change = replace(&s, from, to);
+        s.draft(&[change]).unwrap();
+        assert_eq!(s.before_draft(FILE), Some(original.as_bytes()));
+        assert!(s.before_draft("deck.tsx").is_none(), "a file left alone");
+    }
+    assert!(s.keep_draft().unwrap());
+    assert!(s.before_draft(FILE).is_none());
+}
+
+#[test]
 fn a_draft_back_to_its_start_keeps_no_step() {
     let mut s = session();
     let there = replace(&s, "매출 증가", "매출 감소");
