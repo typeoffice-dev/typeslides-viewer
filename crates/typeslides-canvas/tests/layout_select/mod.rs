@@ -27,6 +27,8 @@ fn labels() -> LayoutLabels {
         gap: "gap".into(),
         by_cell: "by cell".into(),
         in_order: "in order".into(),
+        shrunk: "smaller".into(),
+        overflow: "past".into(),
         symbol: "cm".into(),
         per_px: 1.0 / CM,
     }

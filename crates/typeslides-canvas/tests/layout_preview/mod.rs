@@ -133,3 +133,36 @@ fn nothing_is_shown_ahead_while_an_element_is_dragged() {
     assert!(overlay.preview.is_none());
     assert_eq!(overlay.outlines.len(), 1, "the element dragged is framed");
 }
+
+/// A layout the command keeps is framed as it would be, in place of its frame and of the marks
+/// of what it has no room for.
+#[test]
+fn a_layout_to_be_changed_is_framed_as_it_would_be() {
+    let mut h = named(5);
+    click(&mut h, (2.0, 2.0));
+    let long = layout_key(h.state(), "long");
+    let marked = h.state().overlay.layouts.clone();
+    assert!(marked.iter().any(|m| m.key == long && !m.room.is_empty()));
+    let wider = PageRect::new(CM, CM, 16.0 * CM, 3.0 * CM);
+    show(
+        &mut h,
+        Some(LayoutPreview {
+            layout: PreviewedLayout::Kept {
+                key: long.clone(),
+                frame: wider,
+                tag: "Row".into(),
+            },
+            moved: Vec::new(),
+            words: Vec::new(),
+        }),
+    );
+    let overlay = h.state().overlay.clone();
+    let marks = overlay.preview.expect("the preview is drawn");
+    let (at, tag) = marks.made.expect("the layout's frame");
+    let t = h.state().transform.unwrap();
+    assert_eq!((at, tag.text.as_str()), (t.rect_to_screen(wider), "Row"));
+    assert_eq!(marks.words, None);
+    assert!(overlay.layouts.iter().all(|m| m.key != long));
+    show(&mut h, None);
+    assert_eq!(h.state().overlay.layouts, marked);
+}

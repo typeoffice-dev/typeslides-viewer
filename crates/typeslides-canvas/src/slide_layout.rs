@@ -11,7 +11,7 @@ use typecore_layout::{Laid, NodeKind};
 use typecore_registry::Source;
 use typecore_registry::box_edit::{BoxForm, drawn_key, node_key};
 use typecore_registry::diagnostic::Site;
-use typecore_registry::layout::{BOX, PartPlan, PlanKey, PlanNode};
+use typecore_registry::layout::{PartPlan, PlanKey, PlanNode};
 use typeslides_doc::{autofit_placed, laid_slide};
 
 use typecore_canvas::place::{KeyedLayout, PageLayout};
@@ -111,19 +111,7 @@ fn selectable(plan: &PartPlan, laid: &Laid<PlanKey>, node: &PlanNode, outside: u
                 .any(|c| laid.nodes.get(c).is_some_and(|n| n.in_flow))
         });
     }
-    plan.boxes
-        .get(&node.key)
-        .is_some_and(|site| own(site, outside))
-}
-
-/// Whether the `Box` written at `site` is the slide's: it is not written in a function
-/// component the slide calls, and it is no part of a component's expansion, whose elements
-/// stand where the component is called.
-fn own(site: &Site, outside: usize) -> bool {
-    site.call_stack.len() <= outside
-        && site
-            .element
-            .as_ref()
-            .and_then(|e| e.path.0.last())
-            .is_some_and(|step| step.component == BOX)
+    // A `Box` in a function component the slide calls is not the slide's.
+    plan.written_box(&node.key)
+        .is_some_and(|site| site.call_stack.len() <= outside)
 }

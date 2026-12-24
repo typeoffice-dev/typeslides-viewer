@@ -15,6 +15,8 @@ use crate::common;
 mod layout_order;
 #[path = "layout_preview/mod.rs"]
 mod layout_preview;
+#[path = "layout_room/mod.rs"]
+mod layout_room;
 #[path = "layout_select/mod.rs"]
 mod layout_select;
 #[path = "layout_told/mod.rs"]
@@ -25,7 +27,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
 use typecore_canvas::{DropWords, Dropping, EditState, Flip, Intent, LayoutPreview, Mode, Overlay};
-use typecore_canvas::{PageLayout, PageTransform, Place};
+use typecore_canvas::{PageLayout, PageTransform, Place, RoomPressed};
 use typecore_draw::NodeKey;
 use typecore_session::Session;
 use typecore_session::SourcePatch;
@@ -59,6 +61,8 @@ struct State {
     words: Words,
     /// What the canvas shows a command would do.
     preview: Option<LayoutPreview>,
+    /// The marks of layouts short of room pressed.
+    rooms: Vec<RoomPressed>,
 }
 
 /// The words of a drop's tip: the place it takes, or that it stays; and what each asked.
@@ -113,6 +117,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         overlay: Overlay::default(),
         words: Words::default(),
         preview: None,
+        rooms: Vec::new(),
     };
     let mut h = Harness::builder()
         .with_size(vec2(1280.0, 720.0))
@@ -134,6 +139,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
                 assert!(out.error.is_none(), "{:?}", out.error);
                 s.intents.extend(out.intents);
                 s.stepped += usize::from(out.stepped);
+                s.rooms.extend(out.room);
                 s.transform = out.transform;
                 s.overlay = out.overlay;
             },

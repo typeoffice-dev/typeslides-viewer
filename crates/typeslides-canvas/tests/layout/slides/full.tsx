@@ -12,7 +12,7 @@ export default function Full() {
         <Shape key="r3" geometry="rect" fill={{ scheme: "accent3" }} width="5cm" height="3cm" maxWidth="1cm" />
         <Shape key="r4" geometry="rect" fill={{ scheme: "accent4" }} position="absolute" inset="0 auto auto 0" width="2cm" height="1cm" maxWidth="1cm" />
       </Box>
-      <Box position="absolute" inset="1cm auto auto 15cm" flexDirection="column" width="4cm" height="6cm">
+      <Box position="absolute" inset="1cm auto auto 15cm" flexDirection="column" width="5cm" height="6cm">
         <Shape key="c1" geometry="rect" fill={{ scheme: "accent1" }} width="5cm" height="4cm" />
         <Shape key="c2" geometry="rect" fill={{ scheme: "accent2" }} width="5cm" height="4cm" />
       </Box>

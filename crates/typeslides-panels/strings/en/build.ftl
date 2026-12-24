@@ -43,6 +43,8 @@ viewer-diagnostic = { $code ->
     [layout-overflow] Content overflows its box.
     [layout-off-slide] An element lies outside the slide.
     [layout-overlap] Elements overlap.
+    [layout-items-overflow] Items overflow their layout.
+    [layout-items-shrunk] Items are smaller than their size for lack of room.
     [font-substituted] A font is missing and another is drawn in its place.
     [density] The slide holds too much content.
     [style-divergent] A format differs from the other slides.
