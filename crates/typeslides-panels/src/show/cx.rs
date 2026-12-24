@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use egui::{Pos2, Rect};
+use serde::{Deserialize, Serialize};
 use typecore_canvas::AheadLimits;
 use typecore_l10n::{Localizer, ScreenText};
 use typecore_look::Look;
@@ -31,8 +32,10 @@ use crate::SlidesShownOf;
 use typecore_panels::shown::Shown;
 
 /// The show's settings (설정 › 슬라이드 쇼, and what the show's bars and menus keep): the app
-/// hands its values and keeps what the show changed.
-#[derive(Clone, Debug, PartialEq)]
+/// hands its values and keeps what the show changed. Written in an app's settings document, a
+/// field it does not hold is the value a show starts with before anyone chose.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ShowPrefs {
     /// 「숨긴 슬라이드 표시」: the show plays the hidden slides.
     pub show_hidden: bool,
@@ -86,6 +89,15 @@ impl Default for ShowPrefs {
             timer_starts: true,
             announce: true,
         }
+    }
+}
+
+impl ShowPrefs {
+    /// Holds the values read from a document to what the show can draw: a toolbar's place along
+    /// its edge.
+    pub fn bound(&mut self) {
+        self.show_bars.bound();
+        self.draw_bars.bound();
     }
 }
 

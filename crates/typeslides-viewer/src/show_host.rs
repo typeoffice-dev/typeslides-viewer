@@ -396,8 +396,8 @@ impl Viewer {
         }
     }
 
-    /// Keeps what the show changed of its settings in the viewer's.
-    fn keep_show_prefs(&mut self, prefs: ShowPrefs) {
+    /// Keeps what the show or its rows in the settings changed of its settings in the viewer's.
+    pub(crate) fn keep_show_prefs(&mut self, prefs: ShowPrefs) {
         if prefs == self.show_prefs() {
             return;
         }

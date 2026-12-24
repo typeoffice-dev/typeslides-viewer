@@ -60,6 +60,7 @@ mod presenter;
 mod replay;
 mod rows;
 mod screens;
+mod settings;
 mod state;
 mod view;
 
@@ -82,5 +83,6 @@ pub use presenter::{
 pub use replay::{Replay, replayed_deck, slide_has_ink};
 pub use rows::{Gesture, ShowRow, ShowRows, ShowSlot};
 pub use screens::{SystemDisplays, audience_viewport, place_window};
+pub use settings::ShowSettings;
 pub use state::{AHEAD, ShowState, View, clock};
 pub use view::ShowStart;
