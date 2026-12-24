@@ -80,6 +80,15 @@ fn rows(p: &Palette, behind: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
             ],
         ),
         ("숨긴 슬라이드 표시", vec![p.hidden_plate]),
+        (
+            "갤러리 칸",
+            vec![
+                p.gallery_tile,
+                p.gallery_tile_border,
+                p.gallery_picture_border,
+            ],
+        ),
+        ("갤러리 머리글", vec![p.gallery_band, p.gallery_band_line]),
         ("스크롤 막대", vec![p.scroll_thumb]),
         ("창 스크롤 막대", vec![p.pane_scroll_thumb]),
         (
