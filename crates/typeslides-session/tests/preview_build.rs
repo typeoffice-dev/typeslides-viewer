@@ -503,6 +503,56 @@ fn a_version_builds_beside_the_session_as_it_does_alone() {
     }
 }
 
+/// A copy is edited, undone and told of outside changes as a deck is, each edit building the
+/// slide it is of alone; the deck beside it changes in nothing.
+#[test]
+fn a_copy_is_edited_apart_from_its_deck() {
+    let mut files = deck(20, &[]);
+    let s = Session::from_files(files.clone(), ENTRY, None);
+    let (work, mark) = (s.work(), s.files_mark());
+    let path = "slides/s4.tsx";
+    let was = String::from_utf8(files[path].clone()).unwrap();
+    let given = was.replace("Slide 4<", "Proposed<");
+    let mut copy = s.copy_apart([(path.to_owned(), Some(given.clone().into_bytes()))].into());
+    assert!(copy.build_waits() && !copy.is_viewing());
+    block_on(copy.build_put_off());
+    let built_as = |copy: &Session, files: &BTreeMap<String, Vec<u8>>| {
+        let expected = build_variant(files, ENTRY, None, &plain()).expect("the copy builds");
+        assert!(copy.built() == Some(&expected));
+        assert_eq!(&copy.files().to_files().unwrap(), files);
+    };
+    files.insert(path.into(), given.clone().into_bytes());
+    built_as(&copy, &files);
+
+    let before = copy.work();
+    let at = given.find("Proposed").unwrap();
+    copy.edit(&[SourcePatch {
+        file: path.into(),
+        range: at..at + "Proposed".len(),
+        text: "Edited".into(),
+    }])
+    .unwrap();
+    assert_eq!(slide_work(&before, &copy.work()), (1, 1, 1));
+    let edited = given.replace("Proposed", "Edited").into_bytes();
+    files.insert(path.into(), edited.clone());
+    built_as(&copy, &files);
+    assert!(copy.undo().unwrap());
+    files.insert(path.into(), given.into_bytes());
+    built_as(&copy, &files);
+    assert!(!copy.undo().unwrap(), "what it was made with is no step");
+    assert!(
+        copy.take_outside([(path.to_owned(), Some(edited.clone()))].into())
+            .unwrap()
+    );
+    files.insert(path.into(), edited);
+    built_as(&copy, &files);
+    assert_eq!(
+        (s.work(), s.files_mark()),
+        (work, mark),
+        "nothing of the deck"
+    );
+}
+
 /// A picture the version has otherwise is the version's own however little of the deck's files
 /// is held: at its path the folder holds the deck's.
 #[test]
