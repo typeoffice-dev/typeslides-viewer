@@ -1,8 +1,8 @@
 //! An agent's changes are built before they are written (`Session::agent_changes`): a change
 //! the judge refuses leaves the files held, the deck folder and the history as they were and
 //! the build the full path's; a kept one is one step of the history labelled with the agent,
-//! with a part per element, written to the folder and taken back by one undo. The work of one
-//! agent change does not grow with the deck.
+//! with a part per element, written to the folder and taken back by one undo. A value the
+//! person drags stays theirs beside it. The work of one agent change does not grow with the deck.
 
 use crate::common;
 
@@ -201,6 +201,36 @@ fn a_write_outside_the_deck_or_a_part_naming_no_change_is_refused() {
 }
 
 #[test]
+fn a_session_tells_what_stands_in_its_folder_whether_it_holds_it_or_not() {
+    let root = deck_copy("stands-in-folder");
+    let s = Session::open(&root, None).unwrap();
+    std::fs::write(root.join("unseen.ts"), "kept").unwrap();
+    for there in [ENTRY, "slides/one.tsx", "slides", "unseen.ts"] {
+        assert!(s.stands_in_folder(there).unwrap(), "{there}");
+    }
+    assert!(!s.stands_in_folder("slides/none.tsx").unwrap());
+    // What stands outside the deck is not told.
+    let refused = |path: &str| matches!(s.stands_in_folder(path), Err(SessionError::BadPath(_)));
+    for outside in ["../none.ts", "slides/../../none.ts", "/etc/hosts"] {
+        assert!(refused(outside), "{outside}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("nowhere", root.join("link.ts")).unwrap();
+        assert!(
+            s.stands_in_folder("link.ts").unwrap(),
+            "a link that leads nowhere"
+        );
+        std::os::unix::fs::symlink(std::env::temp_dir(), root.join("out")).unwrap();
+        assert!(refused("out/none.ts"), "a link that leads outside");
+    }
+    assert!(
+        !session().stands_in_folder(ENTRY).unwrap(),
+        "a deck without a folder"
+    );
+}
+
+#[test]
 fn a_session_that_only_views_refuses_an_agent_change() {
     let root = deck_copy("agent-changes-viewing");
     let mut s = Session::view(&root, None).unwrap();
@@ -253,4 +283,50 @@ fn one_agent_change_builds_one_slide_in_a_deck_of_20_and_of_200() {
             "refused: built forward and back, {n} slides"
         );
     }
+}
+
+#[test]
+fn a_value_dragged_in_another_file_stays_a_draft_beside_an_agents_edit() {
+    let mut s = Session::from_files(deck_of(3), ENTRY, None);
+    let before = files_of(&s);
+    let drag = patch(&s, "slides/s0.tsx", "Note 0", "Dragged");
+    s.draft(&[drag]).unwrap();
+    let kept = vec![retitle(&s, 1, "Agent's")];
+    assert!(
+        s.agent_changes("Claude", kept, Vec::new(), |_| None::<()>)
+            .unwrap()
+            .is_none()
+    );
+    assert!(s.has_draft() && s.drafts_file("slides/s0.tsx"));
+    assert_eq!(s.history().depth(), (1, 0), "the agent's step alone");
+    // Let go of without being made, the value goes and the agent's edit stays.
+    assert!(s.drop_draft().unwrap());
+    compare(&s).unwrap();
+    assert!(text(&s, "slides/s0.tsx").contains("Note 0"));
+    assert!(text(&s, "slides/s1.tsx").contains("Agent's"));
+    s.undo().unwrap();
+    assert_eq!(files_of(&s), before);
+}
+
+#[test]
+fn a_value_dragged_in_the_file_an_agent_writes_is_a_step_before_it() {
+    let mut s = Session::from_files(deck_of(3), ENTRY, None);
+    let before = files_of(&s);
+    let drag = patch(&s, "slides/s0.tsx", "Note 0", "A longer note, dragged");
+    s.draft(&[drag]).unwrap();
+    let kept = vec![retitle(&s, 0, "Agent's")];
+    assert!(
+        s.agent_changes("Claude", kept, Vec::new(), |_| None::<()>)
+            .unwrap()
+            .is_none()
+    );
+    assert!(!s.has_draft());
+    assert_eq!(s.history().depth(), (2, 0));
+    compare(&s).unwrap();
+    s.undo().unwrap();
+    assert!(text(&s, "slides/s0.tsx").contains("A longer note, dragged"));
+    assert!(text(&s, "slides/s0.tsx").contains("<Title>Slide 0</Title>"));
+    s.undo().unwrap();
+    assert_eq!(files_of(&s), before);
+    compare(&s).unwrap();
 }
