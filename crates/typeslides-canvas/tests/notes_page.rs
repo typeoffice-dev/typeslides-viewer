@@ -130,6 +130,32 @@ fn a_new_notes_master_draws_every_page_again() {
 }
 
 #[test]
+fn another_size_of_the_notes_pages_draws_every_page_again() {
+    let mut s = session();
+    let mut cache = NotesPageCache::default();
+    draw(&mut cache, &s, 0);
+    draw(&mut cache, &s, 1);
+    assert_eq!(cache.work().drawn, 2);
+    insert(
+        &mut s,
+        &mut cache,
+        "deck.tsx",
+        r#"height: "19.05cm" }}"#,
+        r#" notesSize={{ width: "25.4cm", height: "19.05cm" }}"#,
+    );
+    let turned = cache
+        .drawn(&deck(&s), 0, &RenderOptions::default())
+        .unwrap();
+    assert_eq!(turned.rendered.list.bounds().width, 960.0);
+    draw(&mut cache, &s, 1);
+    assert_eq!(
+        cache.work().drawn,
+        4,
+        "both pages are drawn at the size the presentation states"
+    );
+}
+
+#[test]
 fn a_page_answers_edit_mode_over_its_body_alone() {
     let s = session();
     let deck = deck(&s);

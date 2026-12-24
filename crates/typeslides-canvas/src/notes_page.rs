@@ -7,9 +7,9 @@
 //!
 //! One edit: a slide a build changed loses its page alone (the cache keeps pages by their
 //! slide's key, `PageCache::invalidate`); a notes master other than the one the pages were
-//! drawn under drops every page ([`NotesPageCache::follow`]), which costs one comparison of the
-//! master, whatever the deck's length. A letter typed into the page's body draws the body alone
-//! with the letter until its build lands.
+//! drawn under, or another size of the notes pages, drops every page ([`NotesPageCache::follow`]),
+//! which costs one comparison of the master, whatever the deck's length. A letter typed into the
+//! page's body draws the body alone with the letter until its build lands.
 
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
@@ -122,21 +122,27 @@ impl PageDrawer for NotesPageDrawer<'_> {
     }
 }
 
-/// The notes pages the notes page view keeps between frames, in the canvas's picture cache, and
-/// the notes master they were drawn under. It reads as the picture cache through `Deref`.
+/// The notes pages the notes page view keeps between frames, in the canvas's picture cache, with
+/// the notes master and the page size they were drawn under. It reads as the picture cache
+/// through `Deref`.
 #[derive(Default)]
 pub struct NotesPageCache {
     pages: PageCache<DrawnSlide>,
     master: Option<NotesMaster>,
+    /// The width and height the presentation gives its notes pages, px; none before the first
+    /// page is drawn.
+    size: Option<(f64, f64)>,
 }
 
 impl NotesPageCache {
-    /// Drops every page when `deck`'s notes master is not the one the pages were drawn under;
-    /// the view calls it before it draws.
+    /// Drops every page when `deck`'s notes master or the size it gives its notes pages is not
+    /// the one the pages were drawn under; the view calls it before it draws.
     pub fn follow(&mut self, deck: &Deck) {
-        if self.master != deck.notes_master {
+        let size = Some(notes_size(deck));
+        if self.size != size || self.master != deck.notes_master {
             self.pages.invalidate(&PartChanges::everything());
             self.master.clone_from(&deck.notes_master);
+            self.size = size;
         }
     }
 

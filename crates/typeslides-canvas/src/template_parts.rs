@@ -65,16 +65,14 @@ impl<'d> Template<'d> {
     /// The identities of the contents of the files the master, its theme and the layout name,
     /// in the order they name them: none for a name the deck holds no file at.
     fn files(self) -> Vec<Option<AssetId>> {
-        self.master
-            .rels
-            .iter()
-            .chain(&self.master.theme_rels)
-            .chain(self.layout.iter().flat_map(|l| &l.rels))
-            .filter_map(|r| match &r.target {
-                RelTarget::Asset(path) => Some(self.deck.assets.id(path)),
-                _ => None,
-            })
-            .collect()
+        contents(
+            self.deck,
+            self.master
+                .rels
+                .iter()
+                .chain(&self.master.theme_rels)
+                .chain(self.layout.iter().flat_map(|l| &l.rels)),
+        )
     }
 
     /// Whether a drawing of `self` is a drawing of `other`: the same parts, the same slide
@@ -82,6 +80,19 @@ impl<'d> Template<'d> {
     pub(crate) fn same_as(self, other: Template<'_>) -> bool {
         self.parts() == other.parts()
     }
+}
+
+/// The identities of the contents of the files of `deck` that `rels` name, in their order: none
+/// for a name the deck holds no file at.
+pub(crate) fn contents<'d>(
+    deck: &Deck,
+    rels: impl Iterator<Item = &'d Relationship>,
+) -> Vec<Option<AssetId>> {
+    rels.filter_map(|r| match &r.target {
+        RelTarget::Asset(path) => Some(deck.assets.id(path)),
+        _ => None,
+    })
+    .collect()
 }
 
 /// The keys of the masters and the layouts of `old` whose pages `new` draws otherwise, or no
