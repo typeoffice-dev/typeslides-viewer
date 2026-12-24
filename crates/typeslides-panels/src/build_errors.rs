@@ -21,6 +21,18 @@ use crate::keys::{
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SlidePlaces;
 
+impl SlidePlaces {
+    /// The name of the area `component` belongs to, which an element with no words is called by:
+    /// `None` for a component the registry has no record of (a library or deck component) and
+    /// for one that belongs to no area.
+    #[must_use]
+    pub fn area(component: &str) -> Option<Message> {
+        let area = Registry::shared().meta(component)?.area?;
+        let args = Args::new().text("area", area_name(area));
+        Some(Message::new(VIEWER_ELEMENT_AREA, args))
+    }
+}
+
 impl DiagnosticPlaces for SlidePlaces {
     fn sentence(&self, diagnostic: &Diagnostic) -> Message {
         diagnostic_sentence(diagnostic.code, diagnostic.expected.len())
@@ -30,17 +42,13 @@ impl DiagnosticPlaces for SlidePlaces {
         let number = place.page?;
         let element = place.element.as_ref();
         let words = element.and_then(|e| e.words.clone());
-        let area = element.and_then(|e| area_of(&e.component));
+        let area = element.and_then(|e| SlidePlaces::area(&e.component));
         let number = Args::new().number("number", number as f64);
         Some(match (words, area) {
             (Some(words), _) => Message::new(VIEWER_SLIDES_LOCATION, number.text("name", words)),
-            (None, Some(area)) => Message::new(
-                VIEWER_SLIDES_LOCATION,
-                number.message(
-                    "name",
-                    Message::new(VIEWER_ELEMENT_AREA, Args::new().text("area", area)),
-                ),
-            ),
+            (None, Some(area)) => {
+                Message::new(VIEWER_SLIDES_LOCATION, number.message("name", area))
+            }
             (None, None) => Message::new(VIEWER_SLIDES_LOCATION_SLIDE, number),
         })
     }
@@ -58,13 +66,6 @@ pub fn diagnostic_sentence(code: Code, count: usize) -> Message {
 #[must_use]
 pub fn build_errors(placed: &[PlacedDiagnostic]) -> Vec<BuildError> {
     shared::build_errors(placed, &SlidePlaces)
-}
-
-/// The area a component belongs to, as `viewer-element-area` selects its name: `None` for a
-/// component the registry has no record of (a library or deck component) and for one that
-/// belongs to no area.
-fn area_of(component: &str) -> Option<&'static str> {
-    Some(area_name(Registry::shared().meta(component)?.area?))
 }
 
 /// The name `viewer-element-area` selects `area` by.
