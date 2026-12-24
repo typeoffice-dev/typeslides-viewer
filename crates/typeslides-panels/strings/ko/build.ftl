@@ -1,6 +1,7 @@
 # The deck that did not build: the slide area's list of errors (viewer.md 「빌드와 오류」 빌드하지
-# 못함). Each error is one sentence chosen by its diagnostic code ($code), never the builder's own
-# text, and where it stands: the slide and the element by its words or by its area ($area).
+# 못함). Each error is one sentence chosen by its diagnostic code ($code), which may count what the
+# diagnostic names ($count), never the builder's own text, and where it stands: the slide and the
+# element by its words or by its area ($area).
 
 viewer-diagnostic = { $code ->
     [syntax] 원문에 문법 오류가 있습니다.
@@ -32,8 +33,8 @@ viewer-diagnostic = { $code ->
     [library-invalid] 라이브러리를 읽을 수 없습니다.
     [design-unknown] 없는 디자인을 썼습니다.
     [design-alias] 디자인을 다른 이름으로 썼습니다.
-    [design-content-hidden] 디자인이 내용 일부를 표시하지 않습니다.
-    [design-needs-contract] 디자인에 필요한 내용이 없습니다.
+    [design-content-hidden] 내용 { $count }개가 이 디자인에 표시되지 않습니다.
+    [design-needs-contract] 이 디자인을 쓰려면 컴포넌트를 갱신해야 합니다.
     [frame-in-box] 배치 상자 안의 요소에 위치를 지정했습니다.
     [layout-estimated] 배치를 어림잡아 계산했습니다.
     [layout-overflow] 내용이 상자를 넘칩니다.
