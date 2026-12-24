@@ -1,8 +1,8 @@
 //! Changes the session builds with before anyone makes them (`Session::suppose`): they are built
 //! as an edit is and written nowhere; the first edit made over them, of any kind, writes them too
 //! and one undo takes both back; an undo, a redo and a change from outside are made on the
-//! document as it was made, in one build; a recorder is told of them with the edit; and what the watch reports of the session's own writes
-//! leaves them as they are.
+//! document as it was made, in one build; a recorder is told of them with that first edit; and what
+//! the watch reports of the session's own writes leaves them as they are.
 
 use crate::common;
 use crate::recorder::{Kept, replays, told};
