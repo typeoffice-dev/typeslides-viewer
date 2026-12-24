@@ -17,6 +17,8 @@ mod layout_order;
 mod layout_preview;
 #[path = "layout_select/mod.rs"]
 mod layout_select;
+#[path = "layout_told/mod.rs"]
+mod layout_told;
 
 use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
