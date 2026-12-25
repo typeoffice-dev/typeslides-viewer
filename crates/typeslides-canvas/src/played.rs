@@ -73,6 +73,7 @@ use typecore_canvas::error::CanvasError;
 use typecore_canvas::page::DrawnFor;
 use typecore_canvas::reach::{PixelBox, box_bytes, reach};
 use typecore_canvas::scene::{Prepared, Scene as CanvasScene};
+use typecore_canvas::surface::build_key;
 use typecore_canvas::transform::PageTransform;
 use typecore_registry::part::PartChanges;
 use typeslides_playback::TransitionKind;
@@ -608,15 +609,15 @@ impl PlayedCache {
             self.budget = PLAYED_BUDGET;
             return;
         }
-        self.pending.retain(|p| match &p.scene {
-            Scene::Step(k) => !changes.contains(SLIDE, k),
-            Scene::Transition(a, b) => !changes.contains(SLIDE, a) && !changes.contains(SLIDE, b),
-        });
-        self.rests.retain(|r| !changes.contains(SLIDE, &r.key));
-        self.slots.retain(|s| match &s.scene {
-            Scene::Step(k) => !changes.contains(SLIDE, k),
-            Scene::Transition(a, b) => !changes.contains(SLIDE, a) && !changes.contains(SLIDE, b),
-        });
+        // A slide shown otherwise than the build has it changes with the build's.
+        let kept = |key: &str| !changes.contains(SLIDE, build_key(key));
+        let plays = |scene: &Scene| match scene {
+            Scene::Step(k) => kept(k),
+            Scene::Transition(a, b) => kept(a) && kept(b),
+        };
+        self.pending.retain(|p| plays(&p.scene));
+        self.rests.retain(|r| kept(&r.key));
+        self.slots.retain(|s| plays(&s.scene));
     }
 
     /// The picture at rest of `drawn`, the slide `key`, as the playback reads it.

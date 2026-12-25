@@ -73,7 +73,8 @@ use typeslides_panels::tokens::slides::SLIDE_SHADOW;
 use typeslides_panels::tokens::touch;
 use typeslides_panels::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use typeslides_panels::{
-    LIST_GAP, Panel, SlideListAnswer, SlideListOptions, list_leading, slide_list, status_bar,
+    LIST_GAP, Panel, SlideListAnswer, SlideListOptions, list_leading, shown_source, slide_list,
+    status_bar,
 };
 
 impl Viewer {
@@ -769,7 +770,7 @@ impl Viewer {
         .fit_margin(self.app.placement(self.slides.find_bar, FIT_MARGIN).margin)
         .shadow(SLIDE_SHADOW)
         .touch_pan()
-        .ahead();
+        .ahead_from(shown_source(&deck_now, &built.deck, fonts));
         // 「모두 재생」 draws the slide's animations at their time; its own picture otherwise.
         let (page, played) = self.slides.deck_view.canvas.split();
         let scene = playing

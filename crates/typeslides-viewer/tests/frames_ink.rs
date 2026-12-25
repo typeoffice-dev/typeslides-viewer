@@ -284,13 +284,7 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
     support::settle(&mut h, |s| &s.viewer);
     let whole = red_pixels(&mut h);
     assert!(whole > 500, "the saved ink is drawn: {whole}");
-    // The replay asks a frame after frame, so the frames are stepped, not run to rest.
-    let ctx = h.ctx.clone();
-    assert!(
-        h.state_mut()
-            .viewer
-            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
-    );
+    support::start_replay(&mut h);
     h.step();
     let start = red_pixels(&mut h);
     assert!(
@@ -327,11 +321,7 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
         "{ended} of {whole}"
     );
     // Left alone, the replay runs its course and the slide's own ink takes its place.
-    assert!(
-        h.state_mut()
-            .viewer
-            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
-    );
+    support::start_replay(&mut h);
     for _ in 0..16 {
         h.step();
     }
@@ -347,7 +337,6 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
 fn the_normal_view_replays_the_saved_ink_too() {
     let (v, _) = opened("ink-replay-normal");
     let mut h = framed(v, Language::Korean, WINDOW);
-    let ctx = h.ctx.clone();
     assert!(
         !h.state()
             .viewer
@@ -368,11 +357,7 @@ fn the_normal_view_replays_the_saved_ink_too() {
     let slide = slide_rect(&h);
     let whole = red_in(&mut h, slide);
     assert!(whole > 100, "{whole}");
-    assert!(
-        h.state_mut()
-            .viewer
-            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
-    );
+    support::start_replay(&mut h);
     h.step();
     let start = red_in(&mut h, slide);
     assert!(start < whole / 10, "{start} of {whole}");
@@ -1346,12 +1331,7 @@ fn replay_snapshot() {
     until(&mut h, |v| parts(v) == 1);
     show(&mut h);
     support::settle(&mut h, |s| &s.viewer);
-    let ctx = h.ctx.clone();
-    assert!(
-        h.state_mut()
-            .viewer
-            .run(&ctx, Command::Product(ViewerCommand::InkReplay))
-    );
+    support::start_replay(&mut h);
     for _ in 0..4 {
         h.step();
     }

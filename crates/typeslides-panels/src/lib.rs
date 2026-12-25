@@ -49,7 +49,7 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
-pub use ahead::STILL_AFTER;
+pub use ahead::{STILL_AFTER, shown_source};
 pub use animations::{
     EffectTarget, PlacedTag, SlideEffect, animation_tags, effect_codes, effect_edit_names,
     effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,

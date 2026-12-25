@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 use egui::{Context, Event, Vec2};
 use typecore_canvas::ahead::Source;
-use typeslides_canvas::{DrawSource, DrawnSlide};
+use typeslides_canvas::{DeckFonts, DrawSource, DrawnSlide};
+use typeslides_model::deck::Deck;
 
 use crate::SlidesShownOf;
 use crate::view::DeckView;
@@ -26,6 +27,23 @@ use typecore_panels::shown::Shown;
 /// in a frame (the web): longer than the gap between two events of a scroll in progress or
 /// between two keys of a run of typing.
 pub const STILL_AFTER: f64 = 0.25;
+
+/// What a canvas's drawing threads draw the slides of `shown` from
+/// ([`Canvas::ahead_from`](typecore_canvas::Canvas::ahead_from)): `None`, the build they hold
+/// already ([`DeckView::share_build`]), unless `shown` is another deck than the build's `built`, a
+/// slide of it shown otherwise (without the ink replayed over it). Both decks and the faces are
+/// shared, so nothing is copied.
+#[must_use]
+pub fn shown_source(
+    shown: &Arc<Deck>,
+    built: &Arc<Deck>,
+    fonts: &DeckFonts,
+) -> Option<Source<DrawnSlide>> {
+    if Arc::ptr_eq(shown, built) {
+        return None;
+    }
+    Some(Arc::new(DrawSource::new(Arc::clone(shown), fonts.clone())))
+}
 
 impl DeckView {
     /// Hands the pictures this frame asked for to the canvas's drawing threads and takes what
