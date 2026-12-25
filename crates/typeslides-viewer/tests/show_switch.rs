@@ -28,6 +28,7 @@ use support::motion::MotionDeck;
 use support::{common, scratch};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
+use typecore_canvas::PICTURE_BUDGET;
 use typecore_session::Session;
 use typeslides_doc::ENTRY;
 use typeslides_playback::Position;
@@ -174,6 +175,8 @@ struct Windows {
     textures: BTreeMap<TextureId, (String, usize)>,
     /// What the show's screen showed, a run of frames alike once.
     seen: Vec<Seen>,
+    /// The most bytes of pixels the canvas held after a frame in its slides' pictures.
+    peak: usize,
 }
 
 impl Windows {
@@ -197,6 +200,7 @@ impl Windows {
             audience,
             textures: BTreeMap::new(),
             seen: Vec::new(),
+            peak: 0,
         };
         w.settle();
         w
@@ -233,6 +237,10 @@ impl Windows {
             v.logic_at(ui.ctx(), Instant::now());
             v.show(ui);
         });
+        self.peak = self.peak.max(self.v.canvas().cache().pictures().1);
+        let played = self.v.canvas().played();
+        let (layers, budget) = (played.held().2, played.budget());
+        assert!(layers <= budget, "layers of {layers} bytes past {budget}");
         let mut audience = self.audience.borrow_mut().take();
         // What a frame lets go of goes after it is painted.
         let mut gone = Vec::new();
@@ -421,4 +429,34 @@ fn a_press_before_the_next_slide_is_drawn_keeps_the_one_shown_until_it_is() {
         );
     }
     assert!(waited, "a slide not drawn yet is waited for");
+}
+
+#[test]
+fn a_show_holds_no_more_pictures_than_the_budget_whatever_the_displays_size() {
+    for (name, change, last) in [
+        ("cut", "", 4),
+        // A press during a change ends the change.
+        ("fade", r#"transition={{ fade: true, spd: "fast" }}"#, 3),
+    ] {
+        for size in [vec2(1920.0, 1080.0), LARGE] {
+            let mut w = Windows::open(&format!("turn-peak-{name}-{}", size.y), change);
+            w.show_on(size, true);
+            w.peak = 0;
+            for _ in 0..2 {
+                w.press_next();
+                w.settle();
+            }
+            // Presses that do not wait for a slide to be drawn.
+            for _ in 0..2 {
+                w.press_next();
+            }
+            w.settle();
+            assert_eq!(w.seen.last(), Some(&sharp(last)), "{name} at {size:?}");
+            assert!(
+                w.peak <= PICTURE_BUDGET,
+                "{name} at {size:?}: {} bytes",
+                w.peak
+            );
+        }
+    }
 }
