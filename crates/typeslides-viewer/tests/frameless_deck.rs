@@ -3,10 +3,13 @@
 
 use crate::support;
 
+use support::link_deck::{exported, rewrite};
 use support::{deck_in, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::opening::OpeningCore;
+use typecore_app::refusal::RefusalCore;
 use typeslides_viewer::Viewer;
+use typeslides_viewer::frameless::TransitionInfo;
 
 /// A frameless viewer of the canvas's test deck: 「words」 with notes, 「columns」, and 「hidden」.
 fn opened(name: &str) -> Viewer {
@@ -38,6 +41,28 @@ fn the_deck_and_each_slide_state_their_facts() {
     assert!(v.slide_info(2).unwrap().hidden, "the third slide is hidden");
     assert!(!v.slide_info(1).unwrap().has_notes);
     assert_eq!(v.slide_info(3), None, "a slide the deck lacks");
+}
+
+#[test]
+fn a_slide_without_a_transition_states_its_layouts() {
+    let above = r#"</p:cSld><p:transition spd="slow"><p:push dir="u"/></p:transition>"#;
+    let package = rewrite(exported(), |name, data| {
+        if !name.starts_with("ppt/slideLayouts/slideLayout") {
+            return data;
+        }
+        let text = String::from_utf8(data).expect("utf-8");
+        assert!(!text.contains("<p:clrMapOvr>"), "{name}");
+        text.replacen("</p:cSld>", above, 1).into_bytes()
+    });
+    let mut v = viewer_in(&scratch("frameless-layout-transition"));
+    v.set_frameless(true);
+    assert!(v.open_bytes("deck.pptx", package, Some(support::common::app_fonts())));
+    support::opened(&mut v);
+    let push = TransitionInfo {
+        kind: "push".to_owned(),
+        duration: 1000,
+    };
+    assert_eq!(v.slide_info(1).unwrap().transition, Some(push));
 }
 
 #[test]
