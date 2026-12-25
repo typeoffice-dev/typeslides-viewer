@@ -12,6 +12,7 @@ import { compareBlocks } from "./compare.mjs";
 import { compareTexts } from "./layout.mjs";
 import { Mockup } from "./mockup.mjs";
 import { readStrings, text } from "./strings.mjs";
+import { metadata } from "./workspace.mjs";
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
 export const ROOT = resolve(HERE, "../..");
@@ -58,14 +59,7 @@ export default (
 /// quarterly deck, found through the builder checkout this workspace builds against.
 export function builderRoot(named) {
   if (named) return resolve(named);
-  const metadata = JSON.parse(
-    execFileSync(process.env.CARGO ?? "cargo", ["metadata", "--format-version", "1", "--offline"], {
-      cwd: ROOT,
-      encoding: "utf8",
-      maxBuffer: 1 << 28,
-    }),
-  );
-  const model = metadata.packages.find((p) => p.name === "typeslides-model");
+  const model = metadata(ROOT).packages.find((p) => p.name === "typeslides-model");
   return resolve(dirname(model.manifest_path), "../..");
 }
 

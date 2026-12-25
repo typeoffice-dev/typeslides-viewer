@@ -114,7 +114,7 @@ export const openingScenarios = [
       await using(await start(ctx, { home }), async (app) => {
         check((await title(app)) === ctx.t("viewer-window-title"), `the window title is ${await title(app)}`);
         await waitText(app, ctx.t("look-start-title"));
-        await waitText(app, ctx.t("look-recent-none"));
+        await waitText(app, ctx.t("panels-recent-none"));
         await app.waitFor({ role: "AXButton", name: ctx.t("look-start-browse") });
         // The commands a presentation needs are drawn disabled; 「열기」 and 「설정」 are not.
         for (const id of ["from-start", "from-current", "presenter", "normal", "sorter", "reading", "export-pdf"]) {

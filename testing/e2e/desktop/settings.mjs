@@ -138,7 +138,7 @@ export const settingsScenarios = [
         check(!(await app.find({ role: "AXButton", name: "여섯" })), "the start page shows a sixth row with the count at 5");
         // Start with the last presentation.
         await openSettings(ctx, app);
-        await pick(app, ctx.t("app-settings-startup"), ctx.t("viewer-settings-startup-last"));
+        await pick(app, ctx.t("look-startup"), ctx.t("viewer-settings-startup-last"));
         await waitData(app, "settings.json", (v) => v.startup === "last-presentation", "settings.json to hold the last presentation at start");
       });
       await using(await start(ctx, { home }), async (app) => {
@@ -147,12 +147,12 @@ export const settingsScenarios = [
         check(w.title === ctx.t("app-window-title-open", { name: "하나" }), `started with ${w.title}`);
         // Clearing the list.
         await openSettings(ctx, app);
-        await pick(app, ctx.t("app-settings-startup"), ctx.t("app-settings-startup-start-page"));
-        await app.press({ role: "AXButton", name: ctx.t("app-settings-recent-clear") });
+        await pick(app, ctx.t("look-startup"), ctx.t("app-settings-startup-start-page"));
+        await app.press({ role: "AXButton", name: ctx.t("look-recent-clear") });
         await waitData(app, "recent.json", (v) => v.entries.length === 0, "「목록 지우기」 to empty recent.json");
       });
       await using(await start(ctx, { home }), async (app) => {
-        await app.waitFor({ role: "AXStaticText", value: ctx.t("look-recent-none") }, "the empty recent list after clearing it");
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("panels-recent-none") }, "the empty recent list after clearing it");
       });
     },
   },
@@ -339,29 +339,29 @@ export const settingsScenarios = [
             capture: general.file,
           };
           await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-section-about") });
-          const version = await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-about-version").split("{")[0] });
+          const version = await app.waitFor({ role: "AXStaticText", contains: ctx.t("about-version").split("{")[0] });
           check(/\d+\.\d+/.test(version.value), `the about page shows 「${version.value}」`);
-          await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-about-made-by") });
+          await app.waitFor({ role: "AXStaticText", value: ctx.t("about-made-by") });
           await settle();
           let shot = await app.capture(join(ctx.evidence, "desktop-about.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 정보", { reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section`, mask: [SIDE_MENU] });
-          await app.press({ role: "AXButton", name: ctx.t("viewer-about-copy-info") });
-          await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-about-copied-message") });
+          await app.press({ role: "AXButton", name: ctx.t("about-copy-info") });
+          await app.waitFor({ role: "AXStaticText", contains: ctx.t("about-copied-message") });
           const copied = execFileSync("pbpaste", { encoding: "utf8" });
           check(copied.includes(version.value.replace(/^[^0-9]*/, "").split(" ")[0]), `the clipboard holds 「${copied}」`);
           await settle();
           shot = await app.capture(join(ctx.evidence, "desktop-about-copied.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 정보 · 버전 정보를 복사함", { reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section`, mask: [SIDE_MENU] });
           // The licenses page and one license's text.
-          await app.press({ role: "AXButton", name: ctx.t("viewer-about-open-source") });
-          await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-licenses-heading") });
+          await app.press({ role: "AXButton", name: ctx.t("about-open-source") });
+          await app.waitFor({ role: "AXStaticText", value: ctx.t("about-licenses-heading") });
           // The list's rows are drawn as they scroll into view: its first rows are there.
           const rows = await app.all({ role: "AXRow" });
           check(rows.length >= 5, `the licenses list shows ${rows.length} rows`);
           const first = rows[0];
           check(/, /.test(first.title ?? ""), `the first row reads 「${first.title}」, not 「name, license」`);
           // The rows are the groups, then one row of the other libraries.
-          const others = ctx.t("viewer-licenses-others").split("{")[0].trim();
+          const others = ctx.t("about-licenses-others").split("{")[0].trim();
           const last = rows.at(-1)?.title ?? "";
           check(last.startsWith(others), `the last row reads 「${last}」, not 「${others} n개」`);
           await settle();

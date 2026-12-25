@@ -98,6 +98,11 @@ requirement never name the viewer's. `mockupFrames(browser, pages, keep)` and
 `planTasks(plan, pattern)` take that lane's frame filter and task pattern. `node --test
 testing/e2e/desktop/identity.test.mjs` checks the two lanes stay apart.
 
+`readStrings(root, lang)` reads the texts of every crate the workspace at `root` builds with, as
+`cargo metadata` names them, so a text TypeCORE ships is found like the app's own. `node --test
+testing/e2e/lib/strings.test.mjs` checks that every text the scenarios name is shipped in both
+languages.
+
 ## Desktop
 
 `desktop/ax-driver.swift` acts on one app by pid through the accessibility API only: AXPress,

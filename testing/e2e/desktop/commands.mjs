@@ -323,7 +323,7 @@ export const commandScenarios = [
         }
         for (const entry of entries(ctx, "about")) {
           await entry.give(app);
-          await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-about-version", {}).split("{")[0] }, `the version after ${entry.how}`);
+          await app.waitFor({ role: "AXStaticText", contains: ctx.t("about-version", {}).split("{")[0] }, `the version after ${entry.how}`);
           await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           await waitShown(ctx, app, "Normal");
         }

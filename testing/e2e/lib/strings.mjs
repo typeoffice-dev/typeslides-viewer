@@ -5,14 +5,14 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { crateFolders } from "./workspace.mjs";
 
-/// Every `strings/<lang>` folder under `root`'s crates, read into one map:
-/// `id` and `id.attribute` → text.
+/// The `strings/<lang>` folder of every crate the workspace at `root` builds with, those of
+/// TypeCORE and the builder included, read into one map: `id` and `id.attribute` → text.
 export function readStrings(root, lang) {
   const out = new Map();
-  const crates = join(root, "crates");
-  for (const crate of readdirSync(crates)) {
-    const dir = join(crates, crate, "strings", lang);
+  for (const crate of crateFolders(root)) {
+    const dir = join(crate, "strings", lang);
     let files;
     try {
       files = readdirSync(dir).filter((f) => f.endsWith(".ftl"));
