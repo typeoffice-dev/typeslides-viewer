@@ -142,7 +142,10 @@ fn slide_tiles_snapshot() {
                     ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
                     ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
                     ui.add(
-                        SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below),
+                        SlideTile::new(None, size, number(4.0))
+                            .number_place(NumberPlace::Below)
+                            .motion(Some(&s.look))
+                            .advances(Some("01:15".to_owned())),
                     );
                     ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
                     ui.add(SlideTile::new(None, size, number(6.0)).failed(Some(&s.look)));
@@ -163,6 +166,7 @@ fn slide_tiles_snapshot() {
                     ui.add(
                         SlideTile::new(Some(texture), size, number(7.0))
                             .look(look)
+                            .motion(Some(look))
                             .changed(changed.clone()),
                     );
                     ui.add(

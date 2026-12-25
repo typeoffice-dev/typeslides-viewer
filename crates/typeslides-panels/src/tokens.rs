@@ -393,7 +393,7 @@ pub mod presenter {
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러
 /// 슬라이드).
 pub mod slides {
-    use egui::{Color32, Shadow};
+    use egui::{Color32, Shadow, Vec2};
 
     /// The shadow a slide casts on its workspace in the normal view: 0 1 4 at 25 % black
     /// (mockup `.vw-host`).
@@ -417,6 +417,13 @@ pub mod slides {
     pub const HIDDEN_PLATE_OPACITY: f32 = 0.9;
     /// A slide number's text size under a preview (viewer.md 「치수」 여러 슬라이드 · 번호).
     pub const NUMBER_TEXT: f32 = 13.0;
+    /// Where the middle of the star of a slide with a transition or effects stands from its slide
+    /// list preview's left top corner, under the number (viewer.md 「치수」 창 · 슬라이드 목록
+    /// 움직임 표시).
+    pub const MOTION_MARK: Vec2 = Vec2::new(-19.5, 31.0);
+    /// The space between that star and the time beside it in the sorter (viewer.md 「치수」 여러
+    /// 슬라이드 · 움직임 표시).
+    pub const MOTION_GAP: f32 = 9.0;
     /// The space between a preview and its number below it (viewer.md 「치수」 여러 슬라이드 ·
     /// 번호: 미리 보기 아래 12).
     pub const NUMBER_GAP: f32 = 12.0;

@@ -35,11 +35,12 @@ use typecore_panels::PanelEnv;
 use typecore_panels::unshown::{unshown_mark, unshown_words};
 use typecore_render::RenderError;
 use typeslides_model::deck::Deck;
+use typeslides_playback::has_motion;
 
 use crate::SlidesShownOf;
 use crate::keys::{
     VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,
-    VIEWER_SLIDES_STATE_HITS, VIEWER_SLIDES_STATE_PENDING,
+    VIEWER_SLIDES_STATE_HITS, VIEWER_SLIDES_STATE_MOTION, VIEWER_SLIDES_STATE_PENDING,
 };
 use crate::sections::SlideRun;
 use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
@@ -487,11 +488,15 @@ pub fn slide_list<R: Copy>(
         } = tile_parts(ahead, |groups| env.waits.waits_for_user(groups));
         let unshown = picture.map_or_else(Vec::new, |t| canvas.cache().unshown_by(t).to_vec());
         let hidden = !shown_in_show(deck, index);
+        let motion = has_motion(&deck.slides[index].slide);
         let hits = find.hits_on(&FindPage::Slide(index));
         let just_changed = changed.holds(&deck.slides[index].key);
         let mut states = Vec::new();
         if hidden {
             states.push(l10n.text(VIEWER_SLIDES_STATE_HIDDEN));
+        }
+        if motion {
+            states.push(l10n.text(VIEWER_SLIDES_STATE_MOTION));
         }
         if pending {
             states.push(l10n.text(VIEWER_SLIDES_STATE_PENDING));
@@ -516,6 +521,7 @@ pub fn slide_list<R: Copy>(
             .no_font(no_font.then_some(look))
             .chosen(index == chosen || picked.contains(&index))
             .hidden(hidden)
+            .motion(motion.then_some(look))
             .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
             .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
             .states(states)

@@ -3,7 +3,7 @@
 
 use crate::tokens::slides;
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_canvas::{UnshownMark, unshown};
@@ -43,7 +43,10 @@ const HIDDEN_RADIUS: u8 = 4;
 
 /// A slide's preview: the canvas's picture `size` points large with a 1 point border, the
 /// accent border outside it when chosen, drawn at 45 % when the deck hides the slide (its
-/// number struck through, an eye mark at its lower right), and its number beside or below it.
+/// number struck through, an eye mark at its lower right), and its number beside or below it,
+/// with a star for a slide with a transition or effects: under the number in a slide list, at the
+/// other end of the number's line in the sorter, where the time the slide moves on after follows
+/// it.
 /// Its marks: the number of find hits on the slide and 「방금 바뀜」 as badges at its top right,
 /// and the mark of a slide that could not be drawn in place of its picture.
 #[derive(Debug)]
@@ -56,6 +59,8 @@ pub struct SlideTile<'a> {
     place: NumberPlace,
     chosen: bool,
     hidden: bool,
+    motion: Option<&'a Look>,
+    advances: Option<String>,
     pending: bool,
     failed: bool,
     no_font: bool,
@@ -81,6 +86,8 @@ impl<'a> SlideTile<'a> {
             place: NumberPlace::Beside,
             chosen: false,
             hidden: false,
+            motion: None,
+            advances: None,
             pending: false,
             failed: false,
             no_font: false,
@@ -150,6 +157,23 @@ impl<'a> SlideTile<'a> {
     #[must_use]
     pub fn hidden(mut self, hidden: bool) -> Self {
         self.hidden = hidden;
+        self
+    }
+
+    /// Marks a slide with a transition or effects with a star painted from `look`, or takes the
+    /// mark off with `None`: under its number beside the preview, or at the right end of the
+    /// number's line below it.
+    #[must_use]
+    pub fn motion(mut self, look: Option<&'a Look>) -> Self {
+        self.motion = look;
+        self
+    }
+
+    /// The time the slide moves on by itself after, at the right end of the number's line below
+    /// the preview.
+    #[must_use]
+    pub fn advances(mut self, after: Option<String>) -> Self {
+        self.advances = after;
         self
     }
 
@@ -255,12 +279,41 @@ impl<'a> SlideTile<'a> {
             let at = plate.center() - vec2(side, side) / 2.0;
             look.paint_icon(ui, Icon::EyeOff, IconSize::S12, at, p.ink_2, true);
         }
+        if self.place == NumberPlace::Beside {
+            self.star(ui, picture.left_top() + slides::MOTION_MARK);
+        }
         let mut right = picture.right() - BADGE_INSET;
         for (text, fill) in [(&self.hits, p.select), (&self.changed, p.accent)] {
             if let Some(text) = text {
                 right = badge(painter, text, fill, p.on_accent, right, picture.top()) - BADGE_INSET;
             }
         }
+    }
+
+    /// The star of a slide with motion, its middle at `middle`.
+    fn star(&self, ui: &Ui, middle: Pos2) {
+        if let Some(look) = self.motion {
+            let side = f32::from(IconSize::S16.points());
+            let at = middle - vec2(side, side) / 2.0;
+            let ink = colors(ui).page_label;
+            look.paint_icon(ui, Icon::StarEmphasis, IconSize::S16, at, ink, true);
+        }
+    }
+
+    /// What stands at the right end of the number's line, `middle` high: the star, then the time
+    /// the slide moves on after.
+    fn paint_motion(&self, ui: &Ui, right: f32, middle: f32) {
+        let mut right = right;
+        if let Some(after) = &self.advances {
+            let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
+            let ink = colors(ui).page_label;
+            let galley = ui.painter().layout_no_wrap(after.clone(), font, ink);
+            let at = pos2(right - galley.size().x, middle - galley.size().y / 2.0);
+            right = at.x - slides::MOTION_GAP;
+            ui.painter().galley(at, galley, ink);
+        }
+        let half = f32::from(IconSize::S16.points()) / 2.0;
+        self.star(ui, pos2(right - half, middle));
     }
 
     /// The number where the tile's place puts it, struck through for a hidden slide; nothing
@@ -288,6 +341,9 @@ impl<'a> SlideTile<'a> {
         };
         let number_rect = Rect::from_min_size(at, galley.size());
         painter.galley(at, galley, colors(ui).page_label);
+        if self.place == NumberPlace::Below {
+            self.paint_motion(ui, picture.right(), number_rect.center().y);
+        }
         if self.hidden {
             painter.hline(
                 number_rect.x_range(),
