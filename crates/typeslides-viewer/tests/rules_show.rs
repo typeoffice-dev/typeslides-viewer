@@ -4,10 +4,11 @@
 
 use crate::support;
 
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
+use egui::{Event, Key, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::Framed;
+use support::pointer::secondary_press;
 use support::show::{key, run, show_in, viewer};
 use typecore_app::dispatch::DispatchCore;
 use typecore_l10n::{Language, Localizer};
@@ -222,21 +223,6 @@ fn a_pinned_bar_stays_when_the_pointer_rests_and_the_other_goes() {
         shows(&h, Command::Product(ViewerCommand::Highlighter)),
         "the pinned ink bar stays while the pointer rests"
     );
-}
-
-/// A secondary press on the show at `at`.
-fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
-    h.event(Event::PointerMoved(at));
-    h.run();
-    for pressed in [true, false] {
-        h.event(Event::PointerButton {
-            pos: at,
-            button: PointerButton::Secondary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
-        h.run();
-    }
 }
 
 /// The slide zoom and 「잉크 선택」 use the secondary click themselves, so with the show tools bar

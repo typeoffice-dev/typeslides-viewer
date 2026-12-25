@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::Framed;
 use support::draw::{drawing, run, traces, until};
-use support::pointer::{drag, line};
+use support::pointer::{drag, line, secondary_press};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typeslides_viewer::commands::Command;
@@ -32,20 +32,6 @@ fn press(h: &mut Harness<'static, Framed>, at: Pos2, modifiers: Modifiers) {
     });
     h.event(Event::ModifiersChanged(Modifiers::NONE));
     h.run();
-}
-
-fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
-    h.event(Event::PointerMoved(at));
-    h.run();
-    for pressed in [true, false] {
-        h.event(Event::PointerButton {
-            pos: at,
-            button: PointerButton::Secondary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
-        h.run();
-    }
 }
 
 /// The brushes of the first slide's strokes, colour and width, in order.
