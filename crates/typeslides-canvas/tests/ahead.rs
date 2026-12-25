@@ -4,14 +4,18 @@
 //! standing in meanwhile; a picture asked for before its slide changed is not taken; and
 //! asking for every slide again and again keeps what the cache holds flat. The slides next to
 //! the one shown are drawn ahead at its size once it is drawn, as far as they fit in the budget
-//! beside it: the picture on the screen is never let go for one drawn ahead. A fitted slide
+//! beside it: the picture on the screen is never let go for one drawn ahead. Of the drawings as
+//! large as a slide at a show's size one is on the threads at a time, a page or a layer of a change
+//! between slides, so what the screen has left holds up what it shows by one at most. A fitted slide
 //! keeps the margin it is given, and a finger dragged over a zoomed slide scrolls it where a
 //! mouse drag does not.
 
 // The deck the drawing threads share nests deep enough that the compiler checks it is `Send`
 // and `Sync` past its default depth.
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -21,13 +25,21 @@ use typeslides_doc::DeckModel;
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase};
 use egui::{pos2, vec2};
 use egui_kittest::Harness;
-use harness::{State, state};
+use harness::{State, state, state_edited};
 use typecore_canvas::Need;
 use typecore_canvas::Zoom;
-use typecore_canvas::{Ahead, DRAWERS, DRAWN_LIMIT, Mode, PICTURE_BUDGET};
+use typecore_canvas::ahead::Task;
+use typecore_canvas::canvas::AheadLimits;
+use typecore_canvas::page::PageSource;
+use typecore_canvas::{
+    Ahead, CanvasError, DRAWERS, DRAWN_LIMIT, Mode, PICTURE_BUDGET, PageCache, Prepared,
+};
 use typecore_registry::part::PartChanges;
-use typeslides_canvas::{Canvas, DrawSource, SlideCache, SlideDrawer};
+use typeslides_canvas::{
+    Canvas, DrawSource, DrawnSlide, PlayedScene, Playing, SlideCache, SlideDrawer,
+};
 use typeslides_model::deck::{Deck, Slide};
+use typeslides_playback::SlideTimeline;
 use typeslides_registry::kinds::SLIDE;
 use typeslides_render::RenderOptions;
 
@@ -326,6 +338,127 @@ fn asking_for_every_slide_k_times_keeps_what_the_cache_holds_flat() {
             None => first = Some(now),
             Some(was) => assert_eq!(now, was, "pass {pass}"),
         }
+    }
+}
+
+/// A source whose slides are drawn one at a time, each when the test says so.
+struct Held {
+    slides: DrawSource,
+    go: Mutex<Receiver<()>>,
+    begun: Mutex<BTreeSet<usize>>,
+}
+
+impl PageSource for Held {
+    type Drawing = DrawnSlide;
+
+    fn draw(&self, page: usize) -> Result<DrawnSlide, CanvasError> {
+        self.begun.lock().unwrap().insert(page);
+        self.go.lock().unwrap().recv().unwrap();
+        self.slides.draw(page)
+    }
+}
+
+#[test]
+fn a_large_slide_the_screen_has_left_is_not_drawn_before_the_one_it_shows() {
+    // 2880 by 1620 pixels, past what the threads draw beside another large one.
+    const LARGE: f64 = 2.25;
+    let ctx = Context::default();
+    ctx.input_mut(|i| i.max_texture_side = 16384);
+    let s = state(Mode::View, 0, false);
+    let deck = Arc::new(many_slides(&s, 4));
+    let options = s.fonts.options();
+    let (go, wait) = mpsc::channel();
+    let held = Arc::new(Held {
+        slides: DrawSource::new(Arc::clone(&deck), s.fonts.clone()),
+        go: Mutex::new(wait),
+        begun: Mutex::default(),
+    });
+    let mut cache = SlideCache::default();
+    PageCache::set_source(&mut cache, Some(Arc::clone(&held) as _));
+    let ask = |cache: &mut SlideCache, index: usize| {
+        let got = cache.picture_ahead(&ctx, &deck, index, LARGE, Need::Shown, true);
+        // A list beside the slide shows the first one small.
+        cache.picture_ahead(&ctx, &deck, 0, 0.25, Need::Shown, false);
+        cache.pump(&ctx, &deck, &options, true);
+        matches!(got, Ahead::Drawn(_))
+    };
+    // The screen moves on to slide 3 while slide 1 is drawn.
+    for index in [1, 2, 3] {
+        assert!(!ask(&mut cache, index));
+    }
+    assert_eq!(cache.ahead_count(), (1, 2), "slide 3 waits for slide 1");
+    for _ in 0..deck.slides.len() {
+        go.send(()).unwrap();
+    }
+    let end = Instant::now() + Duration::from_secs(60);
+    while !ask(&mut cache, 3) {
+        assert!(Instant::now() < end, "the drawing threads never landed");
+        sleep(Duration::from_millis(5));
+    }
+    assert_eq!(*held.begun.lock().unwrap(), BTreeSet::from([0, 1, 3]));
+}
+
+#[test]
+fn a_change_between_slides_waits_for_the_large_drawing_on_the_threads() {
+    let ctx = Context::default();
+    ctx.input_mut(|i| i.max_texture_side = 16384);
+    let mut s = with_source(state_edited("tests/deck", Mode::View, 0, false, |files| {
+        let source = String::from_utf8(files["slides/columns.tsx"].clone()).unwrap();
+        let faded = source.replacen("<Slide ", "<Slide transition={{ fade: true }} ", 1);
+        assert_ne!(faded, source, "the slide's element");
+        files.insert("slides/columns.tsx".into(), faded.into_bytes());
+    }));
+    let deck = Arc::clone(&DeckModel::of(s.session.built().unwrap()).deck);
+    let options = s.fonts.options();
+    let (go, wait) = mpsc::channel::<()>();
+    // A drawing as large as the slides are shown, held back until the test lets it go.
+    let other = Task {
+        id: u64::MAX,
+        bytes: 2880 * 1620 * 4,
+        run: Box::new(move || Box::new(wait.recv().is_ok())),
+    };
+    assert!(
+        s.canvas
+            .cache_mut()
+            .drawers()
+            .send_task(&ctx, other)
+            .is_ok()
+    );
+    let [from, to] = [0, 1].map(|i| SlideTimeline::read(&deck, i).unwrap());
+    let space = egui::Rect::from_min_size(Pos2::ZERO, vec2(2880.0, 1620.0));
+    let mut prepared = || {
+        let (page, played) = s.canvas.split();
+        let change = Playing::Transition {
+            from: Some(0),
+            from_timeline: &from,
+            timeline: &to,
+            t: 0,
+        };
+        let scene = PlayedScene::new(change, played);
+        let all = AheadLimits {
+            layers: usize::MAX,
+            lay_out: true,
+            pixels: None,
+        };
+        let got = Canvas::new(SlideDrawer::new(&deck, &options), 1)
+            .zoom(Zoom::Fit)
+            .scene(&scene)
+            .ahead()
+            .prepared(&ctx, space, page, all)
+            .unwrap();
+        s.canvas.cache_mut().pump(&ctx, &deck, &options, true);
+        (got, s.canvas.cache().ahead_count())
+    };
+    // The slides are laid out by the threads, then their layers wait for the other drawing.
+    let end = Instant::now() + Duration::from_secs(60);
+    while !matches!(prepared(), (Prepared::Waiting, (1.., 1))) {
+        assert!(Instant::now() < end, "{:?}", prepared());
+        sleep(Duration::from_millis(5));
+    }
+    go.send(()).unwrap();
+    while prepared().0 != Prepared::Ready {
+        assert!(Instant::now() < end, "{:?}", prepared());
+        sleep(Duration::from_millis(5));
     }
 }
 

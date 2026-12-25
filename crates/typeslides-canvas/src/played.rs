@@ -30,6 +30,8 @@
 //! rasterised in the frame as before. At most [`typecore_canvas::ahead::TASKS_IN_FLIGHT`] layers wait
 //! on the threads, drawn or landed, each counted against the budget at its raster target
 //! (twice where its pixels are kept) until it is uploaded; the ones of a scene no place holds any more are let go.
+//! A layer as large as a slide at a show's size is sent only while no other large drawing is on the
+//! threads ([`Drawers::admits`]), so a scene the show has left holds up the one it shows by one at most.
 //!
 //! Live editing: an edit drops the places of the slides it changed and the layers waiting for
 //! them; what lands for them after is thrown away. Nothing of another slide is redrawn.
@@ -973,8 +975,7 @@ impl PlayedCache {
                 }
             }
             // A layer whose threads ended before it landed is asked for again.
-            self.pending
-                .retain(|p| p.landed.is_some() || d.tasks_in_flight.contains(&p.id));
+            self.pending.retain(|p| p.landed.is_some() || d.runs(p.id));
         }
         if self.refused.contains(&(scene.clone(), size)) {
             return Ok(Prepared::Refused);
@@ -1302,8 +1303,11 @@ impl PlayedCache {
                     // A raster past `pixels` is not sent either.
                     (Some(target), None) if big(Some(target)) => continue,
                     // Past the layers waited for at once, drawn or landed, it is sent when one
-                    // is uploaded.
-                    (Some(_), None) if pending.len() >= TASKS_IN_FLIGHT => {
+                    // is uploaded; a large one when the large drawing on the threads has landed.
+                    (Some(target), None)
+                        if pending.len() >= TASKS_IN_FLIGHT
+                            || !pool.drawers.admits(box_bytes(target)) =>
+                    {
                         slot.waiting = true;
                         continue;
                     }

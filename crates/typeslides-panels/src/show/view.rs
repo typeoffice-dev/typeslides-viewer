@@ -22,6 +22,7 @@ use egui::{
 use typecore_canvas::CanvasError;
 use typecore_canvas::Prepared;
 use typecore_canvas::Zoom;
+use typecore_canvas::ahead::DRAWERS;
 use typecore_draw::{Jump, Link, NodeKey};
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::gesture::SwipeReader;
@@ -126,6 +127,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     wheel: WheelPager::default(),
                     still_since: None,
                     last_drawn: ViewportIdMap::default(),
+                    waited_for: ViewportIdMap::default(),
                     ahead_drawn: ViewportIdMap::default(),
                     pointed: None,
                     ink,
@@ -914,10 +916,15 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// their time held, and what the window last drew stays on it meanwhile (`None` for a change
     /// from black, which waits on black). The drawing threads draw them and wake the window as
     /// they land; without threads they are drawn in the frame and never wait. A transition that
-    /// started drawn is not asked again, nor is a slide that is on the screen already.
+    /// started drawn is not asked again, nor is a slide that is on the screen already. A slide the
+    /// show went on from while the window waited for it takes the place of what stays once its
+    /// picture is there, so presses that come faster than the slides are drawn still turn them.
     fn ready_or_last(&mut self, ctx: &Context, rect: Rect, drawn: Drawn) -> Option<Drawn> {
-        let show = self.show.as_ref()?;
-        let last = show.last_drawn.get(&ctx.viewport_id());
+        let window = ctx.viewport_id();
+        let show = self.show.as_mut()?;
+        // What was waited for is kept only while the window waits.
+        let mut gone_over = show.waited_for.remove(&window).unwrap_or_default();
+        let last = show.last_drawn.get(&window);
         let (index, stays) = match &drawn {
             Drawn::Transition { index, from, .. } => {
                 if !show.playback.waits() {
@@ -982,6 +989,33 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             return Some(drawn);
         }
         show.playback.wait_for_slide(true);
+        let landed = gone_over.iter().rposition(|d| match playing_of(d) {
+            Some((over, playing)) if over != index && over < deck.slides.len() => {
+                let (page, played) = self.canvas.split();
+                let scene = PlayedScene::new(playing, played);
+                Canvas::new(SlideDrawer::new(&deck, &options), over)
+                    .zoom(Zoom::Fit)
+                    .scene(&scene)
+                    .ahead()
+                    .rest_drawn(ctx, rect, page)
+            }
+            _ => false,
+        });
+        let landed = landed.and_then(|at| gone_over.drain(..=at).next_back());
+        let waited = gone_over
+            .last()
+            .is_some_and(|d| matches!(d, Drawn::Step { index: at, .. } if *at == index));
+        if matches!(drawn, Drawn::Step { .. }) && !waited {
+            gone_over.push(drawn);
+            // No more pictures than the threads draw at once land after the show went on.
+            if gone_over.len() > DRAWERS {
+                gone_over.remove(0);
+            }
+        }
+        show.waited_for.insert(window, gone_over);
+        if landed.is_some() {
+            return landed;
+        }
         // A build may have taken away the slide that stays.
         stays.filter(|d| match d {
             Drawn::Step { index, .. } => *index < deck.slides.len(),
