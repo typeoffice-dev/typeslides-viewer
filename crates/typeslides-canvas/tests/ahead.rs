@@ -387,6 +387,43 @@ fn a_picture_on_the_screen_is_never_let_go_for_one_drawn_ahead() {
 }
 
 #[test]
+fn a_picture_too_large_to_stay_beside_the_one_shown_goes_once_it_is_off_the_screen() {
+    // One picture of this size fits in the budget and two do not.
+    const SCALE: f64 = 6.0;
+    let ctx = Context::default();
+    ctx.input_mut(|i| i.max_texture_side = 16384);
+    let s = state(Mode::View, 0, false);
+    let deck = Arc::new(many_slides(&s, 2));
+    let options = s.fonts.options();
+    let mut cache = SlideCache::default();
+    cache.set_source(Some(DrawSource::new(Arc::clone(&deck), s.fonts.clone())));
+    let end = Instant::now() + Duration::from_secs(60);
+    // The first slide is shown, then stays on the screen while the second one is waited for.
+    for shown in [&[0][..], &[0, 1][..]] {
+        loop {
+            let drawn = shown.iter().all(|i| {
+                let picture = cache.picture_ahead(&ctx, &deck, *i, SCALE, Need::Shown, true);
+                matches!(picture, Ahead::Drawn(_))
+            });
+            cache.pump(&ctx, &deck, &options, true);
+            if drawn {
+                break;
+            }
+            assert!(Instant::now() < end, "the drawing threads never landed");
+            sleep(Duration::from_millis(2));
+        }
+    }
+    let (count, bytes) = cache.pictures();
+    assert!(count == 2 && bytes > PICTURE_BUDGET, "{count}: {bytes}");
+    // The frame that shows the second slide alone lets go of the first.
+    let shown = cache.picture_ahead(&ctx, &deck, 1, SCALE, Need::Shown, true);
+    assert!(matches!(shown, Ahead::Drawn(_)), "{shown:?}");
+    cache.pump(&ctx, &deck, &options, true);
+    let (count, bytes) = cache.pictures();
+    assert!(count == 1 && bytes <= PICTURE_BUDGET, "{count}: {bytes}");
+}
+
+#[test]
 fn a_canvas_whose_cache_is_not_pumped_lets_go_of_the_pictures_it_showed() {
     let mut h = Harness::builder()
         .with_size(vec2(1280.0, 720.0))
