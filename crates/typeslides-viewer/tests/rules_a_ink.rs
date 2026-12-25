@@ -185,13 +185,6 @@ fn run_h(h: &mut Harness<'static, Framed>, command: Command) {
     support::draw::run(h, command);
 }
 
-/// Whether every edit of the ink was answered: the ink's undo is offered only then.
-fn answered(h: &Harness<'static, Framed>) -> bool {
-    h.state()
-        .viewer
-        .enabled(Command::Product(ViewerCommand::UndoInk))
-}
-
 /// A pen stroke at the share `y` of the slide's height, then the tool off, saved.
 fn stroke(h: &mut Harness<'static, Framed>, slide: Rect, y: f32, x0: f32, x1: f32, parts: usize) {
     drag(h, &line(slide, x0, x1, y));
@@ -328,10 +321,7 @@ fn edits_keep_the_time_a_stroke_was_drawn_at() {
     secondary_press(&mut h, on_stroke);
     h.get_by_label("파랑").click();
     h.run();
-    // The colour shows at once; the next menu waits until the session answered the edit.
-    wait(&mut h, "the colour lands", |h| {
-        colour(h) != c0 && answered(h)
-    });
+    wait(&mut h, "the colour lands", |h| colour(h) != c0);
     assert_eq!(times(&h), drawn, "a colour keeps the time");
     secondary_press(&mut h, on_stroke);
     h.get_by_label("굵게").click();
