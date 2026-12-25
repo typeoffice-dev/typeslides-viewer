@@ -55,6 +55,7 @@ fn read_apart(s: &mut State, events: Vec<Event>) -> Vec<Intent> {
         .mode(s.mode)
         .keys(&mut s.canvas, events, 0.0)
         .unwrap()
+        .intents
 }
 
 fn pressed(key: Key, modifiers: Modifiers) -> Event {
