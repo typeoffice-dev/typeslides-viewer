@@ -13,6 +13,8 @@ use crate::common;
 
 #[path = "layout_crossing/mod.rs"]
 mod layout_crossing;
+#[path = "layout_more/mod.rs"]
+mod layout_more;
 #[path = "layout_order/mod.rs"]
 mod layout_order;
 #[path = "layout_preview/mod.rs"]
@@ -74,6 +76,8 @@ struct State {
     rooms: Vec<RoomPressed>,
     /// The heads of columns and rows whose offers were asked for.
     heads: Vec<TrackPressed>,
+    /// The layouts one more item was asked for.
+    more: Vec<NodeKey>,
 }
 
 /// The words of a drag's tip: the place a drop takes, or that it stays, and the length anything
@@ -132,6 +136,10 @@ impl DragWords for Words {
         })
     }
 
+    fn one_more(&self, component: &str) -> String {
+        format!("one more {component}")
+    }
+
     fn track(&self, said: TrackSaid<'_>) -> String {
         match said {
             TrackSaid::Head { axis, track, size } => format!("{axis:?} {} · {size}", track + 1),
@@ -175,6 +183,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
         preview: None,
         rooms: Vec::new(),
         heads: Vec::new(),
+        more: Vec::new(),
     };
     let mut h = Harness::builder()
         .with_size(vec2(1280.0, 720.0))
@@ -198,6 +207,7 @@ fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
                 s.stepped += usize::from(out.stepped);
                 s.rooms.extend(out.room);
                 s.heads.extend(out.track);
+                s.more.extend(out.more);
                 s.transform = out.transform;
                 s.overlay = out.overlay;
             },
