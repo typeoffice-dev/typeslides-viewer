@@ -13,6 +13,7 @@ use typeslides_canvas::slide_reading;
 use typeslides_doc::slide_title;
 use typeslides_model::deck::{Deck, Slide};
 use typeslides_model::schema::p;
+use typeslides_playback::transition::stated;
 use typeslides_render::{notes_text, slide_size};
 
 use crate::Viewer;
@@ -224,7 +225,7 @@ impl Viewer {
 }
 
 fn info_of(deck: &Deck, index: usize, slide: &Slide) -> SlideInfo {
-    let transition = slide.slide.transition.as_deref().and_then(transition_of);
+    let transition = stated(deck, slide).and_then(|(t, _)| transition_of(t));
     SlideInfo {
         slide: index,
         key: slide.key.clone(),
@@ -251,7 +252,7 @@ fn info_of(deck: &Deck, index: usize, slide: &Slide) -> SlideInfo {
     }
 }
 
-/// The transition a slide states: its kind by the name of the element and its length as the
+/// The transition a slide comes in by: its kind by the name of the element and its length as the
 /// playback reads it (`p14:dur`, else the speed's: `fast` 500, `med` 750, `slow` 1000).
 fn transition_of(t: &p::SlideTransition) -> Option<TransitionInfo> {
     let choice = format!("{:?}", t.choice.as_ref()?);

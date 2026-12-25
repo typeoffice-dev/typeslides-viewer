@@ -1998,12 +1998,11 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
         else {
             return canvas.prepare_frame(ctx, rect, state, ahead);
         };
-        let change = canvas
-            .pages()
-            .deck()
+        let deck = canvas.pages().deck();
+        let change = deck
             .slides
             .get(canvas.index())
-            .and_then(|s| Transition::of(s.slide.transition.as_deref(), &s.key));
+            .and_then(|s| Transition::into_slide(deck, s));
         let times: Vec<u32> = match change {
             Some(c) if !matches!(c.kind, TransitionKind::Morph(_)) => {
                 let last = c.duration.saturating_sub(1);
