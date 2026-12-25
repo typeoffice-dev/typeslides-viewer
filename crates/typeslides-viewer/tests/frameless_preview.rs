@@ -16,7 +16,7 @@ use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::refusal::RefusalCore;
 use typecore_l10n::Language;
-use typeslides_doc::read_folder;
+use typeslides_doc::{ENTRY, export_pptx, read_folder};
 use typeslides_viewer::Viewer;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
@@ -282,7 +282,16 @@ fn drawn_events(h: &mut Harness<'_, Framed>, into: &mut Vec<DrawnAt>) {
 
 /// Opens the test deck with the slide `start` first and runs until it shows.
 fn showing(name: &str, start: usize) -> (Harness<'static, Framed>, usize, Vec<RgbaImage>) {
-    let bytes = package(&format!("{name}-deck"));
+    showing_deck(name, package(&format!("{name}-deck")), start)
+}
+
+/// Opens the package `bytes` with the slide `start` first and runs until it shows; with it the
+/// number of its slides and each of them as the package opened at once draws it.
+fn showing_deck(
+    name: &str,
+    bytes: Vec<u8>,
+    start: usize,
+) -> (Harness<'static, Framed>, usize, Vec<RgbaImage>) {
     let mut at_once = bare(&format!("{name}-once"));
     assert!(at_once.state_mut().viewer.open_bytes_from(
         "deck.pptx",
@@ -353,6 +362,112 @@ fn a_slide_asked_for_while_the_rest_is_built_is_built_first() {
     let drawn = slides_drawn(&mut h, count);
     for (i, (a, b)) in drawn.iter().zip(&whole).enumerate() {
         assert_same(a, b, &format!("slide {i} once the rest is built"));
+    }
+}
+
+/// The slides [`large_package`] adds to the test deck.
+const LARGE_SLIDES: usize = 5;
+
+/// The canvas's test deck with [`LARGE_SLIDES`] slides more, each of 24 labelled cells with a long
+/// description, as the bytes of a PPTX package. The modules its slides are read into hold more
+/// source than the least a preview makes stand-ins for (`typecore_doc::STUB_MIN_BYTES`).
+fn large_package() -> Vec<u8> {
+    let mut files = read_folder(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../typeslides-canvas/tests/deck"),
+    )
+    .unwrap();
+    let mut imports = String::new();
+    let mut slides = String::new();
+    for n in 0..LARGE_SLIDES {
+        files.insert(
+            format!("slides/cells{n}.tsx"),
+            format!(
+                r#"import {{ Shape, Slide }} from "@typeslides/components";
+
+const cells = Array.from({{ length: 24 }}, (_, i) => i);
+const described = "The cell of a table drawn as shapes. ".repeat(80);
+
+export default function Cells() {{
+  return (
+    <Slide layout="title-content" key="cells{n}">
+      {{cells.map((i) => (
+        <Shape key={{`cell${{i}}`}} nvSpPr={{{{ cNvPr: {{ descr: described }} }}}} geometry={{(i + {n}) % 3 ? "rect" : "roundRect"}}
+               fill={{{{ scheme: `accent${{((i + {n}) % 6) + 1}}` }}}} line="none"
+               frame={{{{ x: `${{1 + (i % 6) * 5}}cm`, y: `${{1 + Math.floor(i / 6) * 4}}cm`, width: "4.5cm", height: "3.5cm" }}}}
+               txBody={{{{ p: [{{ r: [{{ rPr: {{ sz: "9pt" }}, t: `${{i + {n}00}}` }}] }}] }}}} />
+      ))}}
+    </Slide>
+  );
+}}
+"#
+            )
+            .into_bytes(),
+        );
+        imports.push_str(&format!("import Cells{n} from \"./slides/cells{n}\";\n"));
+        slides.push_str(&format!("    <Cells{n} />\n"));
+    }
+    let deck = String::from_utf8(files[ENTRY].clone()).unwrap();
+    let deck = deck
+        .replacen("\nexport default", &format!("{imports}\nexport default"), 1)
+        .replacen(
+            "  </Presentation>",
+            &format!("{slides}  </Presentation>"),
+            1,
+        );
+    files.insert(ENTRY.to_string(), deck.into_bytes());
+    export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap()
+}
+
+/// The slide modules the previews of the open presentation evaluated as stand-ins, read once the
+/// whole deck is built.
+fn stand_ins(h: &Harness<'_, Framed>) -> u64 {
+    h.state().viewer.session().unwrap().work().modules_stubbed
+}
+
+/// A deck whose slide modules a preview evaluates as stand-ins, because their source is large,
+/// draws every slide as the deck opened at once does: the slide shown first while the others are
+/// stand-ins, and all of them once the deck is built.
+#[test]
+fn a_deck_previewed_with_stand_in_slides_draws_what_the_deck_opened_at_once_does() {
+    let start = 4;
+    let (mut h, count, whole) = showing_deck("preview-stand-ins", large_package(), start);
+    assert_eq!(count, 3 + LARGE_SLIDES);
+    assert!(h.state().viewer.is_building());
+    support::settle(&mut h, |s| &s.viewer);
+    assert_same(
+        &image(&mut h),
+        &whole[start],
+        "the slide shown first, drawn while the others are stand-ins",
+    );
+    run_until(&mut h, "the whole deck", |v| !v.is_building());
+    assert_eq!(
+        stand_ins(&h),
+        count as u64 - 1,
+        "every slide but the one shown was a stand-in"
+    );
+    let drawn = slides_drawn(&mut h, count);
+    for (i, (a, b)) in drawn.iter().zip(&whole).enumerate() {
+        assert_same(a, b, &format!("slide {i}"));
+    }
+}
+
+/// A slide asked for that the preview evaluated as a stand-in is drawn as the deck opened at once
+/// draws it, not as the stand-in, which holds none of its content.
+#[test]
+fn a_slide_asked_for_while_it_is_a_stand_in_is_drawn_with_its_content() {
+    let (mut h, count, whole) = showing_deck("preview-stand-ins-jump", large_package(), 0);
+    let asked = count - 1;
+    assert!(h.state().viewer.is_building());
+    assert!(!h.state().viewer.slide_is_built(asked));
+    assert!(h.state_mut().viewer.want_slide(asked));
+    h.state_mut().viewer.go_to(asked);
+    support::settle(&mut h, |s| &s.viewer);
+    assert_same(&image(&mut h), &whole[asked], "the slide asked for");
+    run_until(&mut h, "the whole deck", |v| !v.is_building());
+    assert!(stand_ins(&h) >= count as u64 - 1, "{}", stand_ins(&h));
+    let drawn = slides_drawn(&mut h, count);
+    for (i, (a, b)) in drawn.iter().zip(&whole).enumerate() {
+        assert_same(a, b, &format!("slide {i} once the deck is built"));
     }
 }
 
