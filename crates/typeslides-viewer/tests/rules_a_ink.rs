@@ -119,7 +119,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::Framed;
 use support::draw::{drawing, traces, until};
-use support::pointer::{drag, line};
+use support::pointer::{drag, line, secondary_press};
 
 fn press(h: &mut Harness<'static, Framed>, at: Pos2, modifiers: Modifiers) {
     h.event(Event::PointerMoved(at));
@@ -190,20 +190,6 @@ fn answered(h: &Harness<'static, Framed>) -> bool {
     h.state()
         .viewer
         .enabled(Command::Product(ViewerCommand::UndoInk))
-}
-
-fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
-    h.event(Event::PointerMoved(at));
-    h.run();
-    for pressed in [true, false] {
-        h.event(Event::PointerButton {
-            pos: at,
-            button: PointerButton::Secondary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
-        h.run();
-    }
 }
 
 /// A pen stroke at the share `y` of the slide's height, then the tool off, saved.

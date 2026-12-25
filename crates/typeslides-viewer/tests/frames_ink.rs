@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use support::pointer::secondary_press;
 use support::{Framed, framed, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
@@ -953,21 +954,6 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
             .checked(Command::Product(ViewerCommand::ToolsBar)),
         "closed by its row"
     );
-}
-
-/// A secondary press on the show at `at`.
-fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
-    h.event(Event::PointerMoved(at));
-    h.run();
-    for pressed in [true, false] {
-        h.event(Event::PointerButton {
-            pos: at,
-            button: PointerButton::Secondary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
-        h.run();
-    }
 }
 
 /// With the show tools bar closed, a secondary click on the show opens 「기타 슬라이드 쇼
