@@ -113,6 +113,9 @@ pub struct ShowState {
     /// next waits to be drawn: the presenter view and the show beside it draw the slide in the
     /// same frame, each at its own size.
     pub(crate) last_drawn: ViewportIdMap<LastDrawn>,
+    /// The slides each window waited for in turn as the show went on before they were drawn, the
+    /// latest last ([`super::ShowCx::ready_or_last`]).
+    pub(crate) waited_for: ViewportIdMap<Vec<Drawn>>,
     /// The slide and step whose next press is drawn ahead whole for each window, and the size it
     /// is drawn at there.
     pub(crate) ahead_drawn: ViewportIdMap<((usize, usize), Vec2)>,
@@ -306,6 +309,7 @@ impl ShowState {
     pub fn edited(&mut self, deck: &Deck, changes: &PartChanges) -> Option<usize> {
         self.playback.edited(deck, changes);
         self.ahead_drawn.clear();
+        self.waited_for.clear();
         self.playback.slide()
     }
 }

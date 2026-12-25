@@ -288,10 +288,15 @@ impl Windows {
         }
     }
 
-    /// Presses 「다음」, and answers what the show's screen showed from the frame before it.
+    /// Presses 「다음」; what the show's screen showed is kept from the frame before it.
     fn press_next(&mut self) {
         let last = self.seen.pop();
         self.seen = last.into_iter().collect();
+        self.press_on();
+    }
+
+    /// Presses 「다음」, after the presses before it.
+    fn press_on(&mut self) {
         let next = [true, false].map(|pressed| Event::Key {
             key: Key::Space,
             physical_key: None,
@@ -429,6 +434,31 @@ fn a_press_before_the_next_slide_is_drawn_keeps_the_one_shown_until_it_is() {
         );
     }
     assert!(waited, "a slide not drawn yet is waited for");
+}
+
+/// Each picture begun is shown once it is drawn, though the show has gone on by then: none is
+/// drawn for nothing.
+#[test]
+fn presses_that_come_faster_than_the_slides_are_drawn_still_turn_them() {
+    let mut w = Windows::open("turn-fast", "");
+    w.show_on(SMALL, false);
+    // To a slide drawn ahead, then on over the ones after it, which are not.
+    w.press_next();
+    assert_eq!(w.seen, [sharp(0), sharp(1)]);
+    w.seen.remove(0);
+    let drawn = w.v.canvas().cache().work().rastered;
+    for _ in 0..3 {
+        w.press_on();
+    }
+    while w.v.show_waits() == Some(true) {
+        sleep(Duration::from_millis(2));
+        w.frame(Vec::new());
+    }
+    let drawn = w.v.canvas().cache().work().rastered - drawn;
+    assert_eq!(w.seen[..2], [sharp(1), sharp(2)], "{:?}", w.seen);
+    assert_eq!(w.seen.last(), Some(&sharp(4)), "{:?}", w.seen);
+    let shown = w.seen.len() as u64 - 1;
+    assert_eq!(drawn, shown, "slides drawn against {:?}", w.seen);
 }
 
 #[test]
