@@ -334,12 +334,7 @@ fn escape_and_the_move_keys_end_the_replay_with_all_the_ink_and_step_nothing() {
         let slide = show_slide();
         let whole = red(&mut h, slide);
         assert!(whole > 500);
-        let ctx = h.ctx.clone();
-        assert!(
-            h.state_mut()
-                .viewer
-                .run(&ctx, Command::Product(ViewerCommand::InkReplay))
-        );
+        support::start_replay(&mut h);
         h.step();
         let start = red(&mut h, slide);
         assert!(

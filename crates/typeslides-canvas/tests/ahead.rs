@@ -4,7 +4,8 @@
 //! standing in meanwhile; a picture asked for before its slide changed is not taken; and
 //! asking for every slide again and again keeps what the cache holds flat. The slides next to
 //! the one shown are drawn ahead at its size once it is drawn, as far as they fit in the budget
-//! beside it: the picture on the screen is never let go for one drawn ahead. Of the drawings as
+//! beside it: the picture on the screen is never let go for one drawn ahead. A slide shown
+//! otherwise than the build has it is drawn from a source of its own. Of the drawings as
 //! large as a slide at a show's size one is on the threads at a time, a page or a layer of a change
 //! between slides, so what the screen has left holds up what it shows by one at most. A fitted slide
 //! keeps the margin it is given, and a finger dragged over a zoomed slide scrolls it where a
@@ -28,11 +29,12 @@ use egui_kittest::Harness;
 use harness::{State, state, state_edited};
 use typecore_canvas::Need;
 use typecore_canvas::Zoom;
-use typecore_canvas::ahead::Task;
+use typecore_canvas::ahead::{Source, Task};
 use typecore_canvas::canvas::AheadLimits;
 use typecore_canvas::page::PageSource;
 use typecore_canvas::{
     Ahead, CanvasError, DRAWERS, DRAWN_LIMIT, Mode, PICTURE_BUDGET, PageCache, Prepared,
+    SHOWN_OTHERWISE,
 };
 use typecore_registry::part::PartChanges;
 use typeslides_canvas::{
@@ -670,4 +672,99 @@ fn the_slides_next_to_the_one_shown_are_drawn_ahead_at_its_size() {
     h.step();
     assert!(!h.state().1.waiting, "the next slide is drawn at once");
     assert_eq!(h.state().0.canvas.cache().work().drawn, drawn);
+}
+
+/// What the canvas of [`otherwise_harness`] shows.
+struct Otherwise {
+    s: State,
+    /// The deck shown in place of the build's.
+    other: Option<Arc<Deck>>,
+    waiting: bool,
+    standing: bool,
+}
+
+/// The first slide drawn ahead, of the build's deck or of another one from a source of its own.
+fn otherwise_harness(mut s: State) -> Harness<'static, Otherwise> {
+    let source = source(&s);
+    s.canvas.cache_mut().set_source(Some(source));
+    Harness::builder()
+        .with_size(vec2(1280.0, 720.0))
+        .build_ui_state(
+            |ui, o: &mut Otherwise| {
+                let Otherwise { s, other, .. } = o;
+                let deck = &DeckModel::of(s.session.built().unwrap()).deck;
+                let options = s.fonts.options();
+                let shown = other.as_ref().unwrap_or(deck);
+                let own: Option<Source<DrawnSlide>> = match &*other {
+                    Some(deck) => {
+                        Some(Arc::new(DrawSource::new(Arc::clone(deck), s.fonts.clone())))
+                    }
+                    None => None,
+                };
+                let out = Canvas::new(SlideDrawer::new(shown, &options), 0)
+                    .ahead_from(own)
+                    .show(ui, &mut s.canvas);
+                s.canvas.cache_mut().pump(ui.ctx(), deck, &options, true);
+                (o.waiting, o.standing) = (out.waiting, out.standing);
+            },
+            Otherwise {
+                s,
+                other: None,
+                waiting: true,
+                standing: false,
+            },
+        )
+}
+
+/// A slide shown otherwise than the build has it, under a key of its own, is drawn from the
+/// source its canvas names. The build's picture stands in for it meanwhile, and its own for the
+/// build's; a build that changes the slide drops what is kept of both.
+#[test]
+fn a_slide_shown_otherwise_than_the_build_has_it_is_drawn_from_its_own_source() {
+    let mut h = otherwise_harness(state(Mode::View, 0, false));
+    let settled =
+        |o: &Otherwise| !o.waiting && !o.standing && o.s.canvas.cache().ahead_count() == (0, 0);
+    until(&mut h, settled);
+    let build = Arc::clone(&DeckModel::of(h.state().s.session.built().unwrap()).deck);
+    let key = build.slides[0].key.clone();
+    let marked = format!("{key}{SHOWN_OTHERWISE}other");
+    // The first slide with what the second one holds.
+    let mut other = Deck::clone(&build);
+    let mut slide = Slide::clone(&build.slides[1]);
+    slide.key.clone_from(&marked);
+    other.slides[0] = slide.shared();
+    h.state_mut().other = Some(Arc::new(other));
+    h.step();
+    assert!(h.state().standing, "the build's picture stands in");
+    until(&mut h, settled);
+    let boxes = |o: &Otherwise, key: &str, index: usize| {
+        let kept = o.s.canvas.cache().kept(key, index);
+        kept.map(|drawn| {
+            drawn
+                .boxes
+                .iter()
+                .map(|b| b.key.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    let shown = boxes(h.state(), &marked, 0).expect("the slide shown keeps its drawing");
+    let of_build = boxes(h.state(), &key, 0).expect("the build's stays beside it");
+    assert_ne!(shown, of_build, "drawn from the build's deck");
+
+    // Back to the build's slide, whose picture is here.
+    h.state_mut().other = None;
+    h.step();
+    assert!(settled(h.state()), "nothing is drawn for it");
+
+    let changed = PartChanges::of(SLIDE, [key.as_str()]);
+    h.state_mut().s.canvas.invalidate(&changed);
+    assert_eq!(boxes(h.state(), &key, 0), None);
+    assert_eq!(
+        boxes(h.state(), &marked, 0),
+        None,
+        "dropped with the build's"
+    );
+    h.step();
+    assert!(h.state().standing, "an old picture stands in");
+    until(&mut h, settled);
 }

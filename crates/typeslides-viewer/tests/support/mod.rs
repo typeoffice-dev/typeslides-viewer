@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{ThreadId, current, sleep};
 use std::time::{Duration, Instant};
 use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_panels::keys::PANELS_ZOOM_SLIDER;
 use typeslides_viewer::VIEWER;
 
@@ -94,6 +95,24 @@ pub fn assert_dialog_body<S>(h: &Harness<'_, S>, title: &str, body: &str, button
 /// runs it to rest: the screen as a person sees it once its slides are drawn.
 pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {
     drawn::settle(h, viewer);
+}
+
+/// Starts 「잉크 재생」 and steps `h` until the slide is drawn without its ink, which the replay
+/// waits for: the next frame is its first. That takes longer here than the longest replay. A
+/// replay asks frame after frame, so it is stepped, not run to rest.
+pub fn start_replay(h: &mut Harness<'static, Framed>) {
+    let ctx = h.ctx.clone();
+    let replay = Command::Product(ViewerCommand::InkReplay);
+    assert!(h.state_mut().viewer.run(&ctx, replay), "{replay:?}");
+    h.step();
+    h.input_mut().time = Some(ctx.input(|i| i.time) + 60.0);
+    let end = Instant::now() + Duration::from_secs(60);
+    while h.state().viewer.canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the drawing threads never landed");
+        sleep(Duration::from_millis(5));
+        h.step();
+        h.input_mut().time = None;
+    }
 }
 
 /// The scratch folders handed out in this run of the test binary, each with the test (its

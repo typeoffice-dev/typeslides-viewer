@@ -54,6 +54,7 @@ use super::state::{LastDrawn, ShowState, View, playing_of};
 use super::strokes::Tool;
 use super::tools::ToolsShown;
 use crate::SlidesShownOf;
+use crate::ahead::shown_source;
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
     VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
@@ -965,7 +966,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let ready = Canvas::new(SlideDrawer::new(&shown, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
-            .ahead()
+            .ahead_from(shown_source(&shown, &deck, fonts))
             .ready(ctx, rect, page);
         let waits = match ready {
             Ok(ready) => !ready,
@@ -1153,7 +1154,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // The build's deck and the fonts are shared copies, so the status line can be told how
         // the drawing went while they are in use. A slide whose ink is replayed is drawn
         // without it.
-        let deck = self.replay_deck(&session.built()?.deck, index);
+        let built = Arc::clone(&session.built()?.deck);
+        let deck = self.replay_deck(&built, index);
         let fonts = fonts.clone();
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
@@ -1182,7 +1184,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             .zoom(Zoom::Fit)
             .scene(&scene)
             .unshown(unshown_mark(self.look, ui.ctx(), unshown.as_str()))
-            .ahead();
+            .ahead_from(shown_source(&deck, &built, &fonts));
         let canvas = match main {
             true => canvas.label(label.as_str()).reading(self.prefs.announce),
             false => canvas,
@@ -1236,7 +1238,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                         fonts,
                     }));
             }
-            if let Some(slide) = deck.slides.get(index) {
+            if let Some(slide) = built.slides.get(index) {
                 self.host.drew_without(index, &slide.key, &scene.skipped());
             }
         }
@@ -1269,7 +1271,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // With a tool on, a press on the slide is the tool's (`super::pen`).
         if main && self.show.is_some() {
             let slide = out.page.unwrap_or(place);
-            let stays = deck.slides.get(index).filter(|_| !current);
+            let stays = built.slides.get(index).filter(|_| !current);
             let stays = stays.map(|s| s.key.as_str());
             self.ink_over_slide(ui, space, fitted, slide, stays);
             if self.tool_takes_presses() {

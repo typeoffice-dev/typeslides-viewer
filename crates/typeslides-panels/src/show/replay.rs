@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use egui::{Context, Rect, Ui};
+use typecore_canvas::SHOWN_OTHERWISE;
 use typecore_look::pace::ask_next_frame;
 use typecore_model::ink::InkTrace;
 use typecore_model::relationship::RelKind;
@@ -41,9 +42,9 @@ pub(crate) const TOTAL_MAX: f64 = 20.0;
 /// How long the finished replay stands before the slide's own ink takes its place, in seconds.
 pub(crate) const HOLD: f64 = 0.4;
 
-/// The mark a replay leaves in the slide's key: the slide drawn without its ink is another
-/// slide to the canvas's cache.
-const KEY_MARK: &str = "\u{0}replay";
+/// The mark a replay leaves in the slide's key after [`SHOWN_OTHERWISE`]: the slide is drawn
+/// without its ink, otherwise than the build has it.
+const KEY_MARK: &str = "replay";
 
 /// One stroke of the replay and when it is drawn, in seconds from the replay's start.
 #[derive(Clone, Debug, PartialEq)]
@@ -120,7 +121,8 @@ pub struct Replay {
     pub(crate) plan: Vec<Planned>,
     /// The slide's height in EMU, which the strokes' points are laid out in.
     pub(crate) height: f64,
-    /// The time of the frame the replay started in, in seconds; none until the first frame.
+    /// The time of the frame the replay started in, in seconds; none until the slide is drawn
+    /// without its ink, the build's picture standing in for it.
     pub(crate) started: Option<f64>,
 }
 
@@ -156,6 +158,7 @@ pub(crate) fn without_ink(deck: &Deck, index: usize) -> Option<Deck> {
     }
     let mut out = deck.clone();
     let slide = Arc::make_mut(out.slides.get_mut(index)?);
+    slide.key.push(SHOWN_OTHERWISE);
     slide.key.push_str(KEY_MARK);
     let tree = slide
         .slide
@@ -275,13 +278,24 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     }
 
     /// The strokes the replay has drawn now, with the slide's height in EMU, for the frame at
-    /// `now`; the replay ends when it is over, and is asked another frame while it runs.
+    /// `now`, `None` until the slide is drawn without its ink; the replay ends when it is over,
+    /// and is asked another frame while it runs.
     pub(crate) fn replayed(
         &mut self,
         ctx: &Context,
         now: f64,
     ) -> Option<(Vec<(InkTrace, f64)>, f64)> {
         let replay = self.replay.as_mut()?;
+        if replay.started.is_none() {
+            // A slide that cannot be drawn waits for nothing.
+            let cache = self.canvas.cache();
+            let bare = replay.deck.slides.get(replay.slide);
+            let drawn = bare.is_some_and(|s| cache.kept(&s.key, replay.slide).is_some());
+            if !drawn && cache.ahead_count() != (0, 0) {
+                ask_next_frame(ctx);
+                return None;
+            }
+        }
         let started = *replay.started.get_or_insert(now);
         let t = now - started;
         if replay.over(t) {
