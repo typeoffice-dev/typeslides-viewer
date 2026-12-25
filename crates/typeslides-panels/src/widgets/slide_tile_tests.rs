@@ -32,7 +32,7 @@ struct State {
     app: Arc<AppFonts>,
     picture: Option<TextureHandle>,
     /// Where each tile's preview stands, left to right: visible, hidden, hidden with the look,
-    /// and a visible and a hidden one marked with [`DOTS`].
+    /// a visible and a hidden one marked with [`DOTS`], and a faint one.
     previews: Vec<Rect>,
 }
 
@@ -42,13 +42,13 @@ const DOTS: [Color32; 2] = [
     Color32::from_rgb(0xC4, 0x2B, 0x1C),
 ];
 
-/// Five tiles of one picture, the number below: a visible one, a hidden one, a hidden one drawn
-/// with the look (which draws the eye mark), and a visible and a hidden one marked with
-/// [`DOTS`]; the harness's picture and where the previews stand.
+/// Six tiles of one picture, the number below: a visible one, a hidden one, a hidden one drawn
+/// with the look (which draws the eye mark), a visible and a hidden one marked with [`DOTS`],
+/// and a faint one; the harness's picture and where the previews stand.
 fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
-        .with_size(vec2(960.0, 200.0))
+        .with_size(vec2(1160.0, 200.0))
         .build_ui_state(
             |ui: &mut Ui, s: &mut State| {
                 if s.look.fonts().is_none() {
@@ -101,6 +101,11 @@ fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
                                 let at = ui.add(tile).rect.min;
                                 s.previews.push(Rect::from_min_size(at, SIZE));
                             }
+                            let tile = SlideTile::new(Some(texture), SIZE, number())
+                                .number_place(NumberPlace::Below)
+                                .faint(true);
+                            let at = ui.add(tile).rect.min;
+                            s.previews.push(Rect::from_min_size(at, SIZE));
                         });
                     });
             },
@@ -174,6 +179,20 @@ fn a_hidden_preview_is_drawn_at_45_percent() {
     assert!(
         channel_gap(got, expected) <= 3,
         "the hidden preview is {got:?}, 45 % of the picture over the panel is {expected:?}"
+    );
+}
+
+/// The preview of a slide drawn faint is the picture at 35 % over the panel.
+#[test]
+fn a_faint_preview_is_drawn_at_35_percent() {
+    let (image, previews, panel) = drawn();
+    assert_eq!(slides::FAINT_OPACITY, 0.35);
+    let centre = previews[5].center();
+    let got = image[(centre.x as usize, centre.y as usize - 12)];
+    let expected = panel.lerp_to_gamma(picture(), slides::FAINT_OPACITY);
+    assert!(
+        channel_gap(got, expected) <= 3,
+        "the preview is {got:?}, 35 % of the picture over the panel is {expected:?}"
     );
 }
 

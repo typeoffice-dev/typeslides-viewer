@@ -503,6 +503,76 @@ fn a_version_builds_beside_the_session_as_it_does_alone() {
     }
 }
 
+/// A build of replaced files kept while the session is edited takes the edit and the files given
+/// anew in one build of the slides they reach; a file no longer replaced is the session's again,
+/// one the session has not, one it made since and one it changed under the other among them.
+#[test]
+fn replaced_files_are_given_anew_over_an_edited_session() {
+    for n in [20, 80] {
+        let mut s = Session::from_files(deck(n, &[3]), ENTRY, None);
+        let source = |s: &Session, i: usize| {
+            let bytes = s
+                .files()
+                .read(&format!("slides/s{i}.tsx"))
+                .expect("the slide");
+            String::from_utf8(bytes.to_vec()).unwrap()
+        };
+        let titled = |s: &Session, i: usize, title: &str| {
+            let written = source(s, i).replace(&format!("Slide {i}<"), &format!("{title}<"));
+            (format!("slides/s{i}.tsx"), Some(written.into_bytes()))
+        };
+        let equals_full =
+            |p: &PreviewBuild, s: &Session, files: &BTreeMap<String, Option<Vec<u8>>>| {
+                let mut all = s.files().to_files().expect("the files read");
+                for (path, bytes) in files {
+                    match bytes {
+                        Some(bytes) => all.insert(path.clone(), bytes.clone()),
+                        None => all.remove(path),
+                    };
+                }
+                let expected = build_variant(&all, ENTRY, None, &plain()).expect("the files build");
+                assert!(p.session().built() == Some(&expected), "{n} slides");
+                assert_eq!(p.session().files().to_files().unwrap(), all, "{n} slides");
+            };
+
+        let first = BTreeMap::from([
+            titled(&s, 4, "Offered 4"),
+            titled(&s, 5, "Offered 5"),
+            ("img/offered.png".into(), Some(blue_png())),
+        ]);
+        let mut p = s.preview_files(first.clone(), plain());
+        block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
+        equals_full(&p, &s, &first);
+        p.snapshot(describe);
+
+        // The session edits a slide of its own, and one the preview has otherwise.
+        for i in [5, 7] {
+            let patch = retitle(&s, i, "Edited");
+            s.edit(&[patch]).expect("the edit is made");
+        }
+        let second = BTreeMap::from([titled(&s, 4, "Offered again")]);
+        let before = p.work();
+        p.set_files(&s, second.clone());
+        block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
+        equals_full(&p, &s, &second);
+        assert_eq!(
+            slide_work(&before, &p.work()),
+            (3, 3, 3),
+            "{n} slides: the two edited and the one offered"
+        );
+        assert_eq!(
+            slides(&p.snapshot(describe).drawn_changes),
+            ["s4", "s5", "s7"]
+        );
+
+        // The same files once more, with nothing changed since, build nothing.
+        let before = p.work();
+        p.set_files(&s, second);
+        block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
+        assert_eq!(p.work(), before, "{n} slides");
+    }
+}
+
 /// A copy is edited, undone and told of outside changes as a deck is, each edit building the
 /// slide it is of alone; the deck beside it changes in nothing.
 #[test]

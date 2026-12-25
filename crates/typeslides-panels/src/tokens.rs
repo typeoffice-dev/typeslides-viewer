@@ -428,6 +428,9 @@ pub mod slides {
     pub const FIT_MARGIN: f32 = 28.0;
     /// How opaque a hidden slide's preview is drawn (viewer.md 「창 구성」: 45 %).
     pub const HIDDEN_OPACITY: f32 = 0.45;
+    /// How opaque the preview of a slide the app has drawn faint is (viewer.md 「치수」 창 ·
+    /// 슬라이드 목록에서 흐리게 그리는 슬라이드: 35 %).
+    pub const FAINT_OPACITY: f32 = 0.35;
     /// How opaque the plate under a hidden slide's eye mark is (viewer.md 「색」 숨긴 슬라이드
     /// 표시: 90 %).
     pub const HIDDEN_PLATE_OPACITY: f32 = 0.9;

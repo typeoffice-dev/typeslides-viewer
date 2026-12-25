@@ -391,6 +391,9 @@ pub struct SlideListOptions<'a, R> {
     /// The colours the app marks a slide with, by the slide's place in the deck: asked for the
     /// previews on the screen alone. None for an app that marks none (the viewer app).
     pub dots: Option<&'a dyn Fn(usize) -> Vec<TileDot>>,
+    /// Whether the slide at this place is drawn faint, for the others to stand out. None for an
+    /// app that draws none so (the viewer app).
+    pub faint: Option<&'a dyn Fn(usize) -> bool>,
 }
 
 /// The title of the slide at an index; none for a slide without one.
@@ -545,6 +548,7 @@ pub fn slide_list<R: Copy>(
             .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
             .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
             .dots(options.dots.map_or_else(Vec::new, |dots| dots(index)))
+            .faint(options.faint.is_some_and(|faint| faint(index)))
             .states(states)
             .unshown(
                 unshown,

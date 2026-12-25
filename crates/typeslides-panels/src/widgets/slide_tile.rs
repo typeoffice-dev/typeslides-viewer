@@ -61,7 +61,7 @@ pub struct TileDot {
 /// it. A list slides are chosen from writes the slide's title under the preview, cut to its width.
 /// Its marks: the number of find hits on the slide and 「방금 바뀜」 as badges at its top right,
 /// the colour dots the app gives at its lower right, and the mark of a slide that could not be
-/// drawn in place of its picture.
+/// drawn in place of its picture. The preview of a slide the app has drawn faint is at 35 %.
 #[derive(Debug)]
 pub struct SlideTile<'a> {
     look: Option<&'a Look>,
@@ -75,6 +75,7 @@ pub struct SlideTile<'a> {
     hidden: bool,
     motion: Option<&'a Look>,
     advances: Option<String>,
+    faint: bool,
     pending: bool,
     failed: bool,
     no_font: bool,
@@ -104,6 +105,7 @@ impl<'a> SlideTile<'a> {
             hidden: false,
             motion: None,
             advances: None,
+            faint: false,
             pending: false,
             failed: false,
             no_font: false,
@@ -199,6 +201,13 @@ impl<'a> SlideTile<'a> {
     #[must_use]
     pub fn advances(mut self, after: Option<String>) -> Self {
         self.advances = after;
+        self
+    }
+
+    /// Draws the slide's preview and its number faint, for the others to stand out.
+    #[must_use]
+    pub fn faint(mut self, faint: bool) -> Self {
+        self.faint = faint;
         self
     }
 
@@ -339,13 +348,28 @@ impl<'a> SlideTile<'a> {
         }
     }
 
+    /// The colour of the number and of what tells of the slide's motion.
+    fn ink(&self, ui: &Ui) -> Color32 {
+        let p = colors(ui);
+        match self.faint {
+            true => p.ink_3,
+            false => p.page_label,
+        }
+    }
+
     /// The star of a slide with motion, its middle at `middle`.
     fn star(&self, ui: &Ui, middle: Pos2) {
         if let Some(look) = self.motion {
             let side = f32::from(IconSize::S16.points());
             let at = middle - vec2(side, side) / 2.0;
-            let ink = colors(ui).page_label;
-            look.paint_icon(ui, Icon::StarEmphasis, IconSize::S16, at, ink, true);
+            look.paint_icon(
+                ui,
+                Icon::StarEmphasis,
+                IconSize::S16,
+                at,
+                self.ink(ui),
+                true,
+            );
         }
     }
 
@@ -355,7 +379,7 @@ impl<'a> SlideTile<'a> {
         let mut right = right;
         if let Some(after) = &self.advances {
             let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
-            let ink = colors(ui).page_label;
+            let ink = self.ink(ui);
             let galley = ui.painter().layout_no_wrap(after.clone(), font, ink);
             let at = pos2(right - galley.size().x, middle - galley.size().y / 2.0);
             right = at.x - slides::MOTION_GAP;
@@ -386,8 +410,8 @@ impl<'a> SlideTile<'a> {
     fn paint_number(&self, ui: &Ui, rect: Rect, picture: Rect) {
         let painter = ui.painter();
         let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
-        let galley =
-            painter.layout_no_wrap(self.number.as_str().to_owned(), font, colors(ui).page_label);
+        let ink = self.ink(ui);
+        let galley = painter.layout_no_wrap(self.number.as_str().to_owned(), font, ink);
         let at = match self.place {
             // Right-aligned in the column, 16 from the preview (PowerPoint 16.114, measured).
             NumberPlace::Beside => pos2(
@@ -405,7 +429,7 @@ impl<'a> SlideTile<'a> {
             NumberPlace::Unnumbered => return,
         };
         let number_rect = Rect::from_min_size(at, galley.size());
-        painter.galley(at, galley, colors(ui).page_label);
+        painter.galley(at, galley, ink);
         if self.place == NumberPlace::Below {
             self.paint_motion(ui, picture.right(), number_rect.center().y);
         }
@@ -413,7 +437,7 @@ impl<'a> SlideTile<'a> {
             painter.hline(
                 number_rect.x_range(),
                 number_rect.center().y,
-                Stroke::new(LINE_WIDTH, colors(ui).page_label),
+                Stroke::new(LINE_WIDTH, ink),
             );
         }
     }
@@ -463,10 +487,10 @@ impl Widget for SlideTile<'_> {
                 hatch(painter, picture);
             }
             if let Some(texture) = self.picture {
-                let tint = if self.hidden {
-                    AS_DRAWN.gamma_multiply(slides::HIDDEN_OPACITY)
-                } else {
-                    AS_DRAWN
+                let tint = match (self.faint, self.hidden) {
+                    (true, _) => AS_DRAWN.gamma_multiply(slides::FAINT_OPACITY),
+                    (false, true) => AS_DRAWN.gamma_multiply(slides::HIDDEN_OPACITY),
+                    (false, false) => AS_DRAWN,
                 };
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 painter.image(texture, picture, uv, tint);

@@ -122,6 +122,10 @@ fn the_presentation_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "슬라이드 목록에서 흐리게 그리는 슬라이드"],
+            vec![format!("불투명도 {}", percent(slides::FAINT_OPACITY))],
+        ),
+        (
             &["창", "슬라이드 목록 색 점"],
             vec![
                 format!("지름 {}", number(slides::DOT_SIDE)),
