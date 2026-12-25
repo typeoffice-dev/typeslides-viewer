@@ -531,9 +531,18 @@ fn one_edit_on_two_screens(name: &str, file: &str, from: &str, to: &str) -> (u64
     assert!(source.contains(from), "{file} holds {from}");
     std::fs::write(&path, source.replace(from, to)).unwrap();
     until_reported(&v);
-    both_screens(&ctx, &mut v, start + DRAIN_INTERVAL);
-    assert_eq!(v.session().unwrap().watch_pending(), Some(0));
-    both_drawn(&ctx, &mut v, start + DRAIN_INTERVAL);
+    // The system can report one write in parts, the later ones after the first was drained: the
+    // window drains them at its cadence, and a drain of unchanged content redraws nothing.
+    let mut now = start + DRAIN_INTERVAL;
+    both_screens(&ctx, &mut v, now);
+    let end = Instant::now() + Duration::from_secs(10);
+    while v.session().unwrap().watch_pending() != Some(0) {
+        assert!(Instant::now() < end, "the watch never came to rest");
+        sleep(Duration::from_millis(10));
+        now += DRAIN_INTERVAL;
+        both_screens(&ctx, &mut v, now);
+    }
+    both_drawn(&ctx, &mut v, now);
     let after = work(&v);
     (after.drawn - before.drawn, after.rastered - before.rastered)
 }

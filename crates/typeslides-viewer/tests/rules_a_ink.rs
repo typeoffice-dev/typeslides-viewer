@@ -185,6 +185,13 @@ fn run_h(h: &mut Harness<'static, Framed>, command: Command) {
     support::draw::run(h, command);
 }
 
+/// Whether every edit of the ink was answered: the ink's undo is offered only then.
+fn answered(h: &Harness<'static, Framed>) -> bool {
+    h.state()
+        .viewer
+        .enabled(Command::Product(ViewerCommand::UndoInk))
+}
+
 fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
     h.event(Event::PointerMoved(at));
     h.run();
@@ -335,7 +342,10 @@ fn edits_keep_the_time_a_stroke_was_drawn_at() {
     secondary_press(&mut h, on_stroke);
     h.get_by_label("파랑").click();
     h.run();
-    wait(&mut h, "the colour lands", |h| colour(h) != c0);
+    // The colour shows at once; the next menu waits until the session answered the edit.
+    wait(&mut h, "the colour lands", |h| {
+        colour(h) != c0 && answered(h)
+    });
     assert_eq!(times(&h), drawn, "a colour keeps the time");
     secondary_press(&mut h, on_stroke);
     h.get_by_label("굵게").click();
