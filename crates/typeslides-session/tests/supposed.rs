@@ -19,7 +19,7 @@ use typecore_session::{
 use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_session::SlidesSession;
 
-const MODULE: &str = "slides/more.tsx";
+pub(crate) const MODULE: &str = "slides/more.tsx";
 const ONE: &str = "slides/one.tsx";
 
 const MORE: &str = r#"import { P, Slide, TextBox, Title } from "@typeslides/components";
@@ -55,7 +55,7 @@ fn patch(s: &Session, file: &str, from: &str, to: &str) -> SourcePatch {
 }
 
 /// The changes that write a third slide: its module, and its import and element in the entry.
-fn a_slide(s: &Session) -> Vec<Change> {
+pub(crate) fn a_slide(s: &Session) -> Vec<Change> {
     let import = "import Two from \"./slides/two\";\n";
     vec![
         Change::Write {
@@ -77,7 +77,7 @@ fn a_slide(s: &Session) -> Vec<Change> {
     ]
 }
 
-fn slides(s: &Session) -> usize {
+pub(crate) fn slides(s: &Session) -> usize {
     DeckModel::of(s.built().unwrap()).deck.slides.len()
 }
 

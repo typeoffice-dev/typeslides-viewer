@@ -3,6 +3,7 @@
 //! the window sees each of the two as a build of the one session it has.
 
 use crate::common;
+use crate::supposed::{MODULE, a_slide, slides};
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -165,5 +166,49 @@ fn the_first_build_of_a_copy_waits_where_builds_are_put_off() {
         .unwrap();
     assert!(s.build_waits());
     block_on(s.build_put_off());
+    builds_as_its_files(&s);
+}
+
+/// What the session supposes is no part of the deck: a copy leaves it out, and so does the deck
+/// behind the copy, while the copy supposes for itself.
+#[test]
+fn a_copy_is_of_the_deck_as_it_was_made() {
+    let root = deck_copy("shown-copy-supposed");
+    let mut s = Session::open(&root, None).unwrap();
+    let (deck, made) = (on_disk(&root), s.files().to_files().unwrap());
+    let changes = a_slide(&s);
+    s.suppose(&changes).unwrap();
+    let mut apart = s.copy_apart(BTreeMap::new());
+    assert_eq!(apart.files().to_files().unwrap(), made);
+    block_on(apart.build_put_off());
+    assert_eq!(slides(&apart), 2);
+    builds_as_its_files(&apart);
+    assert!(s.supposes() && slides(&s) == 3, "the deck keeps its own");
+
+    let was = title(&s);
+    let shown = Replaces {
+        was: was.clone(),
+        words: "Proposed".to_owned(),
+        told: 0,
+    };
+    s.show_copy(shown.files(s.files()), Box::new(shown))
+        .unwrap();
+    assert!(!s.supposes() && slides(&s) == 2);
+    let behind = s.behind().unwrap();
+    assert!(!behind.supposes() && behind.files().to_files().unwrap() == made);
+
+    // A step of the deck leaves what the copy supposes out of the deck and of the copy.
+    let changes = a_slide(&s);
+    s.suppose(&changes).unwrap();
+    assert_eq!(slides(&s), 3);
+    let step = Change::Patch(patch(s.behind().unwrap(), &was, "Accepted"));
+    s.edit_behind::<Replaces>(&[step], Origin::Edit, |r| r.was = "Accepted".into())
+        .unwrap();
+    assert!(!s.behind().unwrap().files().contains_key(MODULE) && !root.join(MODULE).exists());
+    assert_eq!(on_disk(&root), deck.replacen(&was, "Accepted", 1));
+    builds_as_its_files(&s);
+
+    assert!(s.show_document() && !s.supposes());
+    assert_eq!(slides(&s), 2);
     builds_as_its_files(&s);
 }
