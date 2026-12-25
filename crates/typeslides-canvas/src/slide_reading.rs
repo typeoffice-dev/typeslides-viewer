@@ -17,8 +17,9 @@
 //! next frame's walk its new words, and no other slide is read.
 
 use typecore_model::schema::a;
-use typeslides_model::deck::Slide;
+use typeslides_model::deck::{Deck, Slide};
 use typeslides_model::schema::p;
+use typeslides_render::outline_rows;
 
 use typecore_canvas::reading::Reading;
 
@@ -35,6 +36,32 @@ pub fn slide_reading(slide: &Slide) -> Vec<Reading> {
         read_group(tree, &mut out);
     }
     out
+}
+
+/// What a screen reader reads of the slide at `index` as an outline lists it: the words of each
+/// placeholder listed, in the outline's order; one with no words is left out.
+pub(crate) fn outline_reading(deck: &Deck, index: usize) -> Vec<Reading> {
+    let tree = deck
+        .slides
+        .get(index)
+        .and_then(|s| s.slide.c_sld.as_deref())
+        .and_then(|c| c.sp_tree.as_deref());
+    let Some(tree) = tree else {
+        return Vec::new();
+    };
+    let words = |at: usize| match tree.choice.get(at)? {
+        p::GroupShapeChoiceChoice::Sp(sp) => sp.tx_body.as_deref().and_then(body_text),
+        _ => None,
+    };
+    outline_rows(deck, index)
+        .into_iter()
+        .filter_map(|(at, ..)| words(at))
+        .map(|text| Reading {
+            alt: None,
+            text: Some(text),
+            name: None,
+        })
+        .collect()
 }
 
 fn read_group(group: &p::GroupShape, out: &mut Vec<Reading>) {

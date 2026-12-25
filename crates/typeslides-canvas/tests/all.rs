@@ -26,6 +26,7 @@ mod layouts;
 mod master_page;
 mod notes_page;
 mod notes_pane;
+mod outline;
 mod overlay_reference;
 mod overlay_style;
 mod page_master;

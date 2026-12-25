@@ -1,12 +1,14 @@
 //! A presentation's canvas: the shared canvas (`typecore_canvas::canvas::Canvas`) over the
 //! deck's slides ([`Canvas`], drawn by a [`SlideDrawer`] and kept in the [`SlideCache`]), the
 //! show's played slides ([`PlayedScene`], [`PlayedCache`]), the notes pane's notes on the shared
-//! canvas ([`NotesCanvas`] over the [`NotesCache`]), the notes page view's pages on the shared canvas ([`NotesPageCanvas`] over
-//! the [`NotesPageCache`]), the slide master view's pages on the shared canvas ([`MasterPageCanvas`]
-//! over the [`MasterPageCache`]), the page of the notes master view and of the handout master view
-//! ([`PageMasterCanvas`] over the [`PageMasterCache`]), the pictures of the deck's slide layouts
-//! ([`LayoutPictures`]), the slide's reading order and layout, and the state a presentation keeps
-//! beside the canvas's own ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
+//! canvas ([`NotesCanvas`] over the [`NotesCache`]), the slides as an outline lists them
+//! ([`OutlineCanvas`] over the [`OutlineCache`]), the notes page view's pages on the shared
+//! canvas ([`NotesPageCanvas`] over the [`NotesPageCache`]), the slide master view's pages on
+//! the shared canvas ([`MasterPageCanvas`] over the [`MasterPageCache`]), the page of the notes
+//! master view and of the handout master view ([`PageMasterCanvas`] over the
+//! [`PageMasterCache`]), the pictures of the deck's slide layouts ([`LayoutPictures`]), the
+//! slide's reading order and layout, and the state a presentation keeps beside the canvas's own
+//! ([`CanvasState`]). A slide a build redrew is dropped from what the canvas keeps
 //! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every other
 //! slide is reused. Edit mode and its intents, the picture cache and its drawing threads are the
 //! shared canvas's, imported from `typecore_canvas`.
@@ -33,6 +35,7 @@ mod layouts;
 mod master_page;
 mod notes;
 mod notes_page;
+mod outline;
 mod page_master;
 mod played;
 mod slide_cache;
@@ -52,6 +55,7 @@ pub use master_page::{
 };
 pub use notes::{DrawnNotes, NotesCache, NotesCanvas, NotesPaneDrawer, NotesState};
 pub use notes_page::{NotesPageCache, NotesPageCanvas, NotesPageDrawer, NotesPageState};
+pub use outline::{OutlineCache, OutlineCanvas, OutlineDrawer, OutlineState};
 pub use page_master::{PageMasterCache, PageMasterCanvas, PageMasterDrawer, PageMasterState};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, PlayedScene, Playing,
