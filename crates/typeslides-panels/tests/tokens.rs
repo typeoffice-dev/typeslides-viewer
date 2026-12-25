@@ -337,6 +337,17 @@ fn the_presentation_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "슬라이드 목록 움직임 표시"],
+            vec![
+                format!("왼쪽으로 {}", number(-slides::MOTION_MARK.x)),
+                format!("아래로 {}", number(slides::MOTION_MARK.y)),
+            ],
+        ),
+        (
+            &["여러 슬라이드", "움직임 표시"],
+            vec![format!("사이 {}", number(slides::MOTION_GAP))],
+        ),
+        (
             &["여러 슬라이드", "번호"],
             vec![
                 format!("미리 보기 아래 {}", number(slides::NUMBER_GAP)),

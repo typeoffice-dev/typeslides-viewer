@@ -12,8 +12,10 @@ use support::{Framed, deck_in, framed, framed_unrun, scratch, settle, viewer_in}
 use typecore_app::AppCore;
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Args, Language, Localizer};
-use typeslides_panels::keys::VIEWER_SLIDES_STATE_HIDDEN;
-use typeslides_viewer::{THUMBNAIL_WIDTH, resources};
+use typeslides_panels::keys::{
+    VIEWER_SLIDES_STATE_ADVANCES, VIEWER_SLIDES_STATE_HIDDEN, VIEWER_SLIDES_STATE_MOTION,
+};
+use typeslides_viewer::{THUMBNAIL_WIDTH, View, resources};
 
 /// The first list item's height: the preview of the first slide (its number beside it).
 fn first_preview_height(h: &egui_kittest::Harness<'static, support::Framed>) -> f32 {
@@ -145,4 +147,52 @@ fn the_slide_count_and_hidden_marks_follow_the_decks_build() {
         Some("Close with the regions."),
         "the new notes"
     );
+}
+
+/// The list says which slides have a transition or animations, as their star shows; the sorter
+/// also says after how long such a slide moves on by itself.
+#[test]
+fn the_slides_with_motion_are_named_in_the_list_and_the_sorter() {
+    let dir = scratch("rules-list-motion");
+    let deck = deck_in(&dir, "분기 보고");
+    let words = deck.join("slides/words.tsx");
+    let text = std::fs::read_to_string(&words).unwrap();
+    let still = r#"<Slide layout="title-content" key="words">"#;
+    assert!(text.contains(still));
+    let moving = r#"<Slide layout="title-content" key="words" transition={{ fade: true, spd: "med", advTm: "5000" }}>"#;
+    std::fs::write(&words, text.replace(still, moving)).unwrap();
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&deck);
+    support::opened(&mut viewer);
+    let mut h = framed(viewer, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let motion = l10n.text(VIEWER_SLIDES_STATE_MOTION).as_str().to_owned();
+    let advances = l10n
+        .text_with(
+            VIEWER_SLIDES_STATE_ADVANCES,
+            &Args::new().text("time", "00:05"),
+        )
+        .as_str()
+        .to_owned();
+    let said = |h: &egui_kittest::Harness<'static, Framed>, words: &str| -> Vec<bool> {
+        let mut tiles: Vec<_> = h.query_all_by_role(Role::ListItem).collect();
+        tiles.sort_by(|a, b| {
+            let (a, b) = (a.rect(), b.rect());
+            (a.top(), a.left())
+                .partial_cmp(&(b.top(), b.left()))
+                .expect("a tile stands somewhere")
+        });
+        let holds = |label: Option<String>| label.is_some_and(|l| l.contains(words));
+        tiles
+            .iter()
+            .map(|n| holds(n.accesskit_node().label()))
+            .collect()
+    };
+    assert_eq!(said(&h, &motion), [true, false, false], "the slide list");
+    assert_eq!(said(&h, &advances), [false; 3], "the list has no times");
+    h.state_mut().viewer.set_view(View::Sorter);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(said(&h, &motion), [true, false, false], "the sorter");
+    assert_eq!(said(&h, &advances), [true, false, false], "its times");
 }

@@ -30,13 +30,18 @@ use typecore_look::widgets::{ListDrag, ListPlace, ListResponse, SectionedList};
 use typecore_panels::PanelEnv;
 use typecore_panels::shown::Shown;
 use typecore_panels::unshown::{unshown_mark, unshown_words};
+use typeslides_playback::{advances_after, has_motion};
 
-use crate::keys::{VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_STATE_PENDING};
+use crate::keys::{
+    VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_STATE_ADVANCES, VIEWER_SLIDES_STATE_MOTION,
+    VIEWER_SLIDES_STATE_PENDING,
+};
 use crate::list::{
     Dragging, SlideMenu, SlidePlace, TileParts, dragged_slides, list_sections, section_before,
     shown_in_show, tile_menu, tile_parts, toggle_fold,
 };
 use crate::sections::SlideRun;
+use crate::show::clock;
 use crate::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
 use crate::widgets::{DropMark, NumberPlace, SlideTile, thumbnail_height};
 use crate::{DeckView, Panel, SlidesShownOf};
@@ -225,6 +230,20 @@ pub fn slide_sorter<R: Copy>(
                     }
                     false => l10n.number(number, Some(0)),
                 };
+                let slide = &deck.slides[index].slide;
+                let motion = has_motion(slide);
+                let advances = advances_after(slide).map(|ms| clock(f64::from(ms) / 1000.0));
+                let mut states = Vec::new();
+                if motion {
+                    states.push(l10n.text(VIEWER_SLIDES_STATE_MOTION));
+                }
+                if let Some(after) = &advances {
+                    let args = Args::new().text("time", after.as_str());
+                    states.push(l10n.text_with(VIEWER_SLIDES_STATE_ADVANCES, &args));
+                }
+                if pending {
+                    states.push(l10n.text(VIEWER_SLIDES_STATE_PENDING));
+                }
                 let response = ui.add(
                     SlideTile::new(picture, size, label)
                         .number_place(NumberPlace::Below)
@@ -237,12 +256,9 @@ pub fn slide_sorter<R: Copy>(
                             unshown,
                             unshown_mark(look, ui.ctx(), unshown_words.as_str()),
                         )
-                        .states(
-                            pending
-                                .then(|| l10n.text(VIEWER_SLIDES_STATE_PENDING))
-                                .into_iter()
-                                .collect(),
-                        )
+                        .motion(motion.then_some(look))
+                        .advances(advances)
+                        .states(states)
                         .draggable(options.editing),
                 );
                 if response.drag_started() {
