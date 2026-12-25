@@ -26,6 +26,7 @@ use support::motion::{
 use support::touch::tap;
 use support::{KITTEST_MARGIN, common, framed, scratch, settle};
 use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_app::hosts::HostsCore;
 use typecore_app::settings::Motion;
 use typecore_app::settings::SettingsCore;
@@ -41,6 +42,7 @@ use typeslides_panels::tokens::show::TOOLS_SHOWN;
 use typeslides_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use typeslides_render::{RenderOptions, render_slide};
 use typeslides_session::SlidesSession;
+use typeslides_viewer::commands::{Command, ViewerCommand};
 use typeslides_viewer::presenter::{DisplayHost, DisplayInfo};
 use typeslides_viewer::settings::ToolsBar;
 use typeslides_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
@@ -1083,6 +1085,28 @@ fn a_looping_show_goes_from_its_last_slide_to_its_first_and_a_kiosk_restarts_alo
         Some(0),
         "two seconds without input: from the start"
     );
+}
+
+/// The deck decides where its show is seen: one that asks for a show browsed in a window starts
+/// it in the reading view, from the first slide and from the slide shown, and goes back to the
+/// normal view when it ends.
+#[test]
+fn a_show_browsed_in_a_window_starts_in_the_reading_view() {
+    let ctx = Context::default();
+    let mut v = viewer_showing("<p:showPr><p:browse/></p:showPr>", "play-browsed");
+    v.go_to(1);
+    for (command, slide) in [
+        (ViewerCommand::FromStart, 0),
+        (ViewerCommand::FromCurrent, 1),
+    ] {
+        assert!(v.run(&ctx, Command::Product(command)), "{command:?}");
+        assert_eq!(v.view(), View::Reading, "{command:?}");
+        frame_at(&ctx, &mut v, 0, Vec::new());
+        assert_eq!(v.showing(), Some(slide), "{command:?}");
+        frame_at(&ctx, &mut v, 5, key(Key::Escape));
+        assert_eq!(v.view(), View::Normal, "{command:?}");
+        v.go_to(1);
+    }
 }
 
 #[test]

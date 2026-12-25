@@ -42,7 +42,7 @@ use typecore_canvas::Need;
 use typecore_draw::NodeKey;
 use typecore_l10n::Args;
 use typecore_look::widgets::{Surface, WindowLayout, scrolled, scrolled_across};
-use typeslides_playback::{Input, Position};
+use typeslides_playback::{Input, Position, ShowKind, ShowSetup};
 
 use super::answers::ShowAnswer;
 use super::cx::ShowCx;
@@ -319,9 +319,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         Some(self.show.as_ref()?.presenting.notes_size)
     }
 
-    /// Starts a slide show in the view it starts in: the presenter view on this display and the
+    /// Starts a slide show in the view it starts in: the reading view when the deck asks for a
+    /// show browsed in a window (`p:browse`); else the presenter view on this display and the
     /// slide show on another when two or more are connected (`start`, read once for the whole
-    /// start) and 「발표자 보기 사용」 is on, else the slide show alone.
+    /// start) and 「발표자 보기 사용」 is on; else the slide show alone.
     pub fn start_show(&mut self, start: &ShowStart) {
         let view = self.starting_view(start);
         self.set_view(view, start);
@@ -417,6 +418,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
 
     /// The view a show starts in, as [`ShowCx::start_show`] says.
     fn starting_view(&self, start: &ShowStart) -> View {
+        let kind = self.deck().map(|deck| ShowSetup::of(deck).kind);
+        if kind == Some(ShowKind::Browse) {
+            return View::Reading;
+        }
         let two = start.displays.len() >= 2;
         match two && self.prefs.presenter_view {
             true => View::Presenter,
