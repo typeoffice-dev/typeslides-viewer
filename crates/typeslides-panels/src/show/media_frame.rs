@@ -54,6 +54,9 @@ pub enum HostCommand {
         looped: bool,
         full_screen: bool,
         captions: Vec<Caption>,
+        /// The display the audience sees the show on, by its place in the display list, while the
+        /// show stands on a display of its own; `None` with the show in its window's place.
+        display: Option<usize>,
     },
     Pause {
         id: PlayerId,
@@ -73,6 +76,12 @@ pub enum HostCommand {
     },
     Stop {
         id: PlayerId,
+    },
+    /// The audience sees the show on the display at the place `display` of the list from now on:
+    /// the displays were swapped while the video `id` played.
+    Display {
+        id: PlayerId,
+        display: usize,
     },
     /// Where the video `id` stands in the window's content, in points; `None` while it is not
     /// drawn (another slide, a transition, a blank screen). `origin` is where the window's
@@ -193,7 +202,28 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             }
         }
         let mut unplayable = None;
-        for command in show.playback.media_commands() {
+        let display = show.presenting.screens.map(|s| s.audience);
+        let commands = show.playback.media_commands();
+        if show.media_display != display {
+            show.media_display = display;
+            // What starts in this frame is told its display as it starts.
+            let starts = |id: &PlayerId| {
+                commands
+                    .iter()
+                    .any(|c| matches!(c, PlayerCommand::Start { id: s, .. } if s == id))
+            };
+            if let (Some(host), Some(display)) = (&host, display) {
+                for state in show.playback.media_states() {
+                    if state.kind == MediaKind::Video && !starts(&state.id) {
+                        host.command(HostCommand::Display {
+                            id: state.id,
+                            display,
+                        });
+                    }
+                }
+            }
+        }
+        for command in commands {
             // A medium at a web address, which the person pressed, that no host here plays.
             if let PlayerCommand::Start { id, source, .. } = &command
                 && source.online()
@@ -233,6 +263,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                             .into_iter()
                             .filter(|c| !matches!(c.file, MediaFile::Web(_)))
                             .collect(),
+                        display,
                     },
                     Err(why) => {
                         unplayable = Some(why);
@@ -251,7 +282,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             host.command(command);
         }
         // Each video and camera feed stands where its shape does on the slide drawn, and
-        // nowhere while the slide is not drawn.
+        // nowhere while the slide is not drawn. A video on the audience's display has no place in
+        // this window.
         let slide = show.playback.slide();
         let states = show.playback.media_states();
         let origin = ctx.input(|i| i.viewport().inner_rect).map(|r| r.min);
@@ -263,7 +295,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             let PlayerId::Media { slide: s, spid } = &state.id else {
                 continue;
             };
-            let rect = (drawn && Some(*s) == slide)
+            let rect = (drawn && display.is_none() && Some(*s) == slide)
                 .then(|| show.media_rects.get(spid).copied())
                 .flatten();
             placed.insert(state.id.clone(), rect);

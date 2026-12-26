@@ -333,6 +333,8 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
             looped,
             full_screen,
             captions,
+            // A web page's show has no display of its own.
+            display: _,
         } => {
             stop(state, &id);
             let how = Start {
@@ -375,6 +377,8 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
                 }
             }
         }
+        // A web page's show has no display of its own.
+        HostCommand::Display { .. } => {}
         HostCommand::Gain { id, gain } => {
             if let Some(media) = media_of(state, &id) {
                 media.set_volume(gain.clamp(0.0, 1.0));

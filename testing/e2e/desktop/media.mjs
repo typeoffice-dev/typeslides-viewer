@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
+import { waitShown } from "./commands.mjs";
 import { DECK_NAME, KEY_CODES, check, chords, label, settle, start, using } from "./helpers.mjs";
 import { SCREEN, showOnMainDisplay, waitWindows } from "./presenter.mjs";
 
@@ -502,6 +503,59 @@ export const mediaScenarios = [
           await app.until("⌥End moved it to 0.75", async () => Math.abs(at() - 0.75) < 0.05);
           await chord(ctx, app, "media-stop");
           await app.until("⌥Q closed the video's player", async () => !players().some((p) => p.file.endsWith(".mp4")));
+        });
+      } finally {
+        await display.stop();
+      }
+    },
+  },
+  {
+    // The show on an added display with the presenter view on the main one: a press on the video in
+    // the slide show plays it over the whole of the added display, where the audience sees it, and
+    // the presenter view stays on the main one.
+    id: "desktop/two-displays-video",
+    // Whatever the scenario ended with, the player's documents the viewer opened are closed.
+    cleanup: closePlayers,
+    async run(ctx) {
+      const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
+      try {
+        const play = async (app) => {
+          app.allowFront("QuickTime Player");
+          await settle(1500);
+          await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+          await waitWindows(app, 2, SCREEN, "the presenter view on the main display and the slide show on the added one");
+          await settle(1500);
+          await goToSlide(app, MEDIA_SLIDE, `slide ${MEDIA_SLIDE}`);
+          await settle(1000);
+          const show = (await app.windows()).find((x) => x.bounds[2] === SCREEN[0] && x.bounds[3] === SCREEN[1]);
+          check(show !== undefined, "the slide show's window is not on the added display");
+          await pressOn(app, onSlide(show.bounds, CLIP), "a press on the video");
+          await waitPlayer(ctx, app, "the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing && p.presenting));
+          const over = (w) => w.owner === "QuickTime Player" && w.bounds.every((v, i) => v === show.bounds[i]);
+          await app.until("the video over the whole of the added display", async () => (await app.driver.ask({ op: "onscreen" })).windows.some(over), 10000);
+          check((await app.windows()).some((w) => w.bounds[0] === 0 && w.bounds[1] === 0), "the presenter view left the main display");
+        };
+        const front = async (app) => app.driver.ask({ op: "front" });
+        await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
+          await play(app);
+          // A person's Esc goes to the player, which has the keyboard: the video leaves the
+          // display and stops, and the show goes on.
+          const player = await front(app);
+          check(player.name === "QuickTime Player", `${player.name} has the keyboard while the video plays`);
+          await app.driver.ask({ op: "key", code: KEY_CODES.Escape, mods: [], pid: player.pid });
+          await app.until("the video closed after Esc in the player", async () => players().length === 0, 10000);
+          await app.until("the presenter view to have the keyboard again", async () => (await front(app)).pid === app.pid, 10000);
+          check((await app.windows()).length === 2, "the show ended with its video");
+          await app.key(KEY_CODES.Escape, [], "Esc");
+          await waitShown(ctx, app, "Normal", "the document window after the show");
+        });
+        // The player is another app: what the show opened in it goes with the viewer.
+        await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
+          await play(app);
+          await app.driver.ask({ op: "activate", pid: app.pid });
+          await app.until("the presenter view to have the keyboard", async () => (await front(app)).pid === app.pid, 10000);
+          await app.key(KEY_CODES.Q, ["cmd"], "⌘Q while the video plays");
+          await app.until("the video closed with the viewer", async () => players().length === 0, 15000);
         });
       } finally {
         await display.stop();

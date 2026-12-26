@@ -31,6 +31,7 @@ use typeslides_session::SlidesSession;
 use typeslides_viewer::commands::ViewerCommand;
 use typeslides_viewer::commands::{Command, Need, commands};
 use typeslides_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
+use typeslides_viewer::presenter::{DisplayHost, DisplayInfo};
 use typeslides_viewer::{View, Viewer};
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
@@ -41,8 +42,30 @@ fn centre((x, y, w, h): (f32, f32, f32, f32)) -> Pos2 {
     pos2((x + w / 2.0) * scale, (y + h / 2.0) * scale)
 }
 
+/// The main display and one for the audience.
+struct TwoDisplays;
+
+impl DisplayHost for TwoDisplays {
+    fn displays(&self) -> Vec<DisplayInfo> {
+        [("Built-in", true), ("Projector", false)]
+            .map(|(name, main)| DisplayInfo {
+                name: name.to_owned(),
+                main,
+            })
+            .to_vec()
+    }
+}
+
 /// The media deck's show on its first slide, with a recording host, settled.
 fn show(name: &str) -> (Harness<'static, Framed>, Recorder) {
+    show_on(name, None)
+}
+
+/// [`show`], with the displays `displays` reads.
+fn show_on(
+    name: &str,
+    displays: Option<Arc<dyn DisplayHost>>,
+) -> (Harness<'static, Framed>, Recorder) {
     let dir = scratch(name);
     let root = support::media::write(&dir, "deck");
     let files = typeslides_doc::read_folder(&root).unwrap();
@@ -54,6 +77,9 @@ fn show(name: &str) -> (Harness<'static, Framed>, Recorder) {
     viewer.set_app_data(support::app_data(&dir));
     let recorder = Recorder::default();
     viewer.set_media_host(Arc::new(recorder.clone()));
+    if let Some(displays) = displays {
+        viewer.set_display_host(displays);
+    }
     viewer.set_view(View::Show);
     let mut h = framed(viewer, Language::Korean, SCREEN);
     settle(&mut h, |s| &s.viewer);
@@ -105,6 +131,56 @@ fn starts(commands: &[HostCommand]) -> Vec<(&PlayerId, MediaKind, String)> {
             _ => None,
         })
         .collect()
+}
+
+/// With the show on a display of its own the host is told that display, which the player fills,
+/// and the video has no place in the window; with one display it stands where its shape does.
+#[test]
+fn a_video_plays_on_the_display_the_audience_sees() {
+    for (name, displays, on) in [
+        ("media-one-display", None, None),
+        (
+            "media-two-displays",
+            Some(Arc::new(TwoDisplays) as Arc<dyn DisplayHost>),
+            Some(1),
+        ),
+    ] {
+        let (mut h, recorder) = show_on(name, displays);
+        recorder.take();
+        press(&mut h, centre(CLIP));
+        let commands = recorder.take();
+        let told: Vec<Option<usize>> = commands
+            .iter()
+            .filter_map(|c| match c {
+                HostCommand::Start { display, .. } => Some(*display),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(told, [on], "{name}: {commands:?}");
+        let placed = commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Place { rect: Some(_), .. }));
+        assert_eq!(placed, on.is_none(), "{name}: {commands:?}");
+    }
+}
+
+/// Swapping the displays while a video plays takes it to the audience's new display, once.
+#[test]
+fn a_video_playing_follows_the_audience_to_the_other_display() {
+    let (mut h, recorder) = show_on("media-swapped", Some(Arc::new(TwoDisplays)));
+    press(&mut h, centre(CLIP));
+    assert!(run(&mut h, Command::Product(ViewerCommand::ShowPresenter)));
+    recorder.take();
+    assert!(run(&mut h, Command::Product(ViewerCommand::SwapDisplays)));
+    let told: Vec<usize> = recorder
+        .take()
+        .iter()
+        .filter_map(|c| match c {
+            HostCommand::Display { display, .. } => Some(*display),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [0]);
 }
 
 #[test]

@@ -945,6 +945,11 @@
         "state:슬라이드 쇼와 발표자 보기 · 미디어 재생"
       ]
     },
+    "desktop/two-displays-video": {
+      "covers": [
+        "frame:뷰어 · 두 디스플레이"
+      ]
+    },
     "desktop/show-media-commands": {
       "covers": [
         "command:media-mute@desktop",

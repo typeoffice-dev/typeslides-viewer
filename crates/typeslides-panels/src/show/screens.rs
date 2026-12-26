@@ -8,7 +8,12 @@
 //! settings do. Elsewhere no display is read: the presenter view stays in the window and the
 //! slide show takes the whole of the window's display.
 
-use egui::{Context, Ui, ViewportBuilder, ViewportCommand, ViewportId};
+use egui::{Context, Rect, Ui, ViewportBuilder, ViewportCommand, ViewportId};
+#[cfg(all(
+    any(target_os = "macos", target_os = "windows"),
+    not(target_arch = "wasm32")
+))]
+use egui::{pos2, vec2};
 
 use super::{AUDIENCE, DisplayHost, DisplayInfo, WindowScreen};
 
@@ -22,22 +27,16 @@ impl DisplayHost for SystemDisplays {
         not(target_arch = "wasm32")
     ))]
     fn displays(&self) -> Vec<DisplayInfo> {
-        match display_info::DisplayInfo::all() {
-            Ok(all) => all
-                .into_iter()
-                .map(|d| DisplayInfo {
-                    name: match d.friendly_name.is_empty() {
-                        true => d.name,
-                        false => d.friendly_name,
-                    },
-                    main: d.is_primary,
-                })
-                .collect(),
-            Err(why) => {
-                log::warn!("the displays could not be read: {why}");
-                Vec::new()
-            }
-        }
+        listed()
+            .into_iter()
+            .map(|d| DisplayInfo {
+                name: match d.friendly_name.is_empty() {
+                    true => d.name,
+                    false => d.friendly_name,
+                },
+                main: d.is_primary,
+            })
+            .collect()
     }
 
     #[cfg(not(all(
@@ -47,6 +46,46 @@ impl DisplayHost for SystemDisplays {
     fn displays(&self) -> Vec<DisplayInfo> {
         Vec::new()
     }
+}
+
+impl SystemDisplays {
+    /// Where the display at the place `index` of the list stands, in the system's points from the
+    /// main display's upper left corner; `None` when no display is there or none is read.
+    #[cfg(all(
+        any(target_os = "macos", target_os = "windows"),
+        not(target_arch = "wasm32")
+    ))]
+    #[must_use]
+    pub fn bounds(index: usize) -> Option<Rect> {
+        listed().get(index).map(|d| {
+            Rect::from_min_size(
+                pos2(d.x as f32, d.y as f32),
+                vec2(d.width as f32, d.height as f32),
+            )
+        })
+    }
+
+    /// No display is read here.
+    #[cfg(not(all(
+        any(target_os = "macos", target_os = "windows"),
+        not(target_arch = "wasm32")
+    )))]
+    #[must_use]
+    pub fn bounds(_: usize) -> Option<Rect> {
+        None
+    }
+}
+
+/// The system's displays as it lists them; none when they cannot be read.
+#[cfg(all(
+    any(target_os = "macos", target_os = "windows"),
+    not(target_arch = "wasm32")
+))]
+fn listed() -> Vec<display_info::DisplayInfo> {
+    display_info::DisplayInfo::all().unwrap_or_else(|why| {
+        log::warn!("the displays could not be read: {why}");
+        Vec::new()
+    })
 }
 
 /// Where a show put the app's window, and what the window goes back to after it.

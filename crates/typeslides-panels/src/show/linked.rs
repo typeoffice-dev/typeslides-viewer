@@ -134,6 +134,7 @@ impl MediaHost for LinkedMedia<'_> {
                 looped,
                 full_screen,
                 captions,
+                display,
             } => HostCommand::Start {
                 id: self.outward(id),
                 file,
@@ -143,6 +144,7 @@ impl MediaHost for LinkedMedia<'_> {
                 looped,
                 full_screen,
                 captions,
+                display,
             },
             HostCommand::Pause { id, at } => HostCommand::Pause {
                 id: self.outward(id),
@@ -162,6 +164,10 @@ impl MediaHost for LinkedMedia<'_> {
             },
             HostCommand::Stop { id } => HostCommand::Stop {
                 id: self.outward(id),
+            },
+            HostCommand::Display { id, display } => HostCommand::Display {
+                id: self.outward(id),
+                display,
             },
             HostCommand::Place { id, rect, origin } => HostCommand::Place {
                 id: self.outward(id),
