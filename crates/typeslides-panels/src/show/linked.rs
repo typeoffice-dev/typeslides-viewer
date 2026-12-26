@@ -217,6 +217,18 @@ impl MediaHost for LinkedMedia<'_> {
             .collect()
     }
 
+    fn tells_begin(&self) -> bool {
+        self.inner.tells_begin()
+    }
+
+    fn began(&self) -> Vec<PlayerId> {
+        self.inner
+            .began()
+            .into_iter()
+            .filter_map(|id| self.inward(id))
+            .collect()
+    }
+
     fn wants_focus(&self) -> bool {
         self.inner.wants_focus()
     }

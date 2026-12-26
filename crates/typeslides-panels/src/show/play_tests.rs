@@ -8,7 +8,7 @@ use typecore_model::relationship::{RelKind, RelTarget, Relationship};
 use typecore_ooxml::read_fragment;
 use typeslides_model::deck::Deck;
 use typeslides_model::schema::p;
-use typeslides_playback::{Heard, Input, PlayerCommand, Position, SlideTimeline};
+use typeslides_playback::{Heard, Input, PlayerCommand, PlayerId, Position, SlideTimeline};
 
 use super::play::{Drawn, Playback};
 use crate::test_decks::deck;
@@ -150,4 +150,70 @@ fn media_read_again_plays_on_from_where_the_step_on_show_had_come_to() {
     show.play_recorded(&d, false);
     show.tick(&d, 2.0);
     assert_eq!(starts_and_stops(&mut show), [None, Some(2000.0)]);
+}
+
+/// The player the show starts for the sound a click plays.
+fn started(show: &mut Playback, deck: &Deck, now: f64) -> PlayerId {
+    show.input(deck, Input::Click, Some(now));
+    show.media_commands()
+        .into_iter()
+        .find_map(|c| match c {
+            PlayerCommand::Start { id, .. } => Some(id),
+            _ => None,
+        })
+        .expect("the sound starts")
+}
+
+#[test]
+fn the_show_stands_while_a_player_opens_its_file() {
+    let d = played_by(&[click(10, &sound(20))]);
+    let mut show = Playback::new(&d, 0, false, false, 0);
+    show.tick(&d, 0.0);
+    show.tick(&d, 1.0);
+    let id = started(&mut show, &d, 1.0);
+    show.media_opens(&id, 1.0);
+    show.tick(&d, 4.0);
+    assert!(show.media_opening());
+    assert_eq!(show.show_ms(), 1000);
+    assert_eq!(show.wait(&d), None, "nothing is due until the player plays");
+    show.media_began(&[id], 4.0);
+    show.tick(&d, 6.0);
+    assert!(!show.media_opening());
+    assert_eq!(show.show_ms(), 3000);
+    assert_eq!(show.media_states()[0].at, 2000.0);
+    assert!(
+        matches!(
+            show.position(),
+            Position::Step {
+                step: 1,
+                t: 2000,
+                ..
+            }
+        ),
+        "{:?}",
+        show.position()
+    );
+}
+
+#[test]
+fn a_show_waits_no_longer_for_a_player_that_does_not_come_or_that_it_stopped() {
+    let d = played_by(&[click(10, &sound(20))]);
+    let opened = || {
+        let mut show = Playback::new(&d, 0, false, false, 0);
+        show.tick(&d, 0.0);
+        let id = started(&mut show, &d, 0.0);
+        show.media_opens(&id, 0.0);
+        (show, id)
+    };
+    let (mut show, _) = opened();
+    show.tick(&d, 29.0);
+    assert_eq!(show.show_ms(), 0);
+    show.tick(&d, 30.0);
+    show.tick(&d, 31.0);
+    assert_eq!(show.show_ms(), 1000, "after 30 s");
+    let (mut show, id) = opened();
+    show.media_stop(&d, &id);
+    show.tick(&d, 2.0);
+    show.tick(&d, 3.0);
+    assert_eq!(show.show_ms(), 1000, "stopped");
 }

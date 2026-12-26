@@ -85,12 +85,23 @@ pub struct Recorder {
     pub closing: Arc<Mutex<Vec<PlayerId>>>,
     /// Whether it plays media at web addresses itself.
     pub online: bool,
+    /// Whether it says when a player plays, and the players that play since it was asked last.
+    pub tells: bool,
+    pub began: Arc<Mutex<Vec<PlayerId>>>,
 }
 
 impl Recorder {
     /// The commands received so far, taken.
     pub fn take(&self) -> Vec<HostCommand> {
         std::mem::take(&mut *self.commands.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Reports at the next frame that `id` plays.
+    pub fn begin(&self, id: PlayerId) {
+        self.began
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(id);
     }
 
     /// Reports `id` as ended at the next frame.
@@ -130,5 +141,13 @@ impl MediaHost for Recorder {
 
     fn closed(&self) -> Vec<PlayerId> {
         std::mem::take(&mut *self.closing.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn tells_begin(&self) -> bool {
+        self.tells
+    }
+
+    fn began(&self) -> Vec<PlayerId> {
+        std::mem::take(&mut *self.began.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }

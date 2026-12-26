@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use egui::accesskit::Role;
 use egui::os::OperatingSystem;
-use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, ViewportCommand, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::media::{CLIP, Recorder, TONE};
@@ -58,13 +58,14 @@ impl DisplayHost for TwoDisplays {
 
 /// The media deck's show on its first slide, with a recording host, settled.
 fn show(name: &str) -> (Harness<'static, Framed>, Recorder) {
-    show_on(name, None)
+    show_on(name, None, Recorder::default())
 }
 
-/// [`show`], with the displays `displays` reads.
+/// [`show`], with the displays `displays` reads and the host `recorder`.
 fn show_on(
     name: &str,
     displays: Option<Arc<dyn DisplayHost>>,
+    recorder: Recorder,
 ) -> (Harness<'static, Framed>, Recorder) {
     let dir = scratch(name);
     let root = support::media::write(&dir, "deck");
@@ -75,7 +76,6 @@ fn show_on(
         Some(support::common::app_fonts()),
     ));
     viewer.set_app_data(support::app_data(&dir));
-    let recorder = Recorder::default();
     viewer.set_media_host(Arc::new(recorder.clone()));
     if let Some(displays) = displays {
         viewer.set_display_host(displays);
@@ -145,7 +145,7 @@ fn a_video_plays_on_the_display_the_audience_sees() {
             Some(1),
         ),
     ] {
-        let (mut h, recorder) = show_on(name, displays);
+        let (mut h, recorder) = show_on(name, displays, Recorder::default());
         recorder.take();
         press(&mut h, centre(CLIP));
         let commands = recorder.take();
@@ -167,7 +167,11 @@ fn a_video_plays_on_the_display_the_audience_sees() {
 /// Swapping the displays while a video plays takes it to the audience's new display, once.
 #[test]
 fn a_video_playing_follows_the_audience_to_the_other_display() {
-    let (mut h, recorder) = show_on("media-swapped", Some(Arc::new(TwoDisplays)));
+    let (mut h, recorder) = show_on(
+        "media-swapped",
+        Some(Arc::new(TwoDisplays)),
+        Recorder::default(),
+    );
     press(&mut h, centre(CLIP));
     assert!(run(&mut h, Command::Product(ViewerCommand::ShowPresenter)));
     recorder.take();
@@ -265,6 +269,71 @@ fn a_press_on_a_sound_plays_it_and_its_end_lets_it_go() {
     recorder.end(id);
     h.run_steps(4);
     assert!(h.state().viewer.show_media().is_empty(), "the sound ended");
+}
+
+/// A system player takes seconds to open a file, and as long again on another display: the media's
+/// length counts while it plays, so its end is played too.
+#[test]
+fn a_media_is_over_its_length_after_its_player_plays() {
+    let tells = Recorder {
+        tells: true,
+        ..Recorder::default()
+    };
+    let (mut h, recorder) = show_on("media-slow-player", None, tells);
+    let pass = |h: &mut Harness<'static, Framed>, seconds: f64| {
+        h.input_mut().time = Some(h.ctx.input(|i| i.time) + seconds);
+        h.run_steps(2);
+    };
+    let stops = |recorder: &Recorder| {
+        let commands = recorder.take();
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { .. }))
+    };
+    recorder.take();
+    press(&mut h, centre(TONE));
+    let id = starts(&recorder.take())[0].0.clone();
+    // The sound is 1.044 s long.
+    pass(&mut h, 3.0);
+    assert!(!stops(&recorder), "the player has not played it yet");
+    assert_eq!(h.state().viewer.show_media()[0].at, 0.0);
+    recorder.begin(id);
+    h.run_steps(2);
+    pass(&mut h, 0.5);
+    assert!(!stops(&recorder), "it plays");
+    pass(&mut h, 1.0);
+    assert!(stops(&recorder), "it is over");
+}
+
+/// A video of a system player over the only display hides the show's window, for which no frame is
+/// drawn of itself: the show asks for them, so its keys and its time go on. With the audience on
+/// another display nothing hides the window.
+#[test]
+fn a_show_behind_a_video_goes_on_running() {
+    let two: Arc<dyn DisplayHost> = Arc::new(TwoDisplays);
+    for (name, displays, hidden) in [
+        ("media-hides", None, true),
+        ("media-beside", Some(two), false),
+    ] {
+        let tells = Recorder {
+            tells: true,
+            ..Recorder::default()
+        };
+        let (mut h, recorder) = show_on(name, displays, tells);
+        let asked = |h: &Harness<'static, Framed>| {
+            h.output().viewport_output.values().any(|v| {
+                v.commands
+                    .contains(&ViewportCommand::RequestPaintWhileHidden)
+            })
+        };
+        assert!(!asked(&h), "{name}: nothing plays");
+        recorder.take();
+        press(&mut h, centre(CLIP));
+        let id = starts(&recorder.take())[0].0.clone();
+        recorder.begin(id);
+        h.run_steps(2);
+        assert_eq!(asked(&h), hidden, "{name}");
+    }
 }
 
 #[test]
