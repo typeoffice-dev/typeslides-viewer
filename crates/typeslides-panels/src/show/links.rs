@@ -17,6 +17,7 @@ use egui::{Context, Pos2};
 use typecore_draw::{Jump, Link, NodeKey, Run};
 use typeslides_canvas::DrawnSlide;
 use typeslides_playback::Places;
+use typeslides_render::boxes::edit::{ElementGeometry, HitRule};
 use typeslides_render::boxes::links::{LinkArea, link_areas};
 
 use typecore_panels::web_address::WebAddress;
@@ -45,9 +46,17 @@ pub struct Pressed {
 struct Pointer {
     /// Its place in the window; `None` once it left the slide.
     at: Option<Pos2>,
-    /// The slide shown under it, and the area with a link for the pointer it was over there.
+    /// The slide shown under it, and the area with a link for the pointer it was over there when
+    /// it last moved or the slide came on.
     slide: usize,
     over: Option<usize>,
+}
+
+/// The slide a link is looked for on: where its shapes stand, and what they paint.
+pub struct Ground<'a> {
+    pub places: Places,
+    pub elements: &'a [ElementGeometry],
+    pub rule: HitRule,
 }
 
 /// The links at a place of the slide.
@@ -85,23 +94,25 @@ impl Links {
         self.areas.as_ref().is_some_and(|(_, a)| !a.is_empty())
     }
 
-    /// The links at the slide point `at`, where `places` says the slide's shapes stand. Of the
-    /// areas that hold it the one drawn last answers. A press on one with a link for the pointer
-    /// alone follows that link, unless the element it is drawn in has one for a press: a finger
-    /// has no other way to it, and an address is opened by a press alone.
-    pub fn at(&self, places: &Places, at: (f64, f64)) -> Found {
+    /// The links at the slide point `at` of `ground`: of those that answer there the one drawn
+    /// last. A press (by a finger where `finger`) on an element with a link for the pointer alone
+    /// follows that link where it leaves the show, which only a press may do. A move of the show
+    /// for the pointer is not followed by a press of the mouse, as in PowerPoint 16.114 (measured:
+    /// the press goes on to the next step), and is by a finger, which has no other way to it.
+    pub fn at(&self, ground: &Ground<'_>, at: (f64, f64), finger: bool) -> Found {
         let areas = self.areas.as_ref().map_or(&[][..], |(_, a)| a);
-        let holds = |a: &LinkArea| {
-            places
+        let answers = |a: &LinkArea| {
+            ground
+                .places
                 .at_rest(&a.within, at)
-                .is_some_and(|(x, y)| a.holds(x, y))
+                .is_some_and(|(x, y)| a.answers(ground.elements, x, y, &ground.rule))
         };
         let last = |wanted: fn(&LinkArea) -> bool| {
             areas
                 .iter()
                 .enumerate()
                 .rev()
-                .find(|(_, a)| wanted(a) && holds(a))
+                .find(|(_, a)| wanted(a) && answers(a))
         };
         let press = last(|a| a.link.is_some());
         let hover = last(|a| a.hover.is_some());
@@ -111,9 +122,10 @@ impl Links {
             }
             (press, _) => press.is_none(),
         };
+        let pressable = |link: &Link| finger || !matches!(follow(link), Follow::Jump(_));
         Found {
             press: match own {
-                true => hover.and_then(|(_, a)| a.hover.clone()),
+                true => hover.and_then(|(_, a)| a.hover.clone()).filter(pressable),
                 false => press.and_then(|(_, a)| a.link.clone()),
             },
             hover: hover.and_then(|(i, a)| Some((i, a.hover.clone()?))),
@@ -123,15 +135,18 @@ impl Links {
     /// The pointer stands at `at` of its window (`None` outside the slide), over `found` of the
     /// slide `slide`: the move of the show its coming there asks for.
     ///
-    /// The pointer has to come onto the area from beside it on the same slide. One that a slide,
-    /// an effect or the show's start brings under the pointer is not followed until the pointer
-    /// has left it and come back, so slides whose links lead to each other come to rest on the
-    /// first of them, the pointer at rest or on its way.
+    /// The pointer has to come onto the area on the slide it stands on. A link a slide or the
+    /// show's start brings under the pointer is not followed until the pointer has left it and
+    /// come back, so slides whose links lead to each other come to rest on the first of them, the
+    /// pointer at rest or on its way. What an effect brings under the pointer at rest is followed
+    /// by the pointer's next move, which finds it there for the first time.
     pub fn pointer_on(&mut self, at: Option<Pos2>, slide: usize, found: &Found) -> Option<Jump> {
+        if self.pointer.is_some_and(|p| p.slide == slide && p.at == at) {
+            return None;
+        }
         let over = found.hover.as_ref().map(|(area, _)| *area);
         let last = self.pointer.replace(Pointer { at, slide, over })?;
-        let moved = at.is_some() && last.at != at;
-        if !moved || last.slide != slide || last.over == over {
+        if last.slide != slide || last.over == over {
             return None;
         }
         match follow(&found.hover.as_ref()?.1) {

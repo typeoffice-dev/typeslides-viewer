@@ -455,8 +455,9 @@ impl<'a> MediaMark<'a> {
     }
 }
 
-/// The outline around a shape held pressed whose hyperlink highlights its click
-/// (`highlightClick`): its bounding box `rect` (screen points) in dashes of two colours. Only the
+/// The outline around a shape whose hyperlink highlights (`highlightClick`), while the shape is held
+/// pressed or, for a link of the pointer, while the pointer is over it: its bounding box `rect`
+/// (screen points) in dashes of two colours. Only the
 /// dashes inside the clip are drawn, so a shape far larger than the screen costs no more.
 pub struct ClickHighlight {
     rect: Rect,
