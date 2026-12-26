@@ -387,13 +387,20 @@ func secureInput() -> String {
     return lines.isEmpty ? "off" : lines.joined(separator: " | ")
 }
 
+/// The app in front now. The workspace learns of a change through the run loop, which this program
+/// leaves to wait for its next line: without a turn of it the answer stays the first one given.
+func frontApp() -> NSRunningApplication? {
+    RunLoop.current.run(mode: .default, before: Date())
+    return NSWorkspace.shared.frontmostApplication
+}
+
 func check(_ points: [CGPoint]) -> Check {
     if let left = dryFrontChecks {
         dryFrontChecks = left - 1
         if left <= 0 { return .refused("the app under test lost the front (dry run, after its checks)") }
         if dryOverlayReads == nil { return .clear }
     } else {
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = frontApp()
         let frontName = front?.localizedName ?? "no app"
         if front?.processIdentifier != pid && !allowedFronts.contains(frontName) {
             return .refused("\(frontName) is in front, not the app under test (pid \(pid))")
@@ -839,7 +846,7 @@ func act(_ req: [String: Any]) -> [String: Any] {
         let raw = req["points"] as? [[Double]] ?? []
         return ["ok": path(raw.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }, release: req["release"] as? Bool ?? true, gap: UInt32((req["gapMs"] as? Int ?? 30) * 1000))]
     case "front":
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = frontApp()
         // `options` are the presentation options in force: which of the menu bar and the Dock are hidden.
         return [
             "ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? "",
