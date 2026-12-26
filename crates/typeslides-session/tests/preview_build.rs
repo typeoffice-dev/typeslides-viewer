@@ -4,6 +4,7 @@
 //! alone, does nothing for an edit of the session until it is shown again, and leaves the
 //! session's files, history and build as they stand.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use typecore_doc::{Built, DocError, Files, Work};
@@ -272,6 +273,56 @@ fn a_text_that_does_not_build_keeps_the_build_before() {
     assert_full(&p, &s, &row("Hanbit"), "the row before");
     p.show(&s, row("Mirae")).expect("builds again");
     assert_full(&p, &s, &row("Mirae"), "the next row");
+}
+
+/// A preview of a change that writes more files than the module holds each of them, one the
+/// document has not as well, and gives back those the next change does not write.
+#[test]
+fn a_preview_holds_every_file_a_change_writes_and_gives_back_those_of_the_one_before() {
+    const TITLED: &str = "slides/s4.tsx";
+    const ADDED: &str = "added.ts";
+    let mut s = Session::from_files(deck(8, &[1, 3]), ENTRY, None);
+    let titled = String::from_utf8(s.files().read(TITLED).unwrap().to_vec()).unwrap();
+    assert!(titled.contains("Slide 4</Title>"));
+    let titled = titled
+        .replace("Slide 4</Title>", "{added}</Title>")
+        .replacen("import ", "import { added } from \"../added\";\nimport ", 1);
+    let others = BTreeMap::from([
+        (TITLED.to_owned(), titled.into_bytes()),
+        (
+            ADDED.to_owned(),
+            b"export const added = \"Added\";\n".to_vec(),
+        ),
+    ]);
+    let with = |s: &Session, others: &BTreeMap<String, Vec<u8>>, text: &[u8]| {
+        let mut files = s.files().to_files().expect("the files read");
+        files.extend(others.clone());
+        files.insert(ROW.into(), text.to_vec());
+        build_variant(&files, ENTRY, None, &plain()).expect("the files build")
+    };
+    let live = s.built().cloned();
+
+    let mut p = s.preview_row_unbuilt(ROW, row("Hanbit"), plain());
+    p.set_with(&s, row("Hanbit"), others.clone());
+    block_on(p.build()).expect("builds");
+    let expected = with(&s, &others, &row("Hanbit"));
+    assert!(p.session().built() == Some(&expected), "every file is held");
+    assert!(s.built() == live.as_ref(), "the document keeps its build");
+    assert!(!s.files().contains_key(ADDED));
+
+    // An edit of the document under a file replaced shows when the file is given back.
+    s.edit(&[retitle(&s, 4, "Edited"), retitle(&s, 5, "Too")])
+        .unwrap();
+    p.set_with(&s, row("Mirae"), others.clone());
+    block_on(p.build()).expect("builds");
+    let expected = with(&s, &others, &row("Mirae"));
+    assert!(p.session().built() == Some(&expected), "over the edit");
+    let before = p.work();
+    p.set(&s, row("Mirae"));
+    block_on(p.build()).expect("builds");
+    assert_full(&p, &s, &row("Mirae"), "the others are given back");
+    assert_eq!(slide_work(&before, &p.work()), (1, 1, 1), "the one slide");
+    assert!(!p.session().files().contains_key(ADDED));
 }
 
 /// A preview is made in steps between a window's frames, and holds what the session has not
