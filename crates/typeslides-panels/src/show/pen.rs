@@ -246,11 +246,17 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         true
     }
 
+    /// Where the slide of the show stood in the last frame of the window `ctx` runs.
+    fn slide_in(&self, ctx: &Context) -> Option<Rect> {
+        let show = self.show.as_ref()?;
+        show.fitted.get(&ctx.viewport_id()).copied()
+    }
+
     /// The ruler of the show or of the normal view with the pointer over its body, for the
     /// wheel that turns it instead of the slides.
     pub(crate) fn ruler_under_pointer(&self, ctx: &Context) -> bool {
         let place = match self.show.as_ref() {
-            Some(show) => show.fitted,
+            Some(_) => self.slide_in(ctx),
             None => self.normal.as_deref().and_then(|n| n.place),
         };
         let (Some(tools), Some(fitted)) = (self.tools(), place) else {
@@ -394,7 +400,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 continue;
             };
             let plain = *modifiers == Modifiers::NONE || *modifiers == Modifiers::SHIFT;
-            let fitted = self.show.as_ref().and_then(|s| s.fitted);
+            let fitted = self.slide_in(ctx);
             let Some(tools) = self.tools_mut() else {
                 return taken;
             };
@@ -1483,7 +1489,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         };
         let zooms = allowed(self, Gesture::Spread, ShowSlot::SlideZoom);
         let lasers = allowed(self, Gesture::LongPress, ShowSlot::Laser);
-        let fitted = self.show.as_ref().and_then(|s| s.fitted);
+        let fitted = self.slide_in(ctx);
         let (multi, held, down) = ctx.input(|i| {
             let p = &i.pointer;
             let still = p.primary_down() && !p.is_decidedly_dragging();

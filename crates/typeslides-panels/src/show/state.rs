@@ -143,8 +143,9 @@ pub struct ShowState {
     pub(crate) pointer_window: Option<ViewportId>,
     /// The pen, the laser, the zoom, the blank screens, the grid and the digits typed.
     pub(crate) ink: ShowInk,
-    /// Where the slide shown stood fitted to its space in the last frame, unzoomed.
-    pub(crate) fitted: Option<Rect>,
+    /// Where the slide shown stood fitted to its space in each window's last frame, unzoomed: the
+    /// presenter view and the slide show on both displays have slides of different sizes.
+    pub(crate) fitted: ViewportIdMap<Rect>,
     /// Where each media and cameo shape of the slide shown stood on the screen in the last
     /// frame, by `p:cNvPr@id`.
     pub(crate) media_rects: BTreeMap<String, Rect>,

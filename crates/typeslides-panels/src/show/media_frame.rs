@@ -444,7 +444,10 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             };
             // An icon put off the slide shows no mark, and an address that fails the check plays
             // for no press.
-            let on_slide = show.fitted.is_none_or(|f| f.contains(rect.center()));
+            let on_slide = show
+                .fitted
+                .get(&ctx.viewport_id())
+                .is_none_or(|f| f.contains(rect.center()));
             if !on_slide
                 || !matches!(
                     self.host.media_file(deck, &medium.source),

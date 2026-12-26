@@ -142,7 +142,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     pointed: None,
                     pointer_window: None,
                     ink,
-                    fitted: None,
+                    fitted: ViewportIdMap::default(),
                     media_rects: BTreeMap::new(),
                     media_placed: BTreeMap::new(),
                     media_display: None,
@@ -1301,7 +1301,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             out
         };
         if main && let Some(show) = self.show.as_mut() {
-            show.fitted = Some(fitted);
+            show.fitted.insert(ui.ctx().viewport_id(), fitted);
             // Where the slide's media and cameo shapes stand, for the media host and the
             // media controls.
             if current && let (Drawn::Step { timeline, .. }, Some(t)) = (&drawn, out.transform) {

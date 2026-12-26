@@ -151,6 +151,17 @@ fn pictures(shape: &Shape, out: &mut Vec<(TextureId, Rect)>) {
     }
 }
 
+/// A notch of the wheel toward the next slide.
+fn notch() -> Event {
+    Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, -1.0),
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+        source: MouseWheelSource::Wheel,
+    }
+}
+
 /// The input of a frame of the viewport `id` of `size` points at `ms`.
 fn input(id: ViewportId, size: Vec2, ms: u64, events: Vec<Event>) -> RawInput {
     let mut input = RawInput {
@@ -461,16 +472,9 @@ fn use_slide_show_shows_the_slides_on_both_displays_until_the_presenter_view_is_
         pressed,
         modifiers: Modifiers::NONE,
     });
-    let notch = Event::MouseWheel {
-        unit: MouseWheelUnit::Line,
-        delta: vec2(0.0, -1.0),
-        phase: TouchPhase::Move,
-        modifiers: Modifiers::NONE,
-        source: MouseWheelSource::Wheel,
-    };
     for (events, slide) in [
         ([vec![Event::PointerMoved(at)], click.to_vec()].concat(), 3),
-        (vec![notch], 4),
+        (vec![notch()], 4),
     ] {
         *w.given.borrow_mut() = events;
         w.seen = vec![sharp(slide - 1)];
@@ -497,6 +501,41 @@ fn use_slide_show_shows_the_slides_on_both_displays_until_the_presenter_view_is_
         w.sent.is_empty(),
         "no window went to another display: {:?}",
         w.sent
+    );
+}
+
+/// The wheel over the ruler on the audience's display turns the ruler and no slide, as in the app's
+/// window: the slide stands in another place and size in each.
+#[test]
+fn the_wheel_over_the_ruler_turns_no_slide_on_either_display() {
+    let mut w = Windows::open("turn-use-ruler", "");
+    w.size = SMALL;
+    w.v.set_view(View::Presenter);
+    w.settle();
+    let ctx = w.ctx.clone();
+    for command in [ViewerCommand::UseSlideShow, ViewerCommand::Ruler] {
+        assert!(w.v.run(&ctx, Command::Product(command)), "{command:?} runs");
+        w.settle();
+    }
+    // The ruler lies level in the middle of the slide.
+    let turn = |size: Vec2, down: f32| {
+        vec![
+            Event::PointerMoved(pos2(size.x / 2.0, size.y * down)),
+            notch(),
+        ]
+    };
+    *w.given.borrow_mut() = turn(LARGE, 0.5);
+    w.settle();
+    assert_eq!(w.v.showing(), Some(0), "over it on the audience's display");
+    w.frame(turn(SMALL, 0.5));
+    w.settle();
+    assert_eq!(w.v.showing(), Some(0), "over it in the app's window");
+    *w.given.borrow_mut() = turn(LARGE, 0.8);
+    w.settle();
+    assert_eq!(
+        w.v.showing(),
+        Some(1),
+        "beside it on the audience's display"
     );
 }
 

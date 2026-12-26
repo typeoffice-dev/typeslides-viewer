@@ -508,7 +508,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     }
 
     /// The display the slide show stands on beside the presenter view, when the app is to draw
-    /// it in a viewport of its own ([`AUDIENCE`]) after [`ShowCx::show_view`]: in the presenter
+    /// it in a viewport of its own ([`AUDIENCE`]) after [`ShowCx::show_frame`]: in the presenter
     /// view with two displays and after 「슬라이드 쇼 사용」 there, where the integration opens
     /// windows of its own (the browser and a test harness would embed the slide show in this
     /// one, with no other display to show it on). The app draws
