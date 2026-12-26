@@ -15,6 +15,9 @@ const BARS = [
   [0, 973, 1600, 27],
 ];
 
+/// What the frames' example slide says behind the dialog, which no other presentation says.
+const EXAMPLE = [/^영업이익률$/, /^12\.4%$/, /^▲ 1\.1%p$/];
+
 /// The middle of the window, where the slide is drawn: apart from the bars and the slide list.
 const SLIDE_AREA = [240, 110, 1320, 820];
 
@@ -36,6 +39,15 @@ async function cancelPrintWindow(ctx, app, seen = async () => {}) {
   await seen();
   await app.press({ role: "AXButton", name: cancel.title });
   await app.until("「인쇄」 to run again", () => enabled(app, label(ctx, "print")));
+}
+
+/// Keeps the picture of the system's print window over the pages, and what it says of them.
+async function keepPrintWindow(ctx, app, name) {
+  const main = (await app.window()).frame;
+  const panel = (await app.windows()).find((w) => w.bounds.some((v, i) => Math.abs(v - main[i]) > 1));
+  if (!panel) return;
+  const shot = await app.captureWindow(panel, join(ctx.evidence, `desktop-print-window-${name}.png`));
+  ctx.rec.notes.push(`${name}, the print window: ${[...new Set(shot.texts.map((t) => t.text))].join(" | ")}`);
 }
 
 /// Prints by ⌘P with the values the dialog opens with, and closes the system's print window.
@@ -97,6 +109,7 @@ export const printScenarios = [
           const shot = await app.capture(join(ctx.evidence, file));
           await ctx.compare(ctx.rec, shot, frame, {
             regions: [...BARS, await dialogRect(app)],
+            ignore: EXAMPLE,
             reason: `${TEXT_REASON}; the bars and the dialog only`,
           });
         };
@@ -134,6 +147,74 @@ export const printScenarios = [
         const kept = await app.find(field);
         check(kept?.value === "4, 1-2", `the numbers answered with are gone: ${kept?.value}`);
         await app.press({ role: "AXButton", name: ctx.t("viewer-print-cancel") });
+      });
+    },
+  },
+  {
+    // Every choice of the dialog, each print taken to the system's print window. macOS is given
+    // the pages from memory and no file of them is left, so what the choices do to the pages is
+    // read in the browser (web/print-options), which makes them by the same code; here the dialog
+    // opens again with the values the print was made with.
+    id: "desktop/print-options",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME, "문서");
+      const t = (key, args) => ctx.t(`viewer-print-${key}`, args);
+      const box = (key) => ({ role: "AXCheckBox", contains: t(key, { count: 0 }).split("(")[0].trim() });
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        const lists = async (values) => {
+          for (const [name, value] of Object.entries(values)) {
+            await app.waitFor({ role: "AXPopUpButton", name: `${t(name)}: ${value}` }, `「${t(name)}」 at 「${value}」`);
+          }
+        };
+        const boxes = async (values) => {
+          for (const [name, on] of Object.entries(values)) {
+            const found = await app.waitFor(box(name), `「${t(name, { count: 0 })}」`);
+            const usable = found.enabled ?? true;
+            check(on === null ? !usable : usable && Number(found.value) === Number(on), `「${found.title}」 is ${usable ? found.value : "not usable"}`);
+          }
+        };
+        const keys = chords(ctx, "print")[0];
+        const open = async () => {
+          await app.key(keys.code, keys.mods);
+          await app.waitFor({ role: "AXPopUpButton", contains: t("shape") }, "the print dialog");
+        };
+        // Prints what the dialog says, and opens it again.
+        const printed = async (name, count) => {
+          await app.waitFor({ role: "AXStaticText", value: t("note", { count }) }, `the ${count} slides of ${name}`);
+          await app.press(runButton(ctx));
+          await cancelPrintWindow(ctx, app, () => keepPrintWindow(ctx, app, name));
+          await open();
+        };
+        await open();
+
+        await pick(app, t("paper"), t("paper-a3"));
+        await pick(app, t("turn"), t("turn-upright"));
+        await pick(app, t("colour"), t("colour-grey"));
+        for (const key of ["fit", "frame", "hidden"]) await app.press(box(key));
+        await boxes({ fit: false, frame: true, "slide-numbers": null, hidden: true });
+        await printed("the slides", 5);
+        await lists({ shape: t("shape-slides"), slides: t("slides-all"), paper: t("paper-a3"), turn: t("turn-upright"), colour: t("colour-grey") });
+        await boxes({ fit: false, frame: true, "slide-numbers": null, hidden: true });
+
+        // A handout, turned wide and without its slides' numbers.
+        await pick(app, t("shape"), t("shape-handouts", { count: 6 }));
+        await boxes({ frame: true, "slide-numbers": true });
+        await pick(app, t("turn"), t("turn-wide"));
+        await app.press(box("slide-numbers"));
+        await printed("the handout", 5);
+        await lists({ shape: t("shape-handouts", { count: 6 }), turn: t("turn-wide") });
+        await boxes({ frame: true, "slide-numbers": false });
+
+        // The notes of the slide shown, then the outline: neither has a slide's frame or number.
+        for (const [shape, slides, count] of [["shape-notes", "slides-current", 1], ["shape-outline", "slides-all", 5]]) {
+          await pick(app, t("shape"), t(shape));
+          await pick(app, t("slides"), t(slides));
+          await boxes({ frame: null, "slide-numbers": null });
+          await printed(t(shape), count);
+          await lists({ shape: t(shape), slides: t(slides), turn: t("turn-upright") });
+        }
+        await app.press({ role: "AXButton", name: t("cancel") });
       });
     },
   },

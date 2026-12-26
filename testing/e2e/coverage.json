@@ -295,6 +295,23 @@
         "state:인쇄 · 슬라이드 지정"
       ]
     },
+    "desktop/print-options": {
+      "covers": [
+        "command:print@desktop",
+        "state:인쇄 · 개요",
+        "state:인쇄 · 방향",
+        "state:인쇄 · 색",
+        "state:인쇄 · 숨긴 슬라이드 인쇄",
+        "state:인쇄 · 슬라이드",
+        "state:인쇄 · 슬라이드 노트",
+        "state:인쇄 · 슬라이드 테두리",
+        "state:인쇄 · 용지 크기",
+        "state:인쇄 · 용지에 맞게 크기 조정",
+        "state:인쇄 · 유인물",
+        "state:인쇄 · 유인물에 슬라이드 번호 인쇄",
+        "state:인쇄 · 인쇄 모양"
+      ]
+    },
     "desktop/print-again": {
       "covers": [
         "command:print@desktop"
@@ -366,6 +383,23 @@
     "web/print": {
       "covers": [
         "command:print@web"
+      ]
+    },
+    "web/print-options": {
+      "covers": [
+        "command:print@web",
+        "state:인쇄 · 개요",
+        "state:인쇄 · 방향",
+        "state:인쇄 · 색",
+        "state:인쇄 · 숨긴 슬라이드 인쇄",
+        "state:인쇄 · 슬라이드",
+        "state:인쇄 · 슬라이드 노트",
+        "state:인쇄 · 슬라이드 테두리",
+        "state:인쇄 · 용지 크기",
+        "state:인쇄 · 용지에 맞게 크기 조정",
+        "state:인쇄 · 유인물",
+        "state:인쇄 · 유인물에 슬라이드 번호 인쇄",
+        "state:인쇄 · 인쇄 모양"
       ]
     },
     "web/commands": {

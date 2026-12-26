@@ -234,12 +234,12 @@ export function accentButton(shot, bar) {
   return right === null ? null : { x: (left + right) / 2, y };
 }
 
-/// The quarterly deck opened in a fresh page, its faces settled; the pointer parked where it
-/// hovers nothing.
-export async function opened(ctx, options) {
+/// The presentation folder `deck` (the quarterly deck unless named) opened in a fresh page, its
+/// faces settled; the pointer parked where it hovers nothing.
+export async function opened(ctx, { deck: from = ctx.decks.quarterly, ...options } = {}) {
   const web = await WebPage.open(ctx, options);
   try {
-    const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+    const deck = ctx.copy(from, DECK_NAME);
     await web.pickFolder(deck);
     await web.waitMark("typeslides-faces-settled");
     await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
