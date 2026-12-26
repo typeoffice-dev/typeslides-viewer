@@ -184,6 +184,9 @@
     "desktop/show-playback": {
       "covers": []
     },
+    "desktop/show-builds": {
+      "covers": []
+    },
     "desktop/show-colour": {
       "covers": []
     },
@@ -401,6 +404,9 @@
       "covers": []
     },
     "web/show-skipped-element": {
+      "covers": []
+    },
+    "web/show-builds": {
       "covers": []
     },
     "web/show-line-wipe": {

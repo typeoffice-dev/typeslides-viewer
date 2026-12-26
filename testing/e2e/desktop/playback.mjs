@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { BUILD_CASES, buildDeck, buildFaults, inkOf } from "../lib/builds.mjs";
 import { readPng } from "../lib/png.mjs";
 import { StepError, mainNumber } from "./app.mjs";
 import { DECK_NAME, KEY_CODES, attempts, check, settle, start, using } from "./helpers.mjs";
@@ -467,6 +468,55 @@ export const playbackScenarios = [
         powerpoint(pushShots, "s2-tr-t", "push");
         await app.key(KEY_CODES.Escape, [], "Esc");
       }));
+    },
+  },
+  {
+    // The builds by paragraph, word and chart series in the slide show (lib/builds.mjs).
+    id: "desktop/show-builds",
+    async run(ctx) {
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const faults = [];
+      for (const it of BUILD_CASES) {
+        const evidence = join(ctx.evidence, "show-builds", it.name);
+        mkdirSync(evidence, { recursive: true });
+        const deck = join(ctx.folder(`builds-${it.name}`), `${it.name}.pptx`);
+        buildDeck(builder, it, deck);
+        await using(await start(ctx, { args: [deck], size: null }), async (app) => {
+          await settle(1500);
+          await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+          await app.until("the show on the whole screen", async () => {
+            const now = await app.window();
+            return now.ok && now.frame[2] > 1600;
+          });
+          // The show's bars hide once the pointer has rested off them.
+          const whole = await app.window();
+          await app.pointer(whole.frame[0] + whole.frame[2] / 2, whole.frame[1] + whole.frame[3] / 2, false, "the pointer to the show's middle");
+          const found = [];
+          const read = async (step) => {
+            // The effects of a press run for up to a few seconds.
+            await settle(4000);
+            const w = await app.window();
+            check(w.ok && w.frame[2] > 1600, `the show left the whole screen before the capture ${step}`);
+            const file = join(evidence, `${step}.png`);
+            await grabAgain(ctx, app, mainNumber(w.windows), file);
+            toSrgb(file);
+            const image = readPng(file);
+            const scale = image.width / w.frame[2];
+            found.push(inkOf(image, fitted([w.frame[2], w.frame[3]], [16, 9]).map((v) => v * scale), it.stands));
+          };
+          await read("start");
+          for (let n = 1; n <= it.clicks; n++) {
+            await app.key(KEY_CODES.ArrowRight, [], "「다음」");
+            await read(`press-${n}`);
+          }
+          await app.key(KEY_CODES.ArrowLeft, [], "「이전」");
+          await read("back");
+          await app.key(KEY_CODES.Escape, [], "Esc");
+          ctx.rec.notes.push(`${it.name}: ink ${found.map((f) => (f.share * 100).toFixed(2)).join(", ")} %`);
+          faults.push(...buildFaults(it, found));
+        });
+      }
+      check(faults.length === 0, faults.join("; "));
     },
   },
   {
