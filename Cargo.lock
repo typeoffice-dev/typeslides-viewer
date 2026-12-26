@@ -6408,7 +6408,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-canvas"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -6477,7 +6477,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-embed"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "eframe",
  "egui",
@@ -6533,7 +6533,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-panels"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "display-info",
  "egui",
@@ -6676,7 +6676,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-session"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "cpu-time",
  "js-sys",
@@ -6730,7 +6730,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-viewer"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "cfb",
  "cpu-time",
@@ -6789,7 +6789,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-viewer-desktop"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -6821,7 +6821,7 @@ dependencies = [
 
 [[package]]
 name = "typeslides-viewer-web"
-version = "0.1.0-preview.24"
+version = "0.1.0-preview.25"
 dependencies = [
  "eframe",
  "js-sys",
