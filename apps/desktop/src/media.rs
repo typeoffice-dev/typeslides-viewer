@@ -7,12 +7,13 @@
 //! sees it. The player fills the display its window stands on, so with the show on a display of
 //! its own the player's window is moved there first; when the displays are swapped, the video's file
 //! is closed and opened anew on the other one, from the point it reached. A video taken out of the
-//! player's full screen (Esc there) is stopped, so the audience sees the slide again. The show keeps
-//! the keyboard while a video plays, so its own keys go on working. With one display the video hides
-//! the show's window, whose show runs its frames all the same (`show_media_frame`); with the
-//! presenter view on another display the window takes the keyboard back at once: the player in front
-//! would lay its menu bar over the view's controls. A sound's
-//! window is folded away and the window takes the keyboard back at once too.
+//! player's full screen (Esc there) is stopped, so the audience sees the slide again, and the window
+//! takes the keyboard back. With one display the player keeps the keyboard until then, since the
+//! system would leave its full-screen space for the window's, and the video hides the show's window,
+//! whose show runs its frames all the same (`show_media_frame`); with the presenter view on another
+//! display the window asks for the keyboard at once: the player in front would lay its menu bar over
+//! the view's controls. A sound's window is folded away and the window takes the keyboard back at
+//! once too.
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.

@@ -139,6 +139,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     media_rects: BTreeMap::new(),
                     media_placed: BTreeMap::new(),
                     media_display: None,
+                    media_hid: false,
                     cameras: BTreeMap::new(),
                     media_controls,
                     media_bar: None,
