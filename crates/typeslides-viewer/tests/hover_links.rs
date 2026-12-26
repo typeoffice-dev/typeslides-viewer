@@ -29,6 +29,7 @@ const WIDE: f32 = 12_192_000.0;
 const R: &str = r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
 const NEXT: &str = r#"r:id="" action="ppaction://hlinkshowjump?jump=nextslide""#;
 const PREVIOUS: &str = r#"r:id="" action="ppaction://hlinkshowjump?jump=previousslide""#;
+const LAST: &str = r#"r:id="" action="ppaction://hlinkshowjump?jump=lastslide""#;
 
 /// A box with the element `links` in its non-visual properties and `words` (`a:p` elements) in it.
 /// Every box stands 1 inch from the slide's left and top, 4 inches wide and 2 high.
@@ -320,12 +321,40 @@ fn the_pointer_alone_opens_nothing_outside_the_presentation() {
     }
 }
 
+/// A shape whose link for the pointer highlights is outlined while the pointer is over it, and not
+/// before or after; one whose link does not is never.
+#[test]
+fn a_link_that_highlights_outlines_its_shape_under_the_pointer() {
+    let link = |more: &str| hover(&format!(r#"r:id="" action="ppaction://noaction"{more}"#));
+    for (more, outlined) in [(r#" highlightClick="1""#, true), ("", false)] {
+        let mut show = Show::of(
+            package([&bar(900, &link(more), ""), "", ""], "", ""),
+            View::Show,
+        );
+        let mut drawn = |at| {
+            show.point(at);
+            show.frame(Vec::new()).shapes.len()
+        };
+        let (off, on, left) = (drawn(OFF), drawn(ON), drawn(OFF));
+        assert_eq!(
+            on > off,
+            outlined,
+            "{more}: {off} shapes beside it, {on} on it"
+        );
+        assert_eq!(left, off, "{more}: the pointer left");
+    }
+}
+
 /// A finger has no pointer to come onto a shape with: a tap follows the link of the pointer once,
 /// where a shape has no other, and the finger's place starts nothing after it.
 #[test]
 fn a_tap_follows_the_link_of_the_pointer_once() {
     let deck = package(
-        [&bar(900, &hover(NEXT), ""), &bar(900, &hover(NEXT), ""), ""],
+        [
+            &bar(900, &hover(LAST), ""),
+            "",
+            &bar(900, &hover(PREVIOUS), ""),
+        ],
         "",
         "",
     );
@@ -355,20 +384,63 @@ fn a_tap_follows_the_link_of_the_pointer_once() {
         Event::PointerGone,
     ]);
     show.settled();
-    assert_eq!(show.viewer.showing(), Some(1));
+    assert_eq!(show.viewer.showing(), Some(2));
 }
 
-/// A shape an entrance has not brought in yet has no link for the pointer or a press; once it
-/// stands on the slide it has.
+/// A press of the mouse where the pointer rests on a link for the pointer alone goes on to the
+/// next step, as a press beside it does: only the pointer coming onto the shape follows it.
+#[test]
+fn a_press_on_a_link_for_the_pointer_steps_the_show_on() {
+    let deck = package(
+        [
+            &bar(900, &hover(NEXT), ""),
+            &bar(900, &hover(PREVIOUS), ""),
+            "",
+        ],
+        "",
+        "",
+    );
+    let mut show = Show::of(deck, View::Show);
+    show.point(OFF);
+    assert_eq!(show.point(ON), Some(1), "the pointer came onto it");
+    show.press(ON);
+    assert_eq!(show.viewer.showing(), Some(2));
+}
+
+/// A shape's links answer on the shape and not in the corners of its box, for the pointer and for
+/// a press.
+#[test]
+fn the_corner_beside_an_ellipse_is_not_its_link() {
+    let click = format!("<a:hlinkClick {LAST}/>");
+    let corner = pos2(100.0, 100.0);
+    for (links, on) in [(hover(LAST), true), (click, false)] {
+        let round = bar(900, &links, "").replace(r#"prst="rect""#, r#"prst="ellipse""#);
+        let deck = || package([&round, "", ""], "", "");
+        let mut show = Show::of(deck(), View::Show);
+        show.point(OFF);
+        assert_eq!(show.point(corner), Some(0), "{links}: the corner");
+        match on {
+            true => assert_eq!(show.point(ON), Some(2), "{links}: the shape"),
+            false => {
+                show.press(ON);
+                assert_eq!(show.viewer.showing(), Some(2), "{links}: the shape");
+                let mut show = Show::of(deck(), View::Show);
+                show.press(corner);
+                assert_eq!(show.viewer.showing(), Some(1), "{links}: beside it");
+            }
+        }
+    }
+}
+
+/// A shape an entrance has not brought in yet has no link for the pointer; once it stands on the
+/// slide the pointer's next move follows it, the pointer resting there already or not.
 #[test]
 fn a_shape_not_on_the_slide_yet_has_no_link() {
     let appear = r#"<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="5" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="900"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>"#;
-    let last = r#"r:id="" action="ppaction://hlinkshowjump?jump=lastslide""#;
-    let deck = || package([&bar(900, &hover(last), ""), "", ""], "", appear);
-    let mut show = Show::of(deck(), View::Show);
+    let deck = package([&bar(900, &hover(LAST), ""), "", ""], "", appear);
+    let mut show = Show::of(deck, View::Show);
     show.point(OFF);
     assert_eq!(show.point(ON), Some(0), "nothing stands there");
-    show.point(OFF);
     show.frame(vec![Event::Key {
         key: Key::ArrowRight,
         physical_key: None,
@@ -378,7 +450,9 @@ fn a_shape_not_on_the_slide_yet_has_no_link() {
     }]);
     show.settled();
     assert_eq!(show.viewer.showing(), Some(0), "the step brought it in");
-    assert_eq!(show.point(ON), Some(2), "and its link with it");
+    // The pointer rests where it came on: its next move is the first that finds the link.
+    let moved = ON + vec2(1.0, 0.0);
+    assert_eq!(show.point(moved), Some(2), "and its link with it");
 }
 
 /// With the pen on, the pointer draws and follows no link.
