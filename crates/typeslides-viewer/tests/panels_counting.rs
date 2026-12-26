@@ -713,6 +713,36 @@ fn without_drawing_threads_what_is_fitted_to_another_size_is_drawn_in_one_frame_
     });
 }
 
+/// Without drawing threads a window whose size changes with every frame, as one a person drags the
+/// edge of does, draws the show anew in each. The show goes on by a frame's time in each of them and
+/// at its own pace once the size stays.
+#[test]
+fn without_drawing_threads_a_window_that_keeps_changing_its_size_does_not_hold_the_show() {
+    let transitions = [(1, "fade: { thruBlk: true }, spd: \"slow\"")];
+    let size = |i: u32| vec2(1200.0, 675.0) + vec2(16.0, 9.0) * i as f32;
+    without_threads_in(four_slides(&transitions), |frame| {
+        frame(size(0), 0.0, false);
+        let (at, mut drawn) = frame(size(0), 0.1, true);
+        assert_eq!(into_the_second(&at), Some(0), "the press begins the fade");
+        for i in 1..=10 {
+            let (at, layers) = frame(size(i), 0.1 + 0.1 * f64::from(i), false);
+            let t = into_the_second(&at).expect("the fade goes on");
+            assert!(
+                t.abs_diff(i * 1000 / 60) <= 1,
+                "{t} ms of the fade after {i} sizes"
+            );
+            assert!(layers > drawn, "drawn for size {i}");
+            drawn = layers;
+        }
+        for (time, passed) in [(1.2, 183), (1.3, 283), (1.4, 383)] {
+            let (at, layers) = frame(size(10), time, false);
+            let t = into_the_second(&at).expect("the fade goes on");
+            assert!(t.abs_diff(passed) <= 1, "{t} ms of the fade at {time} s");
+            assert_eq!(layers, drawn, "a slide drawn again {t} ms into the fade");
+        }
+    });
+}
+
 /// A sound goes on while the slide is drawn for another size, and the show's time with it: a slide
 /// that lasts as long as its narration goes on when that has been heard.
 #[test]
