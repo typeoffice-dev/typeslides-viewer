@@ -16,6 +16,7 @@ import { mediaScenarios } from "./media.mjs";
 import { normalScenarios } from "./normal.mjs";
 import { openingScenarios } from "./opening.mjs";
 import { pdfScenarios } from "./pdf.mjs";
+import { printScenarios } from "./print.mjs";
 import { perfScenarios } from "./perf.mjs";
 import { pictureScenarios } from "./pictures.mjs";
 import { playbackScenarios } from "./playback.mjs";
@@ -43,6 +44,7 @@ export function desktopScenarios() {
     ...fontsScenarios,
     ...fontFetchScenarios,
     ...pdfScenarios,
+    ...printScenarios,
     ...variantsScenarios,
     ...playbackScenarios,
     ...perfScenarios,

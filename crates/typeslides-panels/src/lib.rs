@@ -31,6 +31,7 @@ mod effect_names;
 mod find;
 mod list;
 mod notes;
+pub mod print;
 pub mod reason;
 mod sections;
 pub mod show;

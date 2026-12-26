@@ -25,7 +25,8 @@ use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::dispatch::Page;
 use typecore_app::export::ExportStage;
-use typecore_app::hosts::HostsCore;
+use typecore_app::hooks::AppHooks;
+use typecore_app::hosts::{HostsCore, ViewerDialog};
 use typecore_app::refusal::RefusalCore;
 use typecore_app::settings::Section;
 use typecore_app::windows::WindowRequest;
@@ -318,6 +319,10 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
         // No app takes the export's system part here: the browser's download dialog opens.
         Command::Core(CoreCommand::ExportPdf) => {
             assert_eq!(v.pdf_export_stage(), ExportStage::Dialog)
+        }
+        Command::Core(CoreCommand::Print) => {
+            let dialog = v.app().hosts().dialogs.current();
+            assert!(matches!(dialog, Some(ViewerDialog::Product)));
         }
         Command::Core(CoreCommand::Open) => assert!(v.take_open_request()),
         Command::Core(CoreCommand::Find) => assert!(ctx.memory(|m| m.focused()).is_some()),
@@ -1586,11 +1591,11 @@ fn a_page_claims_only_the_modified_keys_of_commands_that_run() {
         chord(Key::Plus, true, false, false),
         chord(Key::O, true, true, false),
         chord(Key::E, true, false, true),
+        chord(Key::P, true, false, false),
     ] {
         assert!(claims(&v, c), "the normal view claims {c:?}");
     }
     for c in [
-        chord(Key::P, true, false, false),
         chord(Key::L, true, false, false),
         chord(Key::G, true, false, false),
         chord(Key::R, true, false, false),

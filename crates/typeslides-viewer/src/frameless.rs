@@ -394,6 +394,7 @@ pub fn disposition(command: Command) -> Disposition {
         }
         Command::Core(CoreCommand::Close) => Host("the host destroys the view"),
         Command::Core(CoreCommand::ExportPdf) => Host("the PDF is the exportPdf call"),
+        Command::Core(CoreCommand::Print) => Host("the host prints the PDF of the exportPdf call"),
         Command::Product(ViewerCommand::ExportPptx) => Host("the PPTX is the exportPptx call"),
         Command::Core(CoreCommand::Find) => {
             Host("the find box is the host's; the find is the find call")

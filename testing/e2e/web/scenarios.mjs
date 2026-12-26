@@ -706,6 +706,26 @@ export function webScenarios() {
       },
     },
     {
+      id: "web/print",
+      async run(ctx) {
+        // 「인쇄」: the dialog, and its accent button prints the pages in a frame of the page, or
+        // saves them where the browser shows no PDF inside one. A page of its own, since a
+        // browser's print window holds the page it stands over.
+        await usingPage(await opened(ctx), async (web) => {
+          const base = await digest(web);
+          const saved = web.page.waitForEvent("download", { timeout: 120000 }).then((d) => `saved ${d.suggestedFilename()}`, () => null);
+          const framed = web.page.waitForSelector("iframe[src^='blob:']", { state: "attached", timeout: 120000 }).then(() => "printed in a frame", () => null);
+          await web.press(chord(ctx, "print"));
+          await changedFrom(web, base, "the print dialog");
+          await sleep(800);
+          await web.click(...(await primaryButton(web, join(ctx.evidence, "web-print-dialog.png"))));
+          const printed = await Promise.race([saved, framed]);
+          if (!printed) throw new Error("the page neither printed nor saved the document");
+          ctx.rec.notes.push(printed);
+        });
+      },
+    },
+    {
       id: "web/panes",
       async run(ctx) {
         // eframe's web runner publishes no accessibility tree: 「노트」 and 「메모」 are pressed where

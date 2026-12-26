@@ -91,6 +91,7 @@ mod pdf;
 mod phone;
 mod pptx_export;
 pub mod presenter;
+mod print;
 pub mod reason;
 pub mod refusal;
 pub mod settings;
@@ -146,6 +147,7 @@ use typeslides_canvas::{CanvasState, Skipped};
 use typeslides_doc::folder_faces_changed;
 use typeslides_model::deck::Deck;
 use typeslides_panels::SlidesShownOf;
+use typeslides_panels::print::PrintForm;
 use typeslides_panels::show::ink::path::PointerPath;
 use typeslides_panels::show::{LinkedShows, Replay};
 use typeslides_panels::{DeckView, Panel, shown_in_show};
@@ -738,6 +740,7 @@ impl AppHooks for Viewer {
             self.show_link_dialogs(ctx);
         }
         self.show_keep_ink_dialog(ctx);
+        self.show_print_dialog(ctx);
     }
 
     fn show_document(&mut self, ui: &mut Ui) {
@@ -938,6 +941,8 @@ pub(crate) struct SlidesPart {
     /// How much a still frame of the show draws ahead.
     pub(crate) ahead: AheadLimits,
     pub(crate) pdf: Option<Result<PdfOutput, PdfExportError>>,
+    /// What 「인쇄」 was last answered in this window, which it opens with again.
+    pub(crate) print: Option<PrintForm>,
     /// The package the last 「Export as PPTX」 made, until the app takes it.
     pub(crate) pptx: Option<Result<Written, PptxExportError>>,
     /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
@@ -1026,6 +1031,7 @@ impl Default for Viewer {
                 slide_seen: None,
                 ahead: typeslides_panels::show::AHEAD,
                 pdf: None,
+                print: None,
                 pptx: None,
                 slide_problem: None,
                 skipped_seen: BTreeSet::new(),
@@ -1073,6 +1079,7 @@ impl Viewer {
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
         self.slides.locator_bar = None;
+        self.slides.print = None;
         *self.app.open_notice_mut() = None;
         self.app.font_downloads_mut().later = false;
         self.slides.deck_view.picked.clear();
@@ -1144,6 +1151,7 @@ impl Viewer {
             self.forget_opened();
             self.reset_export();
         }
+        self.app.reset_print();
         self.rebuilt(false);
         self.slides.deck_view.comments.open = self.slides.settings.open_comments
             && !self.slides.deck_view.comments.threads.is_empty();

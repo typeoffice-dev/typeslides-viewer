@@ -298,8 +298,9 @@ fn the_frames_kittests_draw_are_in_the_mockup_list() {
 
 /// Every item is covered by a scenario or waits for a task, never both; whatever is shipped
 /// (a command the viewer carries, a frame a kittest draws) is covered; every entry names an
-/// item of the list, and a waiting entry names a plan task. A frame only a host app turns on
-/// (`host_only`) is held by its kittest and needs neither.
+/// item of the list, and a waiting entry names a plan task. An item no scenario reaches (a frame only
+/// a host app turns on, a state only another system shows; `host_only`) is held by its kittest
+/// and needs neither.
 #[test]
 fn every_feature_has_a_scenario_or_the_task_that_builds_it() {
     let items = items();

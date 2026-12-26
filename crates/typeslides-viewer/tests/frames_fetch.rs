@@ -34,13 +34,14 @@ use typecore_app::dispatch::Page;
 use typecore_app::fonts_ui::FontsUiCore;
 use typecore_app::hosts::HostsCore;
 use typecore_app::keys::{
-    APP_FONTS_CANCEL, APP_FONTS_CONFIRM_DOWNLOAD_START, APP_FONTS_CONFIRM_START,
-    APP_FONTS_CONFIRM_TITLE, APP_FONTS_DOWNLOAD,
+    APP_FONTS_CANCEL, APP_FONTS_CONFIRM_DOWNLOAD_START, APP_FONTS_CONFIRM_PRINT,
+    APP_FONTS_CONFIRM_START, APP_FONTS_CONFIRM_TITLE, APP_FONTS_DOWNLOAD,
 };
 use typecore_app::opening::OpeningCore;
 use typecore_app::refusal::RefusalCore;
 use typecore_app::settings::Section;
 use typecore_apphost::fetch::{Transport, TransportFailure};
+use typecore_commands::CoreCommand;
 use typecore_font::AppFonts;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -244,6 +245,16 @@ fn failed_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'st
     h
 }
 
+/// The question `command` asks over the deck whose slides wait for the Japanese group.
+fn question_before(dir: &Path, command: Command) -> Harness<'static, State> {
+    let mut h = harness_in(opened(dir, Gated::new(0, false)), Language::Korean, WINDOW);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, command));
+    h.run();
+    h
+}
+
 fn question_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
     let mut h = harness_in(opened(dir, Gated::new(0, false)), language, size);
     until(&mut h, "the confirmation", |v| v.bar().is_some());
@@ -375,6 +386,44 @@ fn a_slide_waiting_for_a_font_group_is_drawn_alike_with_and_without_the_frame() 
         best, 0,
         "the card on the waiting slide: {best} pixels differ at the best shift"
     );
+}
+
+/// 「인쇄」 over slides that wait for a font group asks first, as an export does. Printed without
+/// the fonts, a slide that waits gives its page to the notice, and the pages are made.
+#[test]
+fn a_print_over_slides_waiting_for_fonts_asks_first_and_prints_the_notice() {
+    let dir = scratch("frame-fetch-print");
+    let mut h = question_before(&dir, Command::Core(CoreCommand::Print));
+    let start = Localizer::new(Language::Korean, &resources())
+        .text(APP_FONTS_CONFIRM_PRINT)
+        .as_str()
+        .to_owned();
+    h.get_by_role_and_label(Role::Button, &start).click();
+    h.run();
+    // The dialog's own button is the last of that name: the toolbar has one too.
+    h.get_all_by_role(Role::Button)
+        .rfind(|n| n.accesskit_node().label().as_deref() == Some("인쇄"))
+        .expect("the dialog's button")
+        .click();
+    h.run_steps(2);
+    let end = Instant::now() + Duration::from_secs(60);
+    let document = loop {
+        if let Some(document) = h.state_mut().viewer.take_print_request() {
+            break document;
+        }
+        assert!(Instant::now() < end, "the pages were never made");
+        sleep(Duration::from_millis(10));
+        h.step();
+    };
+    let pages = String::from_utf8_lossy(&document.pdf)
+        .matches("/MediaBox")
+        .count();
+    let slides = &h.state().viewer.presentation().unwrap().slides;
+    let shown = slides
+        .iter()
+        .filter(|s| s.slide.show != Some(false))
+        .count();
+    assert_eq!(pages, shown, "each slide shown has its page");
 }
 
 #[test]

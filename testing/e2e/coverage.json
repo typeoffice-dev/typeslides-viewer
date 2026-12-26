@@ -282,6 +282,22 @@
         "state:PDF로 내보내기 · 일부 내용 빠짐"
       ]
     },
+    "desktop/print": {
+      "covers": [
+        "command:print@desktop",
+        "frame:뷰어 · 인쇄",
+        "frame:뷰어 · 인쇄 · 유인물",
+        "frame:뷰어 · 인쇄 · 범위 지정",
+        "state:인쇄 · 대화상자",
+        "state:인쇄 · 슬라이드 지정"
+      ]
+    },
+    "desktop/print-progress": {
+      "covers": [
+        "frame:뷰어 · 인쇄 준비 중",
+        "state:인쇄 · 쪽을 만드는 중"
+      ]
+    },
     "desktop/variants": {
       "covers": [
         "frame:뷰어 · PDF로 내보내기 · 문서 변형",
@@ -337,6 +353,11 @@
     "web/open-folder": {
       "covers": [
         "command:open@web"
+      ]
+    },
+    "web/print": {
+      "covers": [
+        "command:print@web"
       ]
     },
     "web/commands": {
@@ -1178,6 +1199,8 @@
     "frame:뷰어 · 애니메이션 편집",
     "frame:뷰어 · 애니메이션 편집 · 첫 효과",
     "frame:뷰어 · 애니메이션 편집 · 줄 메뉴",
-    "frame:뷰어 · 애니메이션 편집 · 효과 없음"
+    "frame:뷰어 · 애니메이션 편집 · 효과 없음",
+    "state:인쇄 · PDF 앱에서 인쇄",
+    "state:인쇄 · 실패"
   ]
 }
