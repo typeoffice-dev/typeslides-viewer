@@ -39,6 +39,7 @@ use typeslides_playback::{
     At, DrawnParts, Heard, Input, LinkFeedback, PlayerCommand, PlayerId, Position, ShowSettings,
     SlideSound, SlideTimeline, TriggerAt, TriggerEvent,
 };
+use typeslides_render::boxes::edit::HitRule;
 use typeslides_render::{notes_text, slide_size};
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};
@@ -1444,7 +1445,11 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 let ground = Ground {
                     places: timeline.places(parts, at),
                     elements: &rest.rendered.elements,
-                    rule: hit_rule(f64::from(t.scale)),
+                    // The inside of an outline is the shape's, filled or not.
+                    rule: HitRule {
+                        unfilled_inside: true,
+                        ..hit_rule(f64::from(t.scale))
+                    },
                 };
                 show.links.at(&ground, t.to_page(p), finger)
             }
