@@ -10,6 +10,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use drawn::texts;
+use egui::os::OperatingSystem;
 use egui::{
     Context, CursorIcon, Event, FullOutput, Key, Modifiers, OutputCommand, PointerButton, Pos2,
     RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, Vec2, pos2, vec2,
@@ -22,8 +23,6 @@ use typeslides_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 
 /// The window, which the slide of 16:9 fills.
 const SCREEN: Vec2 = vec2(1280.0, 720.0);
-/// The slide's width in EMU.
-const WIDE: f32 = 12_192_000.0;
 
 /// The namespace the links name their relationships in.
 const R: &str = r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
@@ -147,18 +146,19 @@ impl Show {
         self.viewer.showing()
     }
 
-    /// The primary button pressed and released at `at`, and the frame after it.
-    fn press(&mut self, at: Pos2) -> FullOutput {
+    /// The primary button pressed and released at `at`; the frames of the press, its release and
+    /// the one after it.
+    fn press(&mut self, at: Pos2) -> [FullOutput; 3] {
         self.frame(vec![Event::PointerMoved(at)]);
-        for pressed in [true, false] {
+        let [down, up] = [true, false].map(|pressed| {
             self.frame(vec![Event::PointerButton {
                 pos: at,
                 button: PointerButton::Primary,
                 pressed,
                 modifiers: Modifiers::NONE,
-            }]);
-        }
-        self.frame(Vec::new())
+            }])
+        });
+        [down, up, self.frame(Vec::new())]
     }
 }
 
@@ -312,10 +312,10 @@ fn the_pointer_alone_opens_nothing_outside_the_presentation() {
         }
         assert_eq!(show.viewer.showing(), Some(0), "{attributes}");
         // The press is the person's own.
-        let out = show.press(ON);
+        let frames = show.press(ON);
         assert_eq!(show.viewer.showing(), Some(0), "{attributes}: no step");
         assert!(
-            opened(&out) || texts(&out) != still || texts(&show.frame(Vec::new())) != still,
+            frames.iter().any(opened) || texts(&show.frame(Vec::new())) != still,
             "{attributes}: a press asks or opens"
         );
     }
@@ -461,12 +461,18 @@ fn a_tool_of_the_show_keeps_the_pointer_from_the_links() {
     let deck = package([&bar(900, &hover(NEXT), ""), "", ""], "", "");
     let mut show = Show::of(deck, View::Show);
     show.point(OFF);
+    let mac = show.ctx.os() == OperatingSystem::Mac;
     show.frame(vec![Event::Key {
         key: Key::P,
         physical_key: None,
         pressed: true,
         repeat: false,
-        modifiers: Modifiers::COMMAND,
+        modifiers: Modifiers {
+            mac_cmd: mac,
+            ctrl: !mac,
+            command: true,
+            ..Modifiers::NONE
+        },
     }]);
     show.frame(Vec::new());
     assert_eq!(show.point(ON), Some(0));
