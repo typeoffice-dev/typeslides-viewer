@@ -68,7 +68,9 @@ pub fn violations(language: Language, text: &str, ignore: &[&str]) -> Vec<String
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect();
-    if words.iter().any(|w| VENDORS.contains(w)) {
+    // "By Word" names the unit a text is played in.
+    let product = |i: usize| VENDORS.contains(&words[i]) && !words[..=i].ends_with(&["By", "Word"]);
+    if (0..words.len()).any(product) {
         add("another vendor's product name");
     }
     match language {
@@ -183,16 +185,24 @@ fn has_position(text: &str) -> bool {
 }
 
 /// A slash with a letter beside it and no space around it (`slides/03`); a fraction such as
-/// `3/5` is not one.
+/// `3/5` is not one, nor are two capitalized words one name offers (`Grow/Shrink`).
 fn has_path_slash(text: &str) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    chars.iter().enumerate().any(|(i, c)| {
-        *c == '/'
-            && i > 0
-            && i + 1 < chars.len()
-            && !chars[i - 1].is_whitespace()
-            && !chars[i + 1].is_whitespace()
-            && (chars[i - 1].is_ascii_alphabetic() || chars[i + 1].is_ascii_alphabetic())
+    let named = |word: &str| {
+        word.starts_with(|c: char| c.is_ascii_uppercase())
+            && word.chars().skip(1).all(|c| c.is_ascii_lowercase())
+    };
+    text.split_whitespace().any(|token| {
+        let parts: Vec<&str> = token.split('/').collect();
+        let pair = matches!(parts[..], [first, second] if named(first) && named(second));
+        !pair
+            && parts
+                .windows(2)
+                .any(|w| match (w[0].chars().next_back(), w[1].chars().next()) {
+                    (Some(before), Some(after)) => {
+                        before.is_ascii_alphabetic() || after.is_ascii_alphabetic()
+                    }
+                    _ => false,
+                })
     })
 }
 
@@ -279,7 +289,17 @@ pub fn josa_follows_its_value(source: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod position_tests {
-    use super::has_position;
+    use super::{has_path_slash, has_position};
+
+    #[test]
+    fn two_words_of_a_name_are_not_a_path() {
+        assert!(!has_path_slash("Grow/Shrink"));
+        assert!(!has_path_slash("3/5"));
+        assert!(!has_path_slash("and / or"));
+        assert!(has_path_slash("in slides/03"));
+        assert!(has_path_slash("Slides/Title/One"));
+        assert!(has_path_slash("Slides/intro.tsx"));
+    }
 
     #[test]
     fn a_time_of_day_is_not_a_source_position() {
