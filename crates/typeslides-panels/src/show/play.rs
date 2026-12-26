@@ -80,9 +80,8 @@ pub struct Playback {
     /// Whether a screen still shows what came before the slide the show stands on, whose
     /// picture is not drawn yet ([`Playback::wait_for_slide`]).
     slide_waits: bool,
-    /// Whether the last frame drew the pictures of what came on in it
-    /// ([`Playback::drawn_as_it_came`]).
-    drawn_as_it_came: bool,
+    /// Whether the last frame drew the pictures of what it shows anew ([`Playback::drawn_anew`]).
+    drawn_anew: bool,
     /// The frames asked for because something moved or was due.
     asked: u64,
     /// How many slides the deck had when the plan was read.
@@ -109,7 +108,7 @@ pub struct Playback {
 /// that stops a sound whose stop starts another sequence, and so on.
 const MEDIA_ROUNDS: usize = 8;
 
-/// The show's time a frame that draws the pictures of what comes on in it takes, in seconds: a frame
+/// The show's time a frame that draws the pictures of what it shows anew takes, in seconds: a frame
 /// of a screen of 60 Hz.
 const FIRST_FRAME: f64 = 1.0 / 60.0;
 
@@ -174,7 +173,7 @@ impl Playback {
             reduced,
             change_drawn: None,
             slide_waits: false,
-            drawn_as_it_came: false,
+            drawn_anew: false,
             asked: 0,
             slides: deck.slides.len(),
             pointed: None,
@@ -329,11 +328,16 @@ impl Playback {
     }
 
     /// The frame under way drew the pictures of the slide or the transition the show stands in,
-    /// which come on in it. It takes as long as they do, and that is no time of the show: a
-    /// transition shorter than its drawing plays whole, and the timings of a slide begin when it is
-    /// seen.
-    pub fn drawn_as_it_came(&mut self) {
-        self.drawn_as_it_came = true;
+    /// which come on in it or are fitted to another space. It takes as long as they do, and that is
+    /// no time of the show: a transition shorter than its drawing plays whole, and the timings of a
+    /// slide begin when it is seen.
+    pub fn drawn_anew(&mut self) {
+        self.drawn_anew = true;
+    }
+
+    /// Whether a sound, a video or a camera feed of the show plays now.
+    pub fn media_plays(&self) -> bool {
+        self.media_states().iter().any(|state| !state.paused)
     }
 
     /// Passes over the transition the show stands in to its slide's first step, as a click
@@ -385,8 +389,8 @@ impl Playback {
     /// whole ms, goes to the plan, which plays the steps and the transitions and advances by
     /// the deck's timings; a kiosk show left without input for its restart time starts again.
     pub fn tick(&mut self, deck: &Deck, now: f64) {
-        // The frame before this one, not an earlier pass of this one, drew what came on in it.
-        let drew = self.clock != Some(now) && mem::take(&mut self.drawn_as_it_came);
+        // The frame before this one, not an earlier pass of this one, drew what it shows anew.
+        let drew = self.clock != Some(now) && mem::take(&mut self.drawn_anew);
         // A paused show's clock stands: the time until it goes on counts for nothing.
         if self.paused.is_some() && self.clock.is_some() {
             self.rest_until(now);
@@ -421,7 +425,7 @@ impl Playback {
             return;
         }
         let mut since = (now - last).max(0.0);
-        // What drawing the pictures of what came on took is no time of the show.
+        // What drawing the pictures anew took is no time of the show.
         if drew && since > FIRST_FRAME {
             self.rest(since - FIRST_FRAME);
             since = FIRST_FRAME;
@@ -1303,7 +1307,7 @@ mod tests {
         };
         assert_eq!(at(&show), Some(0), "the click begins it");
         show.change_drawn();
-        show.drawn_as_it_came();
+        show.drawn_anew();
         show.tick(&d, 0.0);
         assert_eq!(at(&show), Some(0), "the same frame, drawn in another pass");
         show.tick(&d, 3.0);
@@ -1324,7 +1328,7 @@ mod tests {
         );
         let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
-        show.drawn_as_it_came();
+        show.drawn_anew();
         show.tick(&d, 3.0);
         show.tick(&d, 3.9);
         assert_eq!(show.slide(), Some(0), "seen for 0.9 s");
@@ -1418,7 +1422,7 @@ mod tests {
         let slow = |d: &Deck, until: f64| {
             let mut show = Playback::new(d, 0, true, false, 0);
             show.tick(d, 0.0);
-            show.drawn_as_it_came();
+            show.drawn_anew();
             show.tick(d, 3.0);
             show.tick(d, until);
             show

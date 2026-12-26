@@ -52,7 +52,7 @@ use super::prefs::ToolsBar;
 use super::presenter::DisplayInfo;
 use super::replay::replayed_deck;
 use super::rows::ShowSlot;
-use super::state::{LastDrawn, ShowState, View, playing_of};
+use super::state::{LastDrawn, ShowState, View, device_size, playing_of};
 use super::strokes::Tool;
 use super::tools::ToolsShown;
 use crate::SlidesShownOf;
@@ -901,21 +901,27 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             pictures = self.pictures_drawn();
         }
         let window = ui.ctx().viewport_id();
-        let mut comes_on = false;
+        let mut anew = false;
         if let Some(show) = self.show.as_mut() {
-            comes_on = !(show.last_drawn.get(&window)).is_some_and(|l| l.goes_on_in(&drawn));
+            let size = device_size(ui.ctx(), rect);
+            let last = show.last_drawn.get(&window);
+            // In a space of another size the slide is drawn anew, as when it comes on. A sound or
+            // a video that plays goes on meanwhile, and the show's time with it.
+            anew = !last.is_some_and(|l| l.goes_on_in(&drawn))
+                || (last.is_some_and(|l| l.size != size) && !show.playback.media_plays());
             let last = LastDrawn {
                 drawn: drawn.clone(),
+                size,
                 frame: ui.ctx().cumulative_frame_nr(),
             };
             show.last_drawn.insert(window, last);
         }
         let pressed = self.draw_played(ui, drawn, true);
-        if comes_on
+        if anew
             && self.pictures_drawn() != pictures
             && let Some(show) = self.show.as_mut()
         {
-            show.playback.drawn_as_it_came();
+            show.playback.drawn_anew();
         }
         self.pointer_moved(ui.ctx());
         self.pointer_followed(ui.ctx());
@@ -975,19 +981,23 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// their time held, and what the window last drew stays on it meanwhile (`None` for a change
     /// from black, which waits on black). The drawing threads draw them and wake the window as
     /// they land; without threads they are drawn in the frame and never wait, a transition whole
-    /// in its first one, so none of its later frames stops to draw a slide. A transition that
-    /// started drawn is not asked again, nor is a slide that is on the screen already. A slide the
-    /// show went on from while the window waited for it takes the place of what stays once its
-    /// picture is there, so presses that come faster than the slides are drawn still turn them.
+    /// in its first one and in one that fits it to another space, so none of its other frames stops
+    /// to draw a slide. A transition that started drawn is not asked again otherwise, nor is a
+    /// slide that is on the screen already. A slide the show went on from while the window waited
+    /// for it takes the place of what stays once its picture is there, so presses that come faster
+    /// than the slides are drawn still turn them.
     fn ready_or_last(&mut self, ctx: &Context, rect: Rect, drawn: Drawn) -> Option<Drawn> {
         let window = ctx.viewport_id();
+        let threads = self.draws_on_threads();
         let show = self.show.as_mut()?;
         // What was waited for is kept only while the window waits.
         let mut gone_over = show.waited_for.remove(&window).unwrap_or_default();
         let last = show.last_drawn.get(&window);
         let (index, stays) = match &drawn {
             Drawn::Transition { index, from, .. } => {
-                if !show.playback.waits() {
+                let size = device_size(ctx, rect);
+                let fitted = threads || last.is_none_or(|l| l.size == size);
+                if !show.playback.waits() && fitted {
                     return Some(drawn);
                 }
                 let frame = ctx.cumulative_frame_nr();
@@ -1007,7 +1017,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Drawn::End => return Some(drawn),
         };
         let stays = stays.map(|l| l.drawn.clone());
-        let in_frame = !self.draws_on_threads() && matches!(drawn, Drawn::Transition { .. });
+        let in_frame = !threads && matches!(drawn, Drawn::Transition { .. });
         let (Some(session), Some(show), Some(Ok(fonts))) = (
             self.shown,
             self.show.as_mut(),

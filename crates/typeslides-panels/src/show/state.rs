@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use egui::{Rect, Vec2, ViewportId, ViewportIdMap};
+use egui::{Context, Rect, Vec2, ViewportId, ViewportIdMap};
 use typecore_canvas::AheadLimits;
 use typecore_draw::{Jump, NodeKey};
 use typecore_look::gesture::SwipeReader;
@@ -46,10 +46,18 @@ impl View {
     }
 }
 
-/// What a window last drew of the show's own slide, and the frame of the window it drew it in.
+/// The size in device pixels of the space `rect` a window fits a slide to: the pictures of the slide
+/// are drawn for it.
+pub(crate) fn device_size(ctx: &Context, rect: Rect) -> Vec2 {
+    rect.size() * ctx.pixels_per_point()
+}
+
+/// What a window last drew of the show's own slide, the space in device pixels it fitted it to, and
+/// the frame of the window it drew it in.
 #[derive(Clone, Debug)]
 pub(crate) struct LastDrawn {
     pub(crate) drawn: Drawn,
+    pub(crate) size: Vec2,
     pub(crate) frame: u64,
 }
 

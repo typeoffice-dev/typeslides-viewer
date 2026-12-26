@@ -14,8 +14,10 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::support::motion::record;
+use crate::support::scratch;
 use egui::accesskit::Role;
-use egui::{Context, Event, RawInput, Rect, pos2, vec2};
+use egui::{Context, Event, RawInput, Rect, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use typeslides_session::SlidesSession;
@@ -533,6 +535,13 @@ fn without_threads(
     transitions: &[(usize, &str)],
     play: impl FnOnce(&mut dyn FnMut(f64, bool) -> (Position, u64)),
 ) {
+    without_threads_in(four_slides(transitions), |frame| {
+        play(&mut |time, press| frame(vec2(1280.0, 720.0), time, press));
+    });
+}
+
+/// A deck of four slides, the ones `transitions` names with theirs.
+fn four_slides(transitions: &[(usize, &str)]) -> Files {
     let mut files = deck_of(4);
     for (i, transition) in transitions {
         let slide = files.get_mut(&format!("slides/s{i}.tsx")).expect("a slide");
@@ -543,6 +552,14 @@ fn without_threads(
             .replace(&key, &format!("{key} transition={{{{ {transition} }}}}"))
             .into_bytes();
     }
+    files
+}
+
+/// [`without_threads`] over the deck `files`, in a window whose size each frame is given first.
+fn without_threads_in(
+    files: Files,
+    play: impl FnOnce(&mut dyn FnMut(Vec2, f64, bool) -> (Position, u64)),
+) {
     let fonts = Arc::new(
         AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
     );
@@ -557,9 +574,9 @@ fn without_threads(
     });
     let ctx = Context::default();
     ctx.set_fonts(pseudo::ui_fonts());
-    play(&mut |time, press| {
+    play(&mut |size, time, press| {
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))),
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
             time: Some(time),
             ..RawInput::default()
         };
@@ -638,6 +655,94 @@ fn without_drawing_threads_a_change_draws_a_slide_it_shows_later_in_its_first_fr
             assert_eq!(drawn, begun, "a slide drawn {t} ms into the fade");
         }
         assert_eq!(stands_on(&frame(1.3, false).0), Some(1), "the fade is over");
+    });
+}
+
+/// Without drawing threads a window that takes another size, as a browser's does when a show takes
+/// the whole screen, draws what the show stands in anew in one frame, and that is no time of the
+/// show: a change goes on from where it stood, both its slides drawn, and a slide that goes on after
+/// a set time stands that long still.
+#[test]
+fn without_drawing_threads_what_is_fitted_to_another_size_is_drawn_in_one_frame_that_takes_no_time()
+{
+    let transitions = [
+        (1, "fade: { thruBlk: true }, spd: \"slow\""),
+        (2, "advTm: \"1000\""),
+    ];
+    let (small, large) = (vec2(1200.0, 675.0), vec2(1280.0, 720.0));
+    without_threads_in(four_slides(&transitions), |frame| {
+        frame(small, 0.0, false);
+        let (at, begun) = frame(small, 0.1, true);
+        assert_eq!(into_the_second(&at), Some(0), "the press begins the fade");
+        frame(small, 0.2, false);
+        let (at, anew) = frame(large, 0.3, false);
+        let stood = into_the_second(&at);
+        assert!(
+            matches!(stood, Some(116..=117)),
+            "{stood:?} when the size changes"
+        );
+        assert!(
+            anew >= begun + 2,
+            "both slides are drawn anew: {begun}, then {anew}"
+        );
+        for (time, passed) in [(3.3, 132..=134), (3.8, 632..=634), (4.1, 932..=934)] {
+            let (at, drawn) = frame(large, time, false);
+            let t = into_the_second(&at).expect("the fade goes on");
+            assert!(passed.contains(&t), "{t} ms of the fade at {time} s");
+            assert_eq!(drawn, anew, "a slide drawn again {t} ms into the fade");
+        }
+        assert_eq!(
+            stands_on(&frame(large, 4.3, false).0),
+            Some(1),
+            "the fade is over"
+        );
+        frame(large, 4.4, true);
+        frame(large, 4.5, false);
+        assert_eq!(stands_on(&frame(small, 4.9, false).0), Some(2));
+        frame(small, 7.9, false);
+        assert_eq!(
+            stands_on(&frame(small, 8.4, false).0),
+            Some(2),
+            "0.9 s of its time"
+        );
+        assert_eq!(
+            stands_on(&frame(small, 8.6, false).0),
+            Some(3),
+            "its time is over"
+        );
+    });
+}
+
+/// A sound goes on while the slide is drawn for another size, and the show's time with it: a slide
+/// that lasts as long as its narration goes on when that has been heard.
+#[test]
+fn without_drawing_threads_a_narrated_slide_drawn_for_another_size_ends_with_its_narration() {
+    let mut files = four_slides(&[(0, "advTm: \"5000\"")]);
+    let root = scratch("narrated-size");
+    let slide = files.get_mut("slides/s0.tsx").expect("a slide");
+    let source = String::from_utf8(slide.clone()).expect("the source is text");
+    *slide = record(&root, &source, 5000, 1000).into_bytes();
+    for name in ["recorded.wav", "icon.png", "recorded-ink.xml"] {
+        let file = format!("media/narration/{name}");
+        let bytes = std::fs::read(root.join(&file)).expect("the recording's file");
+        files.insert(file, bytes);
+    }
+    let (small, large) = (vec2(1200.0, 675.0), vec2(1280.0, 720.0));
+    without_threads_in(files, |frame| {
+        frame(small, 0.0, false);
+        frame(small, 0.1, false);
+        frame(large, 1.0, false);
+        assert_eq!(stands_on(&frame(large, 4.0, false).0), Some(0));
+        assert_eq!(
+            stands_on(&frame(large, 5.0, false).0),
+            Some(0),
+            "0.1 s are left"
+        );
+        assert_eq!(
+            stands_on(&frame(large, 5.2, false).0),
+            Some(1),
+            "it has been heard"
+        );
     });
 }
 

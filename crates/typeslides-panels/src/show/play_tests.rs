@@ -235,7 +235,7 @@ fn a_narration_and_its_slide_end_together_however_long_the_slide_took_to_draw() 
     );
     let mut show = begun(&d);
     let id = started(&mut show, &d, 0.0);
-    show.drawn_as_it_came();
+    show.drawn_anew();
     show.media_opens(&id, 0.0);
     show.tick(&d, 3.0);
     show.media_began(&[id], 3.0);
