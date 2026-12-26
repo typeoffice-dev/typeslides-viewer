@@ -21,6 +21,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_desktop::host;
@@ -35,7 +37,7 @@ use typecore_app::opening::OpeningCore;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_desktop::fonts::{app_font_dir, font_store};
 #[cfg(not(target_arch = "wasm32"))]
-use typeslides_viewer::VIEWER;
+use typeslides_viewer::{VIEWER, give_hidden_frames};
 
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::egui::{Context, RawInput, Ui, ViewportId};
@@ -139,6 +141,7 @@ impl App for Windows {
             .and_then(|m| m.refresh_rate_millihertz());
         pace::frame_begins(ctx, rate);
         host::with::<ViewerDesktop, _>(|host| host.logic(ctx));
+        give_hidden_frames(ctx, Instant::now());
     }
 
     fn on_exit(&mut self) {
