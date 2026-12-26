@@ -76,8 +76,14 @@ fn show_of(dir: &Path, package: Vec<u8>, host: &Arc<Recording>) -> Harness<'stat
     h
 }
 
-/// Presses the middle of the slide, where the link covers it.
+/// Presses the middle of the slide, where the link covers it, and runs the window until it rests.
 fn press_link(h: &mut Harness<'static, Framed>) {
+    press_and_release(h);
+    h.run();
+}
+
+/// The press of [`press_link`] alone, three frames.
+fn press_and_release(h: &mut Harness<'static, Framed>) {
     let at = pos2(640.0, 400.0);
     h.event(Event::PointerMoved(at));
     h.step();
@@ -90,7 +96,6 @@ fn press_link(h: &mut Harness<'static, Framed>) {
         });
         h.step();
     }
-    h.run();
 }
 
 /// Steps the window until the presentation a link asked for is read and its show stands, or
@@ -588,9 +593,14 @@ fn the_linking_slides_time_does_not_pass_under_a_linked_show() {
     settle(&mut h, |s| &s.viewer);
     h.state_mut().viewer.set_view(View::Show);
     h.step();
-    press_link(&mut h);
-    // The window's clock stands while the linked presentation is read, which takes a moment on
-    // a computer and many frames of this harness.
+    press_and_release(&mut h);
+    assert!(
+        h.state().viewer.linked_reading() || h.state().viewer.linked_depth() == 1,
+        "the press reads the linked presentation"
+    );
+    // The window's clock stands until the linked show is open: reading the presentation takes a
+    // moment on a computer and many frames of this harness, each a quarter of a second of the
+    // linking slide's time.
     let ctx = h.ctx.clone();
     let end = Instant::now() + Duration::from_secs(120);
     while h.state().viewer.linked_reading() {
