@@ -13,7 +13,8 @@
 //! whose show runs its frames all the same (`show_media_frame`); with the presenter view on another
 //! display the window takes the keyboard back as soon as the player has come to the front for its
 //! full screen ([`Keyboard`]): the player in front would lay its menu bar over the view's controls.
-//! A sound's window is folded away and the window takes the keyboard back at once too.
+//! A sound's window is folded away. The keyboard is taken back from the player alone: an app the
+//! person went to while a video plays stays in front when the video is over.
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
@@ -36,7 +37,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -94,6 +95,8 @@ pub struct Media {
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
     began: Arc<Mutex<Vec<PlayerId>>>,
     focus: Arc<AtomicBool>,
+    /// How many players the thread is yet to close.
+    closing: Arc<AtomicUsize>,
 }
 
 impl Media {
@@ -106,6 +109,7 @@ impl Media {
         let lengths = Arc::new(Mutex::new(Vec::new()));
         let began = Arc::new(Mutex::new(Vec::new()));
         let focus = Arc::new(AtomicBool::new(false));
+        let closing = Arc::new(AtomicUsize::new(0));
         let worker = Worker {
             folder: None,
             players: BTreeMap::new(),
@@ -116,6 +120,7 @@ impl Media {
             lengths: Arc::clone(&lengths),
             began: Arc::clone(&began),
             focus: Arc::clone(&focus),
+            closing: Arc::clone(&closing),
             files: 0,
         };
         let (running, done) = mpsc::channel();
@@ -144,6 +149,7 @@ impl Media {
             lengths,
             began,
             focus,
+            closing,
         }
     }
 }
@@ -161,6 +167,10 @@ impl Drop for Media {
 
 impl MediaHost for Media {
     fn command(&self, command: HostCommand) {
+        let closes = matches!(command, HostCommand::Stop { .. });
+        if closes {
+            self.closing.fetch_add(1, Ordering::Relaxed);
+        }
         let sent = self
             .jobs
             .lock()
@@ -168,6 +178,9 @@ impl MediaHost for Media {
             .send(Job::Command(command));
         if sent.is_err() {
             log::warn!("media: the player thread has stopped");
+            if closes {
+                self.closing.fetch_sub(1, Ordering::Relaxed);
+            }
         }
     }
 
@@ -197,6 +210,11 @@ impl MediaHost for Media {
 
     fn wants_focus(&self) -> bool {
         self.focus.swap(false, Ordering::Relaxed)
+    }
+
+    fn closing(&self) -> bool {
+        // The thread asks for the keyboard before it counts the player as closed.
+        self.closing.load(Ordering::Acquire) > 0 || self.focus.load(Ordering::Relaxed)
     }
 }
 
@@ -269,6 +287,8 @@ struct Worker {
     began: Arc<Mutex<Vec<PlayerId>>>,
     /// Set when the window should take the keyboard back from the player.
     focus: Arc<AtomicBool>,
+    /// How many players it is yet to close, which [`Media::command`] counts up.
+    closing: Arc<AtomicUsize>,
     /// The files written so far, which numbers the next.
     files: u64,
 }
@@ -399,6 +419,7 @@ impl Worker {
             HostCommand::Gain { id, gain } => self.on(&id, |f| gain_script(f, gain)),
             HostCommand::Stop { id } => {
                 self.stop(&id);
+                self.closing.fetch_sub(1, Ordering::Release);
                 Ok(())
             }
             HostCommand::Display { id, display } => {
@@ -447,15 +468,15 @@ impl Worker {
             );
             return open_in_system(&path);
         }
-        let length = quicktime(&start_script(&path, how))?;
-        if let Ok(seconds) = length.trim().replace(',', ".").parse::<f64>() {
+        let (length, front) = started(&quicktime(&start_script(&path, how))?);
+        if let Some(seconds) = length {
             self.lengths
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((id.clone(), seconds * 1000.0));
         }
         // A sound shows nothing: the show keeps the keyboard.
-        if how.kind == MediaKind::Audio {
+        if how.kind == MediaKind::Audio && front {
             self.focus.store(true, Ordering::Relaxed);
         }
         self.players.insert(
@@ -534,16 +555,17 @@ impl Worker {
         let Some(player) = self.players.remove(id) else {
             return;
         };
-        if cfg!(target_os = "macos")
-            && let Err(e) = quicktime(&stop_script(&player.file))
-        {
-            log::warn!("media: {e}");
+        if cfg!(target_os = "macos") {
+            match quicktime(&stop_script(&player.file)) {
+                Ok(front) if player.video && front.trim() == "true" => {
+                    self.focus.store(true, Ordering::Relaxed);
+                }
+                Ok(_) => {}
+                Err(e) => log::warn!("media: {e}"),
+            }
         }
         if player.copy {
             let _ = fs::remove_file(&player.file);
-        }
-        if player.video {
-            self.focus.store(true, Ordering::Relaxed);
         }
     }
 
@@ -842,8 +864,16 @@ fn start_script(file: &Path, how: &Playing) -> String {
         );
     }
     // The file's length, in seconds, for the show's clock.
-    lines.push("return duration of d".into());
+    lines.push("return {duration of d, frontmost}".into());
     lines.join("\n")
+}
+
+/// What [`start_script`] answered: the file's length in seconds, whose decimal sign is the system's,
+/// and whether the player is the app in front.
+fn started(answer: &str) -> (Option<f64>, bool) {
+    let answer = answer.trim();
+    let (length, front) = answer.rsplit_once(", ").unwrap_or((answer, ""));
+    (length.replace(',', ".").parse().ok(), front == "true")
 }
 
 fn pause_script(file: &Path, at: f64) -> String {
@@ -873,18 +903,26 @@ fn gain_script(file: &Path, gain: f64) -> String {
     )
 }
 
+/// Closes the document of `file`; its answer is whether the player was the app in front then. A player
+/// the person quit is not opened again for it.
 fn stop_script(file: &Path) -> String {
     let d = document(file);
-    format!("if exists {d} then close {d} saving no")
+    format!(
+        "if it is not running then return false\nset inFront to frontmost\n\
+         if exists {d} then close {d} saving no\nreturn inFront"
+    )
 }
 
 /// What QuickTime Player answers for `file`'s document: `gone` when the document is not there (the
-/// person closed it), else, when `at_end` asks (the media neither repeats nor is paused), `true` when
+/// person closed it, or quit the player, which is not opened again for the question), else, when `at_end` asks (the media neither repeats nor is paused), `true` when
 /// it stopped at the end of its file, `window` for a `video` that does not fill the display, `front`
 /// when `front` asks and the player is the app in front, and `false` otherwise.
 fn ended_script(file: &Path, at_end: bool, video: bool, front: bool) -> String {
     let d = document(file);
-    let mut lines = vec![format!("if not (exists {d}) then return \"gone\"")];
+    let mut lines = vec![
+        "if it is not running then return \"gone\"".into(),
+        format!("if not (exists {d}) then return \"gone\""),
+    ];
     if at_end {
         lines.push(format!(
             "if (not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05 then \
@@ -998,6 +1036,7 @@ mod tests {
                 lengths: Arc::default(),
                 began: Arc::default(),
                 focus: Arc::default(),
+                closing: Arc::default(),
                 files: 0,
             }
         }
@@ -1182,7 +1221,7 @@ mod tests {
         assert!(s.contains("set looping of d to true"), "{s}");
         assert!(s.contains("set presenting of d to true"), "{s}");
         assert!(s.contains("play d"), "{s}");
-        assert!(s.ends_with("return duration of d"), "{s}");
+        assert!(s.ends_with("return {duration of d, frontmost}"), "{s}");
         assert_eq!(
             bounds(Rect::from_min_max(pos2(10.4, 20.6), pos2(110.0, 220.0))),
             "{10, 21, 110, 220}"
@@ -1284,6 +1323,30 @@ mod tests {
         );
         assert!(!ended_script(file, true, true, false).contains("frontmost"));
         assert_eq!(Answer::of("front\n"), Answer::Front);
+    }
+
+    /// The keyboard is taken back from the player alone: whether it is in front is read before its
+    /// document closes, which may bring another app there. A player the person quit is opened
+    /// neither to be asked nor to be closed.
+    #[test]
+    fn a_closed_player_says_whether_it_was_in_front() {
+        let file = Path::new("/tmp/1.mp4");
+        let stop = stop_script(file);
+        let lines: Vec<&str> = stop.lines().collect();
+        assert_eq!(lines[0], "if it is not running then return false");
+        assert_eq!(lines[1], "set inFront to frontmost");
+        assert!(lines[2].contains("then close"), "{stop}");
+        assert_eq!(lines[3], "return inFront");
+        assert!(
+            ended_script(file, true, true, true)
+                .starts_with("if it is not running then return \"gone\"\n")
+        );
+
+        // The length comes with the system's decimal sign.
+        assert_eq!(started("12.5, false\n"), (Some(12.5), false));
+        assert_eq!(started("1,044, true\n"), (Some(1.044), true));
+        assert_eq!(started("missing value, true"), (None, true));
+        assert_eq!(started(""), (None, false));
     }
 
     #[test]

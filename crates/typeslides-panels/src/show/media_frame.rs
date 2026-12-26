@@ -166,9 +166,16 @@ pub trait MediaHost: Send + Sync {
         Vec::new()
     }
 
-    /// Whether the window should take the keyboard back from the player since the last call:
-    /// a system player that came to the front for a sound, or for a video that ended or stopped.
+    /// Whether the window should take the keyboard back from the player since the last call: a system
+    /// player that was the app in front as it started a sound or as its video ended or stopped. An
+    /// app the person went to meanwhile keeps the front.
     fn wants_focus(&self) -> bool {
+        false
+    }
+
+    /// Whether the host is yet to close a player it was told to stop, or to have its question for the
+    /// keyboard ([`MediaHost::wants_focus`]) taken: the show goes on asking it until then.
+    fn closing(&self) -> bool {
         false
     }
 }
@@ -190,7 +197,8 @@ pub fn shape_rect(timeline: &SlideTimeline, transform: &PageTransform, spid: &st
     Some(transform.rect_to_screen(r))
 }
 
-/// How long the show waits before it asks the host again whether a player that opens its file plays.
+/// How long the show waits before it asks the host again whether a player that opens its file plays,
+/// or whether one it stopped is closed.
 const HOST_ASKED: Duration = Duration::from_millis(100);
 
 /// The time a media bar shows: the point played less the trim, `m:ss.cc`.
@@ -227,7 +235,6 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             }
             if host.wants_focus() {
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
-                show.media_hid = false;
             }
         }
         let mut unplayable = None;
@@ -385,17 +392,18 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         show.media_placed = placed;
         // A video over the only display hides this window, which draws no frame of itself then. The
         // show runs its frames all the same: its time goes on and what became of the video reaches it.
-        // It runs them on when the video is over: the host closes its file after that, and the window
-        // stays hidden until the frame that takes the keyboard back for it.
+        // It runs them on when the video is over, until the host has closed its file and said whether
+        // the window takes the keyboard back, which brings it in sight again. A window that is behind
+        // an app the person went to stays there and draws no more.
         let hides = display.is_none()
             && host.is_some_and(|h| h.hides_show())
             && states.iter().any(|s| s.kind == MediaKind::Video);
+        let closing = host.is_some_and(|h| h.closing());
         let in_sight = ctx.input(|i| i.viewport().visible()) != Some(false);
-        show.media_hid = hides || (show.media_hid && !in_sight);
-        if show.media_hid {
+        if hides || (closing && !in_sight) {
             ask_hidden_frame(ctx);
         }
-        if show.playback.media_opening() {
+        if closing || show.playback.media_opening() {
             ctx.request_repaint_after(HOST_ASKED);
         }
         if let Some(why) = unplayable {

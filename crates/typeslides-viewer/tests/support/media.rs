@@ -93,6 +93,8 @@ pub struct Recorder {
     pub began: Arc<Mutex<Vec<PlayerId>>>,
     /// Whether the host asks the show to take the keyboard back at the next frame.
     pub focus: Arc<AtomicBool>,
+    /// Whether the host is yet to close the player it was told to stop.
+    pub closes: Arc<AtomicBool>,
 }
 
 impl Recorder {
@@ -150,6 +152,10 @@ impl MediaHost for Recorder {
 
     fn wants_focus(&self) -> bool {
         self.focus.swap(false, Ordering::Relaxed)
+    }
+
+    fn closing(&self) -> bool {
+        self.closes.load(Ordering::Relaxed) || self.focus.load(Ordering::Relaxed)
     }
 
     fn hides_show(&self) -> bool {

@@ -236,6 +236,10 @@ impl MediaHost for LinkedMedia<'_> {
     fn wants_focus(&self) -> bool {
         self.inner.wants_focus()
     }
+
+    fn closing(&self) -> bool {
+        self.inner.closing()
+    }
 }
 
 /// The parts of a presentation's show a [`super::ShowCx`] borrows: its build, the view, the
