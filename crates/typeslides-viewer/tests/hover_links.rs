@@ -25,6 +25,8 @@ const SCREEN: Vec2 = vec2(1280.0, 720.0);
 /// The slide's width in EMU.
 const WIDE: f32 = 12_192_000.0;
 
+/// The namespace the links name their relationships in.
+const R: &str = r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
 const NEXT: &str = r#"r:id="" action="ppaction://hlinkshowjump?jump=nextslide""#;
 const PREVIOUS: &str = r#"r:id="" action="ppaction://hlinkshowjump?jump=previousslide""#;
 
@@ -47,8 +49,8 @@ const ON: Pos2 = pos2(230.0, 250.0);
 /// Beside it, on the bare slide.
 const OFF: Pos2 = pos2(900.0, 600.0);
 
-/// The canvas's test deck of three slides exported to PPTX, `slides[i]` added to the end of slide
-/// `i`'s shape tree and `rels` to the relationships of the first.
+/// The canvas's test deck of three slides exported to PPTX, all of them shown, `slides[i]` added
+/// to the end of slide `i`'s shape tree and `rels` to the relationships of the first.
 fn package(slides: [&str; 3], rels: &str, timing: &str) -> Vec<u8> {
     rewrite(exported(), |name, data| {
         let mut text = match name.ends_with(".xml") || name.ends_with(".rels") {
@@ -59,7 +61,12 @@ fn package(slides: [&str; 3], rels: &str, timing: &str) -> Vec<u8> {
             if name == format!("ppt/slides/slide{}.xml", i + 1) {
                 assert!(text.contains("</p:spTree>"), "a shape tree");
                 text = text.replacen("</p:spTree>", &format!("{shapes}</p:spTree>"), 1);
-                text = text.replacen("<p:sld ", r#"<p:sld xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#, usize::from(!text.contains("xmlns:r=")));
+                assert!(!text.contains("xmlns:r="), "no relationship named yet");
+                text = text.replacen(r#" show="0""#, "", 1).replacen(
+                    "<p:sld ",
+                    &format!("<p:sld {R} "),
+                    1,
+                );
                 if i == 0 && !timing.is_empty() {
                     text = text.replacen("</p:sld>", &format!("{timing}</p:sld>"), 1);
                 }
@@ -117,11 +124,15 @@ impl Show {
         output
     }
 
-    /// Frames until the slide shown is on the screen.
+    /// Frames until the slide shown is on the screen and the drawing threads have landed: a
+    /// slide has its links from the moment its drawing is there.
     fn settled(&mut self) {
         let drawing = Instant::now() + Duration::from_secs(60);
         self.frame(Vec::new());
-        while self.viewer.show_waits() == Some(true) && Instant::now() < drawing {
+        while (self.viewer.show_waits() == Some(true)
+            || self.viewer.canvas().cache().ahead_count().1 > 0)
+            && Instant::now() < drawing
+        {
             sleep(Duration::from_millis(2));
             self.frame(Vec::new());
         }
