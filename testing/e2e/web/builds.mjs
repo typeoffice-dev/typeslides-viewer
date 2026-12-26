@@ -1,6 +1,6 @@
 // The builds by paragraph, word and chart series in the page's slide show (lib/builds.mjs).
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BUILD_CASES, buildDeck, buildFaults, inkOf } from "../lib/builds.mjs";
 import { WebPage, usingPage } from "./page.mjs";
 import { chord, stillFor } from "./scenarios.mjs";
@@ -15,7 +15,7 @@ export const buildScenarios = [
       for (const it of BUILD_CASES) {
         await usingPage(await WebPage.open(ctx, { viewport: VIEW }), async (web) => {
           const deck = join(ctx.evidence, `web-builds-${it.name}.pptx`);
-          buildDeck(ctx.builder, it, deck);
+          buildDeck(join(dirname(ctx.decks.quarterly), "..", ".."), it, deck);
           await web.pickFile(deck);
           await web.waitMark("typeslides-faces-settled");
           // The show's bars hide once the pointer has rested off them.
