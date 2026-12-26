@@ -488,7 +488,7 @@ pub fn slide_list<R: Copy>(
         } = tile_parts(ahead, |groups| env.waits.waits_for_user(groups));
         let unshown = picture.map_or_else(Vec::new, |t| canvas.cache().unshown_by(t).to_vec());
         let hidden = !shown_in_show(deck, index);
-        let motion = has_motion(&deck.slides[index].slide);
+        let motion = has_motion(deck, &deck.slides[index]);
         let hits = find.hits_on(&FindPage::Slide(index));
         let just_changed = changed.holds(&deck.slides[index].key);
         let mut states = Vec::new();

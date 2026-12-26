@@ -230,9 +230,9 @@ pub fn slide_sorter<R: Copy>(
                     }
                     false => l10n.number(number, Some(0)),
                 };
-                let slide = &deck.slides[index].slide;
-                let motion = has_motion(slide);
-                let advances = advances_after(slide).map(|ms| clock(f64::from(ms) / 1000.0));
+                let slide = &deck.slides[index];
+                let motion = has_motion(deck, slide);
+                let advances = advances_after(&slide.slide).map(|ms| clock(f64::from(ms) / 1000.0));
                 let mut states = Vec::new();
                 if motion {
                     states.push(l10n.text(VIEWER_SLIDES_STATE_MOTION));
