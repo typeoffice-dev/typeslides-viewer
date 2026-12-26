@@ -123,6 +123,8 @@ export function sharedContext({ browser, builder, decks, scratch, evidence, fram
     mockup,
     browser,
     decks,
+    /// The builder's checkout, whose own test decks some scenarios show.
+    builder,
     /// The builder's CLI, or the reason there is none.
     cli: findCli(builder),
     cliMissing: `no build of the builder's CLI: run \`cargo build --release -p typeslides-cli\` in ${builder} or set TYPESLIDES_CLI to a typeslides binary`,
