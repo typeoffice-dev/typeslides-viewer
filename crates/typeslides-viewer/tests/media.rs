@@ -13,6 +13,7 @@ use crate::support;
 use typecore_look::fit as pseudo;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use egui::accesskit::Role;
@@ -362,6 +363,46 @@ fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
             assert!(!gives_hidden_frame(&h, now), "{name}: the video is over");
         }
     }
+}
+
+/// The host closes a video's file after the show stopped it, and until the show has taken the keyboard
+/// back its window stays hidden: a person who left the player's full screen stands before the desktop.
+/// The show asks for its frames until the one that takes the keyboard.
+#[test]
+fn a_hidden_show_asks_for_frames_until_it_has_the_keyboard_back() {
+    let host = Recorder {
+        tells: true,
+        hides: true,
+        ..Recorder::default()
+    };
+    let (mut h, recorder) = show_on("media-hides-focus", None, host);
+    recorder.take();
+    press(&mut h, centre(CLIP));
+    let id = starts(&recorder.take())[0].0.clone();
+    recorder.begin(id.clone());
+    h.step();
+    if let Some(window) = h.input_mut().viewports.get_mut(&ViewportId::ROOT) {
+        (window.minimized, window.occluded) = (Some(false), Some(true));
+    }
+    recorder.close(id);
+    let mut now = Instant::now();
+    for _ in 0..3 {
+        h.step();
+        assert!(gives_hidden_frame(&h, now), "the file is being closed");
+        now += Duration::from_millis(100);
+    }
+    assert!(
+        h.state().viewer.show_media().is_empty(),
+        "the video is over"
+    );
+    recorder.focus.store(true, Ordering::Relaxed);
+    h.step();
+    let taken = h.output().viewport_output[&ViewportId::ROOT]
+        .commands
+        .contains(&ViewportCommand::Focus);
+    assert!(taken, "the show takes the keyboard back");
+    h.step();
+    assert!(!gives_hidden_frame(&h, now), "it asks for no more");
 }
 
 /// A video on another display and a sound leave the show's window in sight, and so does a host that

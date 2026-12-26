@@ -5,6 +5,7 @@
 //! the viewer records what it is asked to play ([`Recorder`]) and plays nothing.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use typeslides_viewer::media::{HostCommand, MediaHost, PlayerId, WebAddress};
@@ -90,6 +91,8 @@ pub struct Recorder {
     /// Whether its video over the show's own display hides the show's window.
     pub hides: bool,
     pub began: Arc<Mutex<Vec<PlayerId>>>,
+    /// Whether the host asks the show to take the keyboard back at the next frame.
+    pub focus: Arc<AtomicBool>,
 }
 
 impl Recorder {
@@ -143,6 +146,10 @@ impl MediaHost for Recorder {
 
     fn closed(&self) -> Vec<PlayerId> {
         std::mem::take(&mut *self.closing.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn wants_focus(&self) -> bool {
+        self.focus.swap(false, Ordering::Relaxed)
     }
 
     fn hides_show(&self) -> bool {
