@@ -24,9 +24,9 @@ use typecore_look::palette::colors;
 use typecore_look::widgets::{CommandButton, Place, Surface};
 use typecore_look::{Icon, Look};
 use typeslides_panels::widgets::{
-    CaptionLine, ClickHighlight, EndScreen, MediaBar, MediaBarNames, NextEnd, PresenterButton,
-    PresenterLine, PresenterProgress, PresenterText, PresenterTool, ShowTools, StripTile,
-    TriggerSpot,
+    CaptionLine, ClickHighlight, EndScreen, MediaBar, MediaBarNames, MediaMark, NextEnd,
+    PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool, ShowTools,
+    StripTile, TriggerSpot,
 };
 
 use common::copy;
@@ -290,8 +290,8 @@ fn presenter_parts_snapshot() {
 }
 
 /// A medium's parts over a video's place (mockup 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」,
-/// 「자막」, 「클릭 강조」): the controls of a video playing with two bookmarks and of one paused
-/// and muted, a caption at the video's lower edge, and the outline of a shape held pressed.
+/// 「온라인 미디어」, 「자막」, 「클릭 강조」): the controls of a video playing with two bookmarks and of one paused
+/// and muted, the mark on two media that wait for a press, a caption at the video's lower edge, and the outline of a shape held pressed.
 #[test]
 fn media_parts_snapshot() {
     let mut h = harness(760.0, 420.0, 1.0, |ui, s| {
@@ -333,6 +333,12 @@ fn media_parts_snapshot() {
                 "0:16.02".to_owned(),
             )
             .show(&ctx);
+        // A medium that waits for a press, and one as small as a sound's icon.
+        let icon = Rect::from_min_size(screen.min + vec2(400.0, 300.0), vec2(20.0, 20.0));
+        let online = copy(&s.l10n, "w-media-online");
+        for (id, rect) in [("waiting", paused), ("icon", icon)] {
+            let _ = MediaMark::new(&s.look, Id::unique(id), rect, online.clone()).show(&ctx);
+        }
         CaptionLine::new(
             playing,
             "올해 분기 매출은 전년보다 12% 늘었습니다.".to_owned(),

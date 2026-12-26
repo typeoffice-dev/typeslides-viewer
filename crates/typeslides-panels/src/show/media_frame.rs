@@ -5,6 +5,12 @@
 //! and where on the screen each video, online video and camera feed stands; it draws the media
 //! controls and, where the host draws none, a video's captions.
 //!
+//! A deck comes from anyone, so nothing at an address it names is opened or fetched before a
+//! person presses the medium. The media clock keeps such a medium waiting and the show draws a
+//! mark on it ([`MediaMark`]); the press plays it in a frame of the host where the host's page
+//! admits the address ([`MediaHost::plays_online`]), and is a press on a hyperlink with that
+//! address everywhere else ([`ShowAnswer::Link`]). A caption track at an address is not read.
+//!
 //! Live editing: the show's media follow the slide shown; an edit to it reads its sound and media
 //! calls again in the playback, and what plays plays on.
 
@@ -14,17 +20,18 @@ use std::time::Duration;
 use crate::tokens::show;
 use egui::{Context, Id, Pos2, Rect, ViewportCommand};
 use typecore_canvas::PageTransform;
-use typecore_draw::Rect as PageRect;
+use typecore_draw::{Link, Rect as PageRect};
+use typecore_panels::web_address::WebAddress;
 use typeslides_model::deck::Deck;
 use typeslides_playback::{CaptionTrack, Cues, MediaSource, PlayerCommand, SlideTimeline};
 pub use typeslides_playback::{MediaKind, MediaState, PlayerId};
 
-use super::answers::ShowAnswer;
+use super::answers::{FramelessEvent, ShowAnswer};
 use super::cx::ShowCx;
 use super::platform::HOST_DRAWS_CAPTIONS;
 pub use super::platform::MediaFile;
 use crate::keys;
-use crate::widgets::{CaptionLine, MediaBar, MediaBarNames, MediaBarPress};
+use crate::widgets::{CaptionLine, MediaBar, MediaBarNames, MediaBarPress, MediaMark};
 
 /// A caption track as the host receives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +112,12 @@ pub trait MediaHost: Send + Sync {
     /// Carries out `command`.
     fn command(&self, command: HostCommand);
 
+    /// Whether the host plays the medium at `address` itself, over the slide, once a person
+    /// pressed it. One it does not is followed as a hyperlink with that address.
+    fn plays_online(&self, _address: &WebAddress) -> bool {
+        false
+    }
+
     /// The players that reached the end of their file since the last call.
     fn ended(&self) -> Vec<PlayerId>;
 
@@ -181,6 +194,17 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         let mut unplayable = None;
         for command in show.playback.media_commands() {
+            // A medium at a web address, which the person pressed, that no host here plays.
+            if let PlayerCommand::Start { id, source, .. } = &command
+                && source.online()
+                && let Ok(MediaFile::Web(address)) = self.host.media_file(&deck, source)
+                && !host.is_some_and(|h| h.plays_online(&address))
+            {
+                show.playback.media_stop(&deck, id);
+                let link = Link::Url(address.as_str().to_owned());
+                self.answers.push(ShowAnswer::Link(link));
+                continue;
+            }
             let Some(host) = &host else {
                 continue;
             };
@@ -203,7 +227,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                         gain,
                         looped,
                         full_screen,
-                        captions: self.host.captions(&deck, &tracks),
+                        captions: self
+                            .host
+                            .captions(&deck, &tracks)
+                            .into_iter()
+                            .filter(|c| !matches!(c.file, MediaFile::Web(_)))
+                            .collect(),
                     },
                     Err(why) => {
                         unplayable = Some(why);
@@ -289,11 +318,58 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             self.answers.push(ShowAnswer::Notice(why));
         }
         if drawn {
+            self.media_marks(ctx, &deck);
             self.media_controls(ctx, &states);
             if !HOST_DRAWS_CAPTIONS {
                 self.media_captions(ctx, &deck, &states);
             }
         }
+    }
+
+    /// The mark on each medium of the slide shown that waits for a person's press; a press on one
+    /// plays its medium.
+    fn media_marks(&mut self, ctx: &Context, deck: &Deck) {
+        let takes = !self.tool_takes_presses();
+        let Some(show) = self.show.as_mut() else {
+            return;
+        };
+        let mut pressed = None;
+        for medium in show.playback.media_waiting() {
+            let Some(rect) = show.media_rects.get(&medium.spid).copied() else {
+                continue;
+            };
+            // An icon put off the slide shows no mark, and an address that fails the check plays
+            // for no press.
+            let on_slide = show.fitted.is_none_or(|f| f.contains(rect.center()));
+            if !on_slide
+                || !matches!(
+                    self.host.media_file(deck, &medium.source),
+                    Ok(MediaFile::Web(_))
+                )
+            {
+                continue;
+            }
+            let id = Id::unique(("typeslides-media-mark", medium.spid.as_str()));
+            let name = self.l10n.text(keys::VIEWER_MEDIA_ONLINE);
+            if MediaMark::new(self.look, id, rect, name)
+                .takes_presses(takes)
+                .show(ctx)
+            {
+                pressed = Some(medium.spid.clone());
+            }
+        }
+        let Some(spid) = pressed else {
+            return;
+        };
+        let key = show.playback.media_asked(deck, &spid);
+        if self.opts.frameless {
+            self.answers
+                .push(ShowAnswer::Frameless(FramelessEvent::Clicked {
+                    action: "media",
+                    key,
+                }));
+        }
+        ctx.request_repaint();
     }
 
     /// The media controls of the media under the pointer, or whose bar the pointer stands on.

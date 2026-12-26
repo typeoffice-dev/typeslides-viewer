@@ -46,6 +46,8 @@ viewer-show-eraser-large = 크게
 # The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
 viewer-show-trigger = 트리거 도형
 viewer-media-play = 재생
+# The mark on a sound or a video at a web address, which plays only when it is pressed.
+viewer-media-online = 온라인 미디어 재생
 viewer-media-pause = 일시 중지
 viewer-media-back = 0.25초 뒤로 이동
 viewer-media-forward = 0.25초 앞으로 이동

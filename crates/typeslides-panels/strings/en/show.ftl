@@ -46,6 +46,8 @@ viewer-show-eraser-large = Large
 # The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
 viewer-show-trigger = Trigger shape
 viewer-media-play = Play
+# The mark on a sound or a video at a web address, which plays only when it is pressed.
+viewer-media-online = Play online media
 viewer-media-pause = Pause
 viewer-media-back = Move back 0.25 seconds
 viewer-media-forward = Move forward 0.25 seconds

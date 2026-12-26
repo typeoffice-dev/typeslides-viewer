@@ -22,9 +22,11 @@ console.log(view.state().slide, await view.commands());
   have. A question the viewer would ask in a dialog (password, integrity, repair, keep ink,
   fonts) is a `prompt` event, answered with `run("answer-password", { password })` and the like,
   or `run("cancel")`.
-- A deck's online videos play only where the host allows them: `options.onlineVideo` is `true`
-  (the providers `youtube-nocookie.com` and `player.vimeo.com`) or `{ origins: [host, ...] }`; the
-  default is none, and the page's own origin never plays. `testing/embed/online.mjs` checks it.
+- A deck's online videos play only when a person presses them, and only where the host allows them:
+  `options.onlineVideo` is `true` (the providers `youtube-nocookie.com` and `player.vimeo.com`) or
+  `{ origins: [host, ...] }`; the default is none, and the page's own origin never plays. A press on
+  one the host does not allow is a press on a hyperlink with its address (a `link` event).
+  `testing/embed/online.mjs` checks it.
 - A host that serves the fonts installed on its machine gives `createView` an index of them
   (`options.hosted`, replaced with `view.setHostedFonts(index)`).
 - `testing/embed` builds the reference host page (`build.sh`) and checks it in headless Chrome:

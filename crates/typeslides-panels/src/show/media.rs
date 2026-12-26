@@ -3,7 +3,9 @@
 //! ([`MediaCue`]), on the show clock; the clock answers the commands the media host carries out
 //! (the system player on the desktop, HTML media over the canvas in a browser, decision D4) and
 //! the media events (a bookmark, the start and the end of a media node) the playback fires on
-//! the slide shown.
+//! the slide shown. A sound or a video at an address on the web plays only for a person's press on
+//! it, which the show tells the clock ([`ShowMedia::pressed`], [`ShowMedia::press`],
+//! [`ShowMedia::play`]); until then it waits ([`ShowMedia::waiting`]).
 //!
 //! Live editing: an edit to the slide shown reads its sound and media calls again
 //! ([`ShowMedia::edited`]); what plays plays on. Nothing of another slide is read.
@@ -14,8 +16,8 @@
 
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
-    Fired, MediaClock, MediaCue, MediaEvent, MediaState, PlayerCommand, PlayerId, Position,
-    SlideSound, SlideTimeline, TimedCall,
+    Fired, MediaClock, MediaCue, MediaEvent, MediaObject, MediaState, PlayerCommand, PlayerId,
+    Position, SlideSound, SlideTimeline, TimedCall,
 };
 
 /// The media of one show.
@@ -164,25 +166,51 @@ impl ShowMedia {
         self.sound = Some(sound);
     }
 
+    /// The media at web addresses of the slide shown that wait for a person's press.
+    pub fn waiting(&self) -> impl Iterator<Item = &MediaObject> {
+        let media = self.sound.as_ref().map(|s| &s.media);
+        self.clock
+            .waiting()
+            .filter_map(move |spid| media.and_then(|m| m.get(spid)))
+    }
+
+    /// A person pressed the shape `spid` of the slide shown and a trigger sequence takes the press:
+    /// what the sequence plays of the medium the shape shows is asked for. Told before the show
+    /// follows its media ([`ShowMedia::follow`]).
+    pub fn pressed(&mut self, spid: &str) {
+        self.clock.pressed(spid);
+    }
+
+    /// A person asks at `now` for the medium `spid`, which waits for it; whether it did.
+    pub fn play(&mut self, spid: &str, now: u64) -> bool {
+        if !self.clock.waits(spid) {
+            return false;
+        }
+        self.clock.toggle(spid, now);
+        let events = self.clock.advance(now);
+        self.take(events);
+        true
+    }
+
     /// The shape `spid` of the slide shown is pressed at `now` with no trigger sequence taking
     /// the press: its hyperlink's sound plays and, on a media object whose hyperlink plays it
-    /// (`ppaction://media`), the media plays or pauses. `true` when the press did something.
+    /// (`ppaction://media`) or that waits for a press, the media plays or pauses. `true` when the
+    /// press did something.
     pub fn press(&mut self, spid: &str, now: u64) -> bool {
         let Some(sound) = &self.sound else {
             return false;
         };
-        let feedback = sound.clicks.get(spid).cloned();
-        let media = sound.media.contains_key(spid);
+        let feedback = sound.clicks.get(spid);
+        let sounds = feedback.is_some_and(|f| f.sound.is_some() || f.stops_sound);
+        let plays = feedback.is_some_and(|f| f.media) && sound.media.contains_key(spid);
         let mut did = false;
-        if let Some(feedback) = &feedback {
-            if feedback.sound.is_some() || feedback.stops_sound {
-                self.clock.link(spid, false, now);
-                did = true;
-            }
-            if feedback.media && media {
-                self.clock.toggle(spid, now);
-                did = true;
-            }
+        if sounds {
+            self.clock.link(spid, false, now);
+            did = true;
+        }
+        if plays || self.clock.waits(spid) {
+            self.clock.toggle(spid, now);
+            did = true;
         }
         let events = self.clock.advance(now);
         self.take(events);

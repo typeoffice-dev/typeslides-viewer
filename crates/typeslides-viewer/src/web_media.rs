@@ -37,7 +37,7 @@ use web_sys::{
     HtmlTrackElement, MediaStream, MediaStreamConstraints, MediaStreamTrack, Url,
 };
 
-use crate::media::{Caption, HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
+use crate::media::{Caption, HostCommand, MediaFile, MediaHost, MediaKind, PlayerId, WebAddress};
 use typecore_app::online_video::OnlineVideo;
 
 /// The class names of what the host adds to a page, namespaced so a page can style or find them:
@@ -292,7 +292,20 @@ impl Drop for WebMedia {
     }
 }
 
+/// Whether the page lets a frame of `address` play over its canvas: the deck names the address, so
+/// the page's policy decides, and only an https address of an origin other than the page's is ever
+/// admitted. The pair of `allow-scripts` and `allow-same-origin` in [`FRAME_SANDBOX`] then gives
+/// the player its own origin's rights and never the page's.
+fn admitted(state: &State, address: &WebAddress) -> bool {
+    let origin = web_sys::window().and_then(|w| w.location().origin().ok());
+    origin.is_some_and(|origin| state.online.admits(address.as_str(), &origin))
+}
+
 impl MediaHost for WebMedia {
+    fn plays_online(&self, address: &WebAddress) -> bool {
+        self.with(|state| admitted(state, address))
+    }
+
     fn command(&self, command: HostCommand) {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
@@ -617,13 +630,8 @@ fn start(
         urls.push(src.clone());
     }
     // An online video plays in a frame of its address, which takes no command but its place.
-    if let MediaFile::Web(_) = file {
-        // The deck names the address; the page's policy decides whether a frame is made at all.
-        // Only an https address of an origin other than the page's gets one, so the pair of
-        // `allow-scripts` and `allow-same-origin` below gives the player its own origin's
-        // rights and never the page's.
-        let origin = web_sys::window()?.location().origin().ok()?;
-        if !state.online.admits(&src, &origin) {
+    if let MediaFile::Web(address) = file {
+        if !admitted(state, address) {
             return None;
         }
         let frame = document.create_element("iframe").ok()?;

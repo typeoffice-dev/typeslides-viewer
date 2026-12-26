@@ -1180,8 +1180,8 @@ export function webScenarios() {
       // The other media features on the page, one deck each (desktop/media_decks.py): the
       // transition's sound in an audio element, the cameo's camera in a video element over its
       // place (the browser's fake camera), the captions as the video element's track, the
-      // highlighted button darker while held and its sound, linked media playing nothing, the
-      // bookmark commands on a video with bookmarks, and the animated GIF changing colour.
+      // highlighted button darker while held and its sound, linked media playing nothing, a video
+      // at a web address that waits for a press though the slide starts it, the bookmark commands on a video with bookmarks, and the animated GIF changing colour.
       id: "web/show-media-features",
       async run(ctx) {
         const decks = mediaDecks(ctx);
@@ -1269,6 +1269,16 @@ export function webScenarios() {
           await web.click(...centre([9, 10, 8, 4.5]));
           await sleep(1000);
           if ((await elements(web)).length !== 0) throw new Error("linked media played in the browser");
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          const asked = [];
+          web.page.on("request", (r) => new URL(r.url()).hostname === "media.invalid" && asked.push(r.url()));
+          await showOn(web, "online.pptx", 4);
+          await web.shot(join(ctx.evidence, "web-online-waiting.png"));
+          const before = await elements(web);
+          if (before.length !== 0 || asked.length !== 0) throw new Error(`the slide opened an address by itself: ${JSON.stringify([before, asked])}`);
+          await web.click(...centre([9, 10, 8, 4.5]));
+          await until(web, "the frame of the video pressed", (m) => m.some((x) => x.tag === "iframe"));
         });
         await usingPage(await WebPage.open(ctx), async (web) => {
           await showOn(web, "bookmarks.pptx", 4);
