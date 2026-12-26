@@ -190,9 +190,9 @@ fn a_fetch_goes_on_when_the_settings_page_is_left_and_the_status_bar_shows_it() 
 }
 
 /// The fonts the presentation supplies and the app did not read are listed under the header and
-/// hint viewer.md gives, each with the one of the six reasons viewer.md words, and nothing else.
+/// hint viewer.md gives, each with the one of the seven reasons viewer.md words, and nothing else.
 #[test]
-fn the_unread_fonts_are_listed_with_the_six_reasons_viewer_md_words() {
+fn the_unread_fonts_are_listed_with_the_seven_reasons_viewer_md_words() {
     let doc = viewer_md::viewer_md();
     let row = doc
         .lines()
@@ -214,6 +214,7 @@ fn the_unread_fonts_are_listed_with_the_six_reasons_viewer_md_words() {
         (UnreadReason::NotAFont, "NotAFont"),
         (UnreadReason::NotEnabled, "NotEnabled"),
         (UnreadReason::Bare, "Bare"),
+        (UnreadReason::TooLarge, "TooLarge"),
     ];
     let report = FontReport {
         unread: reasons
@@ -234,7 +235,7 @@ fn the_unread_fonts_are_listed_with_the_six_reasons_viewer_md_words() {
         "viewer.md's header: {}",
         section.title.as_str()
     );
-    assert_eq!(section.rows.len(), 6);
+    assert_eq!(section.rows.len(), 7);
     for (row, (_, variant)) in section.rows.iter().zip(&reasons) {
         let detail = row.detail.as_ref().expect("each row says why");
         assert_eq!(detail.as_str(), said(variant), "{variant}");
