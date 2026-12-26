@@ -1,6 +1,6 @@
 //! Where a show stands on the system's displays (viewer.md 「두 디스플레이」), shared by the apps
 //! that run the show: the displays read ([`SystemDisplays`]), the app's window put where the view
-//! shown stands ([`place_window`]), and the slide show in a viewport of its own on the audience's
+//! shown stands ([`ShowWindow`]), and the slide show in a viewport of its own on the audience's
 //! display ([`audience_viewport`]).
 //!
 //! macOS and Windows read the displays through `display-info`, which lists them as winit does
@@ -49,20 +49,53 @@ impl DisplayHost for SystemDisplays {
     }
 }
 
-/// Puts the window where `screen` says when it differs from `last`, the place it was put last:
-/// back as the person placed it, on the whole of its display, or on the whole of the display
-/// at an index.
-pub fn place_window(ui: &Ui, screen: WindowScreen, last: &mut WindowScreen) {
-    if screen == *last {
-        return;
+/// Where a show put the app's window, and what the window goes back to after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShowWindow {
+    /// The place it was put last.
+    at: WindowScreen,
+    /// Whether it was in full screen before it was put anywhere.
+    was_full: bool,
+    /// Whether it was put on a display by its index since, for which it leaves the full screen
+    /// it was in.
+    moved: bool,
+}
+
+impl ShowWindow {
+    /// The place the window was put last.
+    #[must_use]
+    pub fn at(&self) -> WindowScreen {
+        self.at
     }
-    *last = screen;
-    let command = match screen {
-        WindowScreen::Window => ViewportCommand::Fullscreen(false),
-        WindowScreen::Full => ViewportCommand::Fullscreen(true),
-        WindowScreen::On(index) => ViewportCommand::SetMonitor(index),
-    };
-    ui.send_viewport_cmd(command);
+
+    /// Puts the window where `screen` says when that is not where it was put last: back as the
+    /// person placed it, on the whole of its display, or on the whole of the display at an
+    /// index. A window that was in full screen goes back into it.
+    pub fn place(&mut self, ui: &Ui, screen: WindowScreen) {
+        if screen == self.at {
+            return;
+        }
+        if self.at == WindowScreen::Window {
+            self.was_full = ui.input(|i| i.viewport().fullscreen) == Some(true);
+            self.moved = false;
+        }
+        self.at = screen;
+        match screen {
+            WindowScreen::Window => {
+                if self.moved || !self.was_full {
+                    ui.send_viewport_cmd(ViewportCommand::Fullscreen(false));
+                }
+                if self.moved && self.was_full {
+                    ui.send_viewport_cmd(ViewportCommand::Fullscreen(true));
+                }
+            }
+            WindowScreen::Full => ui.send_viewport_cmd(ViewportCommand::Fullscreen(true)),
+            WindowScreen::On(index) => {
+                self.moved = true;
+                ui.send_viewport_cmd(ViewportCommand::SetMonitor(index));
+            }
+        }
+    }
 }
 
 /// The slide show in a viewport of its own on the display `monitor`, titled `title`, beside

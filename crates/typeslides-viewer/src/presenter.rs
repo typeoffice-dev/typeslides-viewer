@@ -6,7 +6,6 @@
 use std::sync::Arc;
 
 use egui::Ui;
-use typeslides_panels::show::place_window;
 pub use typeslides_panels::show::{
     AUDIENCE, DisplayHost, DisplayInfo, Screens, SystemDisplays, WindowScreen, screens_for,
 };
@@ -54,6 +53,6 @@ impl Viewer {
     /// Puts the window where [`Viewer::window_screen`] says, when that changed.
     pub(crate) fn place_window(&mut self, ui: &Ui) {
         let screen = self.window_screen();
-        place_window(ui, screen, &mut self.slides.screen);
+        self.slides.screen.place(ui, screen);
     }
 }

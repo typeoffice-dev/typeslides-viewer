@@ -377,6 +377,73 @@ export const presenterScenarios = [
     },
   },
   {
+    // Two displays and a window that stands in the system's full screen: the presenter view and
+    // the slide show cover the whole of their displays, the menu bar's strip with them. Whichever
+    // way the show ends (Esc, going on after the last slide, the audience's display taken away) the
+    // window is in full screen again; closing the window or quitting in the middle of the show
+    // leaves the menu bar and the Dock as they were.
+    id: "desktop/two-displays-full-screen",
+    async run(ctx) {
+      let display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
+      try {
+        const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+        const hidden = async (app) => (await app.driver.ask({ op: "front" })).options;
+        const showFromFullScreen = async (app, first) => {
+          const { screens } = await app.driver.ask({ op: "screens" });
+          const main = screens.map((s) => s.frame).find(([x, y]) => x === 0 && y === 0);
+          const whole = (w) => w.bounds[0] === 0 && w.bounds[2] === main[2] && w.bounds[3] === main[3];
+          const full = (when) => app.until(`the window in full screen ${when}`, async () => (await app.driver.ask({ op: "window" })).full && (await app.windows()).some(whole), 15000);
+          if (first) {
+            await waitPosition(ctx, app, 1);
+            check((await hidden(app)) === 0, "the menu bar or the Dock is hidden before the show");
+            const buttons = await app.all({ role: "AXButton" });
+            const green = buttons.findIndex((b) => b.subrole === "AXFullScreenButton");
+            check(green >= 0, "the window has no full screen button");
+            await app.press({ role: "AXButton" }, green, "the full screen button");
+          }
+          await full(first ? "before the show" : "between two shows");
+          await settle(1500);
+          await app.press(button(ctx, "from-start"));
+          const w = await waitWindows(app, 2, SCREEN, "the presenter view on the main display and the slide show on the added one");
+          await settle(1500);
+          check(w.off.length === 1 && whole(w.off[0]), `the presenter view stands at ${w.off.map((v) => v.bounds)}, not on the whole of the main display`);
+          checkDisplays(ctx, app, w.all, "from-full-screen");
+          return full;
+        };
+        await using(await start(ctx, { args: [deck], size: [1280, 800] }), async (app) => {
+          let full = await showFromFullScreen(app, true);
+          await escapeTo(ctx, app, "Normal", "the window back after Esc");
+          await full("after Esc");
+
+          full = await showFromFullScreen(app, false);
+          await nextUntil(ctx, app, ctx.t("viewer-presenter-end-label"), 6);
+          await app.press(button(ctx, "next"));
+          await app.press(button(ctx, "next"));
+          await waitShown(ctx, app, "Normal", "the window back after the last slide");
+          await full("after the last slide");
+
+          full = await showFromFullScreen(app, false);
+          await display.stop();
+          display = null;
+          await settle(3000);
+          await escapeTo(ctx, app, "Normal", "the window back after its show lost a display");
+          await full("after the display was taken away");
+        });
+
+        display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
+        for (const [code, how] of [[KEY_CODES.W, "⌘W"], [KEY_CODES.Q, "⌘Q"]]) {
+          await using(await start(ctx, { args: [deck], size: [1280, 800] }), async (app) => {
+            await showFromFullScreen(app, true);
+            await app.key(code, ["cmd"], `${how} in the middle of the show`);
+            await app.until(`the menu bar and the Dock back after ${how}`, async () => (await hidden(app)) === 0, 15000);
+          });
+        }
+      } finally {
+        await display?.stop();
+      }
+    },
+  },
+  {
     // Two displays and a slide that plays on its own: the presenter view draws the slide in its
     // place beside the slide show, whose screen and the preview of the next slide are played
     // places too; none of the three may release another's layers, which left the presenter view's

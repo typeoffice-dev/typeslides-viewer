@@ -149,7 +149,7 @@ use typeslides_model::deck::Deck;
 use typeslides_panels::SlidesShownOf;
 use typeslides_panels::print::PrintForm;
 use typeslides_panels::show::ink::path::PointerPath;
-use typeslides_panels::show::{LinkedShows, Replay};
+use typeslides_panels::show::{LinkedShows, Replay, ShowWindow};
 use typeslides_panels::{DeckView, Panel, shown_in_show};
 pub use typeslides_pptx::Written;
 use typeslides_session::LinkedFolder;
@@ -950,8 +950,8 @@ pub(crate) struct SlidesPart {
     /// What a played position left out, by slide and cause, once each: the record behind the
     /// status line's note of a slide drawn without an element ([`Viewer::skipped_causes`]).
     pub(crate) skipped_seen: BTreeSet<(String, String)>,
-    /// Where the viewer last put the window: in its place, on the whole screen or on a display.
-    pub(crate) screen: presenter::WindowScreen,
+    /// Where a show put the window, and what the window goes back to after it.
+    pub(crate) screen: ShowWindow,
     /// How the system's displays are read ([`Viewer::set_display_host`]).
     pub(crate) display_host: Option<Arc<dyn presenter::DisplayHost>>,
     /// The displays read as a show starts, kept until that show's screens are decided.
@@ -1035,7 +1035,7 @@ impl Default for Viewer {
                 pptx: None,
                 slide_problem: None,
                 skipped_seen: BTreeSet::new(),
-                screen: presenter::WindowScreen::Window,
+                screen: ShowWindow::default(),
                 display_host: None,
                 media_host: None,
                 time_of_day: typeslides_panels::show::platform::system_time_of_day,

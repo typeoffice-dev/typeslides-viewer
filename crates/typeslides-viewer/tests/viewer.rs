@@ -20,6 +20,7 @@ use egui::{
     ViewportCommand, ViewportId, pos2, vec2,
 };
 use typecore_app::AppCore;
+use typecore_app::dispatch::DispatchCore;
 use typecore_app::font_store::readable_fonts;
 use typecore_app::keys::APP_FONTS_NO_FACE;
 use typecore_app::refusal::RefusalCore;
@@ -33,6 +34,7 @@ use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_panels::FindPage;
 use typeslides_session::SlidesSession;
 use typeslides_viewer::SLIDES_TEXTS;
+use typeslides_viewer::commands::{Command, ViewerCommand};
 use typeslides_viewer::presenter::{DisplayHost, DisplayInfo};
 use typeslides_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys, resources,
@@ -545,6 +547,83 @@ fn one_edit_on_two_screens(name: &str, file: &str, from: &str, to: &str) -> (u64
     both_drawn(&ctx, &mut v, now);
     let after = work(&v);
     (after.drawn - before.drawn, after.rastered - before.rastered)
+}
+
+/// One frame of `v` in a window that says whether it is in full screen, and where the frame asked
+/// the window to stand.
+fn asked(ctx: &Context, v: &mut Viewer, full: bool) -> Vec<ViewportCommand> {
+    let mut input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        ..RawInput::default()
+    };
+    input
+        .viewports
+        .entry(ViewportId::ROOT)
+        .or_default()
+        .fullscreen = Some(full);
+    let mut output = ctx.run_ui(input, |ui| {
+        v.logic(ui.ctx());
+        v.show(ui);
+    });
+    output.textures_delta.clear();
+    let mut sent = commands(&output);
+    sent.retain(|c| {
+        matches!(
+            c,
+            ViewportCommand::Fullscreen(_) | ViewportCommand::SetMonitor(_)
+        )
+    });
+    sent
+}
+
+#[test]
+fn a_window_in_full_screen_is_in_it_again_after_a_show() {
+    use ViewportCommand::{Fullscreen, SetMonitor};
+    let ctx = Context::default();
+    let mut v = viewer();
+    asked(&ctx, &mut v, false);
+    v.set_view(View::Show);
+    assert_eq!(asked(&ctx, &mut v, false), [Fullscreen(true)]);
+    v.end_show();
+    assert_eq!(asked(&ctx, &mut v, true), [Fullscreen(false)]);
+    v.set_view(View::Show);
+    assert_eq!(asked(&ctx, &mut v, true), [Fullscreen(true)]);
+    v.end_show();
+    assert_eq!(
+        asked(&ctx, &mut v, true),
+        [],
+        "the show ran in the full screen the window was in"
+    );
+
+    // On two displays the window leaves its full screen for the presenter view.
+    v.set_display_host(Arc::new(TwoDisplays));
+    v.set_view(View::Presenter);
+    assert_eq!(asked(&ctx, &mut v, true), [SetMonitor(0)]);
+    v.end_show();
+    assert_eq!(
+        asked(&ctx, &mut v, true),
+        [Fullscreen(false), Fullscreen(true)]
+    );
+    asked(&ctx, &mut v, false);
+    v.set_view(View::Presenter);
+    assert_eq!(asked(&ctx, &mut v, false), [SetMonitor(0)]);
+    v.end_show();
+    assert_eq!(asked(&ctx, &mut v, true), [Fullscreen(false)]);
+
+    // Going on after the last slide ends the show too, and the displays may have been swapped.
+    asked(&ctx, &mut v, true);
+    v.set_view(View::Presenter);
+    assert_eq!(asked(&ctx, &mut v, true), [SetMonitor(0)]);
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::SwapDisplays)));
+    assert_eq!(asked(&ctx, &mut v, false), [SetMonitor(1)]);
+    let mut sent = Vec::new();
+    for _ in 0..6 {
+        v.run(&ctx, Command::Product(ViewerCommand::Next));
+        sent.extend(asked(&ctx, &mut v, false));
+        sent.extend(asked(&ctx, &mut v, false));
+    }
+    assert_eq!(v.view(), View::Normal);
+    assert_eq!(sent, [Fullscreen(false), Fullscreen(true)]);
 }
 
 #[test]

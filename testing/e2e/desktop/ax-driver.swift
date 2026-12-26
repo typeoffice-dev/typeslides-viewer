@@ -23,7 +23,8 @@
 //   press  match [nth]        AXPress on it
 //   set    match value|number [nth]  AXValue on it (a string, or a number for a slider)
 //   focus  match [nth]        AXFocused on it
-//   window                    the app's main window: frame, window number, title
+//   window                    the app's main window: frame, title, whether it is in full screen,
+//                             and the app's windows
 //   resize w h | move x y     AXSize | AXPosition of the main window
 //   raise                     AXRaise on the main window: drawn above the others, not activated
 //   key    code [mods] [pid]  a key down and up posted to the app (mods: cmd shift alt ctrl), or
@@ -785,6 +786,8 @@ func act(_ req: [String: Any]) -> [String: Any] {
         guard let w = mainWindow() else { return ["ok": false, "error": "no window"] }
         return [
             "ok": true, "frame": frame(w) ?? [], "title": string(w, kAXTitleAttribute) ?? "",
+            // In a full-screen space of its own, which the green button and the menu give it.
+            "full": bool(w, "AXFullScreen") ?? false,
             "windows": windowNumbers(),
         ]
     case "resize", "move":
@@ -837,7 +840,11 @@ func act(_ req: [String: Any]) -> [String: Any] {
         return ["ok": path(raw.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }, release: req["release"] as? Bool ?? true, gap: UInt32((req["gapMs"] as? Int ?? 30) * 1000))]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
-        return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]
+        // `options` are the presentation options in force: which of the menu bar and the Dock are hidden.
+        return [
+            "ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? "",
+            "options": Int(NSApplication.shared.currentSystemPresentationOptions.rawValue),
+        ]
     case "activate":
         // Gives the keyboard back to the app that held it before the viewer took it.
         let target = pid_t(req["pid"] as? Int ?? 0)

@@ -446,7 +446,7 @@ impl Viewer {
             keeps_ink: self.slides.ink_target == InkTarget::Deck,
             ahead: self.slides.ahead,
             title_bar,
-            window: self.slides.screen,
+            window: self.slides.screen.at(),
             menu: self.menu_kind(),
         }
     }
