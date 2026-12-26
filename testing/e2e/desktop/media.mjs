@@ -1,8 +1,7 @@
 // Media in the show on the desktop (viewer.md 「보기」 미디어): on the example presentation's media
-// slide, a press on the video plays it over the whole screen in QuickTime Player, which comes to
-// the front as the system's player does; a press on the sound plays it, leaves the show the
-// keyboard, and its end closes its player. The video hides the window of the display it plays on
-// and that window draws no frame meanwhile, so every media command (⌥P, ⌥Q, ⌥⇧Page Down,
+// slide, a press on the video plays it over the whole screen in QuickTime Player, and Esc ends the
+// show with the video, or the video alone once the person gave the player the keyboard; a press on
+// the sound plays it, and its end closes its player. Every media command (⌥P, ⌥Q, ⌥⇧Page Down,
 // ⌥⇧Page Up, ⌥End, ⌥Home, ⌥↑, ⌥↓, ⌥U) is run with the show on the main display and the presenter
 // view on an added one; each acts on the player as QuickTime Player reports, its stop gives the
 // window the keyboard back, and ending the show closes every player. What plays is read from
@@ -366,8 +365,7 @@ export const mediaScenarios = [
   },
   {
     // A press on the video plays it over the whole screen in QuickTime Player; a press on the sound
-    // plays it and the show keeps the keyboard. The video hides the show's window, whose frames
-    // stop, so the keyboard commands are in desktop/show-media-commands.
+    // plays it. The show keeps the keyboard for either, also behind the video.
     id: "desktop/show-media",
     // Whatever the scenario ended with, the player's documents the viewer opened are closed.
     cleanup: closePlayers,
@@ -376,7 +374,7 @@ export const mediaScenarios = [
       const evidence = join(ctx.evidence, "show-media");
       mkdirSync(evidence, { recursive: true });
       await using(await start(ctx, { args: [deck] }), async (app) => {
-        // QuickTime Player comes to the front for a video, as the system's player does.
+        // The person gives the player the keyboard below.
         app.allowFront("QuickTime Player");
         const w = await showOn(app, MEDIA_SLIDE);
         check(players().length === 0, "a player was open before the press");
@@ -393,9 +391,20 @@ export const mediaScenarios = [
         // The video plays over the whole screen, where the viewer's window has no image of its own:
         // the screen is what the audience sees.
         execFileSync("/usr/sbin/screencapture", ["-x", join(evidence, "playing.png")]);
-        // A person's Esc goes to the player, which has the keyboard: the video leaves the display
-        // and stops, and the show goes on.
+        // The show has the keyboard behind the video: Esc ends it, and the video with it.
         const front = () => app.driver.ask({ op: "front" });
+        check((await front()).pid === app.pid, "the show does not have the keyboard while the video plays");
+        await app.key(KEY_CODES.Escape, [], "Esc behind the video");
+        await app.until("the video closed after the show's Esc", async () => players().length === 0, 3000);
+        await waitShown(ctx, app, "Normal", "the document window after Esc behind the video");
+
+        // A person who gave the player the keyboard ends the video alone with Esc: it leaves the
+        // display and stops, and the show goes on.
+        await showOn(app, MEDIA_SLIDE);
+        await app.pointer(clip[0], clip[1], true, "a press on the video for the player's own Esc");
+        await app.until("the video playing for the player's own Esc", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing && p.presenting));
+        const player = Number(execFileSync("pgrep", ["-x", "QuickTime Player"], { encoding: "utf8" }).trim().split("\n")[0]);
+        await app.driver.ask({ op: "activate", pid: player });
         await app.until("the player to have the keyboard", async () => (await front()).name === "QuickTime Player");
         await app.driver.ask({ op: "key", code: KEY_CODES.Escape, mods: [], pid: (await front()).pid });
         await app.until("the video closed after Esc in the player", async () => players().length === 0, 10000);
@@ -417,6 +426,17 @@ export const mediaScenarios = [
         await app.until("the sound playing", async () => players().some((p) => p.file.endsWith(".mp3")));
         await app.until("the show kept the keyboard for a sound", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
         await app.until("the sound's player closed at its end", async () => !players().some((p) => p.file.endsWith(".mp3")), 15000);
+      });
+      // A video left alone plays to its end, and the show is back with nobody's help.
+      await using(await start(ctx, { args: [join(mediaDecks(ctx), "once.pptx")] }), async (app) => {
+        app.allowFront("QuickTime Player");
+        const w = await showOn(app, MEDIA_SLIDE);
+        const clip = onSlide(w.frame, CLIP);
+        await app.pointer(clip[0], clip[1], true, "a press on the video played once");
+        await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")), 15000);
+        await app.until("the video closed at its end", async () => players().length === 0, 15000);
+        await app.until("the show to have the keyboard after the video", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
+        await app.until("the show's window drawn after the video", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
       });
     },
   },

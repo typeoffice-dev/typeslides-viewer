@@ -2,11 +2,11 @@
 presentation exported to a PPTX, then one copy per media feature on its media slide (4). The
 example's video and sound pictures state no geometry, so PowerPoint draws them nowhere and nothing
 on the slide can be pressed; every copy gives them a rectangle. The video is a second long, so every
-copy repeats it until it is stopped (`repeatCount="indefinite"` on its media node), which leaves a
-scenario time to act on it:
+copy but `once` repeats it until it is stopped (`repeatCount="indefinite"` on its media node), which
+leaves a scenario time to act on it:
 
 - plain: the media slide as the example has it, its video and sound drawn;
-
+- once: the same, the video played once;
 - captions: the video carries a WebVTT caption track (p173:tracksInfo) whose one cue covers its
   whole first minute;
 - cameo: a cameo placeholder (p232:cameo) at the slide's lower right;
@@ -305,7 +305,8 @@ def write(source, out, name):
                     "</a:xfrm></p:spPr></p:pic>",
                     '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>',
                 )
-                text = re.sub(r"(<p:video><p:cMediaNode[^>]*><p:cTn )", r'\1repeatCount="indefinite" ', text, count=1)
+                if name != "once":
+                    text = re.sub(r"(<p:video><p:cMediaNode[^>]*><p:cTn )", r'\1repeatCount="indefinite" ', text, count=1)
                 if name == "captions":
                     text = text.replace(
                         '<p14:media r:embed="rIdA5"/>',
@@ -386,7 +387,7 @@ def write(source, out, name):
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("plain", "captions", "cameo", "highlight", "linked", "online", "bookmarks", "gif", "transition", "effect-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
+    for name in ("plain", "once", "captions", "cameo", "highlight", "linked", "online", "bookmarks", "gif", "transition", "effect-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
         write(source, out, name)
 
 
