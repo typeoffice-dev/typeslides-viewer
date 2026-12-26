@@ -407,6 +407,46 @@ fn a_press_on_a_link_for_the_pointer_steps_the_show_on() {
     assert_eq!(show.viewer.showing(), Some(2));
 }
 
+/// On words with a link of either kind the link of their shape does not answer: a press on words for
+/// the pointer goes on to the next step, and the pointer coming onto words for a press moves
+/// nothing. Beside the words the shape's link answers.
+#[test]
+fn linked_words_stand_apart_from_their_shapes_link() {
+    let words = |link: &str| {
+        format!(
+            r#"<a:p><a:r><a:rPr lang="ko-KR" sz="4000"><a:{link} {PREVIOUS}/></a:rPr><a:t>이전으로</a:t></a:r></a:p>"#
+        )
+    };
+    let on_words = pos2(130.0, 130.0);
+    let click = format!("<a:hlinkClick {LAST}/>");
+    for (at, lands, what) in [(on_words, 1, "the words"), (ON, 2, "the shape under them")] {
+        let bar = bar(900, &click, &words("hlinkMouseOver"));
+        let mut show = Show::of(package([&bar, "", ""], "", ""), View::Show);
+        show.press(at);
+        assert_eq!(show.viewer.showing(), Some(lands), "a press on {what}");
+    }
+    let bar = bar(900, &hover(LAST), &words("hlinkClick"));
+    let mut show = Show::of(package([&bar, "", ""], "", ""), View::Show);
+    show.point(OFF);
+    assert_eq!(show.point(on_words), Some(0), "the pointer on the words");
+    assert_eq!(show.point(ON), Some(2), "the pointer on the shape");
+}
+
+/// A shape without a fill, a line and words, laid over a picture to make a part of it a link,
+/// answers inside its outline for the pointer and for a press.
+#[test]
+fn a_shape_that_paints_nothing_has_its_link() {
+    let fill = r#"<a:solidFill><a:srgbClr val="DDDDDD"/></a:solidFill>"#;
+    let unseen = |links: &str| bar(900, links, "").replace(fill, "<a:noFill/>");
+    let mut show = Show::of(package([&unseen(&hover(LAST)), "", ""], "", ""), View::Show);
+    show.point(OFF);
+    assert_eq!(show.point(ON), Some(2), "the pointer");
+    let click = format!("<a:hlinkClick {LAST}/>");
+    let mut show = Show::of(package([&unseen(&click), "", ""], "", ""), View::Show);
+    show.press(ON);
+    assert_eq!(show.viewer.showing(), Some(2), "a press");
+}
+
 /// A shape's links answer on the shape and not in the corners of its box, for the pointer and for
 /// a press.
 #[test]

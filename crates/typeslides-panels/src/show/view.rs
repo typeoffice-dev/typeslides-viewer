@@ -24,7 +24,6 @@ use typecore_canvas::PageTransform;
 use typecore_canvas::Prepared;
 use typecore_canvas::Zoom;
 use typecore_canvas::ahead::DRAWERS;
-use typecore_canvas::hit_rule;
 use typecore_draw::{Jump, Link, NodeKey};
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::gesture::SwipeReader;
@@ -36,16 +35,15 @@ use typecore_panels::unshown::{unshown_mark, unshown_words};
 use typecore_render::RenderError;
 use typeslides_canvas::{Canvas, DrawnSlide, PlayedScene, SlideDrawer};
 use typeslides_playback::{
-    At, DrawnParts, Heard, Input, LinkFeedback, PlayerCommand, PlayerId, Position, ShowSettings,
-    SlideSound, SlideTimeline, TriggerAt, TriggerEvent,
+    At, Heard, Input, PlayerCommand, PlayerId, Position, ShowSettings, SlideTimeline, TriggerAt,
+    TriggerEvent,
 };
-use typeslides_render::boxes::edit::HitRule;
 use typeslides_render::{notes_text, slide_size};
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};
 use super::bars::Bar;
 use super::cx::{Picked, ShowCx};
-use super::links::{Found, Ground, Links};
+use super::links::{Found, Ground, Links, Pressed};
 use super::media_frame::{HostCommand, shape_rect};
 use super::pen::starting_ink;
 use super::platform::CaptionTracks;
@@ -1346,28 +1344,29 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // A shape whose hyperlink highlights is outlined (`highlightClick`, viewer.md 「보기」
         // 미디어): for a press while the button is held on it, for the pointer while it is over it.
         let held = ui.input(|i| i.pointer.primary_down());
-        let lights = |s: &SlideSound| held || s.hovers.values().any(|f| f.highlight);
-        let sound = self.show.as_ref().and_then(|s| s.playback.sound());
-        if main && sound.is_some_and(lights) {
-            let under = match held {
+        if main
+            && let Drawn::Step { timeline, at, .. } = &drawn
+            && let Some(sound) = self.show.as_ref().and_then(|s| s.playback.sound())
+            && let Some(p) = match held {
                 true => ui.ctx().pointer_interact_pos(),
                 false => ui.ctx().pointer_hover_pos(),
-            };
-            let under = under
-                .filter(|p| out.response.rect.contains(*p))
-                .and_then(|p| {
-                    let (x, y) = t.to_page(p);
-                    rest.element_at(x, y).cloned()
-                });
-            if let (Some(key), Some(show)) = (under, self.show.as_mut())
-                && let Some((spid, timeline)) = show.playback.shape_at(&deck, &key)
-                && show.playback.sound().is_some_and(|s| {
-                    let lit = |links: &BTreeMap<String, LinkFeedback>| {
-                        links.get(&spid).is_some_and(|f| f.highlight)
-                    };
-                    lit(&s.hovers) || (held && lit(&s.clicks))
+            }
+            .filter(|p| out.response.rect.contains(*p))
+        {
+            let clicks = sound.clicks.iter().filter(|_| held);
+            let lit: BTreeMap<&str, &str> = sound
+                .hovers
+                .iter()
+                .chain(clicks)
+                .filter(|(_, link)| link.highlight)
+                .filter_map(|(spid, _)| {
+                    Some((timeline.targets().get(spid)?.key.as_str(), spid.as_str()))
                 })
-                && let Some(rect) = shape_rect(&timeline, &t, &spid)
+                .collect();
+            if !lit.is_empty()
+                && let Some(key) = Ground::of(&rest, timeline, at, t.scale)
+                    .topmost(lit.keys().copied(), t.to_page(p))
+                && let Some(rect) = shape_rect(timeline, &t, lit[key])
             {
                 ui.add(ClickHighlight::new(rect));
             }
@@ -1384,10 +1383,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             // The canvas's response reports no hover in view mode, so the hand is set on the
             // context, the pointer already found over the canvas.
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            if let Some(at) = press {
-                let (x, y) = t.to_page(at);
+            if press.is_some() {
                 if let Some(show) = self.show.as_mut() {
-                    show.links.press(link, rest.element_at(x, y).cloned());
+                    show.links.press(link);
                 }
                 return Some(None);
             }
@@ -1431,26 +1429,14 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         (rest, timeline, at): (&Arc<DrawnSlide>, &SlideTimeline, &At),
         t: &PageTransform,
         (on, press): (Rect, Option<Pos2>),
-    ) -> Option<Link> {
+    ) -> Option<Pressed> {
         let pointer = ui.ctx().pointer_hover_pos().filter(|p| on.contains(*p));
         let finger = ui.input(|i| i.events.iter().any(|e| matches!(e, Event::Touch { .. })));
         let busy = self.tool_takes_presses() || ui.input(|i| i.pointer.any_down());
         let show = self.show.as_mut()?;
         let found = match pointer.or(press.filter(|_| finger)) {
             Some(p) if show.links.on(rest) => {
-                let parts = DrawnParts {
-                    text: &rest.rendered.text_ranges,
-                    graphic: &rest.rendered.graphic_parts,
-                };
-                let ground = Ground {
-                    places: timeline.places(parts, at),
-                    elements: &rest.rendered.elements,
-                    // The inside of an outline is the shape's, filled or not.
-                    rule: HitRule {
-                        unfilled_inside: true,
-                        ..hit_rule(f64::from(t.scale))
-                    },
-                };
+                let ground = Ground::of(rest, timeline, at, t.scale);
                 show.links.at(&ground, t.to_page(p), finger)
             }
             _ => Found::default(),

@@ -921,17 +921,6 @@ impl Playback {
         })
     }
 
-    /// The shape (`p:cNvPr@id`) of the slide shown the element `key` draws, and that slide's
-    /// timeline.
-    pub fn shape_at(&mut self, deck: &Deck, key: &NodeKey) -> Option<(String, Arc<SlideTimeline>)> {
-        let Position::Step { slide, .. } = self.position else {
-            return None;
-        };
-        let spid = self.spid_of(deck, slide, key)?;
-        let timeline = self.timeline(deck, slide).ok()?;
-        Some((spid, timeline))
-    }
-
     /// The shape (`p:cNvPr@id`) of the slide `slide` the element `key` draws.
     fn spid_of(&mut self, deck: &Deck, slide: usize, key: &NodeKey) -> Option<String> {
         let timeline = self.timeline(deck, slide).ok()?;

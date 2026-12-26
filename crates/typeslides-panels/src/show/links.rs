@@ -14,11 +14,12 @@ use std::sync::{Arc, Weak};
 use egui::OpenUrl;
 use egui::{Context, Pos2};
 
+use typecore_canvas::hit_rule;
 use typecore_draw::{Jump, Link, NodeKey, Run};
 use typeslides_canvas::DrawnSlide;
-use typeslides_playback::Places;
+use typeslides_playback::{At, DrawnParts, Places, SlideTimeline};
 use typeslides_render::boxes::edit::{ElementGeometry, HitRule};
-use typeslides_render::boxes::links::{LinkArea, link_areas};
+use typeslides_render::boxes::links::{LinkArea, link_areas, on_element};
 
 use typecore_panels::web_address::WebAddress;
 
@@ -33,11 +34,11 @@ pub struct Links {
     pressed: Option<Pressed>,
 }
 
-/// A link pressed.
+/// A link for a press to follow.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pressed {
     pub link: Link,
-    /// The element under the press, whose link's sound plays.
+    /// The element whose link it is, whose sound plays; `None` for a link of words.
     pub on: Option<NodeKey>,
 }
 
@@ -52,7 +53,7 @@ struct Pointer {
     over: Option<usize>,
 }
 
-/// The slide a link is looked for on: where its shapes stand, and what they paint.
+/// The slide a link is looked for on: where its shapes stand, and their outlines.
 pub struct Ground<'a> {
     pub places: Places,
     pub elements: &'a [ElementGeometry],
@@ -63,9 +64,52 @@ pub struct Ground<'a> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
     /// What a press there follows.
-    pub press: Option<Link>,
+    pub press: Option<Pressed>,
     /// The area whose link the pointer coming there follows, with that link.
     hover: Option<(usize, Link)>,
+}
+
+impl<'a> Ground<'a> {
+    /// The slide drawn as `drawn`, standing at `at` of its `timeline`, on a page `scale` screen
+    /// points a slide px.
+    pub fn of(drawn: &'a DrawnSlide, timeline: &SlideTimeline, at: &At, scale: f32) -> Self {
+        let parts = DrawnParts {
+            text: &drawn.rendered.text_ranges,
+            graphic: &drawn.rendered.graphic_parts,
+        };
+        Ground {
+            places: timeline.places(parts, at),
+            elements: &drawn.rendered.elements,
+            // The inside of an outline is the shape's, whether it paints there or not.
+            rule: HitRule {
+                unfilled_inside: true,
+                ..hit_rule(f64::from(scale))
+            },
+        }
+    }
+
+    /// Of the elements `keys` the one drawn last that the slide point `at` is on.
+    pub fn topmost<'k>(
+        &self,
+        keys: impl Iterator<Item = &'k str>,
+        at: (f64, f64),
+    ) -> Option<&'k str> {
+        let drawn = |key: &str| self.elements.iter().position(|e| e.key == key);
+        keys.filter(|key| {
+            // The groups an element is drawn in are named by the start of its key.
+            let within: Vec<NodeKey> = key
+                .match_indices('.')
+                .map(|(i, _)| &key[..i])
+                .chain([*key])
+                .filter_map(|k| NodeKey::new(k).ok())
+                .collect();
+            self.places
+                .at_rest(&within, at)
+                .and_then(|(x, y)| on_element(self.elements, key, x, y, &self.rule))
+                .unwrap_or(false)
+        })
+        .max_by_key(|key| drawn(key))
+    }
 }
 
 impl fmt::Debug for Links {
@@ -99,21 +143,25 @@ impl Links {
     /// follows that link where it leaves the show, which only a press may do. A move of the show
     /// for the pointer is not followed by a press of the mouse, as in PowerPoint 16.114 (measured:
     /// the press goes on to the next step), and is by a finger, which has no other way to it.
+    /// On words with a link of either kind the links of their shape do not answer: the pointer
+    /// coming onto words with a link for a press alone moves nothing, and a press on words with a
+    /// link for the pointer alone goes on to the next step (measured there too).
     pub fn at(&self, ground: &Ground<'_>, at: (f64, f64), finger: bool) -> Found {
         let areas = self.areas.as_ref().map_or(&[][..], |(_, a)| a);
-        let answers = |a: &LinkArea| {
-            ground
-                .places
-                .at_rest(&a.within, at)
-                .is_some_and(|(x, y)| a.answers(ground.elements, x, y, &ground.rule))
-        };
-        let last = |wanted: fn(&LinkArea) -> bool| {
-            areas
-                .iter()
-                .enumerate()
-                .rev()
-                .find(|(_, a)| wanted(a) && answers(a))
-        };
+        let mut on: Vec<(usize, &LinkArea)> = areas
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                ground
+                    .places
+                    .at_rest(&a.within, at)
+                    .is_some_and(|(x, y)| a.answers(ground.elements, x, y, &ground.rule))
+            })
+            .collect();
+        if on.last().is_some_and(|(_, a)| a.words) {
+            on.drain(..on.len() - 1);
+        }
+        let last = |wanted: fn(&LinkArea) -> bool| on.iter().rev().find(|(_, a)| wanted(a));
         let press = last(|a| a.link.is_some());
         let hover = last(|a| a.hover.is_some());
         let own = match (press, hover) {
@@ -123,12 +171,20 @@ impl Links {
             (press, _) => press.is_none(),
         };
         let pressable = |link: &Link| finger || !matches!(follow(link), Follow::Jump(_));
+        let pressed = |area: &LinkArea, link: &Option<Link>| {
+            Some(Pressed {
+                link: link.clone()?,
+                on: area.within.last().filter(|_| !area.words).cloned(),
+            })
+        };
         Found {
             press: match own {
-                true => hover.and_then(|(_, a)| a.hover.clone()).filter(pressable),
-                false => press.and_then(|(_, a)| a.link.clone()),
+                true => hover
+                    .and_then(|(_, a)| pressed(a, &a.hover))
+                    .filter(|p| pressable(&p.link)),
+                false => press.and_then(|(_, a)| pressed(a, &a.link)),
             },
-            hover: hover.and_then(|(i, a)| Some((i, a.hover.clone()?))),
+            hover: hover.and_then(|(i, a)| Some((*i, a.hover.clone()?))),
         }
     }
 
@@ -155,9 +211,9 @@ impl Links {
         }
     }
 
-    /// Keeps `link` as pressed on the element `on` this frame.
-    pub fn press(&mut self, link: Link, on: Option<NodeKey>) {
-        self.pressed = Some(Pressed { link, on });
+    /// Keeps `link` as pressed this frame.
+    pub fn press(&mut self, link: Pressed) {
+        self.pressed = Some(link);
     }
 
     /// The link pressed this frame, taken.
