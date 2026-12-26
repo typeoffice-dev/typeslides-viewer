@@ -809,7 +809,10 @@ fn a_recorded_stroke_grows_point_by_point_and_a_frame_of_it_rasterises_its_ink_a
     };
     let mut v = viewer(&deck, "play-recorded-ink");
     v.set_view(View::Show);
+    // The first frame draws the slide, which is no time of the show; the next is a frame of the
+    // screen later.
     frame_at(&ctx, &mut v, 0, Vec::new());
+    frame_at(&ctx, &mut v, 16, Vec::new());
     let slide = slide_key(&v, 0);
     let ink = {
         let deck = &DeckModel::of(v.session().unwrap().built().unwrap()).deck;
