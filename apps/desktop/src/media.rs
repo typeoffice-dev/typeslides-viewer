@@ -182,6 +182,10 @@ impl MediaHost for Media {
         std::mem::take(&mut *self.lengths.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    fn hides_show(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
     fn tells_begin(&self) -> bool {
         cfg!(target_os = "macos")
     }

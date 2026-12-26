@@ -51,12 +51,17 @@ fn sound(id: u32) -> String {
 
 /// A deck whose first slide holds the boxes 2 and 3 and the sound 4, played by `clicks`.
 fn played_by(clicks: &[String]) -> Deck {
+    played_for("", clicks)
+}
+
+/// [`played_by`], the first slide of the `transition` given.
+fn played_for(transition: &str, clicks: &[String]) -> Deck {
     let mut deck = deck(
         r#"    <Slide layout="l" key="a" />
     <Slide layout="l" key="b" />"#,
     );
     let xml = format!(
-        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{SOUND}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
+        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{SOUND}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
         shape(2, 1_016_000),
         shape(3, 7_620_000),
         clicks.concat()
@@ -193,6 +198,30 @@ fn the_show_stands_while_a_player_opens_its_file() {
         "{:?}",
         show.position()
     );
+}
+
+/// A slide timed to its narration, as a recording writes it, goes on when the narration has been
+/// heard to its end, however late its player came.
+#[test]
+fn a_slide_of_its_narrations_length_goes_on_when_the_narration_is_over() {
+    let d = played_for(
+        r#"<p:transition advClick="0" advTm="9000"/>"#,
+        &[click(10, &sound(20))],
+    );
+    let on = |show: &Playback| match show.position() {
+        Position::Step { slide, .. } | Position::Transition { slide, .. } => Some(*slide),
+        Position::End => None,
+    };
+    let mut show = begun(&d);
+    let id = started(&mut show, &d, 0.0);
+    show.media_opens(&id, 0.0);
+    show.tick(&d, 1.2);
+    show.media_began(&[id], 1.2);
+    show.tick(&d, 10.1);
+    assert_eq!(on(&show), Some(0), "0.1 s of the narration are left");
+    assert_eq!(show.media_states()[0].at, 8900.0);
+    show.tick(&d, 10.3);
+    assert_eq!(on(&show), Some(1), "the narration is over");
 }
 
 #[test]

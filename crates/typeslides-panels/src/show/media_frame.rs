@@ -143,16 +143,22 @@ pub trait MediaHost: Send + Sync {
         Vec::new()
     }
 
-    /// Whether the media play in an app of the system's that the host drives, which says when a
-    /// player plays ([`MediaHost::began`]). Such an app takes seconds to open a file, for which the
-    /// show's clock stands, and its video over the only display hides the show's window, whose show
-    /// goes on all the same.
+    /// Whether a video this host plays over the show's own display hides the show's window, as the
+    /// window of another app does. The system asks a hidden window for no frame, so the show asks for
+    /// its frames itself while such a video plays.
+    fn hides_show(&self) -> bool {
+        false
+    }
+
+    /// Whether the host says when a player plays ([`MediaHost::began`]). A player takes up to seconds
+    /// to open a file or to start its sound, for which the show's clock stands.
     fn tells_begin(&self) -> bool {
         false
     }
 
-    /// The players that play since the last call: a [`HostCommand::Start`] was carried out, or a
-    /// video plays on over another display ([`HostCommand::Display`]). One that failed is
+    /// The players the show waits for no longer since the last call: a started one plays
+    /// ([`HostCommand::Start`]), a video plays on over another display ([`HostCommand::Display`]), or
+    /// one starts only once the person acts, for which the show goes on. One that failed is
     /// [`MediaHost::closed`].
     fn began(&self) -> Vec<PlayerId> {
         Vec::new()
@@ -378,7 +384,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // A video over the only display hides this window, which draws no frame of itself then. The
         // show runs its frames all the same: its keys, its time and what became of the video reach it.
         let hides = display.is_none()
-            && host.is_some_and(|h| h.tells_begin())
+            && host.is_some_and(|h| h.hides_show())
             && states.iter().any(|s| s.kind == MediaKind::Video);
         if hides {
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);

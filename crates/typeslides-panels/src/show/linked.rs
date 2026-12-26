@@ -217,6 +217,10 @@ impl MediaHost for LinkedMedia<'_> {
             .collect()
     }
 
+    fn hides_show(&self) -> bool {
+        self.inner.hides_show()
+    }
+
     fn tells_begin(&self) -> bool {
         self.inner.tells_begin()
     }

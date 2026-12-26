@@ -87,6 +87,8 @@ pub struct Recorder {
     pub online: bool,
     /// Whether it says when a player plays, and the players that play since it was asked last.
     pub tells: bool,
+    /// Whether its video over the show's own display hides the show's window.
+    pub hides: bool,
     pub began: Arc<Mutex<Vec<PlayerId>>>,
 }
 
@@ -141,6 +143,10 @@ impl MediaHost for Recorder {
 
     fn closed(&self) -> Vec<PlayerId> {
         std::mem::take(&mut *self.closing.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn hides_show(&self) -> bool {
+        self.hides
     }
 
     fn tells_begin(&self) -> bool {
