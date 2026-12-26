@@ -99,23 +99,16 @@ async function nextUntil(ctx, app, text, most) {
   await app.waitFor({ role: "AXStaticText", value: text }, `「${text}」 after 「다음」`);
 }
 
-/// Opens 설정 › 슬라이드 쇼 and picks for 「쇼를 띄울 디스플레이」 the display that is neither the
-/// automatic choice nor the added one: the main display; back to the view after.
+/// Opens 설정 › 슬라이드 쇼 and picks 「주 디스플레이」 for 「쇼를 띄울 디스플레이」; back to the view after.
 export async function showOnMainDisplay(ctx, app) {
   await openSettings(ctx, app, "viewer-settings-section-show");
+  await settle();
   const name = ctx.t("viewer-settings-show-display");
-  const dropdown = await app.waitFor({ role: "AXPopUpButton", contains: name }, `the dropdown 「${name}」`);
-  await app.press({ role: "AXPopUpButton", name: dropdown.title });
-  const auto = ctx.t("viewer-settings-show-display-auto");
-  const items = await app.until("the connected displays listed", async () => {
-    const all = await app.all({ role: "AXMenuItem" });
-    const named = all.filter((n) => n.title && n.title !== auto && n.title !== "TypeSlides E2E");
-    return named.length && all.some((n) => n.title === "TypeSlides E2E") ? named : null;
-  });
-  await app.press({ role: "AXMenuItem", name: items[0].title });
-  await waitData(app, "settings.json", (v) => v.show_display?.named === items[0].title, "settings.json to name the main display for the show");
+  const main = ctx.t("viewer-settings-show-display-main");
+  await pick(app, name, main);
+  await waitData(app, "settings.json", (v) => v.show_display === "main", "settings.json to name the main display for the show");
   await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
-  return items[0].title;
+  return main;
 }
 
 /// A slide whose first effect, a click away, plays for a minute, so the slide is drawn by its

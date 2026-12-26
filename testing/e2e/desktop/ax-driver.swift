@@ -197,11 +197,15 @@ func mainWindow() -> AXUIElement? {
     return (attr(app, kAXWindowsAttribute) as? [AXUIElement])?.first
 }
 
-func windowNumbers() -> [[String: Any]] {
+/// The app's windows by their CoreGraphics numbers; with `above` its panels that stand over them
+/// instead, as the system's print window does.
+func windowNumbers(above: Bool = false) -> [[String: Any]] {
     let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
     return list.compactMap { w in
         guard (w[kCGWindowOwnerPID as String] as? Int32) == pid,
-              (w[kCGWindowLayer as String] as? Int) == 0 else { return nil }
+              let layer = w[kCGWindowLayer as String] as? Int,
+              above ? layer > 0 && layer < CGWindowLevelForKey(.mainMenuWindow) : layer == 0
+        else { return nil }
         let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
         return [
             "number": w[kCGWindowNumber as String] as? Int ?? 0,
@@ -796,6 +800,7 @@ func act(_ req: [String: Any]) -> [String: Any] {
             // In a full-screen space of its own, which the green button and the menu give it.
             "full": bool(w, "AXFullScreen") ?? false,
             "windows": windowNumbers(),
+            "panels": windowNumbers(above: true),
         ]
     case "resize", "move":
         guard let w = mainWindow() else { return ["ok": false, "error": "no window"] }

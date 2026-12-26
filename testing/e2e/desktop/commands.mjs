@@ -13,11 +13,12 @@ async function shown(ctx, app) {
   if (await app.find({ role: "AXStaticText", value: label(ctx, "shortcuts") })) return "shortcuts";
   if (await app.find({ role: "AXButton", name: ctx.ko.get("viewer-command-shortcuts.tips") })) return "Presenter";
   if (await app.find({ role: "AXButton", name: label(ctx, "end-show") })) return "Reading";
+  // A document's window in the system's full screen is as large as a show: its status bar tells it.
+  if (await app.find({ role: "AXSlider", name: ctx.t("panels-zoom-slider") })) return "Normal";
   const w = await app.window();
   const screens = await app.driver.ask({ op: "screens" });
   const [, , width, height] = w.frame;
   if (screens.screens.some((s) => s.frame[2] === width && s.frame[3] === height)) return "Show";
-  if (await app.find({ role: "AXSlider", name: ctx.t("panels-zoom-slider") })) return "Normal";
   if (await app.find({ role: "AXButton", name: label(ctx, "open") })) return "Sorter";
   return "unknown";
 }

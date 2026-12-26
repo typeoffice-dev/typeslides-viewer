@@ -903,7 +903,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
           const now = await app.window();
           check(now.ok && now.frame[2] > 1600, `the show left the whole screen before the capture ${name}`);
           const file = join(evidence, `${name}.png`);
-          grab(mainNumber(now.windows) ?? number, file);
+          await grabAgain(ctx, app, mainNumber(now.windows) ?? number, file);
           toSrgb(file);
           return readPng(file);
         };
@@ -929,10 +929,8 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
         check(stepped.mean > 1, "the click did not step the show");
         // A pointer move shows the bar.
         await app.pointer(centre[0] + 40, centre[1] + 20, false, "a pointer move");
-        await app.waitFor(END, "the show tools after a pointer move", 2000);
-        await shot("moved");
+        const button = await app.waitFor(END, "the show tools after a pointer move", 2000);
         // Over the bar it stays past the idle time.
-        const button = await app.find(END);
         await app.pointer(button.frame[0] + button.frame[2] / 2, button.frame[1] + button.frame[3] / 2, false, "the pointer onto the bar");
         await sleep(5000);
         check(await app.find(END), "the show tools hid under the pointer");

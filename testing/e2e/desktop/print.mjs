@@ -41,13 +41,17 @@ async function cancelPrintWindow(ctx, app, seen = async () => {}) {
   await app.until("「인쇄」 to run again", () => enabled(app, label(ctx, "print")));
 }
 
-/// Keeps the picture of the system's print window over the pages, and what it says of them.
-async function keepPrintWindow(ctx, app, name) {
-  const main = (await app.window()).frame;
-  const panel = (await app.windows()).find((w) => w.bounds.some((v, i) => Math.abs(v - main[i]) > 1));
-  if (!panel) return;
-  const shot = await app.captureWindow(panel, join(ctx.evidence, `desktop-print-window-${name}.png`));
-  ctx.rec.notes.push(`${name}, the print window: ${[...new Set(shot.texts.map((t) => t.text))].join(" | ")}`);
+/// Keeps the picture of the system's print window over the pages, and checks that it gives each of
+/// the `sheets` pages of the document a sheet of its own.
+async function keepPrintWindow(ctx, app, name, sheets) {
+  const [panel] = await app.panels();
+  check(panel, "the system's print window stands nowhere over the app's");
+  await app.captureWindow(panel, join(ctx.evidence, `desktop-print-window-${name}.png`));
+  // The choice of every page is the one that names a number, in whatever language the system speaks.
+  const all = (await app.all({ role: "AXRadioButton" })).map((b) => b.title ?? "").find((t) => /\d/.test(t));
+  check(all, "the print window does not say how many pages there are");
+  check(Number(all.match(/\d+/)[0]) === sheets, `${name}: the print window says 「${all}」 for ${sheets} pages`);
+  ctx.rec.notes.push(`${name}: 「${all}」`);
 }
 
 /// Prints by ⌘P with the values the dialog opens with, and closes the system's print window.
@@ -180,20 +184,21 @@ export const printScenarios = [
           await app.waitFor({ role: "AXPopUpButton", contains: t("shape") }, "the print dialog");
         };
         // Prints what the dialog says, and opens it again.
-        const printed = async (name, count) => {
+        const printed = async (name, count, sheets) => {
           await app.waitFor({ role: "AXStaticText", value: t("note", { count }) }, `the ${count} slides of ${name}`);
           await app.press(runButton(ctx));
-          await cancelPrintWindow(ctx, app, () => keepPrintWindow(ctx, app, name));
+          await cancelPrintWindow(ctx, app, () => keepPrintWindow(ctx, app, name, sheets));
           await open();
         };
         await open();
+        await printed("the dialog's own values", 4, 4);
 
         await pick(app, t("paper"), t("paper-a3"));
         await pick(app, t("turn"), t("turn-upright"));
         await pick(app, t("colour"), t("colour-grey"));
         for (const key of ["fit", "frame", "hidden"]) await app.press(box(key));
         await boxes({ fit: false, frame: true, "slide-numbers": null, hidden: true });
-        await printed("the slides", 5);
+        await printed("the slides", 5, 5);
         await lists({ shape: t("shape-slides"), slides: t("slides-all"), paper: t("paper-a3"), turn: t("turn-upright"), colour: t("colour-grey") });
         await boxes({ fit: false, frame: true, "slide-numbers": null, hidden: true });
 
@@ -202,7 +207,7 @@ export const printScenarios = [
         await boxes({ frame: true, "slide-numbers": true });
         await pick(app, t("turn"), t("turn-wide"));
         await app.press(box("slide-numbers"));
-        await printed("the handout", 5);
+        await printed("the handout", 5, 1);
         await lists({ shape: t("shape-handouts", { count: 6 }), turn: t("turn-wide") });
         await boxes({ frame: true, "slide-numbers": false });
 
@@ -211,7 +216,7 @@ export const printScenarios = [
           await pick(app, t("shape"), t(shape));
           await pick(app, t("slides"), t(slides));
           await boxes({ frame: null, "slide-numbers": null });
-          await printed(t(shape), count);
+          await printed(t(shape), count, 1);
           await lists({ shape: t(shape), slides: t(slides), turn: t("turn-upright") });
         }
         await app.press({ role: "AXButton", name: t("cancel") });

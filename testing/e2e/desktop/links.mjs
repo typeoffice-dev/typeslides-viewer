@@ -152,7 +152,8 @@ export const linkScenarios = [
         // The presentations the linked decks name: the frame deck itself, and bytes no package
         // holds.
         copyFileSync(pptx, join(decks, "연간 계획.pptx"));
-        writeFileSync(join(decks, "손상됨.pptx"), "not a package");
+        mkdirSync(join(decks, "손상됨"));
+        writeFileSync(join(decks, "손상됨", "연간 계획.pptx"), "not a package");
         copyFileSync(join(decks, "deep-1.pptx"), join(decks, "깊이 1.pptx"));
         copyFileSync(join(decks, "deep-2.pptx"), join(decks, "깊이 2.pptx"));
         copyFileSync(pptx, join(decks, "깊이 3.pptx"));

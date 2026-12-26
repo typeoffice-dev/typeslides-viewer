@@ -508,6 +508,12 @@ export class App {
     return (w.windows ?? []).filter((x) => x.onscreen);
   }
 
+  /// The panels of the app that stand over its windows, as the system's print window does.
+  async panels() {
+    const w = await this.driver.ask({ op: "window" });
+    return (w.panels ?? []).filter((x) => x.onscreen && x.bounds[3] > 40);
+  }
+
   /// The pixels of the app's on-screen window `win` (one of [`App.windows`]), written to `file`,
   /// with every text the app publishes inside it in that window's points: a window other than
   /// the main one (the slide show beside the presenter view) read as `capture` reads the main.

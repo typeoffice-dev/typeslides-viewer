@@ -46,6 +46,24 @@ async function waitPlayer(ctx, app, what, check) {
   return r;
 }
 
+/// Waits up to [`PLAYER_START_MS`] for the sound whose file ends with `name` to play. When it does
+/// not, the error names every file the player held meanwhile, so that a sound that never opened is
+/// told from one that opened and did not play.
+async function waitSound(ctx, app, what, name) {
+  const seen = new Set();
+  const t0 = Date.now();
+  try {
+    await app.until(what, async () => {
+      const held = players();
+      for (const p of held) seen.add(`${p.file} ${p.playing ? "playing" : "still"}`);
+      return held.some((p) => p.file.endsWith(name) && p.playing);
+    }, PLAYER_START_MS);
+  } catch (e) {
+    throw new StepError(`${e.message}; the player held ${seen.size ? [...seen].join(", ") : "nothing"}`);
+  }
+  ctx.rec.notes.push(`${what}: seen after ${Date.now() - t0} ms`);
+}
+
 /// Waits until the player reports the same point of the video twice in a row, 1.2 s apart: the
 /// viewer's pause stops the video and then sets its point to the viewer's own, two commands the
 /// player answers one after the other, so a point read between them is not the one the video
@@ -288,7 +306,7 @@ export const mediaScenarios = [
       await using(await start(ctx, { args: [join(decks, "transition.pptx")] }), async (app) => {
         app.allowFront("QuickTime Player");
         await showOn(app, 5);
-        await app.until("the transition's sound playing", async () => players().some((p) => p.file.endsWith(".wav") && p.playing));
+        await waitSound(ctx, app, "the transition's sound playing", ".wav");
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.until("the end of the show closed the sound", async () => players().length === 0, 10000);
       });
@@ -297,7 +315,7 @@ export const mediaScenarios = [
       await using(await start(ctx, { args: [join(decks, "effect-sound.pptx")] }), async (app) => {
         app.allowFront("QuickTime Player");
         await showOn(app, 5);
-        await app.until("the effect's sound playing", async () => players().some((p) => p.file.endsWith("effect.wav") && p.playing));
+        await waitSound(ctx, app, "the effect's sound playing", "effect.wav");
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.until("the end of the show closed the effect's sound", async () => players().length === 0, 10000);
       });
@@ -406,8 +424,12 @@ export const mediaScenarios = [
         await app.pointer(clip[0], clip[1], true, "a press on the video once more");
         await app.until("the video playing once more", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing && p.presenting));
 
-        // The person closed the player: the show noticed that the video ended, so a press plays
+        // The person closes the player: the show notices that the video ended, so a press plays
         // it again (a show that took it for playing would pause it).
+        closePlayers();
+        await app.until("the video closed by the person", async () => players().length === 0, 10000);
+        await app.until("the show to have the keyboard after its player was closed", async () => (await front()).pid === app.pid, 10000);
+        await app.until("the show's window drawn after its player was closed", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
         await settle(1500);
         await app.pointer(clip[0], clip[1], true, "a press on the video after its player was closed");
         await app.until("the video playing again", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
@@ -559,6 +581,9 @@ export const mediaScenarios = [
           await waitPlayer(ctx, app, "the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing && p.presenting));
           await over(app, show.bounds, "the video over the whole of the added display");
           check((await app.windows()).some((w) => w.bounds[0] === 0 && w.bounds[1] === 0), "the presenter view left the main display");
+          // The player's full screen has a space of its own, so the show's window behind it is not
+          // listed among those on the screen: the display is told by where the show stood.
+          return show.bounds;
         };
         const over = async (app, bounds, step) => {
           const fills = (w) => w.owner === "QuickTime Player" && w.bounds.every((v, i) => v === bounds[i]);
@@ -566,13 +591,12 @@ export const mediaScenarios = [
         };
         const front = async (app) => app.driver.ask({ op: "front" });
         await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
-          await play(app);
+          const added = await play(app);
           // The person works in the presenter view, which has the keyboard while the audience
           // sees the video: their Esc ends the show, and the video with it.
           await app.until("the presenter view to have the keyboard", async () => (await front(app)).pid === app.pid, 10000);
           await settle(2000);
-          const show = (await app.windows()).find((x) => x.bounds[2] === SCREEN[0] && x.bounds[3] === SCREEN[1]);
-          await over(app, show.bounds, "the video still over the added display");
+          await over(app, added, "the video still over the added display");
           await app.key(KEY_CODES.Escape, [], "Esc");
           await waitShown(ctx, app, "Normal", "the document window after the show");
           await app.until("the video closed with the show", async () => players().length === 0, 10000);

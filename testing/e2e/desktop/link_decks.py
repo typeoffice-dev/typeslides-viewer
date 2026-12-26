@@ -26,7 +26,7 @@ LINKS = [
     # A presentation the show plays as a show of its own, and one that cannot be read
     # (links.mjs writes both beside the decks).
     ("linked", "ppaction://hlinkfile", (HLINK, "연간 계획.pptx")),
-    ("linked-unreadable", "ppaction://hlinkfile", (HLINK, "손상됨.pptx")),
+    ("linked-unreadable", "ppaction://hlinkfile", (HLINK, "손상됨/연간 계획.pptx")),
     # Linked shows two deep, each started on its third slide where its link stands, and the
     # link the deepest one holds (links.mjs names the copies).
     ("linked-deep", "ppaction://hlinkfile", (HLINK, "깊이 1.pptx#-1,3,")),
