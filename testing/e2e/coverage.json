@@ -622,6 +622,11 @@
         "command:swap-displays@desktop"
       ]
     },
+    "desktop/two-displays-full-screen": {
+      "covers": [
+        "frame:뷰어 · 두 디스플레이"
+      ]
+    },
     "desktop/settings-show": {
       "covers": [
         "frame:뷰어 · 설정 · 슬라이드 쇼"
