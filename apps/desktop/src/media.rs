@@ -13,10 +13,13 @@
 //! whose show runs its frames all the same (`show_media_frame`); with the presenter view on another
 //! display the window takes the keyboard back as soon as the player has come to the front for its
 //! full screen ([`Keyboard`]): the player in front would lay its menu bar over the view's controls.
-//! A sound's window is folded away. The keyboard is taken back from the player alone: an app the
-//! person went to while a video plays stays in front when the video is over. When the person quits the
-//! player, the system may put this app in front with the show's full-screen space out of sight; the
-//! window then asks for the keyboard as well, which brings its space there.
+//! A sound's window is folded away. The player says that it plays before the point moves, up to half a
+//! second later where it folds a window meanwhile, so the show is told that a media began once its
+//! point has moved ([`moves`]) and gives it its whole length from then on. The keyboard is taken back
+//! from the player alone: an app the person went to while a video plays stays in front when the video
+//! is over. When the person quits the player, the system may put this app in front with the show's
+//! full-screen space out of sight; the window then asks for the keyboard as well, which brings its
+//! space there.
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
@@ -856,6 +859,30 @@ fn onto(file: &Path, display: Rect) -> String {
     )
 }
 
+/// The lines that play the document `d` of a script, whose point is set, with `beside` right after,
+/// and wait until the point has moved: it stands for a while in a player that says it plays. The point
+/// is compared with the one the player has, which may round what it was given, for any difference,
+/// since a media that repeats may start again meanwhile. Nothing is waited for with the point at the
+/// end of the file, in a file whose length the player does not know, or in a player that stopped; a
+/// point that never moves is waited for two seconds.
+fn moves(beside: &[&str]) -> String {
+    [
+        &["set stood to current time of d", "play d"],
+        beside,
+        &[
+            "if stood < (duration of d) then",
+            "repeat 100 times",
+            "if current time of d is not stood then exit repeat",
+            "delay 0.02",
+            "if not (playing of d) then exit repeat",
+            "end repeat",
+            "end if",
+        ],
+    ]
+    .concat()
+    .join("\n")
+}
+
 /// Closes the video of `from` on the display it fills and opens the same video, named `to`, over
 /// `display`: from the point it reached, as loud, and playing if it played.
 fn display_script(from: &Path, to: &Path, display: Rect) -> String {
@@ -873,7 +900,9 @@ fn display_script(from: &Path, to: &Path, display: Rect) -> String {
         "set audio volume of d to loudness".into(),
         "set looping of d to again".into(),
         "set presenting of d to true".into(),
-        "if played then play d".into(),
+        "if played then".into(),
+        moves(&[]),
+        "end if".into(),
         "end if".into(),
     ]
     .join("\n")
@@ -912,15 +941,16 @@ fn start_script(file: &Path, how: &Playing) -> String {
     if how.kind == MediaKind::Video {
         lines.push("set presenting of d to true".into());
     }
-    lines.push("play d".into());
-    if how.kind == MediaKind::Audio {
+    lines.push(match how.kind {
         // A sound shows no picture: its window stays out of the way. QuickTime Player finds a
         // document's window by its name; a window it cannot fold leaves the sound playing.
-        lines.push(
-            "try\nset miniaturized of (first window whose name is (name of d)) to true\nend try"
-                .into(),
-        );
-    }
+        MediaKind::Audio => moves(&[
+            "try",
+            "set miniaturized of (first window whose name is (name of d)) to true",
+            "end try",
+        ]),
+        MediaKind::Video => moves(&[]),
+    });
     // The file's length, in seconds, for the show's clock.
     lines.push("return {duration of d, frontmost}".into());
     lines.join("\n")
@@ -1300,7 +1330,7 @@ mod tests {
 
     /// The player puts a window that leaves its full screen back where it came from, so a video
     /// goes to another display as a document of its own: read where it stands, closed, opened there
-    /// and played on only if it played.
+    /// and played on only if it played, in which case the script ends once its point has moved.
     #[test]
     fn a_video_goes_to_another_display_as_a_new_document_from_the_point_it_reached() {
         let over = Rect::from_min_max(pos2(0.0, 0.0), pos2(1792.0, 1120.0));
@@ -1314,7 +1344,9 @@ mod tests {
             "set bounds of (first window whose name is \"2.mp4\") to {448, 280, 1344, 840}",
             "set current time of d to reached",
             "set presenting of d to true",
-            "if played then play d",
+            "if played then\nset stood to current time of d\nplay d",
+            "if current time of d is not stood then exit repeat",
+            "end if\nend if",
         ];
         let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
         assert!(places.is_sorted(), "{s}");
@@ -1342,6 +1374,35 @@ mod tests {
             bounds(Rect::from_min_max(pos2(10.4, 20.6), pos2(110.0, 220.0))),
             "{10, 21, 110, 220}"
         );
+    }
+
+    /// QuickTime Player says that it plays while the point still stands, up to half a second for a
+    /// sound whose window it folds: the script answers, for the show's clock to go on, once the point
+    /// has moved from where the player set it. It waits a bounded time, and not at the file's end.
+    #[test]
+    fn the_start_script_answers_once_the_players_point_has_moved() {
+        for kind in [MediaKind::Audio, MediaKind::Video] {
+            let s = start_script(Path::new("/tmp/1.media"), &playing(kind));
+            let beside = match kind {
+                MediaKind::Audio => "set miniaturized of",
+                MediaKind::Video => "play d",
+            };
+            let steps = [
+                "set current time of d to 0.000",
+                "set stood to current time of d",
+                "play d",
+                beside,
+                "if stood < (duration of d) then",
+                "repeat 100 times",
+                "if current time of d is not stood then exit repeat",
+                "delay 0.02",
+                "if not (playing of d) then exit repeat",
+                "end repeat",
+                "return {duration of d, frontmost}",
+            ];
+            let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
+            assert!(places.is_sorted(), "{s}");
+        }
     }
 
     /// A sound plays before its window is folded, and a window QuickTime Player cannot find
