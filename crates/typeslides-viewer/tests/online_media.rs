@@ -13,17 +13,20 @@ use std::path::Path;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2, pos2};
+use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::link_deck::rewrite;
 use support::media::{CLIP, Recorder};
 use support::{Framed, framed, scratch, settle, viewer_in};
+use typecore_app::AppCore;
 use typecore_app::opening::OpeningCore;
-use typecore_l10n::Language;
+use typecore_l10n::{Language, Localizer};
+use typecore_look::fit as pseudo;
 use typeslides_doc::{ENTRY, export_pptx, read_folder};
-use typeslides_viewer::View;
+use typeslides_panels::keys::VIEWER_MEDIA_ONLINE;
 use typeslides_viewer::media::{HostCommand, MediaFile};
+use typeslides_viewer::{View, resources};
 
 /// The deck's slide, 33.867 cm wide, fills it.
 const SCREEN: (f32, f32) = (1280.0, 720.0);
@@ -215,4 +218,18 @@ fn the_mark_stands_in_the_middle_of_the_waiting_video_snapshot() {
     let mut show = Show::sized("online-media-mark", ADDRESS, false, window);
     support::board::hold(&mut show.h, frame, &support::board::Options::new());
     show.h.snapshot("media_online");
+}
+
+/// The mark is named in every language, and nothing of the show is cut around it.
+#[test]
+fn the_waiting_video_fits_in_every_language() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(SCREEN.0, SCREEN.1));
+    pseudo::every_language(|language| {
+        let mut show = Show::of(&format!("online-media-fit-{language:?}"), ADDRESS, false);
+        show.h.state_mut().viewer.set_language(language);
+        show.steps(2);
+        let name = Localizer::new(language, &resources()).text(VIEWER_MEDIA_ONLINE);
+        show.h.get_by_label(name.as_str());
+        pseudo::assert_fits(show.h.output(), screen, &format!("the mark, {language:?}"));
+    });
 }
