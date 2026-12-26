@@ -11,9 +11,9 @@
 //! takes the keyboard back. With one display the player keeps the keyboard until then, since the
 //! system would leave its full-screen space for the window's, and the video hides the show's window,
 //! whose show runs its frames all the same (`show_media_frame`); with the presenter view on another
-//! display the window asks for the keyboard at once: the player in front would lay its menu bar over
-//! the view's controls. A sound's window is folded away and the window takes the keyboard back at
-//! once too.
+//! display the window takes the keyboard back as soon as the player has come to the front for its
+//! full screen ([`Keyboard`]): the player in front would lay its menu bar over the view's controls.
+//! A sound's window is folded away and the window takes the keyboard back at once too.
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
@@ -215,6 +215,41 @@ struct Player {
     /// Whether the player was seen to fill the display with it: out of it again is the person's
     /// doing.
     presented: bool,
+    keyboard: Keyboard,
+}
+
+/// Who is to have the keyboard while a player plays. The player comes to the front by itself for its
+/// full screen, a moment after its script ended, so a keyboard asked back with the script is lost
+/// again: it is asked back when the player was seen in front.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keyboard {
+    /// The player, which the person may work in, or which never came to the front.
+    Player,
+    /// The window, once the player has come to the front.
+    Awaited,
+    /// The window, which was asked to take it.
+    Asked,
+}
+
+impl Keyboard {
+    /// For a video over the display `over` the window has the keyboard; over the one the show itself
+    /// stands on, taking it would put the show's space before the video's.
+    fn of(kind: MediaKind, over: Option<Rect>) -> Self {
+        match (kind, over) {
+            (MediaKind::Video, Some(_)) => Keyboard::Awaited,
+            _ => Keyboard::Player,
+        }
+    }
+
+    /// What follows from the player seen in front, or not. Once the window has the keyboard the
+    /// player may take it again: that is the person's click in it.
+    fn seen(self, front: bool) -> Self {
+        match (self, front) {
+            (Keyboard::Awaited | Keyboard::Asked, true) => Keyboard::Asked,
+            (Keyboard::Asked, false) => Keyboard::Player,
+            (same, _) => same,
+        }
+    }
 }
 
 struct Worker {
@@ -407,6 +442,7 @@ impl Worker {
                     paused: false,
                     ended: false,
                     presented: false,
+                    keyboard: Keyboard::Player,
                 },
             );
             return open_in_system(&path);
@@ -418,9 +454,8 @@ impl Worker {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((id.clone(), seconds * 1000.0));
         }
-        // A sound shows nothing, and beside a video on the audience's display the person works in
-        // the presenter view: the show keeps the keyboard.
-        if how.kind == MediaKind::Audio || how.over.is_some() {
+        // A sound shows nothing: the show keeps the keyboard.
+        if how.kind == MediaKind::Audio {
             self.focus.store(true, Ordering::Relaxed);
         }
         self.players.insert(
@@ -433,6 +468,7 @@ impl Worker {
                 paused: false,
                 ended: false,
                 presented: false,
+                keyboard: Keyboard::of(how.kind, how.over),
             },
         );
         Ok(())
@@ -460,8 +496,8 @@ impl Worker {
         if let Some(p) = self.players.get_mut(id) {
             p.file = to;
             p.presented = false;
+            p.keyboard = Keyboard::Awaited;
         }
-        self.focus.store(true, Ordering::Relaxed);
         fs::remove_file(&from)?;
         moved.map(drop)
     }
@@ -551,17 +587,18 @@ impl Worker {
         if !cfg!(target_os = "macos") || self.players.is_empty() {
             return;
         }
-        let watched: Vec<(PlayerId, PathBuf, bool, bool)> = self
+        let watched: Vec<(PlayerId, String)> = self
             .players
             .iter()
             .filter(|(_, p)| !p.ended)
             .map(|(id, p)| {
                 let at_end = !p.looped && !p.paused;
-                (id.clone(), p.file.clone(), at_end, p.video)
+                let front = p.keyboard != Keyboard::Player;
+                (id.clone(), ended_script(&p.file, at_end, p.video, front))
             })
             .collect();
-        for (id, file, at_end, video) in watched {
-            let answer = match quicktime(&ended_script(&file, at_end, video)) {
+        for (id, script) in watched {
+            let answer = match quicktime(&script) {
                 Ok(answer) => Answer::of(&answer),
                 Err(e) => {
                     log::warn!("media: {e}");
@@ -574,9 +611,15 @@ impl Worker {
                 Answer::Ended => &self.ended,
                 Answer::Gone => &self.closed,
                 Answer::Window if presented => &self.closed,
-                Answer::Playing | Answer::Window => {
+                Answer::Playing | Answer::Front | Answer::Window => {
                     if let Some(p) = self.players.get_mut(&id) {
-                        p.presented = answer == Answer::Playing;
+                        p.presented = answer != Answer::Window;
+                        if p.presented {
+                            p.keyboard = p.keyboard.seen(answer == Answer::Front);
+                        }
+                    }
+                    if answer == Answer::Front {
+                        self.focus.store(true, Ordering::Relaxed);
                     }
                     continue;
                 }
@@ -837,9 +880,9 @@ fn stop_script(file: &Path) -> String {
 
 /// What QuickTime Player answers for `file`'s document: `gone` when the document is not there (the
 /// person closed it), else, when `at_end` asks (the media neither repeats nor is paused), `true` when
-/// it stopped at the end of its file, `window` for a `video` that does not fill the display, and
-/// `false` otherwise.
-fn ended_script(file: &Path, at_end: bool, video: bool) -> String {
+/// it stopped at the end of its file, `window` for a `video` that does not fill the display, `front`
+/// when `front` asks and the player is the app in front, and `false` otherwise.
+fn ended_script(file: &Path, at_end: bool, video: bool, front: bool) -> String {
     let d = document(file);
     let mut lines = vec![format!("if not (exists {d}) then return \"gone\"")];
     if at_end {
@@ -850,6 +893,9 @@ fn ended_script(file: &Path, at_end: bool, video: bool) -> String {
     }
     if video {
         lines.push(format!("if not (presenting of {d}) then return \"window\""));
+    }
+    if front {
+        lines.push("if frontmost then return \"front\"".into());
     }
     lines.push("return false".into());
     lines.join("\n")
@@ -866,6 +912,8 @@ enum Answer {
     Window,
     /// The document is there and plays on.
     Playing,
+    /// It plays on, and the player is the app in front.
+    Front,
 }
 
 impl Answer {
@@ -874,6 +922,7 @@ impl Answer {
             "true" => Answer::Ended,
             "gone" => Answer::Gone,
             "window" => Answer::Window,
+            "front" => Answer::Front,
             _ => Answer::Playing,
         }
     }
@@ -932,7 +981,7 @@ fn open_in_system(target: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::pos2;
+    use eframe::egui::{pos2, vec2};
 
     use super::*;
 
@@ -1184,7 +1233,7 @@ mod tests {
     fn a_player_the_person_closed_is_told_apart_from_one_that_ended() {
         let file = Path::new("/tmp/1.mp4");
         for at_end in [true, false] {
-            let s = ended_script(file, at_end, true);
+            let s = ended_script(file, at_end, true, false);
             assert!(
                 s.lines()
                     .next()
@@ -1192,20 +1241,49 @@ mod tests {
                 "{s}"
             );
         }
-        assert!(ended_script(file, true, false).contains("duration of"));
-        assert!(!ended_script(file, false, false).contains("duration of"));
+        assert!(ended_script(file, true, false, false).contains("duration of"));
+        assert!(!ended_script(file, false, false, false).contains("duration of"));
         // A video out of the player's full screen; at its end it is told as ended.
-        let video = ended_script(file, true, true);
+        let video = ended_script(file, true, true, false);
         assert!(
             video.find("return true") < video.find("return \"window\""),
             "{video}"
         );
-        assert!(!ended_script(file, true, false).contains("presenting"));
+        assert!(!ended_script(file, true, false, false).contains("presenting"));
         assert_eq!(Answer::of("window\n"), Answer::Window);
         assert_eq!(Answer::of("gone\n"), Answer::Gone);
         assert_eq!(Answer::of("true\n"), Answer::Ended);
         assert_eq!(Answer::of("false\n"), Answer::Playing);
         assert_eq!(Answer::of(""), Answer::Playing);
+    }
+
+    /// Beside a video on the audience's display the window takes the keyboard back when the player
+    /// has come to the front, and again until it has it; a player the person clicks after that, a
+    /// video on the show's own display and a sound keep it.
+    #[test]
+    fn the_window_takes_the_keyboard_once_the_player_came_to_the_front() {
+        let display = Some(Rect::from_min_size(pos2(1792.0, 0.0), vec2(2560.0, 1440.0)));
+        let start = Keyboard::of(MediaKind::Video, display);
+        assert_eq!(start.seen(false), start, "the player is yet to come");
+        let asked = start.seen(true);
+        assert_eq!(asked, Keyboard::Asked);
+        assert_eq!(asked.seen(true), asked, "it is asked for until it is there");
+        let taken = asked.seen(false);
+        assert_eq!(taken, Keyboard::Player);
+        assert_eq!(taken.seen(true), taken, "a click in the player");
+        assert_eq!(Keyboard::of(MediaKind::Video, None), Keyboard::Player);
+        assert_eq!(Keyboard::of(MediaKind::Audio, display), Keyboard::Player);
+
+        // The player is asked whether it is in front once its video fills the display, and only
+        // while the window waits for the keyboard.
+        let file = Path::new("/tmp/1.mp4");
+        let asks = ended_script(file, true, true, true);
+        assert!(
+            asks.find("return \"window\"") < asks.find("if frontmost then return \"front\""),
+            "{asks}"
+        );
+        assert!(!ended_script(file, true, true, false).contains("frontmost"));
+        assert_eq!(Answer::of("front\n"), Answer::Front);
     }
 
     #[test]
