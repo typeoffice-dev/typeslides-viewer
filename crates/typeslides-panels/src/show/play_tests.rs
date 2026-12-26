@@ -224,6 +224,30 @@ fn a_slide_of_its_narrations_length_goes_on_when_the_narration_is_over() {
     assert_eq!(on(&show), Some(1), "the narration is over");
 }
 
+/// The narration of a slide whose pictures were drawn in the frame it came on in, and the slide's
+/// time, run together from when its player plays: what the drawing took is over by then, and the
+/// frame after it counts whole.
+#[test]
+fn a_narration_and_its_slide_end_together_however_long_the_slide_took_to_draw() {
+    let d = played_for(
+        r#"<p:transition advClick="0" advTm="9000"/>"#,
+        &[click(10, &sound(20))],
+    );
+    let mut show = begun(&d);
+    let id = started(&mut show, &d, 0.0);
+    show.drawn_as_it_came();
+    show.media_opens(&id, 0.0);
+    show.tick(&d, 3.0);
+    show.media_began(&[id], 3.0);
+    show.tick(&d, 3.5);
+    assert_eq!(show.media_states()[0].at, 500.0);
+    show.tick(&d, 11.9);
+    assert_eq!(show.slide(), Some(0), "0.1 s of the narration are left");
+    assert_eq!(show.media_states()[0].at, 8900.0);
+    show.tick(&d, 12.0);
+    assert_eq!(show.slide(), Some(1), "the narration is over");
+}
+
 #[test]
 fn a_show_waits_no_longer_for_a_player_that_does_not_come_or_that_it_stopped() {
     let d = played_by(&[click(10, &sound(20))]);

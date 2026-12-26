@@ -17,6 +17,7 @@
 //! started, the events its nodes wait for) stands in the route, which lets it go when the show
 //! leaves the slide. All of it is released when the show ends.
 
+use std::mem;
 use std::sync::Arc;
 
 use typecore_draw::{Jump, NodeKey};
@@ -79,6 +80,9 @@ pub struct Playback {
     /// Whether a screen still shows what came before the slide the show stands on, whose
     /// picture is not drawn yet ([`Playback::wait_for_slide`]).
     slide_waits: bool,
+    /// Whether the last frame drew the pictures of what came on in it
+    /// ([`Playback::drawn_as_it_came`]).
+    drawn_as_it_came: bool,
     /// The frames asked for because something moved or was due.
     asked: u64,
     /// How many slides the deck had when the plan was read.
@@ -104,6 +108,10 @@ pub struct Playback {
 /// The most rounds of media events one move delivers: a bookmark's sequence playing a call
 /// that stops a sound whose stop starts another sequence, and so on.
 const MEDIA_ROUNDS: usize = 8;
+
+/// The show's time a frame that draws the pictures of what comes on in it takes, in seconds: a frame
+/// of a screen of 60 Hz.
+const FIRST_FRAME: f64 = 1.0 / 60.0;
 
 /// How long the show's clock stands at most for a player that opens a file, in seconds: a player
 /// that never comes does not hold the show.
@@ -166,6 +174,7 @@ impl Playback {
             reduced,
             change_drawn: None,
             slide_waits: false,
+            drawn_as_it_came: false,
             asked: 0,
             slides: deck.slides.len(),
             pointed: None,
@@ -319,6 +328,14 @@ impl Playback {
         }
     }
 
+    /// The frame under way drew the pictures of the slide or the transition the show stands in,
+    /// which come on in it. It takes as long as they do, and that is no time of the show: a
+    /// transition shorter than its drawing plays whole, and the timings of a slide begin when it is
+    /// seen.
+    pub fn drawn_as_it_came(&mut self) {
+        self.drawn_as_it_came = true;
+    }
+
     /// Passes over the transition the show stands in to its slide's first step, as a click
     /// does: its slides cannot be drawn.
     pub fn pass_change(&mut self, deck: &Deck) {
@@ -368,6 +385,8 @@ impl Playback {
     /// whole ms, goes to the plan, which plays the steps and the transitions and advances by
     /// the deck's timings; a kiosk show left without input for its restart time starts again.
     pub fn tick(&mut self, deck: &Deck, now: f64) {
+        // The frame before this one, not an earlier pass of this one, drew what came on in it.
+        let drew = self.clock != Some(now) && mem::take(&mut self.drawn_as_it_came);
         // A paused show's clock stands: the time until it goes on counts for nothing.
         if self.paused.is_some() && self.clock.is_some() {
             self.rest_until(now);
@@ -401,9 +420,15 @@ impl Playback {
             self.carry = 0.0;
             return;
         }
+        let mut since = (now - last).max(0.0);
+        // What drawing the pictures of what came on took is no time of the show.
+        if drew && since > FIRST_FRAME {
+            self.rest(since - FIRST_FRAME);
+            since = FIRST_FRAME;
+        }
         // To the nearest ms, so a frame time that is a whole number of ms in seconds counts as
         // that many; what rounding left over goes to the next frame.
-        let passed = (now - last).max(0.0) * 1000.0 + self.carry;
+        let passed = since * 1000.0 + self.carry;
         let ms = passed.round().min(f64::from(u32::MAX));
         self.carry = passed - ms;
         // Whole ms, so the count fits the plan's clock.
@@ -448,8 +473,13 @@ impl Playback {
         let Some(last) = self.clock else {
             return;
         };
-        let gap = (now - last).max(0.0);
         self.clock = Some(now);
+        self.rest((now - last).max(0.0));
+    }
+
+    /// Counts the last `gap` seconds for nothing, in the show clock and in the time without input
+    /// alike.
+    fn rest(&mut self, gap: f64) {
         if let Some(start) = &mut self.started {
             *start += gap;
         }
@@ -1172,6 +1202,9 @@ fn sooner(a: Option<u32>, b: Option<u32>) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use typecore_model::relationship::{RelKind, RelTarget, Relationship};
+    use typecore_ooxml::read_fragment;
+
     use super::*;
     use crate::test_decks::{deck, deck_with};
 
@@ -1254,16 +1287,67 @@ mod tests {
         assert_eq!(seeded(&mut show, &d), read, "an edit keeps the show's seed");
     }
 
+    /// The frame a transition comes on in may take longer than the transition: none of it passes.
+    #[test]
+    fn a_transition_plays_whole_however_long_its_first_frame_takes() {
+        let d = deck(
+            r#"    <Slide layout="l" key="a" />
+    <Slide layout="l" key="b" transition={{ fade: true, spd: "slow" }} />"#,
+        );
+        let mut show = Playback::new(&d, 0, false, false, 0);
+        show.tick(&d, 0.0);
+        show.input(&d, Input::Click, Some(0.0));
+        let at = |show: &Playback| match show.position() {
+            Position::Transition { t, .. } => Some(*t),
+            _ => None,
+        };
+        assert_eq!(at(&show), Some(0), "the click begins it");
+        show.change_drawn();
+        show.drawn_as_it_came();
+        show.tick(&d, 0.0);
+        assert_eq!(at(&show), Some(0), "the same frame, drawn in another pass");
+        show.tick(&d, 3.0);
+        assert_eq!(at(&show), Some(17), "a frame after 3 s of drawing");
+        assert_eq!(show.show_ms(), 17, "the media beside it wait as long");
+        show.tick(&d, 3.1);
+        assert_eq!(at(&show), Some(117), "then as time passes");
+        assert_eq!(show.show_ms(), 117);
+    }
+
+    /// A slide the show moves on from after a time set for it stands that long on the screen,
+    /// what it took to draw not counted.
+    #[test]
+    fn a_slide_stands_its_time_from_when_it_is_drawn() {
+        let d = deck(
+            r#"    <Slide layout="l" key="a" transition={{ advTm: "1000" }} />
+    <Slide layout="l" key="b" />"#,
+        );
+        let mut show = Playback::new(&d, 0, true, false, 0);
+        show.tick(&d, 0.0);
+        show.drawn_as_it_came();
+        show.tick(&d, 3.0);
+        show.tick(&d, 3.9);
+        assert_eq!(show.slide(), Some(0), "seen for 0.9 s");
+        show.tick(&d, 4.0);
+        assert_eq!(show.slide(), Some(1), "seen for 1 s");
+    }
+
     /// A slide whose white button (spid 2) starts a trigger sequence showing the black box
     /// (spid 3), and whose recorded event list clicks the button 1000 ms into the slide, as
     /// testing/powerpoint-probes/recorded-triggers writes it.
     const RECORDED_TRIGGER: &str = r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Button"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="1016000" y="2540000"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="7620000" y="2540000"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" restart="whenNotActive" fill="hold" evtFilter="cancelBubble" nodeType="interactiveSeq"><p:stCondLst><p:cond evt="onClick" delay="0"><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cond></p:stCondLst><p:endSync evt="end" delay="0"><p:rtn val="all"/></p:endSync><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="5" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="3"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing><p:extLst><p:ext uri="{E180D4A7-C9FB-4DFB-919C-405C955672EB}"><p14:showEvtLst><p14:triggerEvt type="onClick" time="1000" objId="2"/></p14:showEvtLst></p:ext></p:extLst></p:sld>"#;
 
+    /// [`four`], its first slide [`RECORDED_TRIGGER`].
+    fn recorded_trigger() -> Deck {
+        let mut d = four();
+        let slide = read_fragment::<p::Slide>(RECORDED_TRIGGER.as_bytes());
+        Arc::make_mut(&mut d.slides[0]).slide = slide.expect("the slide reads");
+        d
+    }
+
     #[test]
     fn a_recorded_click_on_a_trigger_shape_plays_its_sequence_at_its_time() {
-        let mut d = four();
-        let slide = typecore_ooxml::read_fragment::<p::Slide>(RECORDED_TRIGGER.as_bytes());
-        Arc::make_mut(&mut d.slides[0]).slide = slide.expect("the slide reads");
+        let d = recorded_trigger();
         let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
         show.tick(&d, 0.6);
@@ -1294,13 +1378,11 @@ mod tests {
     /// whose recorded event list plays it at 1000 ms.
     const RECORDED_PLAY: &str = r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:pic><p:nvPicPr><p:cNvPr id="4" name="Tone"/><p:cNvPicPr/><p:nvPr><a:audioFile r:link="rIdA"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media r:embed="rIdM"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="812800" cy="812800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:extLst><p:ext uri="{E180D4A7-C9FB-4DFB-919C-405C955672EB}"><p14:showEvtLst><p14:playEvt time="1000" objId="4"/></p14:showEvtLst></p:ext></p:extLst></p:sld>"#;
 
-    #[test]
-    fn a_recorded_media_event_plays_its_media_at_its_time() {
-        use typecore_model::relationship::{RelKind, RelTarget, Relationship};
+    /// [`four`], its first slide [`RECORDED_PLAY`].
+    fn recorded_play() -> Deck {
         let mut d = four();
         let slide = Arc::make_mut(&mut d.slides[0]);
-        slide.slide = typecore_ooxml::read_fragment::<p::Slide>(RECORDED_PLAY.as_bytes())
-            .expect("the slide reads");
+        slide.slide = read_fragment::<p::Slide>(RECORDED_PLAY.as_bytes()).expect("the slide reads");
         for (id, kind) in [("rIdA", RelKind::Audio), ("rIdM", RelKind::Media)] {
             slide.rels.push(Relationship {
                 id: id.into(),
@@ -1308,22 +1390,46 @@ mod tests {
                 target: RelTarget::Asset("ppt/media/tone.wav".into()),
             });
         }
+        d
+    }
+
+    /// How many players `show` starts since it was asked last.
+    fn starts(show: &mut Playback) -> usize {
+        (show.media_commands().iter())
+            .filter(|c| matches!(c, PlayerCommand::Start { .. }))
+            .count()
+    }
+
+    #[test]
+    fn a_recorded_media_event_plays_its_media_at_its_time() {
+        let d = recorded_play();
         let mut show = Playback::new(&d, 0, true, false, 0);
         show.tick(&d, 0.0);
         show.tick(&d, 0.5);
-        let starts = |commands: Vec<PlayerCommand>| {
-            commands
-                .into_iter()
-                .filter(|c| matches!(c, PlayerCommand::Start { .. }))
-                .count()
-        };
-        assert_eq!(starts(show.media_commands()), 0, "not before 1000 ms");
+        assert_eq!(starts(&mut show), 0, "not before 1000 ms");
         show.tick(&d, 1.1);
-        assert_eq!(
-            starts(show.media_commands()),
-            1,
-            "played at its recorded time"
-        );
+        assert_eq!(starts(&mut show), 1, "played at its recorded time");
+    }
+
+    /// The clicks and the media of a recording come at their times from when the slide is seen,
+    /// both by one clock, however long its pictures take to draw.
+    #[test]
+    fn what_was_recorded_on_a_slide_comes_at_its_time_from_when_it_is_drawn() {
+        let slow = |d: &Deck, until: f64| {
+            let mut show = Playback::new(d, 0, true, false, 0);
+            show.tick(d, 0.0);
+            show.drawn_as_it_came();
+            show.tick(d, 3.0);
+            show.tick(d, until);
+            show
+        };
+        let clicked = recorded_trigger();
+        assert!(slow(&clicked, 3.9).played_triggers().is_empty());
+        let click = slow(&clicked, 4.0).played_triggers();
+        assert_eq!(click.len(), 1, "seen for 1 s");
+        let played = recorded_play();
+        assert_eq!(starts(&mut slow(&played, 3.9)), 0);
+        assert_eq!(starts(&mut slow(&played, 4.0)), 1, "seen for 1 s");
     }
 
     #[test]

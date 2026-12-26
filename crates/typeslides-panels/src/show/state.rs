@@ -67,6 +67,19 @@ impl LastDrawn {
         }
     }
 
+    /// Whether `drawn` is of the same slide at rest or in its steps, or of the change into the same
+    /// one.
+    pub(crate) fn goes_on_in(&self, drawn: &Drawn) -> bool {
+        match (&self.drawn, drawn) {
+            (Drawn::Step { index: last, .. }, Drawn::Step { index, .. })
+            | (Drawn::Transition { index: last, .. }, Drawn::Transition { index, .. }) => {
+                last == index
+            }
+            (Drawn::End, Drawn::End) => true,
+            _ => false,
+        }
+    }
+
     /// Whether it is a step of the slide `slide`.
     pub(crate) fn stands_on(&self, slide: usize) -> bool {
         matches!(self.drawn, Drawn::Step { index, .. } if index == slide)
