@@ -28,6 +28,7 @@ pub use typeslides_playback::{MediaKind, MediaState, PlayerId};
 
 use super::answers::{FramelessEvent, ShowAnswer};
 use super::cx::ShowCx;
+use super::hidden_frames::ask_hidden_frame;
 use super::platform::HOST_DRAWS_CAPTIONS;
 pub use super::platform::MediaFile;
 use crate::keys;
@@ -145,7 +146,8 @@ pub trait MediaHost: Send + Sync {
 
     /// Whether a video this host plays over the show's own display hides the show's window, as the
     /// window of another app does. The system asks a hidden window for no frame, so the show asks for
-    /// its frames itself while such a video plays.
+    /// its frames itself while such a video plays, and the app gives them
+    /// ([`super::give_hidden_frames`]).
     fn hides_show(&self) -> bool {
         false
     }
@@ -188,8 +190,7 @@ pub fn shape_rect(timeline: &SlideTimeline, transform: &PageTransform, spid: &st
     Some(transform.rect_to_screen(r))
 }
 
-/// How long the show waits before it asks the host again whether a player that opens its file plays,
-/// or what became of a video that hides the show's window.
+/// How long the show waits before it asks the host again whether a player that opens its file plays.
 const HOST_ASKED: Duration = Duration::from_millis(100);
 
 /// The time a media bar shows: the point played less the trim, `m:ss.cc`.
@@ -387,9 +388,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             && host.is_some_and(|h| h.hides_show())
             && states.iter().any(|s| s.kind == MediaKind::Video);
         if hides {
-            ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+            ask_hidden_frame(ctx);
         }
-        if hides || show.playback.media_opening() {
+        if show.playback.media_opening() {
             ctx.request_repaint_after(HOST_ASKED);
         }
         if let Some(why) = unplayable {

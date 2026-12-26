@@ -256,7 +256,7 @@ pub use typecore_canvas::IMAGE_BUDGET;
 pub use typecore_session::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS};
 pub use typeslides_canvas::ImageCache;
 pub use typeslides_panels::THUMBNAIL_WIDTH;
-pub use typeslides_panels::show::clock;
+pub use typeslides_panels::show::{clock, give_hidden_frames};
 
 /// The screen text the viewer shows: `typecore-l10n`'s (units), `typecore-look`'s (the
 /// start page, the recent list and the widgets), `typecore-panels`'s and `typeslides-panels`'s

@@ -13,10 +13,14 @@ use crate::support;
 use typecore_look::fit as pseudo;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use egui::accesskit::Role;
 use egui::os::OperatingSystem;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, ViewportCommand, pos2, vec2};
+use egui::{
+    Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportCommand, ViewportId, pos2,
+    vec2,
+};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::media::{CLIP, Recorder, TONE};
@@ -32,7 +36,7 @@ use typeslides_viewer::commands::ViewerCommand;
 use typeslides_viewer::commands::{Command, Need, commands};
 use typeslides_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use typeslides_viewer::presenter::{DisplayHost, DisplayInfo};
-use typeslides_viewer::{View, Viewer};
+use typeslides_viewer::{View, Viewer, give_hidden_frames};
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 
@@ -305,17 +309,20 @@ fn a_media_is_over_its_length_after_its_player_plays() {
     assert!(stops(&recorder), "it is over");
 }
 
-/// Whether the last frame asked for the next one of a window that is hidden.
-fn asks_hidden_frames(h: &Harness<'static, Framed>) -> bool {
-    h.output().viewport_output.values().any(|v| {
-        v.commands
-            .contains(&ViewportCommand::RequestPaintWhileHidden)
-    })
+/// Whether the app's logic, run at `now`, gives the show's window a frame while it is hidden.
+fn gives_hidden_frame(h: &Harness<'static, Framed>, now: Instant) -> bool {
+    h.ctx
+        .run_logic(&RawInput::default(), |ctx| give_hidden_frames(ctx, now))
+        .viewport_commands
+        .get(&ViewportId::ROOT)
+        .is_some_and(|c| c.contains(&ViewportCommand::RequestPaintWhileHidden))
 }
 
 /// A video of a system player over the only display hides the show's window, for which no frame is
 /// drawn of itself: the show asks for them while the video plays, so its keys and its time go on.
-/// Once the video is over, its player was closed or the show ended, a hidden window rests again.
+/// They stand 100 ms apart however often the logic runs, and none is given that no frame asked for.
+/// Once the video is over, its player was closed or the show ended, a hidden window rests again
+/// after the frame asked for last.
 #[test]
 fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
     type Over = fn(&mut Harness<'static, Framed>, &Recorder, PlayerId);
@@ -331,20 +338,28 @@ fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
             ..Recorder::default()
         };
         let (mut h, recorder) = show_on(name, None, host);
-        assert!(!asks_hidden_frames(&h), "{name}: nothing plays");
+        let mut now = Instant::now();
+        assert!(!gives_hidden_frame(&h, now), "{name}: nothing plays");
         recorder.take();
         press(&mut h, centre(CLIP));
         let id = starts(&recorder.take())[0].0.clone();
         recorder.begin(id.clone());
         for _ in 0..3 {
             h.step();
-            assert!(asks_hidden_frames(&h), "{name}: the video plays");
+            assert!(gives_hidden_frame(&h, now), "{name}: the video plays");
+            now += Duration::from_millis(100);
+            assert!(!gives_hidden_frame(&h, now), "{name}: none asked for it");
+            h.step();
+            let soon = now - Duration::from_millis(1);
+            assert!(!gives_hidden_frame(&h, soon), "{name}: it is not due");
         }
         over(&mut h, &recorder, id);
         h.run_steps(2);
+        gives_hidden_frame(&h, now);
         for _ in 0..3 {
             h.step();
-            assert!(!asks_hidden_frames(&h), "{name}: the video is over");
+            now += Duration::from_millis(100);
+            assert!(!gives_hidden_frame(&h, now), "{name}: the video is over");
         }
     }
 }
@@ -375,7 +390,7 @@ fn a_show_whose_window_no_video_hides_asks_for_no_hidden_frames() {
                 !h.state().viewer.show_media().is_empty(),
                 "{name}: it plays"
             );
-            assert!(!asks_hidden_frames(&h), "{name}");
+            assert!(!gives_hidden_frame(&h, Instant::now()), "{name}");
         }
     }
 }

@@ -47,6 +47,7 @@ pub mod tools;
 mod answers;
 mod bars;
 mod cx;
+mod hidden_frames;
 mod keep;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod link_dialog;
@@ -69,6 +70,7 @@ pub use answers::{
 };
 pub use bars::{Bar, BarDrag, INK_BAR, INK_BAR_FIT, InkBarItem};
 pub use cx::{InkPicks, NormalInk, Picked, ShowCx, ShowOptions, ShowPrefs, TitleBarSpec};
+pub use hidden_frames::give_hidden_frames;
 pub use ink::held::SavedStrokes;
 pub use keep::{keep_ink_body, keep_ink_spec};
 pub use linked::{LINKED_DEPTH, LinkedMedia, LinkedShow, LinkedShows, ShowParts};
