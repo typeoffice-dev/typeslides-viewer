@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Event, Rect, pos2, vec2};
+use egui::{Context, Event, RawInput, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use typeslides_session::SlidesSession;
@@ -48,7 +48,7 @@ use typeslides_panels::show::{
 use typeslides_panels::{
     DeckComments, DeckView, STILL_AFTER, ShownZone, SlideListOptions, slide_list,
 };
-use typeslides_playback::{CaptionTrack, MediaSource};
+use typeslides_playback::{CaptionTrack, MediaSource, Position};
 use typeslides_registry::kinds::SLIDE;
 use typeslides_viewer::reason::doc_error;
 use typeslides_viewer::resources;
@@ -523,6 +523,87 @@ fn a_show_open_reads_the_edited_slide_again_in_a_deck_of_20_and_of_200() {
         assert_eq!(view.show.as_ref().and_then(ShowState::slide), Some(3));
         assert_eq!(view.slide, 3, "{n} slides: on its slide");
     }
+}
+
+/// Without drawing threads, as on the web, the frame a change comes on in draws both its slides
+/// whole, one the change fades in from nothing too, and its drawing is no time of the show:
+/// a fade of 1 s after a drawing of 3 s begins, no later frame of it draws a slide, and it plays as
+/// long as any. A slide that comes on by a cut and goes on after a set time stands that long
+/// from when it is seen.
+#[test]
+fn without_drawing_threads_what_comes_on_is_drawn_in_one_frame_that_takes_no_time_of_the_show() {
+    let mut files = deck_of(4);
+    for (i, transition) in [(1, "fade: true, spd: \"slow\""), (2, "advTm: \"1000\"")] {
+        let slide = files.get_mut(&format!("slides/s{i}.tsx")).expect("a slide");
+        let source = String::from_utf8(slide.clone()).expect("the source is text");
+        let key = format!("key=\"s{i}\"");
+        assert!(source.contains(&key), "{source}");
+        *slide = source
+            .replace(&key, &format!("{key} transition={{{{ {transition} }}}}"))
+            .into_bytes();
+    }
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut s = Session::from_files(files, ENTRY, Some(fonts));
+    let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+    let mut view = DeckView::default();
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    let mut app_view = View::Normal;
+    with_show(&shown, &mut view, &mut app_view, |cx| {
+        cx.set_view(View::Show, &ShowStart::default());
+    });
+    let ctx = Context::default();
+    ctx.set_fonts(pseudo::ui_fonts());
+    // A frame at `time`, the show moved on in it when `press`: where the show stands then, and how
+    // many layers of played slides have been rasterised.
+    let mut frame = |time: f64, press: bool| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))),
+            time: Some(time),
+            ..RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            with_show(&shown, &mut view, &mut app_view, |cx| {
+                cx.show_tick(ui.ctx());
+                if press {
+                    cx.advance(true);
+                }
+                cx.show_view(ui);
+            });
+        });
+        output.textures_delta.clear();
+        assert!(view.canvas.cache().source().is_none(), "no drawing threads");
+        let show = view.show.as_ref().expect("the show runs");
+        (show.position().clone(), view.canvas.played().work().layers)
+    };
+    // How far into its fade the second slide is, and the layers.
+    let fade = |(position, drawn): (Position, u64)| match position {
+        Position::Transition { slide: 1, t, .. } => Some((t, drawn)),
+        _ => None,
+    };
+    frame(0.0, false);
+    let begun = fade(frame(0.1, true)).expect("the press begins the fade");
+    assert_eq!(begun.0, 0);
+    assert!(begun.1 >= 2, "both slides are drawn: {}", begun.1);
+    for (time, passed) in [(3.1, 16..=17), (3.6, 516..=517), (4.0, 916..=917)] {
+        let (t, drawn) = fade(frame(time, false)).expect("the fade goes on");
+        assert!(passed.contains(&t), "{t} ms of the fade at {time} s");
+        assert_eq!(
+            drawn, begun.1,
+            "a slide drawn in the fade's course, at {time} s"
+        );
+    }
+    let slide = |position: &Position| match position {
+        Position::Step { slide, .. } => Some(*slide),
+        _ => None,
+    };
+    assert_eq!(slide(&frame(4.2, false).0), Some(1), "the fade is over");
+    assert_eq!(slide(&frame(4.3, true).0), Some(2));
+    frame(7.3, false);
+    assert_eq!(slide(&frame(8.2, false).0), Some(2), "seen for 0.9 s");
+    assert_eq!(slide(&frame(8.3, false).0), Some(3), "seen for 1 s");
 }
 
 /// No font group waits for the user.

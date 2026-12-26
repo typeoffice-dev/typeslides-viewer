@@ -22,8 +22,8 @@ use egui::{
 use typecore_canvas::CanvasError;
 use typecore_canvas::PageTransform;
 use typecore_canvas::Prepared;
-use typecore_canvas::Zoom;
 use typecore_canvas::ahead::DRAWERS;
+use typecore_canvas::{AheadLimits, Zoom};
 use typecore_draw::{Jump, Link, NodeKey};
 use typecore_l10n::{Args, ScreenText};
 use typecore_look::gesture::SwipeReader;
@@ -68,6 +68,13 @@ use typecore_panels::shown::Shown;
 
 /// How long the show stands still before it draws ahead, in ms.
 const AHEAD_AFTER_MS: u32 = 150;
+
+/// What a change draws of its slides in the frame it comes on in: all of it.
+const WHOLE: AheadLimits = AheadLimits {
+    layers: usize::MAX,
+    lay_out: true,
+    pixels: None,
+};
 
 /// What a show starting reads of the device once: the displays connected, in the order the
 /// window system lists them, the time of day in seconds since midnight, and the seed the show's
@@ -886,20 +893,50 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let drawn = self.drawn_now(false)?;
         // The canvas takes the whole space left, which the slide drawn ahead is fitted to.
         let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
+        let mut pictures = self.pictures_drawn();
         // A change from black waits on black.
         let drawn = self.ready_or_last(ui.ctx(), rect, drawn)?;
+        // What the drawing threads drew and has landed took no time of the frame.
+        if self.draws_on_threads() {
+            pictures = self.pictures_drawn();
+        }
+        let window = ui.ctx().viewport_id();
+        let mut comes_on = false;
         if let Some(show) = self.show.as_mut() {
+            comes_on = !(show.last_drawn.get(&window)).is_some_and(|l| l.goes_on_in(&drawn));
             let last = LastDrawn {
                 drawn: drawn.clone(),
                 frame: ui.ctx().cumulative_frame_nr(),
             };
-            show.last_drawn.insert(ui.ctx().viewport_id(), last);
+            show.last_drawn.insert(window, last);
         }
         let pressed = self.draw_played(ui, drawn, true);
+        if comes_on
+            && self.pictures_drawn() != pictures
+            && let Some(show) = self.show.as_mut()
+        {
+            show.playback.drawn_as_it_came();
+        }
         self.pointer_moved(ui.ctx());
         self.pointer_followed(ui.ctx());
         self.prepare_ahead(ui.ctx(), rect);
         pressed
+    }
+
+    /// Whether drawing threads draw the slides, rather than the frame that shows them.
+    fn draws_on_threads(&self) -> bool {
+        self.canvas.cache().source().is_some()
+    }
+
+    /// How many slides the canvas has laid out, and pictures and layers of them it has
+    /// rasterised, so far.
+    fn pictures_drawn(&self) -> [u64; 3] {
+        let slides = self.canvas.cache().work();
+        [
+            slides.drawn,
+            slides.rastered,
+            self.canvas.played().work().layers,
+        ]
     }
 
     /// Delivers what the pointer did on the show's own slide this frame to what the slide waits
@@ -937,7 +974,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// slides are not all drawn yet and a slide coming on whose picture is not, wait for them,
     /// their time held, and what the window last drew stays on it meanwhile (`None` for a change
     /// from black, which waits on black). The drawing threads draw them and wake the window as
-    /// they land; without threads they are drawn in the frame and never wait. A transition that
+    /// they land; without threads they are drawn in the frame and never wait, a transition whole
+    /// in its first one, so none of its later frames stops to draw a slide. A transition that
     /// started drawn is not asked again, nor is a slide that is on the screen already. A slide the
     /// show went on from while the window waited for it takes the place of what stays once its
     /// picture is there, so presses that come faster than the slides are drawn still turn them.
@@ -969,6 +1007,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Drawn::End => return Some(drawn),
         };
         let stays = stays.map(|l| l.drawn.clone());
+        let in_frame = !self.draws_on_threads() && matches!(drawn, Drawn::Transition { .. });
         let (Some(session), Some(show), Some(Ok(fonts))) = (
             self.shown,
             self.show.as_mut(),
@@ -985,11 +1024,14 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         };
         let (page, played) = self.canvas.split();
         let scene = PlayedScene::new(playing, played);
-        let ready = Canvas::new(SlideDrawer::new(&shown, &options), index)
+        let canvas = Canvas::new(SlideDrawer::new(&shown, &options), index)
             .zoom(Zoom::Fit)
             .scene(&scene)
-            .ahead_from(shown_source(&shown, &deck, fonts))
-            .ready(ctx, rect, page);
+            .ahead_from(shown_source(&shown, &deck, fonts));
+        let ready = match in_frame {
+            true => canvas.prepared(ctx, rect, page, WHOLE).map(|_| true),
+            false => canvas.ready(ctx, rect, page),
+        };
         let waits = match ready {
             Ok(ready) => !ready,
             // A change whose drawing stopped part way is passed over to its slide, its
