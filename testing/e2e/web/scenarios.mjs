@@ -1174,6 +1174,45 @@ export function webScenarios() {
           await web.press(chord(ctx, "first-slide"));
           await backTo(web, base, "Esc after the media");
         });
+        // The video played once, left alone: the browser starts it a moment after the press, and the
+        // show lets it play its whole second all the same.
+        const once = await WebPage.open(ctx);
+        await once.pickFile(join(decks, "once.pptx"));
+        await once.waitMark("typeslides-deck-drawn");
+        await usingPage(once, async (web) => {
+          await quiet(web);
+          const base = await digest(web);
+          await web.press(chord(ctx, "from-start"));
+          await changedFrom(web, base, "from-start");
+          await web.page.keyboard.press("4");
+          await web.page.keyboard.press("Enter");
+          await sleep(1500);
+          // Where the video stood when it reached its end or the show stopped it.
+          await web.page.evaluate(() => {
+            window.sgOver = [];
+            const { play, pause } = HTMLMediaElement.prototype;
+            const over = (m) => window.sgOver.push(m.currentTime);
+            HTMLMediaElement.prototype.play = function () {
+              this.addEventListener("ended", () => over(this), { once: true });
+              return play.call(this);
+            };
+            HTMLMediaElement.prototype.pause = function () {
+              if (this.tagName === "VIDEO" && this.src) over(this);
+              return pause.call(this);
+            };
+          });
+          const scale = Math.min(VIEWPORT.width / 33.867, VIEWPORT.height / 19.05);
+          const slide = [(VIEWPORT.width - 33.867 * scale) / 2, (VIEWPORT.height - 19.05 * scale) / 2];
+          await web.click(slide[0] + 13 * scale, slide[1] + 12.25 * scale);
+          const end = Date.now() + 20000;
+          let over = [];
+          while (over.length === 0 && Date.now() < end) {
+            await sleep(100);
+            over = await web.page.evaluate(() => window.sgOver);
+          }
+          check(over.length > 0, "the video played once was not over 20 s after its press");
+          check(over[0] > 0.9, `the show stopped the video of 1 s at ${over[0]} s`);
+        });
       },
     },
     {
