@@ -1,5 +1,5 @@
 //! The table of the answers each screen reads (viewer.md 「세션과 빌더에서 읽는 값」, its column
-//! 「지금 있는 답」) against the code: every item the column names by a path (`Session::view`,
+//! 「답」) against the code: every item the column names by a path (`Session::view`,
 //! `typeslides_doc::import_pptx`) or by its own name (`SlideCache`, `render_notes_pane`) is
 //! defined in the viewer's workspace or in the builder it builds against.
 #![cfg(not(target_arch = "wasm32"))]
@@ -81,7 +81,7 @@ fn defines(text: &str, name: &str) -> bool {
     })
 }
 
-/// The names the cells of column 「지금 있는 답」 give: the last segment of each path in
+/// The names the cells of column 「답」 give: the last segment of each path in
 /// backticks and each backticked word that is a whole name.
 fn named(cell: &str) -> Vec<String> {
     let mut names = Vec::new();
@@ -127,7 +127,7 @@ fn every_answer_the_table_says_exists_is_defined() {
     let doc = viewer_md::viewer_md();
     let rows: Vec<Vec<String>> = doc
         .lines()
-        .skip_while(|l| !l.starts_with("| 화면 | 지금 있는 답 | 만들 답 |"))
+        .skip_while(|l| !l.starts_with("| 화면 | 답 |"))
         .skip(2)
         .take_while(|l| l.starts_with('|'))
         .map(|l| {
