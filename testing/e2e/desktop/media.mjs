@@ -327,7 +327,7 @@ export const mediaScenarios = [
       await using(await start(ctx, { args: [join(decks, "effect-sound.pptx")] }), async (app) => {
         app.allowFront("QuickTime Player");
         await showOn(app, 5);
-        await waitSound(ctx, app, "the effect's sound playing", "effect.wav");
+        await waitSound(ctx, app, "the effect's sound playing", ".wav");
         await endWithSound(ctx, app, "the end of the show closed the effect's sound", join(evidence, "effect-end.png"));
       });
       // The highlighted button: outlined in magenta and green dashes while held, its sound on

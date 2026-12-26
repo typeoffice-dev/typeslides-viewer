@@ -382,10 +382,15 @@ export const presenterScenarios = [
         const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
         const hidden = async (app) => (await app.driver.ask({ op: "front" })).options;
         const showFromFullScreen = async (app, first) => {
-          const { screens } = await app.driver.ask({ op: "screens" });
-          const main = screens.map((s) => s.frame).find(([x, y]) => x === 0 && y === 0);
-          const whole = (w) => w.bounds[0] === 0 && w.bounds[2] === main[2] && w.bounds[3] === main[3];
-          const full = (when) => app.until(`the window in full screen ${when}`, async () => (await app.driver.ask({ op: "window" })).full && (await app.windows()).some(whole), 15000);
+          // The main display's size is read each time: the system may give it another resolution when the
+          // other display goes, and a process that lives through that is told the one from before.
+          const main = () => ctx.lane.screen().screens.map((s) => s.frame).find(([x, y]) => x === 0 && y === 0);
+          const whole = (w, [, , width, height]) => w.bounds[0] === 0 && w.bounds[2] === width && w.bounds[3] === height;
+          const full = (when) => app.until(`the window in full screen ${when}`, async () => {
+            if (!(await app.driver.ask({ op: "window" })).full) return false;
+            const size = main();
+            return (await app.windows()).some((w) => whole(w, size));
+          }, 15000);
           if (first) {
             await waitPosition(ctx, app, 1);
             check((await hidden(app)) === 0, "the menu bar or the Dock is hidden before the show");
@@ -399,7 +404,7 @@ export const presenterScenarios = [
           await app.press(button(ctx, "from-start"));
           const w = await waitWindows(app, 2, SCREEN, "the presenter view on the main display and the slide show on the added one");
           await settle(1500);
-          check(w.off.length === 1 && whole(w.off[0]), `the presenter view stands at ${w.off.map((v) => v.bounds)}, not on the whole of the main display`);
+          check(w.off.length === 1 && whole(w.off[0], main()), `the presenter view stands at ${w.off.map((v) => v.bounds)}, not on the whole of the main display`);
           checkDisplays(ctx, app, w.all, "from-full-screen");
           return full;
         };
