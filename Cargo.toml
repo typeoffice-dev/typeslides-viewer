@@ -24,48 +24,48 @@ typeslides-canvas = { path = "crates/typeslides-canvas", version = "0.1.0-previe
 typeslides-panels = { path = "crates/typeslides-panels", version = "0.1.0-preview.24" }
 # TypeCORE, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches it to the sibling checkout.
-typecore-about-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-app = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-apphost = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-author = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-canvas = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-color = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-commands = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-compose = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-desktop = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-doc = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-draw = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-embed = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-font = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-image = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-l10n = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-l10n-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-lang = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-layout = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-look = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-model = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-ooxml = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-package = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-panels = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-pdf = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-raster = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-registry = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-render = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-script = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-session = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-text = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-units = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-typecore-web = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
+typecore-about-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-app = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-apphost = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-author = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-canvas = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-color = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-commands = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-compose = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-desktop = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-doc = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-draw = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-embed = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-font = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-image = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-l10n = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-l10n-build = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-lang = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-layout = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-look = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-model = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-ooxml = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-package = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-panels = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-pdf = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-raster = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-registry = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-render = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-script = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-session = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-text = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-units = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+typecore-web = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
 # typeslides-builder, pinned to one commit, patched the same way.
-typeslides-model = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-doc = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-text = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-registry = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-render = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-pptx = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-playback = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-author = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
-typeslides-lang = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "8d6da098207dd776145af3d6a2c54f6179a69ffd" }
+typeslides-model = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-doc = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-text = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-registry = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-render = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-pptx = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-playback = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-author = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
+typeslides-lang = { git = "https://github.com/typeoffice-dev/typeslides-builder", rev = "130a5ee996300d6af93ee2774fe06c9556f45872" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.38"
 eframe = "0.38"
@@ -172,9 +172,9 @@ strip = true
 panic = "abort"
 
 [patch.crates-io]
-emf-core = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-kurbo = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
-ttf-parser = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
+emf-core = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+kurbo = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
+ttf-parser = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
 # winit 0.30.13 with the macOS fix that has the input method discard its marked text when IME is
 # disallowed (TypeCORE's vendor/winit); taken from the pinned TypeCORE commit.
-winit = { git = "https://github.com/typeoffice-dev/typecore", rev = "a87a1b3a285641d34eb626dc0abcf27ec64e1eb6" }
+winit = { git = "https://github.com/typeoffice-dev/typecore", rev = "81af4ed67c260a38a344efcf28b10070f246dec1" }
