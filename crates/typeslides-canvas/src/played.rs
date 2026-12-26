@@ -173,7 +173,7 @@ impl Playing<'_> {
 
     /// Whether the slide at rest is drawn with each word and letter apart: an effect of a slide
     /// it draws plays a shape's text word by word or letter by letter, or the change into the
-    /// slide is a morph by word or by letter.
+    /// slide is a morph.
     pub(crate) fn text_units(&self) -> bool {
         match self {
             Playing::Step { timeline, .. } => timeline.draws_text_units(),
