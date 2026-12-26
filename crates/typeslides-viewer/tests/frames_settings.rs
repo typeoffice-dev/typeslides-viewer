@@ -663,6 +663,31 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A section's page opens at its top, however far the section left before it was scrolled.
+#[test]
+fn a_section_opens_at_its_top_after_another_one_was_scrolled() {
+    // A window too short for either section's rows.
+    let short = (WINDOW.0, 360.0);
+    let first = "검은 화면으로 끝내기";
+    let dir = scratch("settings-scroll");
+    let mut v = viewer_with_about(&dir, &[]);
+    v.open_page(Page::Settings(Section::General));
+    let mut h = framed(v, Language::Korean, short);
+    let show = |h: &mut Harness<'static, Framed>| {
+        h.get_by_role_and_label(Role::Tab, "슬라이드 쇼").click();
+        h.run();
+    };
+    show(&mut h);
+    let top = h.get_by_label(first).rect().top();
+    h.get_by_role_and_label(Role::Tab, "일반").click();
+    h.run();
+    h.get_by_label("목록 지우기").scroll_to_me();
+    h.run();
+    show(&mut h);
+    assert_eq!(h.get_by_label(first).rect().top(), top);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     let dir = scratch("settings-about");
@@ -675,7 +700,7 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     h.get_by_label("SimpleCORE");
     h.get_by_label("© 2026 SimpleCORE Inc.");
     h.get_by_label("MIT 라이선스로 배포합니다.");
-    h.get_by_label("SlideGlance 로고");
+    h.get_by_label("TypeSlides Viewer 로고");
 
     h.get_by_label("오픈 소스 라이선스").click();
     h.run();
