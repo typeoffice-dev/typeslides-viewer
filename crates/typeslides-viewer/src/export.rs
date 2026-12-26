@@ -209,7 +209,6 @@ pub(crate) fn cause_of(
         PdfExportError::Pdf(PdfError::NoPages) => ExportCause::NoPages,
         PdfExportError::Pdf(PdfError::Invalid { page, .. }) => at(*page, PageFault::Content),
         PdfExportError::Pdf(PdfError::NoFace { page, .. }) => at(*page, PageFault::Face),
-        PdfExportError::Pdf(PdfError::Image { page, .. }) => at(*page, PageFault::Picture),
         PdfExportError::Pdf(PdfError::Raster { page, .. }) => at(*page, PageFault::Effect),
         PdfExportError::Pdf(PdfError::UnsafeLink { page, .. }) => at(*page, PageFault::Link),
         PdfExportError::Cancelled => ExportCause::Document,

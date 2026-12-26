@@ -269,7 +269,6 @@ impl PdfExportError {
             PdfExportError::Pdf(
                 PdfError::Invalid { page, .. }
                 | PdfError::NoFace { page, .. }
-                | PdfError::Image { page, .. }
                 | PdfError::Raster { page, .. }
                 | PdfError::UnsafeLink { page, .. },
             ) => Message::new(
