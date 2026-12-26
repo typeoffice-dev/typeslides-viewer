@@ -263,6 +263,9 @@ fn menu_on(h: &mut Harness<'static, Framed>, number: &str) {
         });
         h.run();
     }
+    // The press shows the row's slide, which the canvas draws on its own threads: a picture
+    // taken before that holds the thumbnail stretched over the slide.
+    support::settle(h, |s| &s.viewer);
 }
 
 #[test]
