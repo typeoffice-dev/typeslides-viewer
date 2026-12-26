@@ -531,9 +531,12 @@ export const mediaScenarios = [
           check(show !== undefined, "the slide show's window is not on the added display");
           await pressOn(app, onSlide(show.bounds, CLIP), "a press on the video");
           await waitPlayer(ctx, app, "the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing && p.presenting));
-          const over = (w) => w.owner === "QuickTime Player" && w.bounds.every((v, i) => v === show.bounds[i]);
-          await app.until("the video over the whole of the added display", async () => (await app.driver.ask({ op: "onscreen" })).windows.some(over), 10000);
+          await over(app, show.bounds, "the video over the whole of the added display");
           check((await app.windows()).some((w) => w.bounds[0] === 0 && w.bounds[1] === 0), "the presenter view left the main display");
+        };
+        const over = async (app, bounds, step) => {
+          const fills = (w) => w.owner === "QuickTime Player" && w.bounds.every((v, i) => v === bounds[i]);
+          await app.until(step, async () => (await app.driver.ask({ op: "onscreen" })).windows.some(fills), 10000);
         };
         const front = async (app) => app.driver.ask({ op: "front" });
         await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
@@ -552,6 +555,12 @@ export const mediaScenarios = [
         // The player is another app: what the show opened in it goes with the viewer.
         await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
           await play(app);
+          // The audience sees the video on, on the display 「화면 전환」 gives it.
+          const presenter = (await app.windows()).find((w) => w.bounds[0] === 0 && w.bounds[1] === 0);
+          await app.press({ role: "AXButton", name: label(ctx, "swap-displays") });
+          await waitPlayer(ctx, app, "the video playing on after the swap", async () => players().some((p) => p.playing && p.presenting));
+          await over(app, presenter.bounds, "the video over the whole of the main display");
+          check(players().length === 1, "the video is open twice after the swap");
           await app.driver.ask({ op: "activate", pid: app.pid });
           await app.until("the presenter view to have the keyboard", async () => (await front(app)).pid === app.pid, 10000);
           await app.key(KEY_CODES.Q, ["cmd"], "⌘Q while the video plays");
