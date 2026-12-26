@@ -15,6 +15,8 @@ use egui::{
     RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, Vec2, pos2, vec2,
 };
 use support::link_deck::{exported, rewrite};
+use typecore_app::AppCore;
+use typecore_app::refusal::RefusalCore;
 use typecore_package::deferred::PackageOrigin;
 use typeslides_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 
