@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use egui::{Rect, Vec2, ViewportIdMap};
+use egui::{Rect, Vec2, ViewportId, ViewportIdMap};
 use typecore_canvas::AheadLimits;
-use typecore_draw::NodeKey;
+use typecore_draw::{Jump, NodeKey};
 use typecore_look::gesture::SwipeReader;
 use typecore_look::wheel::WheelPager;
 use typeslides_canvas::Playing;
@@ -111,6 +111,10 @@ pub struct ShowState {
     /// What the pointer did on the show's own slide in the frame just drawn: the element it
     /// stands on, and the element it double clicked; `None` before the slide is drawn.
     pub(crate) pointed: Option<(Option<NodeKey>, Option<NodeKey>)>,
+    /// The window the pointer was in last: the presenter view and the show beside it draw the
+    /// slide in the same frame, and only the one it is in tells where it stands
+    /// ([`ShowState::has_pointer`]).
+    pub(crate) pointer_window: Option<ViewportId>,
     /// The pen, the laser, the zoom, the blank screens, the grid and the digits typed.
     pub(crate) ink: ShowInk,
     /// Where the slide shown stood fitted to its space in the last frame, unzoomed.
@@ -128,8 +132,10 @@ pub struct ShowState {
     pub(crate) media_bar: Option<PlayerId>,
     /// The caption tracks read, by deck path.
     pub(crate) cues: CaptionTracks,
-    /// The links of the slide shown and the link pressed this frame.
+    /// The links of the slide shown, the pointer over them and the link pressed this frame.
     pub(crate) links: Links,
+    /// The move of the show the pointer coming onto a link asked for in the frame just drawn.
+    pub(crate) hovered: Option<Jump>,
     /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
     pub(crate) trigger_press: Option<NodeKey>,
     /// Why the show is ending, once its end was asked for: a question about its ink may come
@@ -141,6 +147,15 @@ pub struct ShowState {
 }
 
 impl ShowState {
+    /// Whether the window `window` tells where the pointer stands, `inside` saying whether it is
+    /// on the slide there: the window it is in, or the one it was in last, which it has left.
+    pub(crate) fn has_pointer(&mut self, window: ViewportId, inside: bool) -> bool {
+        if inside {
+            self.pointer_window = Some(window);
+        }
+        self.pointer_window == Some(window)
+    }
+
     /// The slide the show stands on, or comes into; `None` on its end screen.
     #[must_use]
     pub fn slide(&self) -> Option<usize> {

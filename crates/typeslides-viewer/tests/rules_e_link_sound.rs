@@ -21,17 +21,23 @@ use zip::{CompressionMethod, ZipWriter};
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 
-/// Three bars across the slide, each a shape of its own: the left one plays a sound when it is
-/// pressed, the middle one when the pointer comes onto it, the right one stops the sound.
+/// One of three bars across the slide, a shape of its own `left` EMU from the slide's left edge
+/// that holds `link`.
+fn bar(id: u32, left: u32, link: &str) -> String {
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="bar {id}">{link}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{left}" y="2000000"/><a:ext cx="3600000" cy="2000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="DDDDDD"/></a:solidFill></p:spPr></p:sp>"#
+    )
+}
+
+/// The namespace the links name their relationships in.
+const R: &str = r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+
+/// The left bar plays a sound when it is pressed, the middle one when the pointer comes onto it,
+/// the right one stops the sound.
 fn package() -> Vec<u8> {
-    let bar = |id: u32, left: u32, link: &str| {
-        format!(
-            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="bar {id}">{link}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{left}" y="2000000"/><a:ext cx="3600000" cy="2000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="DDDDDD"/></a:solidFill></p:spPr></p:sp>"#
-        )
-    };
-    let r = r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
-    let shapes = format!(
-        "{}{}{}</p:spTree>",
+    let r = R;
+    with_bars(&format!(
+        "{}{}{}",
         bar(
             901,
             300_000,
@@ -51,7 +57,28 @@ fn package() -> Vec<u8> {
             8_300_000,
             &format!(r#"<a:hlinkClick {r} r:id="" action="ppaction://noaction" endSnd="1"/>"#)
         ),
-    );
+    ))
+}
+
+/// The left bar goes to the next slide with a sound when it is pressed, the middle one when the
+/// pointer comes onto it.
+fn moving() -> Vec<u8> {
+    let link = |element: &str| {
+        format!(
+            r#"<a:{element} {R} r:id="" action="ppaction://hlinkshowjump?jump=nextslide"><a:snd r:embed="rIdSnd" name="click.wav"/></a:{element}>"#
+        )
+    };
+    with_bars(&format!(
+        "{}{}",
+        bar(901, 300_000, &link("hlinkClick")),
+        bar(902, 4_300_000, &link("hlinkHover")),
+    ))
+}
+
+/// The test deck exported to PPTX, `bars` on its first slide and the sound its links name beside
+/// it.
+fn with_bars(bars: &str) -> Vec<u8> {
+    let shapes = format!("{bars}</p:spTree>");
     let package = rewrite(exported(), |name, data| {
         let text = |data: Vec<u8>| String::from_utf8(data).expect("utf-8");
         match name {
@@ -118,10 +145,10 @@ fn press(h: &mut Harness<'static, Framed>, at: Pos2) {
     h.run_steps(4);
 }
 
-fn show(name: &str) -> (Harness<'static, Framed>, Recorder) {
+fn show(name: &str, package: Vec<u8>) -> (Harness<'static, Framed>, Recorder) {
     let dir = scratch(name);
     let file = dir.join("links.pptx");
-    std::fs::write(&file, package()).unwrap();
+    std::fs::write(&file, package).unwrap();
     let mut viewer: Viewer = viewer_in(&dir);
     let recorder = Recorder::default();
     viewer.set_media_host(Arc::new(recorder.clone()));
@@ -152,7 +179,7 @@ fn stops(commands: &[HostCommand]) -> usize {
 /// link that is `endSnd` stops the sound that plays.
 #[test]
 fn a_links_sound_plays_on_a_press_or_on_the_pointer_and_end_snd_stops_it() {
-    let (mut h, recorder) = show("rules-e-link-sound");
+    let (mut h, recorder) = show("rules-e-link-sound", package());
     {
         let deck = h.state().viewer.presentation().expect("a deck");
         let sound = typeslides_playback::SlideSound::read(deck, 0);
@@ -203,4 +230,35 @@ fn a_links_sound_plays_on_a_press_or_on_the_pointer_and_end_snd_stops_it() {
         "the endSnd link stopped the sound: {ended:?}"
     );
     assert_eq!(starts(&ended), 0, "and played none");
+}
+
+/// A link that moves the show plays its own sound with the move, whether a press or the pointer
+/// followed it, and the sound plays on over the slide the show came to.
+#[test]
+fn the_sound_of_a_link_that_moves_the_show_plays_on_over_the_slide_it_leads_to() {
+    for (name, left, pressed) in [
+        ("rules-e-link-sound-pressed", 300_000.0, true),
+        ("rules-e-link-sound-pointed", 4_300_000.0, false),
+    ] {
+        let (mut h, recorder) = show(name, moving());
+        recorder.take();
+        h.event(Event::PointerMoved(show_slide().min + vec2(40.0, 20.0)));
+        h.step();
+        match pressed {
+            true => press(&mut h, bar_at(left)),
+            false => {
+                h.event(Event::PointerMoved(bar_at(left)));
+                h.run_steps(4);
+            }
+        }
+        settle(&mut h, |s| &s.viewer);
+        assert_eq!(
+            h.state().viewer.showing(),
+            Some(1),
+            "{name}: the next slide"
+        );
+        let commands = recorder.take();
+        assert_eq!(starts(&commands), 1, "{name}: {commands:?}");
+        assert_eq!(stops(&commands), 0, "{name}: {commands:?}");
+    }
 }

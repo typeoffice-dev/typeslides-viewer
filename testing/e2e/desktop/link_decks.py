@@ -1,6 +1,8 @@
 """Writes the show-link decks the link scenarios open (links.mjs): the frame deck exported to a
 PPTX, then one copy per link, its third slide covered by a clear rectangle whose click runs the
-link. The presentations two of the links name are links.mjs's to write. A slide jump goes to the fifth slide; the custom show 「지역별 상세」 holds the fifth slide.
+link. The presentations two of the links name are links.mjs's to write. A slide jump goes to the
+fifth slide; the custom show 「지역별 상세」 holds the fifth slide. The decks of HOVERS hold a link
+the pointer follows over the right half of a slide (hover-links.mjs).
 
 Usage: python3 -I link_decks.py <deck.pptx> <out-dir>. Prints the decks written, one name per
 line.
@@ -36,6 +38,17 @@ LINKS = [
     ("custom", "ppaction://customshow?id=0&amp;return=true", None),
 ]
 
+# Links of the pointer (`a:hlinkHover`) over the right half of the slides named: each slide's
+# action and the relationship's target, if any. The third and the fifth lead to each other.
+HOVERS = {
+    "hover-jumps": {
+        3: ("ppaction://hlinksldjump", (SLIDE, "slide5.xml")),
+        5: ("ppaction://hlinksldjump", (SLIDE, "slide3.xml")),
+    },
+    "hover-file": {3: ("ppaction://hlinkfile", (HLINK, "분기 실적.xlsx"))},
+    "hover-program": {3: ("ppaction://program", (HLINK, "계산기.app"))},
+}
+
 COVER = (
     '<p:sp><p:nvSpPr><p:cNvPr id="900" name="link">'
     '<a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
@@ -43,6 +56,11 @@ COVER = (
     '<a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm>'
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF">'
     '<a:alpha val="1000"/></a:srgbClr></a:solidFill></p:spPr></p:sp></p:spTree>'
+)
+
+HOVER_COVER = COVER.replace("a:hlinkClick", "a:hlinkHover").replace(
+    '<a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/>',
+    '<a:off x="6096000" y="0"/><a:ext cx="6096000" cy="6858000"/>',
 )
 
 
@@ -91,11 +109,34 @@ def write(source, out, name, action, target):
     print(name)
 
 
+def write_hover(source, out, name, slides):
+    """The deck with a link of the pointer over the right half of each slide of `slides`."""
+    path = os.path.join(out, f"{name}.pptx")
+    with zipfile.ZipFile(source) as zin, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            for number, (action, (kind, where)) in slides.items():
+                if item.filename == f"ppt/slides/slide{number}.xml":
+                    text = data.decode()
+                    if "</p:spTree>" not in text:
+                        raise SystemExit(f"slide {number} has no shape tree")
+                    cover = HOVER_COVER.format(rid="rIdLink", action=action)
+                    data = text.replace("</p:spTree>", cover, 1).encode()
+                elif item.filename == f"ppt/slides/_rels/slide{number}.xml.rels":
+                    mode = ' TargetMode="External"' if kind == HLINK else ""
+                    relationship = f'<Relationship Id="rIdLink" Type="{kind}" Target="{where}"{mode}/>'
+                    data = data.decode().replace("</Relationships>", f"{relationship}</Relationships>").encode()
+            zout.writestr(item, data)
+    print(name)
+
+
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
     for name, action, target in LINKS:
         write(source, out, name, action, target)
+    for name, slides in HOVERS.items():
+        write_hover(source, out, name, slides)
 
 
 if __name__ == "__main__":
