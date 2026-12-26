@@ -365,44 +365,50 @@ fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
     }
 }
 
-/// The host closes a video's file after the show stopped it, and until the show has taken the keyboard
-/// back its window stays hidden: a person who left the player's full screen stands before the desktop.
-/// The show asks for its frames until the one that takes the keyboard.
+/// The host closes a video's file after the show stopped it, and says only then whether the player was
+/// the app in front. The show, whose window is hidden still, asks for its frames until then: with the
+/// player in front it takes the keyboard back, which brings its window in sight; when the person went
+/// to another app meanwhile it leaves that one in front. Either way it asks for no more frames.
 #[test]
-fn a_hidden_show_asks_for_frames_until_it_has_the_keyboard_back() {
-    let host = Recorder {
-        tells: true,
-        hides: true,
-        ..Recorder::default()
-    };
-    let (mut h, recorder) = show_on("media-hides-focus", None, host);
-    recorder.take();
-    press(&mut h, centre(CLIP));
-    let id = starts(&recorder.take())[0].0.clone();
-    recorder.begin(id.clone());
-    h.step();
-    if let Some(window) = h.input_mut().viewports.get_mut(&ViewportId::ROOT) {
-        (window.minimized, window.occluded) = (Some(false), Some(true));
-    }
-    recorder.close(id);
-    let mut now = Instant::now();
-    for _ in 0..3 {
+fn a_hidden_show_asks_for_frames_until_the_host_has_closed_the_video() {
+    for (name, player_in_front) in [("media-hides-focus", true), ("media-hides-away", false)] {
+        let host = Recorder {
+            tells: true,
+            hides: true,
+            ..Recorder::default()
+        };
+        let (mut h, recorder) = show_on(name, None, host);
+        recorder.take();
+        press(&mut h, centre(CLIP));
+        let id = starts(&recorder.take())[0].0.clone();
+        recorder.begin(id.clone());
         h.step();
-        assert!(gives_hidden_frame(&h, now), "the file is being closed");
-        now += Duration::from_millis(100);
+        if let Some(window) = h.input_mut().viewports.get_mut(&ViewportId::ROOT) {
+            (window.minimized, window.occluded) = (Some(false), Some(true));
+        }
+        recorder.close(id);
+        recorder.closes.store(true, Ordering::Relaxed);
+        let takes = |h: &Harness<'static, Framed>| {
+            h.output().viewport_output[&ViewportId::ROOT]
+                .commands
+                .contains(&ViewportCommand::Focus)
+        };
+        let mut now = Instant::now();
+        for _ in 0..3 {
+            h.step();
+            assert!(gives_hidden_frame(&h, now), "{name}: the file is closing");
+            assert!(!takes(&h), "{name}: the host has not said yet");
+            now += Duration::from_millis(100);
+        }
+        let playing = h.state().viewer.show_media();
+        assert!(playing.is_empty(), "{name}: the video is over");
+        recorder.focus.store(player_in_front, Ordering::Relaxed);
+        recorder.closes.store(false, Ordering::Relaxed);
+        h.step();
+        assert_eq!(takes(&h), player_in_front, "{name}");
+        h.step();
+        assert!(!gives_hidden_frame(&h, now), "{name}: it asks for no more");
     }
-    assert!(
-        h.state().viewer.show_media().is_empty(),
-        "the video is over"
-    );
-    recorder.focus.store(true, Ordering::Relaxed);
-    h.step();
-    let taken = h.output().viewport_output[&ViewportId::ROOT]
-        .commands
-        .contains(&ViewportCommand::Focus);
-    assert!(taken, "the show takes the keyboard back");
-    h.step();
-    assert!(!gives_hidden_frame(&h, now), "it asks for no more");
 }
 
 /// A video on another display and a sound leave the show's window in sight, and so does a host that
