@@ -52,7 +52,7 @@ function cpu(pid) {
 
 /// The mean colour of every `cell`-point cell of the part `rect` (points, [x, y, w, h]) of
 /// `image` drawn at `scale` pixels a point.
-function cells(image, scale, rect, cell) {
+export function cells(image, scale, rect, cell) {
   const [rx, ry, rw, rh] = rect;
   const cols = Math.floor(rw / cell);
   const rows = Math.floor(rh / cell);
@@ -79,7 +79,7 @@ function cells(image, scale, rect, cell) {
 }
 
 /// The mean channel difference of two cell grids, and the share of cells past `strong` levels.
-function difference(a, b, strong = 24) {
+export function difference(a, b, strong = 24) {
   let sum = 0;
   let past = 0;
   const n = a.length / 3;

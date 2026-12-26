@@ -3,7 +3,9 @@
 // own 「취소」. Nothing is sent to a printer.
 
 import { join } from "node:path";
-import { DECK_NAME, check, chords, command, dialogRect, enabled, label, menu, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
+import { escapeTo, waitShown } from "./commands.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, check, chords, command, dialogRect, enabled, label, menu, position, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
+import { cells, difference } from "./playback.mjs";
 import { pick } from "./settings.mjs";
 
 const TEXT_REASON =
@@ -12,6 +14,9 @@ const BARS = [
   [0, 0, 1600, 73],
   [0, 973, 1600, 27],
 ];
+
+/// The middle of the window, where the slide is drawn: apart from the bars and the slide list.
+const SLIDE_AREA = [240, 110, 1320, 820];
 
 /// 「인쇄」 of the app's own dialog, apart from the toolbar's button of the same name.
 function runButton(ctx) {
@@ -31,6 +36,29 @@ async function cancelPrintWindow(ctx, app, seen = async () => {}) {
   await seen();
   await app.press({ role: "AXButton", name: cancel.title });
   await app.until("「인쇄」 to run again", () => enabled(app, label(ctx, "print")));
+}
+
+/// Prints by ⌘P with the values the dialog opens with, and closes the system's print window.
+async function printAndCancel(ctx, app, seen) {
+  const keys = chords(ctx, "print")[0];
+  await app.key(keys.code, keys.mods);
+  await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-print-shape") }, "the print dialog");
+  await app.press(runButton(ctx));
+  await cancelPrintWindow(ctx, app, seen);
+}
+
+/// The window answers and draws once the system's print window has closed: the key `code` moves the
+/// view to slide `n`, and the slide drawn is another one.
+async function drawsOn(ctx, app, code, n, file) {
+  const area = async (name) => {
+    const shot = await app.capture(join(ctx.evidence, name));
+    return cells(shot.image, shot.scale, SLIDE_AREA, 8);
+  };
+  await settle();
+  const before = await area(`${file}-before.png`);
+  await app.key(code);
+  await waitPosition(ctx, app, n, `slide ${n} after the print window closed`);
+  await app.until(`slide ${n} drawn after the print window closed`, async () => difference(await area(`${file}-after.png`), before).share > 0.01, 10000);
 }
 
 export const printScenarios = [
@@ -106,6 +134,30 @@ export const printScenarios = [
         const kept = await app.find(field);
         check(kept?.value === "4, 1-2", `the numbers answered with are gone: ${kept?.value}`);
         await app.press({ role: "AXButton", name: ctx.t("viewer-print-cancel") });
+      });
+    },
+  },
+  {
+    // The system's print window runs its own loop while it is open: the view answers and draws after
+    // it has closed, after a second one straight on it, and after one that follows a slide show.
+    id: "desktop/print-again",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME, "문서");
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        await printAndCancel(ctx, app);
+        await drawsOn(ctx, app, KEY_CODES.ArrowDown, FRAME_SLIDE + 1, "desktop-print-once");
+        await printAndCancel(ctx, app);
+        await printAndCancel(ctx, app);
+        await drawsOn(ctx, app, KEY_CODES.ArrowUp, FRAME_SLIDE, "desktop-print-twice");
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"]);
+        await waitShown(ctx, app, "Show", "the slide show");
+        await settle(1500);
+        await escapeTo(ctx, app, "Normal", "the window back after the show");
+        const [at] = (await position(ctx, app)) ?? [];
+        check(at, "no slide's position after the show");
+        await printAndCancel(ctx, app);
+        await drawsOn(ctx, app, KEY_CODES.ArrowDown, at + 1, "desktop-print-after-show");
       });
     },
   },
