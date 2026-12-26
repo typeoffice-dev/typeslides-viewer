@@ -1418,23 +1418,43 @@ export function webScenarios() {
   ];
 }
 
-/// The middle of the primary button the page shows, in page points: the bounds of the light
+/// The middle of the primary button the page shows, in page points: the largest area of the light
 /// palette's accent (#B04024) on the page, recorded in `file`.
 export async function primaryButton(web, file) {
   const { image, scale } = await web.shot(file);
-  let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
-  for (let y = 0; y < image.height; y++) {
-    for (let x = 0; x < image.width; x++) {
-      const i = (y * image.width + x) * 4;
-      const near = Math.abs(image.data[i] - 0xb0) + Math.abs(image.data[i + 1] - 0x40) + Math.abs(image.data[i + 2] - 0x24);
-      if (near < 24) {
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
+  const { data, width, height } = image;
+  // The accent's pixels, taken from here as their areas are walked.
+  const accent = new Uint8Array(width * height);
+  for (let p = 0; p < accent.length; p++) {
+    const i = p * 4;
+    const near = Math.abs(data[i] - 0xb0) + Math.abs(data[i + 1] - 0x40) + Math.abs(data[i + 2] - 0x24);
+    accent[p] = near < 24 ? 1 : 0;
+  }
+  // A ticked check box has the accent too, in a smaller area.
+  let button = { size: 0 };
+  for (let start = 0; start < accent.length; start++) {
+    if (!accent[start]) continue;
+    accent[start] = 0;
+    const area = { size: 0, left: width, right: 0, top: height, bottom: 0 };
+    const open = [start];
+    while (open.length) {
+      const p = open.pop();
+      const [x, y] = [p % width, Math.floor(p / width)];
+      area.size += 1;
+      area.left = Math.min(area.left, x);
+      area.right = Math.max(area.right, x);
+      area.top = Math.min(area.top, y);
+      area.bottom = Math.max(area.bottom, y);
+      const beside = [x > 0 && p - 1, x < width - 1 && p + 1, y > 0 && p - width, y < height - 1 && p + width];
+      for (const q of beside) {
+        if (q !== false && accent[q]) {
+          accent[q] = 0;
+          open.push(q);
+        }
       }
     }
+    if (area.size > button.size) button = area;
   }
-  if (right < 0) throw new Error(`no primary button on the page (${file})`);
-  return [(left + right) / 2 / scale, (top + bottom) / 2 / scale];
+  if (!button.size) throw new Error(`no primary button on the page (${file})`);
+  return [(button.left + button.right) / 2 / scale, (button.top + button.bottom) / 2 / scale];
 }
