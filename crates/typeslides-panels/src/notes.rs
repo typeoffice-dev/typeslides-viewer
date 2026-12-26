@@ -26,7 +26,7 @@ use typecore_color::{ResolvedColor, Rgb};
 use typecore_l10n::Language;
 use typecore_look::fonts::{LATIN, cjk_first};
 use typecore_look::palette::{LIGHT, colors};
-use typecore_look::widgets::{Edge, Surface, WindowLayout};
+use typecore_look::widgets::{Edge, Surface, WindowLayout, stands_for_pane};
 use typecore_panels::PanelEnv;
 use typeslides_canvas::{NotesCanvas, NotesPaneDrawer};
 use typeslides_render::{NotesPaneOptions, RenderOptions};
@@ -236,6 +236,7 @@ pub fn notes_body(
                 .keyboard_when_free(owner)
                 .show(ui, state)
         });
+        stands_for_pane(ui.ctx(), out.response.id);
         answer.intents = out.intents;
         answer.canvas = Some(out.response.id);
         return answer;
