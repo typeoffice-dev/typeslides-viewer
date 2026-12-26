@@ -362,7 +362,7 @@ export const touchScenarios = [
         check((await digest(t.page)) === (await settled(t.page)), "the page settled");
         ctx.rec.notes.push(`「뷰어 태블릿 · 기본 · 단추 이름」: a synthetic touch held on the canvas reaches egui as a press (pixels ${held.slice(0, 8)}); the name it shows is drawn by kittest touch_name`);
         // The reading view from the keyboard (the button's place moves with the stage), then a tap.
-        await t.page.keyboard.press("Meta+4");
+        await t.page.keyboard.press("Meta+5");
         await t.page.touchscreen.tap(t.size.width / 2, t.size.height - 6);
         await settled(t.page);
         ctx.rec.notes.push("the reading view at the page's 1024 x 674; the frame's 1024 x 768 screen is drawn by kittest touch_reading");
@@ -382,7 +382,7 @@ export const touchScenarios = [
       });
       await using(await touchPage(ctx, "LS"), async (t) => {
         await openDeck(t);
-        await t.page.keyboard.press("Meta+4");
+        await t.page.keyboard.press("Meta+5");
         await settled(t.page);
         await t.page.touchscreen.tap(t.size.width / 2, t.size.height - 6);
         await settled(t.page);
@@ -694,7 +694,7 @@ export const touchScenarios = [
         await holds(t, "뷰어 휴대폰 · 여러 슬라이드", "the bars", bars(t.size));
       });
       for (const [size, frame, key] of [
-        ["IL", "뷰어 휴대폰 · 읽기용 보기", "Meta+4"],
+        ["IL", "뷰어 휴대폰 · 읽기용 보기", "Meta+5"],
         ["IL", "뷰어 휴대폰 · 슬라이드 쇼 · iPhone 가로", "Meta+Shift+Enter"],
         ["AL", "뷰어 휴대폰 · 슬라이드 쇼 · Android 가로", "Meta+Shift+Enter"],
         ["I", "뷰어 휴대폰 · 슬라이드 쇼 · 세로", "Meta+Shift+Enter"],
