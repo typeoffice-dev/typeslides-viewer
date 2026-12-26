@@ -410,10 +410,10 @@ export const presenterScenarios = [
 
           full = await showFromFullScreen(app, false);
           await nextUntil(ctx, app, ctx.t("viewer-presenter-end-label"), 6);
-          // Two presses that reach the app in one frame are one: the second waits for the show's end.
+          // 「다음」 leads to the show's end and is off there: the key goes on from it.
           await app.press(button(ctx, "next"));
           await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-show-at-end") }, "「쇼 끝」 after the last slide");
-          await app.press(button(ctx, "next"));
+          await app.key(KEY_CODES.ArrowRight, [], "→ at the show's end");
           await waitShown(ctx, app, "Normal", "the window back after the last slide");
           await full("after the last slide");
 

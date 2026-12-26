@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
-import { waitShown } from "./commands.mjs";
+import { escapeTo, waitShown } from "./commands.mjs";
 import { DECK_NAME, KEY_CODES, check, chords, label, settle, start, using } from "./helpers.mjs";
 import { SCREEN, showOnMainDisplay, waitWindows } from "./presenter.mjs";
 
@@ -62,6 +62,19 @@ async function waitSound(ctx, app, what, name) {
     throw new StepError(`${e.message}; the player held ${seen.size ? [...seen].join(", ") : "nothing"}`);
   }
   ctx.rec.notes.push(`${what}: seen after ${Date.now() - t0} ms`);
+}
+
+/// Ends the show whose sound plays and waits for the player to close it; when it stays open, the
+/// screen is kept as `file` and the error names the app in front.
+async function endWithSound(ctx, app, what, file) {
+  await escapeTo(ctx, app, "Normal", "the document window after Esc while a sound plays");
+  try {
+    await app.until(what, async () => players().length === 0, 10000);
+  } catch (e) {
+    execFileSync("/usr/sbin/screencapture", ["-x", file]);
+    const front = await app.driver.ask({ op: "front" });
+    throw new StepError(`${e.message}; ${front.name} is in front, the player holds ${players().map((p) => p.file).join(", ")}`);
+  }
 }
 
 /// Waits until the player reports the same point of the video twice in a row, 1.2 s apart: the
@@ -307,8 +320,7 @@ export const mediaScenarios = [
         app.allowFront("QuickTime Player");
         await showOn(app, 5);
         await waitSound(ctx, app, "the transition's sound playing", ".wav");
-        await app.key(KEY_CODES.Escape, [], "Esc");
-        await app.until("the end of the show closed the sound", async () => players().length === 0, 10000);
+        await endWithSound(ctx, app, "the end of the show closed the sound", join(evidence, "transition-end.png"));
       });
       // The box on slide 5 appears with the slide and plays its effect's sound as it does; the
       // end of the show closes it.
@@ -316,8 +328,7 @@ export const mediaScenarios = [
         app.allowFront("QuickTime Player");
         await showOn(app, 5);
         await waitSound(ctx, app, "the effect's sound playing", "effect.wav");
-        await app.key(KEY_CODES.Escape, [], "Esc");
-        await app.until("the end of the show closed the effect's sound", async () => players().length === 0, 10000);
+        await endWithSound(ctx, app, "the end of the show closed the effect's sound", join(evidence, "effect-end.png"));
       });
       // The highlighted button: outlined in magenta and green dashes while held, its sound on
       // the click.
@@ -642,14 +653,16 @@ export const mediaScenarios = [
         app.allowFront("QuickTime Player");
         const w = await showOn(app, MEDIA_SLIDE);
         const clip = onSlide(w.frame, CAPTION_VIDEO);
+        const before = await app.texts();
         await app.pointer(clip[0], clip[1], true, "a press on the video");
-        await app.waitFor({ role: "AXStaticText", value: "올해 분기 매출은 전년보다 18% 늘었습니다." }, "the caption", 10000);
+        const caption = await app.waitFor({ role: "AXStaticText", value: "올해 분기 매출은 전년보다 18% 늘었습니다." }, "the caption", 10000);
         // The player takes the whole screen a moment after the caption shows and the show's window
-        // is then in another space, which cannot be captured and publishes no text: the words are
-        // read at once and the capture is taken right after. The media controls under the video are
-        // outside the regions compared.
-        const texts = await app.texts();
+        // is then in another space, which cannot be captured and publishes no text: the capture is
+        // taken at once, and the words are the slide's from before the press and the caption just
+        // found. The media controls under the video are outside the regions compared.
         await settle(300);
+        const [x, y, width, height] = caption.frame;
+        const texts = [...before, { text: caption.value, rect: [x - w.frame[0], y - w.frame[1], width, height] }];
         const shot = { ...(await app.capture(join(evidence, "captions.png"))), texts };
         await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드 쇼 · 자막", {
           size: [2560, 1440],
