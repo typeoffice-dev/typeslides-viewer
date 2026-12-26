@@ -645,10 +645,12 @@ export const mediaScenarios = [
         await app.pointer(clip[0], clip[1], true, "a press on the video");
         await app.waitFor({ role: "AXStaticText", value: "올해 분기 매출은 전년보다 18% 늘었습니다." }, "the caption", 10000);
         // The player takes the whole screen a moment after the caption shows and the show's window
-        // is then in another space, which cannot be captured: the capture is taken at once. The
-        // media controls under the video are outside the regions compared.
+        // is then in another space, which cannot be captured and publishes no text: the words are
+        // read at once and the capture is taken right after. The media controls under the video are
+        // outside the regions compared.
+        const texts = await app.texts();
         await settle(300);
-        const shot = await app.capture(join(evidence, "captions.png"));
+        const shot = { ...(await app.capture(join(evidence, "captions.png"))), texts };
         await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드 쇼 · 자막", {
           size: [2560, 1440],
           drawnWidth: 1600,
