@@ -16,6 +16,7 @@ typecore-render.workspace = true
 typeslides-session.workspace = true
 typecore-session.workspace = true
 typecore-panels.workspace = true
+typecore-apphost.workspace = true
 typeslides-canvas.workspace = true
 typecore-canvas.workspace = true
 typecore-look.workspace = true

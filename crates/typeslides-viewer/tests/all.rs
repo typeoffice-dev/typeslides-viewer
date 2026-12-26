@@ -61,6 +61,7 @@ mod panels_generation;
 mod panes;
 mod playback;
 mod presenter;
+mod printing;
 mod pseudo;
 mod rules_a_ink;
 mod rules_a_ink_press;

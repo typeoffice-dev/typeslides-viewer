@@ -1,28 +1,20 @@
 //! The presentation's part of `export_ui`.
 
 use crate::Viewer;
-use crate::commands::{Command, ViewerCommands};
-use crate::download::download_spec;
-use crate::hosts::SlidesDialog;
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT,
     VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT,
     VIEWER_PDF_LOCATION, VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_REPLACE,
     VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
-use crate::links::{link_body_ui, link_spec};
 use egui::{Context, Ui, Widget};
 use typecore_app::export::Form;
 use typecore_app::export::Stage;
 use typecore_app::export_ui::ExportBarAction;
 use typecore_app::export_ui::folder_name;
-use typecore_app::fonts_ui::fonts_spec;
 use typecore_app::hosts::ExportDialog;
 use typecore_app::hosts::ViewerDialog;
-use typecore_app::hosts::failure_body;
-use typecore_app::hosts::failure_spec;
 use typecore_app::variants::combination_name;
-use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Localizer, ScreenText};
 use typecore_look::Look;
 use typecore_look::tokens::dialog::EXPORT_WIDTH;
@@ -30,11 +22,6 @@ use typecore_look::widgets::{
     Button, Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, TextField, Tone,
     WarningLine,
 };
-use typecore_panels::unlocking::{
-    password_body, password_spec, repair_body, repair_spec, unverified_body, unverified_spec,
-};
-use typeslides_panels::show::{keep_ink_body, keep_ink_spec};
-use typeslides_panels::unlocking::UNLOCKING_TEXTS;
 
 impl Viewer {
     /// Draws the export's dialog or question while one is open, and acts on what the user did.
@@ -52,13 +39,12 @@ impl Viewer {
             .font_report()
             .export_warnings(self.app.l10n(), &crate::SLIDES_TEXTS);
         let (dialogs, look, l10n) = self.app.dialogs_with_look();
-        let product = self.slides.dialog.as_ref();
         let mut locate = None;
         let outcome = dialogs.show(
             ctx,
             look,
-            |dialog| match dialog {
-                ViewerDialog::Export(ExportDialog::Form(form)) => {
+            |_| match &open {
+                ExportDialog::Form(form) => {
                     let pages = if form.hidden { shown + hidden } else { shown };
                     let ready = form.file_name().is_some() && form.folder.is_some() && pages > 0;
                     DialogSpec {
@@ -73,7 +59,7 @@ impl Viewer {
                         ],
                     }
                 }
-                ViewerDialog::Export(ExportDialog::Overwrite(_)) => DialogSpec {
+                ExportDialog::Overwrite(_) => DialogSpec {
                     title: l10n.text(VIEWER_PDF_EXISTS_TITLE),
                     kind: DialogKind::Question,
                     buttons: vec![
@@ -81,19 +67,6 @@ impl Viewer {
                         DialogButton::primary(l10n.text(VIEWER_PDF_REPLACE)),
                     ],
                 },
-                ViewerDialog::Product => match product {
-                    Some(SlidesDialog::Link(link)) => link_spec(l10n, link),
-                    Some(SlidesDialog::KeepInk) | None => keep_ink_spec(l10n),
-                },
-                ViewerDialog::Failure(_) => failure_spec(l10n),
-                ViewerDialog::Fonts(id) => fonts_spec(
-                    l10n,
-                    Command::from_id(id).is_none_or(|c| c == Command::Core(CoreCommand::ExportPdf)),
-                ),
-                ViewerDialog::Download(form) => download_spec(l10n, form),
-                ViewerDialog::Password(_) => password_spec(l10n),
-                ViewerDialog::Unverified(_) => unverified_spec(l10n),
-                ViewerDialog::Repair(_) => repair_spec(l10n, &UNLOCKING_TEXTS),
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
@@ -111,18 +84,7 @@ impl Viewer {
                 ViewerDialog::Export(ExportDialog::Overwrite(form)) => {
                     export_question_body(ui, l10n, form);
                 }
-                ViewerDialog::Product => match product {
-                    Some(SlidesDialog::Link(link)) => link_body_ui(ui, l10n, link),
-                    Some(SlidesDialog::KeepInk) | None => keep_ink_body(ui, l10n),
-                },
-                ViewerDialog::Failure(problem) => failure_body(ui, l10n, problem),
-                ViewerDialog::Fonts(_) => {}
-                ViewerDialog::Download(_) => {}
-                ViewerDialog::Password(form) => {
-                    password_body(ui, look, l10n, &UNLOCKING_TEXTS, form)
-                }
-                ViewerDialog::Unverified(_) => unverified_body(ui, l10n),
-                ViewerDialog::Repair(name) => repair_body(ui, l10n, &UNLOCKING_TEXTS, name),
+                _ => {}
             },
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.

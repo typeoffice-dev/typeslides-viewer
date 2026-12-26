@@ -516,6 +516,14 @@ impl Viewer {
                     text,
                 )));
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(text) = self.app.print_progress() {
+                ui.add(self.indicator(StatusSegment::indicator(
+                    self.app.look(),
+                    Icon::Print,
+                    text,
+                )));
+            }
             // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
             #[cfg(target_arch = "wasm32")]
             if self.app.shown().is_some() {

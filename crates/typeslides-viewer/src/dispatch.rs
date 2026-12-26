@@ -99,6 +99,10 @@ impl Viewer {
             }
             Need::Absent => false,
         };
+        // One print is made or shown at a time.
+        if command == Command::Core(CoreCommand::Print) {
+            return needed && self.print_available();
+        }
         // One PDF export runs at a time.
         #[cfg(not(target_arch = "wasm32"))]
         if command == Command::Core(CoreCommand::ExportPdf) {
@@ -192,6 +196,7 @@ impl Viewer {
             Command::Core(CoreCommand::ExportPdf) => self.begin_pdf_export(),
             #[cfg(target_arch = "wasm32")]
             Command::Core(CoreCommand::ExportPdf) => self.begin_download(),
+            Command::Core(CoreCommand::Print) => self.begin_print(),
             Command::Product(ViewerCommand::ExportPptx) => self.begin_pptx_export(),
             Command::Core(CoreCommand::NextResult) => self.next_hit(true),
             Command::Core(CoreCommand::PreviousResult) => self.next_hit(false),
@@ -358,7 +363,7 @@ impl Viewer {
             Command::Product(ViewerCommand::FromStart)
                 | Command::Product(ViewerCommand::FromCurrent)
                 | Command::Product(ViewerCommand::Presenter)
-                | Command::Core(CoreCommand::ExportPdf)
+                | Command::Core(CoreCommand::ExportPdf | CoreCommand::Print)
         )
     }
 

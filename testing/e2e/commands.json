@@ -94,6 +94,27 @@
     {
       "desktopOnly": false,
       "group": "Presentation",
+      "id": "print",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "P",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-print",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
       "id": "find",
       "inputs": [
         {
@@ -1762,6 +1783,13 @@
           "command": "export-pdf",
           "label": "viewer-command-export-pdf.menu",
           "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "print",
+          "label": "viewer-command-print.menu",
+          "shortcut": true
         }
       ],
       "title": "viewer-menu-file"
@@ -2076,6 +2104,11 @@
       "iconOnly": false,
       "label": null
     },
+    {
+      "command": "print",
+      "iconOnly": true,
+      "label": null
+    },
     "find",
     {
       "command": "settings",
@@ -2130,6 +2163,10 @@
       "menu": true
     },
     {
+      "command": "print",
+      "menu": true
+    },
+    {
       "command": "find",
       "iconOnly": true
     },
@@ -2172,6 +2209,11 @@
     },
     {
       "command": "export-pdf",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "print",
       "iconOnly": true,
       "label": null
     },

@@ -9,15 +9,18 @@ use typecore_app::dispatch::DispatchCore;
 use typecore_commands::CoreCommand;
 use typeslides_viewer::commands::Command;
 
-use std::future::Future;
+use std::future::{Future, ready};
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll};
 
 use eframe::egui::Context;
 use typecore_app::export::LocationRequest;
-use typecore_desktop::dialogs::{Answer, Answered, Ask, FileDialogs, System, take_ask};
-use typeslides_viewer::Viewer;
+use typecore_apphost::print::{PrintDocument, Printed};
+use typecore_desktop::dialogs::{
+    Answer, Answered, Ask, FileDialogs, PrintAnswer, System, take_ask,
+};
+use typeslides_viewer::{VIEWER, Viewer};
 
 /// An answer the test gives when it chooses: pending until then.
 #[derive(Clone, Default)]
@@ -57,6 +60,14 @@ impl System for Recorder {
             .borrow_mut()
             .push(format!("save {}", request.file_name));
         Box::pin(self.0.answer.clone())
+    }
+
+    fn print(&self, document: &PrintDocument) -> PrintAnswer {
+        self.0
+            .asked
+            .borrow_mut()
+            .push(format!("print {}", document.file_name));
+        Box::pin(ready(Printed::Shown))
     }
 }
 
@@ -145,4 +156,35 @@ fn a_dialog_waits_for_its_window_to_be_in_front_and_is_shown_once_it_is() {
     assert_eq!(system.asked.borrow().len(), 1, "shown once it is in front");
     assert_eq!(dialogs.update(&ctx, |_| false), (None, None));
     assert_eq!(system.asked.borrow().len(), 1, "and not again");
+}
+
+/// The print window waits for the file dialog that is up, and what became of the document goes
+/// back to the window that printed it.
+#[test]
+fn a_print_window_waits_for_the_dialog_that_is_up() {
+    let ctx = Context::default();
+    let system = Rc::new(Recording::default());
+    let mut dialogs = FileDialogs::new(Recorder(Rc::clone(&system)));
+    dialogs.ask(
+        1,
+        Ask::Open {
+            title: "열기".to_owned(),
+            filter: "프레젠테이션".to_owned(),
+        },
+    );
+    let document = PrintDocument::new(&VIEWER, "보고서".to_owned(), b"%PDF".to_vec());
+    dialogs.ask(2, Ask::Print(document));
+    assert_eq!(dialogs.update(&ctx, |_| true), (Some(1), None));
+    assert_eq!(dialogs.update(&ctx, |_| true), (None, None));
+    assert_eq!(*system.asked.borrow(), ["open 열기"]);
+    *system.answer.0.borrow_mut() = Some(None);
+    assert_eq!(
+        dialogs.update(&ctx, |_| true),
+        (None, Some((1, Answered::Open(None))))
+    );
+    assert_eq!(
+        dialogs.update(&ctx, |_| true),
+        (Some(2), Some((2, Answered::Print(Printed::Shown))))
+    );
+    assert_eq!(*system.asked.borrow(), ["open 열기", "print 보고서.pdf"]);
 }

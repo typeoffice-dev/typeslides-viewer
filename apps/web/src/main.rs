@@ -14,7 +14,8 @@
 //! and when it arrives the deck is built and drawn again with it; once every face asked for has
 //! arrived the slides are the ones the whole set draws. A file that cannot be fetched stays
 //! absent and the status line names it. 「Export PDF」 hands the document to the browser as a
-//! download named after the presentation, as the desktop names its file.
+//! download named after the presentation, as the desktop names its file, and 「Print」 prints the
+//! pages it made from a frame the page does not show.
 //!
 //! The page marks two moments on the browser's performance timeline for a timing harness:
 //! `typeslides-deck-drawn` when a deck's first slide is first drawn, and
@@ -76,6 +77,7 @@ mod web {
         page_canvas, performance_mark, pickers, request_full_screen, runs_slowly_here, safe_area,
         startup_failed,
     };
+    use typecore_web::print::{Printout, print};
     use typeslides_session::{FOLDER, PPTX};
     use typeslides_viewer::AheadLimits;
     use typeslides_viewer::VIEWER;
@@ -135,6 +137,8 @@ mod web {
         /// The object URL of the last PDF handed to the browser, held until the next one so
         /// the browser can finish reading it: one document's bytes at most.
         download: Option<String>,
+        /// The document given to the browser to print, held until the next one.
+        printout: Option<Printout>,
         /// The app font set and its fetches.
         fonts: Fonts,
         /// The page's listeners, taken off it when the app ends.
@@ -268,6 +272,13 @@ mod web {
                         }
                     });
                 self.viewer.tell_download(kind, notice);
+            }
+            let printed = self.inbox.borrow_mut().printed.take();
+            if let Some(printed) = printed {
+                self.viewer.answer_print(printed);
+            }
+            if let Some(document) = self.viewer.take_print_request() {
+                print(&document, &self.inbox, &mut self.printout);
             }
             // The page's open button gives 「열기」 through the command table, as ⌘O and the
             // viewer's own 「열기」 do; the request is answered below with the pickers' menu.
@@ -550,6 +561,7 @@ mod web {
                     inbox,
                     pickers,
                     download: None,
+                    printout: None,
                     fonts,
                     _listeners: listeners,
                     marked: Marked::Nothing,

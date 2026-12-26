@@ -15,15 +15,15 @@ use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::fonts::{LATIN, cjk_first};
 use typecore_look::palette::LIGHT;
 use typecore_look::{Icon, IconSize};
-use typecore_panels::shown::Shown;
 use typecore_panels::unshown::unshown_words;
 use typecore_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, UnshownMark, export};
 use typecore_render::RenderError;
+use typeslides_canvas::DeckFonts;
 use typeslides_model::deck::{Deck, Slide};
 use typeslides_model::read_part;
 use typeslides_model::schema::p;
 use typeslides_panels::SlidesShownOf;
-use typeslides_render::{RenderOptions, Rendered, render_slide};
+use typeslides_render::{Rendered, render_slide};
 
 use crate::keys::VIEWER_FONTS_MISSING_TITLE;
 use crate::{Viewer, keys, reason, shown_in_show};
@@ -105,16 +105,19 @@ fn escaped(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Slide `index` of `deck` drawn as the page that stands in for it: the slide's size, white,
-/// without its master's shapes, `notices`' sentence centred in 28 points. `waiting` is why the
-/// slide itself was not drawn, which the export reports if the page cannot be made.
-fn notice_page(
-    deck: &Deck,
-    index: usize,
-    notices: &Notices,
-    options: &RenderOptions<'_>,
-    waiting: RenderError,
-) -> Result<Rendered, RenderError> {
+/// Puts the page that stands in for the slides of `deck` at `indexes` in their places: the
+/// slide's size, white, without its master's shapes, `notices`' sentence centred in 28 points;
+/// `None` when such a page cannot be made.
+pub(crate) fn noticed(deck: &Deck, indexes: &[usize], notices: &Notices) -> Option<Deck> {
+    let mut copy = deck.clone();
+    for &index in indexes {
+        copy.slides[index] = Arc::new(notice(deck, index, notices)?);
+    }
+    Some(copy)
+}
+
+/// The page that stands in for slide `index` of `deck`.
+fn notice(deck: &Deck, index: usize, notices: &Notices) -> Option<Slide> {
     let size = deck.presentation.sld_sz.as_deref();
     let cx = size.and_then(|s| s.cx).map_or(12_192_000, |e| e.0);
     let cy = size.and_then(|s| s.cy).map_or(6_858_000, |e| e.0);
@@ -140,12 +143,9 @@ fn notice_page(
         face = face,
         title = escaped(title),
     );
-    let Ok(slide) = read_part::<p::Slide>(xml.as_bytes()) else {
-        return Err(waiting);
-    };
-    let mut copy = deck.clone();
-    let stood = deck.slides[index].as_ref();
-    copy.slides[index] = Arc::new(Slide {
+    let slide = read_part::<p::Slide>(xml.as_bytes()).ok()?;
+    let stood = deck.slides.get(index)?;
+    Some(Slide {
         slide,
         rels: Vec::new(),
         notes: None,
@@ -154,8 +154,7 @@ fn notice_page(
         theme_override: None,
         key: stood.key.clone(),
         layout: stood.layout.clone(),
-    });
-    render_slide(&copy, index, options)
+    })
 }
 
 /// How the PDF marks a picture that cannot be shown inside its box: the shared words in the UI
@@ -181,8 +180,31 @@ pub(crate) fn unshown_mark(
     })
 }
 
+/// What draws the pages of a document from the presentation as it stands, on any thread: the
+/// build's deck and the faces its words are drawn in, both shared with the window, so taking it
+/// copies nothing and an edit made meanwhile leaves it as it was.
+pub(crate) struct PageSource {
+    pub(crate) deck: Arc<Deck>,
+    pub(crate) fonts: DeckFonts,
+    /// What a page says in place of a slide waiting for a font group not fetched.
+    pub(crate) notices: Notices,
+    /// How a picture that cannot be shown is marked in its box.
+    unshown: Option<UnshownMark>,
+}
+
+impl PageSource {
+    /// `pages` written as one PDF document.
+    pub(crate) fn written(&self, pages: &[PdfPage<'_>]) -> Result<PdfOutput, PdfExportError> {
+        let options = PdfOptions {
+            unshown: self.unshown.clone(),
+            ..PdfOptions::default()
+        };
+        export(pages, &options).map_err(PdfExportError::Pdf)
+    }
+}
+
 /// The deck's `slides` drawn, one page each, and written as one PDF document. A slide whose
-/// text waits for a font group not fetched is drawn as the page `notices` says in its place.
+/// text waits for a font group not fetched is drawn as the page the notices say in its place.
 /// `step` is told how many slides are drawn after each one and answers whether to go on.
 ///
 /// # Errors
@@ -190,19 +212,19 @@ pub(crate) fn unshown_mark(
 /// [`PdfExportError::Render`] for a slide the renderer refuses, [`PdfExportError::Pdf`] when
 /// the pages cannot be written, [`PdfExportError::Cancelled`] when `step` stops the export.
 pub(crate) fn build_pdf(
-    deck: &Deck,
-    options: &RenderOptions<'_>,
+    source: &PageSource,
     slides: &[usize],
-    notices: &Notices,
-    unshown: Option<&UnshownMark>,
     step: &mut dyn FnMut(usize) -> bool,
 ) -> Result<PdfOutput, PdfExportError> {
+    let deck = source.deck.as_ref();
+    let options = source.fonts.options();
     let mut drawn: Vec<(usize, Rendered)> = Vec::with_capacity(slides.len());
     for &i in slides {
-        let rendered = match render_slide(deck, i, options) {
-            Err(waiting @ RenderError::Waiting(_)) => {
-                notice_page(deck, i, notices, options, waiting)
-            }
+        let rendered = match render_slide(deck, i, &options) {
+            Err(waiting @ RenderError::Waiting(_)) => match noticed(deck, &[i], &source.notices) {
+                Some(copy) => render_slide(&copy, i, &options),
+                None => Err(waiting),
+            },
             other => other,
         }
         .map_err(|error| PdfExportError::Render { slide: i, error })?;
@@ -225,11 +247,7 @@ pub(crate) fn build_pdf(
             ..PdfPage::new(&r.list, r.faces.as_slice())
         })
         .collect();
-    let options = PdfOptions {
-        unshown: unshown.cloned(),
-        ..PdfOptions::default()
-    };
-    export(&pages, &options).map_err(PdfExportError::Pdf)
+    source.written(&pages)
 }
 
 impl PdfExportError {
@@ -280,24 +298,31 @@ impl Viewer {
     /// [`PdfExportError`] when no deck has built, its faces cannot be read, a slide cannot be
     /// drawn, or the pages cannot be written.
     pub fn export_pdf(&self, hidden: bool) -> Result<PdfOutput, PdfExportError> {
+        let source = self.page_source()?;
+        let slides = exported_slides(&source.deck, hidden);
+        build_pdf(&source, &slides, &mut |_| true)
+    }
+
+    /// What draws the pages of a document from the presentation shown.
+    ///
+    /// # Errors
+    ///
+    /// [`PdfExportError::NotBuilt`] when no presentation has built, and
+    /// [`PdfExportError::Fonts`] when its faces could not be read.
+    pub(crate) fn page_source(&self) -> Result<PageSource, PdfExportError> {
         let session = self.app.shown().ok_or(PdfExportError::NotBuilt)?;
         let deck = &session.built().ok_or(PdfExportError::NotBuilt)?.deck;
-        let fonts = match self.app.shown().and_then(Shown::deck_fonts) {
-            Some(Ok(fonts)) => fonts,
+        let fonts = match session.deck_fonts() {
+            Some(Ok(fonts)) => fonts.clone(),
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
-        let slides = exported_slides(deck, hidden);
-        let notices = Notices::of(self.app.l10n(), deck.slides.len());
-        let mark = unshown_mark(session.fonts(), self.app.language(), self.app.l10n());
-        build_pdf(
-            deck,
-            &fonts.options(),
-            &slides,
-            &notices,
-            mark.as_ref(),
-            &mut |_| true,
-        )
+        Ok(PageSource {
+            deck: Arc::clone(deck),
+            fonts,
+            notices: Notices::of(self.app.l10n(), deck.slides.len()),
+            unshown: unshown_mark(session.fonts(), self.app.language(), self.app.l10n()),
+        })
     }
 
     /// The export the viewer's 「Export PDF」 made, once; the app saves it where it saves

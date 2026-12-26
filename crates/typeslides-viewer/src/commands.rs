@@ -44,24 +44,24 @@ use crate::keys::{
     VIEWER_COMMAND_PASTE_INK, VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER,
     VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PENCIL, VIEWER_COMMAND_PLAY_TRIGGER,
     VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
-    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_REDO_INK,
-    VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_RULER,
-    VIEWER_COMMAND_RULER_TURN_LEFT, VIEWER_COMMAND_RULER_TURN_RIGHT, VIEWER_COMMAND_SEGMENT_ERASER,
-    VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHAPE_RECOGNITION,
-    VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_HIDDEN,
-    VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_LIST, VIEWER_COMMAND_SLIDE_ZOOM,
-    VIEWER_COMMAND_SORTER, VIEWER_COMMAND_STRAIGHT_LINE, VIEWER_COMMAND_SWAP_DISPLAYS,
-    VIEWER_COMMAND_TOOLS_BAR, VIEWER_COMMAND_UNDO_INK, VIEWER_COMMAND_UNHIDE_SLIDE,
-    VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_VIEW_BAR, VIEWER_COMMAND_WHITE_SCREEN,
-    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
-    VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW, VIEWER_GROUP_VIEW, VIEWER_KEY_ALT,
-    VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL, VIEWER_KEY_END, VIEWER_KEY_ENTER,
-    VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
-    VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
-    VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
-    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
-    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
-    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
+    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_PRINT, VIEWER_COMMAND_PRINT__MENU,
+    VIEWER_COMMAND_READING, VIEWER_COMMAND_REDO_INK, VIEWER_COMMAND_RESTART_TIMER,
+    VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_RULER, VIEWER_COMMAND_RULER_TURN_LEFT,
+    VIEWER_COMMAND_RULER_TURN_RIGHT, VIEWER_COMMAND_SEGMENT_ERASER, VIEWER_COMMAND_SETTINGS,
+    VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHAPE_RECOGNITION, VIEWER_COMMAND_SHORTCUTS,
+    VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_HIDDEN, VIEWER_COMMAND_SHOW_PRESENTER,
+    VIEWER_COMMAND_SLIDE_LIST, VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER,
+    VIEWER_COMMAND_STRAIGHT_LINE, VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_TOOLS_BAR,
+    VIEWER_COMMAND_UNDO_INK, VIEWER_COMMAND_UNHIDE_SLIDE, VIEWER_COMMAND_USE_SLIDE_SHOW,
+    VIEWER_COMMAND_VIEW_BAR, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
+    VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
+    VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
+    VIEWER_KEY_END, VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER,
+    VIEWER_KEY_PAGE_DOWN, VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK,
+    VIEWER_KEY_SHIFT, VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE,
+    VIEWER_MENU_HELP, VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE,
+    VIEWER_MENU_QUIT, VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL,
+    VIEWER_MENU_VIEW, VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
@@ -513,6 +513,7 @@ pub const COMMANDS: &[ViewerCommandSpec] = &[
     row(C::Product(ViewerCommand::OpenInNewWindow), "open-in-new-window", P, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::RecentWindow }, true),
     row(C::Core(CoreCommand::ExportPdf), "export-pdf", P, VIEWER_COMMAND_EXPORT_PDF, Some(Icon::ArrowExport), &[cmd_shift(Key::E)], with_slides(WINDOWED), false),
     row(C::Product(ViewerCommand::ExportPptx), "export-pptx", P, VIEWER_COMMAND_EXPORT_PPTX, Some(Icon::ArrowExport), &[cmd_shift(Key::S)], When { views: WINDOWED, over_pages: false, needs: Need::Package }, false),
+    row(C::Core(CoreCommand::Print), "print", P, VIEWER_COMMAND_PRINT, Some(Icon::Print), &[cmd(Key::P)], with_slides(WINDOWED), false),
     row(C::Core(CoreCommand::Find), "find", P, VIEWER_COMMAND_FIND, Some(Icon::Search), &[cmd(Key::F)], with_slides(BARRED), false),
     row(C::Core(CoreCommand::NextResult), "next-result", P, VIEWER_COMMAND_NEXT_RESULT, Some(Icon::ChevronDown), &[cmd(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
     row(C::Core(CoreCommand::PreviousResult), "previous-result", P, VIEWER_COMMAND_PREVIOUS_RESULT, Some(Icon::ChevronUp), &[cmd_shift(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
@@ -720,6 +721,7 @@ pub const TOOLBAR: &[Slot] = &[
     Slot::Command(C::Product(ViewerCommand::Draw), None),
     Slot::Separator,
     Slot::Command(C::Core(CoreCommand::ExportPdf), None),
+    Slot::IconOnly(C::Core(CoreCommand::Print), None),
     Slot::Find,
     Slot::IconOnly(C::Core(CoreCommand::Options), None),
 ];
@@ -794,7 +796,7 @@ pub fn gesture_command(view: View, gesture: Gesture) -> Option<Command> {
 
 /// The phone's toolbar held upright (viewer.md 「휴대폰 등급」 도구 막대): 「열기」, the show
 /// buttons, then 「슬라이드에서 찾기」, 「더 보기」 and 「설정」 at the right end; 「더 보기」 holds
-/// the view buttons │ 「메모」 │ 「PDF로 내보내기」.
+/// the view buttons │ 「메모」 │ 「PDF로 내보내기」, 「PPTX로 내보내기」 and 「인쇄」.
 pub const TOOLBAR_PHONE: &[Slot] = &[
     Slot::Command(C::Core(CoreCommand::Open), None),
     Slot::Command(C::Product(ViewerCommand::FromStart), None),
@@ -808,6 +810,7 @@ pub const TOOLBAR_PHONE: &[Slot] = &[
     Slot::Separator,
     Slot::Menu(C::Core(CoreCommand::ExportPdf)),
     Slot::Menu(C::Product(ViewerCommand::ExportPptx)),
+    Slot::Menu(C::Core(CoreCommand::Print)),
     Slot::FindButton,
     Slot::IconOnly(C::Core(CoreCommand::Options), None),
 ];
@@ -822,6 +825,7 @@ pub const TOOLBAR_PHONE_WIDE: &[Slot] = &[
     Slot::IconOnly(C::Product(ViewerCommand::Sorter), None),
     Slot::IconOnly(C::Product(ViewerCommand::Reading), None),
     Slot::IconOnly(C::Core(CoreCommand::ExportPdf), None),
+    Slot::IconOnly(C::Core(CoreCommand::Print), None),
     Slot::Position,
     Slot::IconOnly(C::Product(ViewerCommand::Notes), None),
     Slot::FindButton,
@@ -922,6 +926,11 @@ pub const MENU_BAR: &[MenuSpec<Command>] = &[
             item(
                 C::Core(CoreCommand::ExportPdf),
                 Some(VIEWER_COMMAND_EXPORT_PDF__MENU),
+            ),
+            MenuRow::Separator,
+            item(
+                C::Core(CoreCommand::Print),
+                Some(VIEWER_COMMAND_PRINT__MENU),
             ),
         ],
     },
