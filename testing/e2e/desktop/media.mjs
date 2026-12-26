@@ -455,6 +455,10 @@ export const mediaScenarios = [
           await pressOn(app, clip, "a press on the video");
           await waitPlayer(ctx, app, "the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
           const video = () => players().find((p) => p.file.endsWith(".mp4"));
+          // The player comes to the front for its full screen, and the presenter view takes the
+          // keyboard back: a person's keys go on being the show's.
+          await app.until("the keyboard with the show beside the video", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
+          check(video()?.presenting, "the video left the whole screen when the show took the keyboard");
 
           // The commands: mute, volume, seeking, bookmarks, play and pause, stop.
           await chord(ctx, app, "media-mute");
