@@ -24,9 +24,13 @@ export async function openSettings(ctx, app, section) {
   if (section) await app.press({ role: "AXRadioButton", name: ctx.t(section) });
 }
 
-/// Picks `item` in the dropdown whose name starts with `name`.
+/// Picks `item` in the dropdown named `name`, which the window names with the value it shows:
+/// 「슬라이드: 모든 슬라이드」 is not 「인쇄 모양: 슬라이드」.
 export async function pick(app, name, item) {
-  const button = await app.waitFor({ role: "AXPopUpButton", contains: name }, `the dropdown 「${name}」`);
+  const button = await app.until(`the dropdown 「${name}」`, async () => {
+    const lists = await app.all({ role: "AXPopUpButton", contains: `${name}: ` });
+    return lists.find((b) => b.title.startsWith(`${name}: `)) ?? null;
+  });
   await app.press({ role: "AXPopUpButton", name: button.title });
   await app.waitFor({ role: "AXMenuItem", name: item }, `the item 「${item}」`);
   await app.press({ role: "AXMenuItem", name: item });
