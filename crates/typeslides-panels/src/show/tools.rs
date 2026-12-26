@@ -13,6 +13,8 @@
 //! A touch press shows the bar as a pointer move does (viewer.md 「터치」 쇼 도구). The state
 //! reads egui's input time only, so a show standing still asks for one frame, when the bar hides.
 
+use std::mem;
+
 use crate::tokens::show::TOOLS_SHOWN;
 use egui::{Event, Pos2, Rect};
 
@@ -24,16 +26,19 @@ pub struct ToolsShown {
     /// Where the pointer was last seen, on the screen it was seen over: a pointer position on
     /// another screen (the window going to the whole screen) is no move.
     pointer: Option<(Pos2, Rect)>,
+    /// Whether the last frame kept the bar ([`ToolsShown::hovered`]).
+    kept: bool,
 }
 
 impl ToolsShown {
     /// Reads a frame's input at `now` over `screen`: the show's first frame, a pointer that
-    /// moved and a touch show the bar; a press, a key and the wheel do not.
+    /// moved and a touch show the bar; a press, a key and the wheel do not. A bar the last frame
+    /// kept is there still, however long after it this one comes.
     pub fn read(&mut self, events: &[Event], screen: Rect, now: f64) {
         if self.until.is_none() {
             self.until = Some(now + TOOLS_SHOWN);
         }
-        let mut stirred = false;
+        let mut stirred = mem::take(&mut self.kept);
         for event in events {
             match event {
                 Event::PointerMoved(pos) => {
@@ -54,9 +59,10 @@ impl ToolsShown {
         }
     }
 
-    /// The pointer stands over the bar at `now`: it keeps showing until the pointer has left it
-    /// [`TOOLS_SHOWN`].
+    /// The pointer stands over the bar at `now`, or a menu of it is open: it keeps showing until
+    /// the pointer has left it, or the menu closed, [`TOOLS_SHOWN`].
     pub fn hovered(&mut self, now: f64) {
+        self.kept = true;
         self.stir(now);
     }
 
@@ -162,6 +168,17 @@ mod tests {
         }
         let left_at = now + 19.0;
         assert_eq!(tools.left(left_at + TOOLS_SHOWN), None);
+    }
+
+    #[test]
+    fn a_late_frame_does_not_hide_the_bar_under_the_pointer() {
+        let (mut tools, now) = rested();
+        tools.read(&[moved(40.0)], screen(), now);
+        tools.hovered(now);
+        let late = now + TOOLS_SHOWN + 0.2;
+        tools.read(&[], screen(), late);
+        assert!(tools.left(late + TOOLS_SHOWN - 0.01).is_some());
+        assert_eq!(tools.left(late + TOOLS_SHOWN), None);
     }
 
     #[test]
