@@ -14,7 +14,9 @@
 //! display the window takes the keyboard back as soon as the player has come to the front for its
 //! full screen ([`Keyboard`]): the player in front would lay its menu bar over the view's controls.
 //! A sound's window is folded away. The keyboard is taken back from the player alone: an app the
-//! person went to while a video plays stays in front when the video is over.
+//! person went to while a video plays stays in front when the video is over. When the person quits the
+//! player, the system may put this app in front with the show's full-screen space out of sight; the
+//! window then asks for the keyboard as well, which brings its space there.
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
@@ -44,6 +46,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{Pos2, Rect};
+#[cfg(target_os = "macos")]
+use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::NSApplication;
 use tempfile::TempDir;
 use typeslides_viewer::media::{HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
 use typeslides_viewer::presenter::SystemDisplays;
@@ -95,6 +101,7 @@ pub struct Media {
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
     began: Arc<Mutex<Vec<PlayerId>>>,
     focus: Arc<AtomicBool>,
+    closed_behind: Arc<AtomicBool>,
     /// How many players the thread is yet to close.
     closing: Arc<AtomicUsize>,
 }
@@ -109,6 +116,7 @@ impl Media {
         let lengths = Arc::new(Mutex::new(Vec::new()));
         let began = Arc::new(Mutex::new(Vec::new()));
         let focus = Arc::new(AtomicBool::new(false));
+        let closed_behind = Arc::new(AtomicBool::new(false));
         let closing = Arc::new(AtomicUsize::new(0));
         let worker = Worker {
             folder: None,
@@ -120,6 +128,7 @@ impl Media {
             lengths: Arc::clone(&lengths),
             began: Arc::clone(&began),
             focus: Arc::clone(&focus),
+            closed_behind: Arc::clone(&closed_behind),
             closing: Arc::clone(&closing),
             files: 0,
         };
@@ -149,6 +158,7 @@ impl Media {
             lengths,
             began,
             focus,
+            closed_behind,
             closing,
         }
     }
@@ -209,13 +219,29 @@ impl MediaHost for Media {
     }
 
     fn wants_focus(&self) -> bool {
-        self.focus.swap(false, Ordering::Relaxed)
+        let closed_behind = self.closed_behind.swap(false, Ordering::Relaxed);
+        self.focus.swap(false, Ordering::Relaxed) || (closed_behind && app_in_front())
     }
 
     fn closing(&self) -> bool {
-        // The thread asks for the keyboard before it counts the player as closed.
-        self.closing.load(Ordering::Acquire) > 0 || self.focus.load(Ordering::Relaxed)
+        // The thread says what the window does about the keyboard before it counts the player as closed.
+        self.closing.load(Ordering::Acquire) > 0
+            || self.focus.load(Ordering::Relaxed)
+            || self.closed_behind.load(Ordering::Relaxed)
     }
+}
+
+/// Whether this app is the one in front, whatever window of it is in sight. Asked on the main thread,
+/// where the shows run.
+#[cfg(target_os = "macos")]
+fn app_in_front() -> bool {
+    MainThreadMarker::new().is_some_and(|main| NSApplication::sharedApplication(main).isActive())
+}
+
+/// The player is another app only on macOS: the window has nothing to take back elsewhere.
+#[cfg(not(target_os = "macos"))]
+fn app_in_front() -> bool {
+    false
 }
 
 /// A player the thread started: the file it plays, whether it was asked to repeat and whether
@@ -287,6 +313,9 @@ struct Worker {
     began: Arc<Mutex<Vec<PlayerId>>>,
     /// Set when the window should take the keyboard back from the player.
     focus: Arc<AtomicBool>,
+    /// Set when a video was closed with the player not in front: the window takes the keyboard only if
+    /// this app is in front by then.
+    closed_behind: Arc<AtomicBool>,
     /// How many players it is yet to close, which [`Media::command`] counts up.
     closing: Arc<AtomicUsize>,
     /// The files written so far, which numbers the next.
@@ -555,17 +584,27 @@ impl Worker {
         let Some(player) = self.players.get(id) else {
             return;
         };
-        let video = player.video;
         if cfg!(target_os = "macos") {
-            match quicktime(&stop_script(&player.file)).map(|a| Answer::of(&a)) {
-                Ok(Answer::Closed { front }) if video && front => {
-                    self.focus.store(true, Ordering::Relaxed);
-                }
-                Ok(_) => {}
-                Err(e) => log::warn!("media: {e}"),
+            let answer = quicktime(&stop_script(&player.file)).map(|a| Answer::of(&a));
+            if let Err(e) = &answer {
+                log::warn!("media: {e}");
+            }
+            if player.video {
+                self.video_closed(matches!(answer, Ok(Answer::Closed { front: true })));
             }
         }
         self.let_go(id);
+    }
+
+    /// What the window does about the keyboard once a video is closed: it takes it from the player that
+    /// was in front, and otherwise only when the system has put this app there.
+    fn video_closed(&self, front: bool) {
+        let flag = if front {
+            &self.focus
+        } else {
+            &self.closed_behind
+        };
+        flag.store(true, Ordering::Relaxed);
     }
 
     /// Lets go of the player of `id`, whose document is closed, and of its file.
@@ -645,9 +684,7 @@ impl Worker {
                 Answer::Ended => &self.ended,
                 Answer::Gone => &self.closed,
                 Answer::Closed { front } => {
-                    if front {
-                        self.focus.store(true, Ordering::Relaxed);
-                    }
+                    self.video_closed(front);
                     self.let_go(&id);
                     &self.closed
                 }
@@ -1084,6 +1121,7 @@ mod tests {
                 lengths: Arc::default(),
                 began: Arc::default(),
                 focus: Arc::default(),
+                closed_behind: Arc::default(),
                 closing: Arc::default(),
                 files: 0,
             }
@@ -1432,6 +1470,28 @@ mod tests {
         assert_eq!(started("1,044, true\n"), (Some(1.044), true));
         assert_eq!(started("missing value, true"), (None, true));
         assert_eq!(started(""), (None, false));
+    }
+
+    /// A video closed behind another app leaves that app in front: the window is asked once whether its
+    /// own app is there, and the show runs no more frames for it. One closed with the player in front
+    /// gives the window the keyboard.
+    #[test]
+    fn a_video_closed_behind_another_app_leaves_it_in_front() {
+        let media = Media::new();
+        let worker = Worker {
+            focus: Arc::clone(&media.focus),
+            closed_behind: Arc::clone(&media.closed_behind),
+            ..Worker::detached()
+        };
+        worker.video_closed(false);
+        assert!(media.closing(), "the show is yet to ask");
+        assert!(!media.wants_focus(), "the test's process is not in front");
+        assert!(!media.closing());
+
+        worker.video_closed(true);
+        assert!(media.closing());
+        assert!(media.wants_focus());
+        assert!(!media.closing() && !media.wants_focus(), "asked for once");
     }
 
     #[test]
