@@ -552,19 +552,27 @@ impl Worker {
     }
 
     fn stop(&mut self, id: &PlayerId) {
-        let Some(player) = self.players.remove(id) else {
+        let Some(player) = self.players.get(id) else {
             return;
         };
+        let video = player.video;
         if cfg!(target_os = "macos") {
-            match quicktime(&stop_script(&player.file)) {
-                Ok(front) if player.video && front.trim() == "true" => {
+            match quicktime(&stop_script(&player.file)).map(|a| Answer::of(&a)) {
+                Ok(Answer::Closed { front }) if video && front => {
                     self.focus.store(true, Ordering::Relaxed);
                 }
                 Ok(_) => {}
                 Err(e) => log::warn!("media: {e}"),
             }
         }
-        if player.copy {
+        self.let_go(id);
+    }
+
+    /// Lets go of the player of `id`, whose document is closed, and of its file.
+    fn let_go(&mut self, id: &PlayerId) {
+        if let Some(player) = self.players.remove(id)
+            && player.copy
+        {
             let _ = fs::remove_file(&player.file);
         }
     }
@@ -604,7 +612,8 @@ impl Worker {
 
     /// Asks the player about each media: whether it ended (it is not playing at the end of its file
     /// and does not repeat) and whether the person closed its document or took its video out of the
-    /// full screen, which the viewer takes as the media stopped.
+    /// full screen, which the viewer takes as the media stopped. A video out of the full screen is
+    /// closed with the question, so that the audience sees the slide again soon.
     fn poll(&mut self) {
         if !cfg!(target_os = "macos") || self.players.is_empty() {
             return;
@@ -614,9 +623,13 @@ impl Worker {
             .iter()
             .filter(|(_, p)| !p.ended)
             .map(|(id, p)| {
-                let at_end = !p.looped && !p.paused;
-                let front = p.keyboard != Keyboard::Player;
-                (id.clone(), ended_script(&p.file, at_end, p.video, front))
+                let asks = Asks {
+                    at_end: !p.looped && !p.paused,
+                    video: p.video,
+                    presented: p.presented,
+                    front: p.keyboard != Keyboard::Player,
+                };
+                (id.clone(), ended_script(&p.file, asks))
             })
             .collect();
         for (id, script) in watched {
@@ -628,11 +641,16 @@ impl Worker {
                 }
             };
             // The show decides what the end means: a stop, or a repeat it seeks back for.
-            let presented = self.players.get(&id).is_some_and(|p| p.presented);
             let tell = match answer {
                 Answer::Ended => &self.ended,
                 Answer::Gone => &self.closed,
-                Answer::Window if presented => &self.closed,
+                Answer::Closed { front } => {
+                    if front {
+                        self.focus.store(true, Ordering::Relaxed);
+                    }
+                    self.let_go(&id);
+                    &self.closed
+                }
                 Answer::Playing | Answer::Front | Answer::Window => {
                     if let Some(p) = self.players.get_mut(&id) {
                         p.presented = answer != Answer::Window;
@@ -903,51 +921,79 @@ fn gain_script(file: &Path, gain: f64) -> String {
     )
 }
 
-/// Closes the document of `file`; its answer is whether the player was the app in front then. A player
-/// the person quit is not opened again for it.
-fn stop_script(file: &Path) -> String {
-    let d = document(file);
+/// Closes the document `d`, and answers whether the player was the app in front before: closing it may
+/// bring another app there ([`Answer::Closed`]).
+fn close_lines(d: &str) -> String {
     format!(
-        "if it is not running then return false\nset inFront to frontmost\n\
-         if exists {d} then close {d} saving no\nreturn inFront"
+        "set inFront to frontmost\nif exists {d} then close {d} saving no\n\
+         return \"closed \" & inFront"
     )
 }
 
+/// Closes the document of `file`. A player the person quit is not opened again for it.
+fn stop_script(file: &Path) -> String {
+    format!(
+        "if it is not running then return \"closed false\"\n{}",
+        close_lines(&document(file))
+    )
+}
+
+/// What the player is asked about a document it has open ([`ended_script`]).
+#[derive(Clone, Copy, Debug, Default)]
+struct Asks {
+    /// Whether it stopped at the end of its file: the media neither repeats nor is paused.
+    at_end: bool,
+    /// Whether it fills the display: the media is a video.
+    video: bool,
+    /// Whether it was seen to fill the display, so that one that does not any more is closed.
+    presented: bool,
+    /// Whether the player is the app in front.
+    front: bool,
+}
+
 /// What QuickTime Player answers for `file`'s document: `gone` when the document is not there (the
-/// person closed it, or quit the player, which is not opened again for the question), else, when `at_end` asks (the media neither repeats nor is paused), `true` when
-/// it stopped at the end of its file, `window` for a `video` that does not fill the display, `front`
-/// when `front` asks and the player is the app in front, and `false` otherwise.
-fn ended_script(file: &Path, at_end: bool, video: bool, front: bool) -> String {
+/// person closed it, or quit the player, which is not opened again for the question), else, as `asks`
+/// says, `true` when it stopped at the end of its file, `window` for a video that does not fill the
+/// display yet, `closed` for one that filled it and does no more, which this closes, `front` when the
+/// player is the app in front, and `false` otherwise.
+fn ended_script(file: &Path, asks: Asks) -> String {
     let d = document(file);
     let mut lines = vec![
         "if it is not running then return \"gone\"".into(),
         format!("if not (exists {d}) then return \"gone\""),
     ];
-    if at_end {
+    if asks.at_end {
         lines.push(format!(
             "if (not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05 then \
              return true"
         ));
     }
-    if video {
+    if asks.video && asks.presented {
+        lines.push(format!(
+            "if not (presenting of {d}) then\n{}\nend if",
+            close_lines(&d)
+        ));
+    } else if asks.video {
         lines.push(format!("if not (presenting of {d}) then return \"window\""));
     }
-    if front {
+    if asks.front {
         lines.push("if frontmost then return \"front\"".into());
     }
     lines.push("return false".into());
     lines.join("\n")
 }
 
-/// What [`ended_script`] answered.
+/// What [`ended_script`] or [`stop_script`] answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Answer {
     /// The document stopped at the end of its file.
     Ended,
     /// The document is not there: the person closed it.
     Gone,
-    /// The video plays in the player's window and does not fill the display.
+    /// The video plays in the player's window and does not fill the display yet.
     Window,
+    /// The document was closed, with the player the app in front before or not.
+    Closed { front: bool },
     /// The document is there and plays on.
     Playing,
     /// It plays on, and the player is the app in front.
@@ -960,6 +1006,8 @@ impl Answer {
             "true" => Answer::Ended,
             "gone" => Answer::Gone,
             "window" => Answer::Window,
+            "closed true" => Answer::Closed { front: true },
+            "closed false" => Answer::Closed { front: false },
             "front" => Answer::Front,
             _ => Answer::Playing,
         }
@@ -1271,8 +1319,13 @@ mod tests {
     #[test]
     fn a_player_the_person_closed_is_told_apart_from_one_that_ended() {
         let file = Path::new("/tmp/1.mp4");
+        let video = Asks {
+            video: true,
+            ..Asks::default()
+        };
+        let sound = Asks::default();
         for at_end in [true, false] {
-            let s = ended_script(file, at_end, true, false);
+            let s = ended_script(file, Asks { at_end, ..video });
             assert!(
                 s.lines()
                     .next()
@@ -1280,15 +1333,31 @@ mod tests {
                 "{s}"
             );
         }
-        assert!(ended_script(file, true, false, false).contains("duration of"));
-        assert!(!ended_script(file, false, false, false).contains("duration of"));
-        // A video out of the player's full screen; at its end it is told as ended.
-        let video = ended_script(file, true, true, false);
-        assert!(
-            video.find("return true") < video.find("return \"window\""),
-            "{video}"
+        let at_end = Asks {
+            at_end: true,
+            ..sound
+        };
+        assert!(ended_script(file, at_end).contains("duration of"));
+        assert!(!ended_script(file, sound).contains("duration of"));
+        // A video that fills the display no more is closed; at its end it is told as ended.
+        let shown = ended_script(
+            file,
+            Asks {
+                at_end: true,
+                presented: true,
+                ..video
+            },
         );
-        assert!(!ended_script(file, true, false, false).contains("presenting"));
+        assert!(
+            shown.find("return true") < shown.find("saving no"),
+            "{shown}"
+        );
+        assert!(!shown.contains("window"), "{shown}");
+        // One that has not filled it yet plays on.
+        let comes = ended_script(file, video);
+        assert!(comes.contains("return \"window\""), "{comes}");
+        assert!(!comes.contains("close"), "{comes}");
+        assert!(!ended_script(file, at_end).contains("presenting"));
         assert_eq!(Answer::of("window\n"), Answer::Window);
         assert_eq!(Answer::of("gone\n"), Answer::Gone);
         assert_eq!(Answer::of("true\n"), Answer::Ended);
@@ -1316,12 +1385,22 @@ mod tests {
         // The player is asked whether it is in front once its video fills the display, and only
         // while the window waits for the keyboard.
         let file = Path::new("/tmp/1.mp4");
-        let asks = ended_script(file, true, true, true);
+        let video = Asks {
+            video: true,
+            ..Asks::default()
+        };
+        let asks = ended_script(
+            file,
+            Asks {
+                front: true,
+                ..video
+            },
+        );
         assert!(
             asks.find("return \"window\"") < asks.find("if frontmost then return \"front\""),
             "{asks}"
         );
-        assert!(!ended_script(file, true, true, false).contains("frontmost"));
+        assert!(!ended_script(file, video).contains("frontmost"));
         assert_eq!(Answer::of("front\n"), Answer::Front);
     }
 
@@ -1333,12 +1412,18 @@ mod tests {
         let file = Path::new("/tmp/1.mp4");
         let stop = stop_script(file);
         let lines: Vec<&str> = stop.lines().collect();
-        assert_eq!(lines[0], "if it is not running then return false");
+        assert_eq!(
+            lines[0],
+            "if it is not running then return \"closed false\""
+        );
         assert_eq!(lines[1], "set inFront to frontmost");
-        assert!(lines[2].contains("then close"), "{stop}");
-        assert_eq!(lines[3], "return inFront");
+        assert!(lines[2].ends_with("saving no"), "{stop}");
+        assert_eq!(lines[3], "return \"closed \" & inFront");
+        for (answer, front) in [("closed true\n", true), ("closed false\n", false)] {
+            assert_eq!(Answer::of(answer), Answer::Closed { front });
+        }
         assert!(
-            ended_script(file, true, true, true)
+            ended_script(file, Asks::default())
                 .starts_with("if it is not running then return \"gone\"\n")
         );
 
