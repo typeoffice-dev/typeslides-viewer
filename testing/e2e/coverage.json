@@ -451,6 +451,9 @@
     "web/show-line-wipe": {
       "covers": []
     },
+    "web/show-slow-fade": {
+      "covers": []
+    },
     "web/show-fonts-waiting": {
       "covers": []
     },

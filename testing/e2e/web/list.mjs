@@ -9,6 +9,7 @@ import { hidingScenarios } from "./hiding.mjs";
 import { imeHangulScenarios } from "./ime-hangul.mjs";
 import { inkWebScenarios } from "./ink.mjs";
 import { lineWipeScenarios } from "./line-wipe.mjs";
+import { slowFadeScenarios } from "./slow-fade.mjs";
 import { logConsoleScenarios } from "./log-console.mjs";
 import { normalViewScenarios } from "./normal-view.mjs";
 import { pptxExportScenarios } from "./pptx-export.mjs";
@@ -22,5 +23,5 @@ import { touchScenarios } from "./touch.mjs";
 import { waitingSlideScenarios } from "./waiting-slide.mjs";
 
 export function webList() {
-  return [...webScenarios(), ...normalViewScenarios(), ...selectScenarios, ...hidingScenarios, ...imeHangulScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...buildScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...printWebScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
+  return [...webScenarios(), ...normalViewScenarios(), ...selectScenarios, ...hidingScenarios, ...imeHangulScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...slowFadeScenarios, ...buildScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...printWebScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
 }
