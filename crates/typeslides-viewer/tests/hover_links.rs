@@ -447,6 +447,21 @@ fn a_shape_that_paints_nothing_has_its_link() {
     assert_eq!(show.viewer.showing(), Some(2), "a press");
 }
 
+/// Beside an outline the link answers 8 screen points from the line as it is drawn: from the middle of
+/// one of 12 pt, 16 screen points wide here, 16 and no more.
+#[test]
+fn a_link_reaches_a_little_beside_the_line_of_its_shape() {
+    let line =
+        r#"<a:ln w="152400"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></p:spPr>"#;
+    let bar = bar(900, &hover(LAST), "").replace("</p:spPr>", line);
+    // The box's left edge, the middle of its line, stands 96 screen points from the slide's.
+    for (x, lands) in [(79.5, 0), (80.5, 2)] {
+        let mut show = Show::of(package([&bar, "", ""], "", ""), View::Show);
+        show.point(OFF);
+        assert_eq!(show.point(pos2(x, 200.0)), Some(lands), "{x}");
+    }
+}
+
 /// A shape's links answer on the shape and not in the corners of its box, for the pointer and for
 /// a press.
 #[test]

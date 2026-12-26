@@ -14,7 +14,6 @@ use std::sync::{Arc, Weak};
 use egui::OpenUrl;
 use egui::{Context, Pos2};
 
-use typecore_canvas::hit_rule;
 use typecore_draw::{Jump, Link, NodeKey, Run};
 use typeslides_canvas::DrawnSlide;
 use typeslides_playback::{At, DrawnParts, Places, SlideTimeline};
@@ -53,6 +52,11 @@ struct Pointer {
     over: Option<usize>,
 }
 
+/// How far beside a line as it is drawn the line's link answers, in screen points whatever size the
+/// slide has on the screen (measured in PowerPoint 16.114 with lines of 1 and 12 pt on pages of two
+/// sizes).
+const LINK_REACH: f64 = 8.0;
+
 /// The slide a link is looked for on: where its shapes stand, and their outlines.
 pub struct Ground<'a> {
     pub places: Places,
@@ -80,10 +84,14 @@ impl<'a> Ground<'a> {
         Ground {
             places: timeline.places(parts, at),
             elements: &drawn.rendered.elements,
-            // The inside of an outline is the shape's, whether it paints there or not.
             rule: HitRule {
+                tolerance: match scale > 0.0 {
+                    true => LINK_REACH / f64::from(scale),
+                    false => 0.0,
+                },
+                // The inside of an outline is the shape's, whether it paints there or not.
                 unfilled_inside: true,
-                ..hit_rule(f64::from(scale))
+                templates: false,
             },
         }
     }
