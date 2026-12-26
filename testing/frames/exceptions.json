@@ -290,6 +290,11 @@
    "why": "The frame draws several windows or several settings side by side as an illustration; no single screen is it.",
    "scenario": "desktop/two-displays"
   },
+  "뷰어 · 두 디스플레이 · 슬라이드 쇼 사용": {
+   "kind": "design",
+   "why": "The frame draws several windows or several settings side by side as an illustration; no single screen is it.",
+   "scenario": "desktop/two-displays"
+  },
   "뷰어 · 발표자 보기 · 타이머 일시 중지": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",

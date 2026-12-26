@@ -961,16 +961,18 @@ impl Viewer {
     }
 
     /// The view of a show in progress: the frame's input moves it, the commands that gives run,
-    /// and it draws; in the presenter view with two displays, the slide show on the other.
+    /// and it draws, the slide show on another display first.
     pub(crate) fn show_view(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.with_show(Some(&ctx), |cx| cx.show_input(ui));
-        let audience = self.with_show(Some(&ctx), |cx| {
-            cx.show_view(ui);
-            cx.audience_screens(&ctx)
+        let (draws, audience) = self.with_show(Some(&ctx), |cx| {
+            (cx.show_frame(ui), cx.audience_screens(&ctx))
         });
         if let Some(screens) = audience {
             self.audience_viewport(&ctx, screens.audience);
+        }
+        if draws {
+            self.with_show(Some(&ctx), |cx| cx.show_view(ui));
         }
     }
 

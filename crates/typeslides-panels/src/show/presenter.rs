@@ -5,12 +5,11 @@
 //! this one is not, and the slide show fills the display 설정 › 슬라이드 쇼 「쇼를 띄울 디스플레이」
 //! names (by default one that is not the main display) in a viewport of its own
 //! ([`AUDIENCE`]), each borderless on the whole display. 「화면 전환」 swaps the two displays,
-//! 「슬라이드 쇼 사용」 leaves the slide show alone on its display: the app's window comes there
-//! ([`Handover`]), and the slide show's own stays under it until that one has its first picture
-//! there, so the display shows the slide throughout. 「발표자 보기 숨기기」 shows the
-//! slide show on this display too until 「발표자 보기 표시」. The displays are what the app tells
-//! ([`DisplayHost`]), read when a show starts, in the order the window system lists them, which
-//! is the index a viewport's monitor is chosen by.
+//! 「슬라이드 쇼 사용」 and 「발표자 보기 숨기기」 show the slide show on both, each window staying on
+//! its display, until 「발표자 보기 표시」 ([`Presenting::on_both`]); the show's state is one, so a
+//! press, a key, the ink and the laser pointer of either are the other's too. The displays are
+//! what the app tells ([`DisplayHost`]), read when a show starts, in the order the window system
+//! lists them, which is the index a viewport's monitor is chosen by.
 //!
 //! The parts stand where the measured layout puts them on the screen the view fills
 //! ([`PresenterLayout`]). The elapsed time is the presenter view's timer ([`Timer`]): it runs
@@ -76,24 +75,6 @@ const PRESENTER_BOTTOM: [ShowSlot; 5] = [
 
 /// The viewport the slide show stands in beside the presenter view.
 pub const AUDIENCE: &str = "typeslides-audience";
-
-/// How many frames of the slide show the app's window draws where the presenter view stood before
-/// it goes to the slide show's display: the window system shows a window with its last picture
-/// until it has one of its new size, and the audience does not see the presenter view.
-const FRAMES_BEFORE_MOVE: u8 = 2;
-
-/// How long the slide show's own window stays on its display once the app's is on its way there,
-/// in s: by then that one has drawn the slide there, in a few frames.
-const AUDIENCE_STAYS: f64 = 0.5;
-
-/// The app's window coming to the slide show's display after 「슬라이드 쇼 사용」.
-#[derive(Clone, Copy, Debug)]
-enum Handover {
-    /// It has drawn so many frames of the slide show where the presenter view stood.
-    Draws(u8),
-    /// It is on its way; the slide show's own window stays until this time of egui's input.
-    Goes { until: f64 },
-}
 
 /// How long the slide show window waits before it asks the presenter view for the keyboard again.
 const KEYBOARD_ASK: f64 = 0.25;
@@ -211,8 +192,9 @@ pub struct Presenting {
     pub screens: Option<Screens>,
     /// Whether the show is a rehearsal ([`ShowCx::start_rehearsal`]).
     pub rehearsal: bool,
-    /// The app's window on its way to the slide show's display, since 「슬라이드 쇼 사용」.
-    handover: Option<Handover>,
+    /// Whether the slide show stands on both displays, since 「슬라이드 쇼 사용」 in the presenter
+    /// view; a show that started without the presenter view stands on its own display alone.
+    pub slide_show_used: bool,
     /// The time of day at the show's start, in seconds since midnight, and egui's input time
     /// at its first frame.
     clock: Option<(u32, Option<f64>)>,
@@ -227,7 +209,7 @@ impl Presenting {
             hidden: false,
             screens,
             rehearsal: false,
-            handover: None,
+            slide_show_used: false,
             clock: now_of_day.map(|s| (s, None)),
         }
     }
@@ -244,22 +226,10 @@ impl Presenting {
         }
     }
 
-    /// Whether the app's window still stands on the presenter view's display, drawing the slide
-    /// show before it goes to that one's.
-    pub(super) fn before_move(&self) -> bool {
-        matches!(self.handover, Some(Handover::Draws(_)))
-    }
-
-    /// The app's window drew a frame of the slide show, at egui's input time `now`.
-    pub(super) fn drew_show(&mut self, now: f64) {
-        if let Some(Handover::Draws(frames)) = self.handover {
-            self.handover = Some(match frames + 1 {
-                drawn if drawn < FRAMES_BEFORE_MOVE => Handover::Draws(drawn),
-                _ => Handover::Goes {
-                    until: now + AUDIENCE_STAYS,
-                },
-            });
-        }
+    /// Whether the app's window shows the slide show beside the one on the audience's display.
+    #[must_use]
+    pub fn on_both(&self) -> bool {
+        self.screens.is_some() && (self.hidden || self.slide_show_used)
     }
 
     /// The show's frame at egui's input time `now`: the timer starts with the first one,
@@ -482,6 +452,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 let hide = command == ShowSlot::HidePresenter;
                 if let Some(show) = self.show.as_mut() {
                     show.presenting.hidden = hide;
+                    show.presenting.slide_show_used = false;
                 }
                 if !hide {
                     self.switch_show(View::Presenter);
@@ -499,7 +470,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             ShowSlot::UseSlideShow => {
                 if let Some(show) = self.show.as_mut() {
                     show.presenting.hidden = false;
-                    show.presenting.handover = Some(Handover::Draws(0));
+                    show.presenting.slide_show_used = true;
                 }
                 self.switch_show(View::Show);
             }
@@ -538,36 +509,26 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
 
     /// The display the slide show stands on beside the presenter view, when the app is to draw
     /// it in a viewport of its own ([`AUDIENCE`]) after [`ShowCx::show_view`]: in the presenter
-    /// view with two displays, and for a moment after 「슬라이드 쇼 사용」 ([`Handover`]), where
-    /// the integration opens windows of its own (the browser and a test harness would embed
-    /// the slide show in this one, with no other display to show it on). The app draws
+    /// view with two displays and after 「슬라이드 쇼 사용」 there, where the integration opens
+    /// windows of its own (the browser and a test harness would embed the slide show in this
+    /// one, with no other display to show it on). The app draws
     /// [`ShowCx::audience`] in it, ordered in front without taking the keyboard, after
     /// [`ShowCx::return_keyboard`].
     #[must_use]
     pub fn audience_screens(&self, ctx: &Context) -> Option<Screens> {
-        let stands = *self.view == View::Presenter || self.audience_stays(ctx);
+        let stands = match *self.view {
+            View::Presenter => true,
+            View::Show => self.on_both(),
+            _ => false,
+        };
         (stands && !ctx.embed_viewports())
             .then(|| self.show_screens())
             .flatten()
     }
 
-    /// Whether the slide show's own window stays while the app's comes to its display; the frame
-    /// it goes in is asked for.
-    fn audience_stays(&self, ctx: &Context) -> bool {
-        let handover = self.show.as_ref().and_then(|s| s.presenting.handover);
-        let now = ctx.input(|i| i.time);
-        match handover {
-            _ if *self.view != View::Show => false,
-            Some(Handover::Draws(_)) => {
-                ctx.request_repaint();
-                true
-            }
-            Some(Handover::Goes { until }) if until > now => {
-                ctx.request_repaint_after(Duration::from_secs_f64(until - now));
-                true
-            }
-            _ => false,
-        }
+    /// Whether the slide show stands on both displays ([`Presenting::on_both`]).
+    fn on_both(&self) -> bool {
+        self.show.as_ref().is_some_and(|s| s.presenting.on_both())
     }
 
     /// The presenter view holds the keyboard while the slide show stands beside it: PowerPoint's
@@ -577,7 +538,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// that holds it asks the presenter view for it back, at most once in [`KEYBOARD_ASK`]
     /// seconds.
     pub fn return_keyboard(&self, ui: &Ui, presenter: ViewportId) {
-        if self.presenter_hidden() || ui.input(|i| i.viewport().focused) != Some(true) {
+        if self.on_both() || ui.input(|i| i.viewport().focused) != Some(true) {
             return;
         }
         let ctx = ui.ctx();
@@ -594,12 +555,18 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// The slide show on the audience's display: its keys run as the presenter view's do. The
     /// all-slides grid is the presenter view's to show while that view stands on its own
     /// display: the audience keeps the slide, as in PowerPoint; the black and white screens
-    /// cover it.
+    /// cover it. With the slide show on both displays both show the same, and the pointer, the
+    /// wheel and a finger on this one work it as on the other.
     pub fn audience(&mut self, ui: &mut Ui) {
-        if self.show.is_some() {
-            let grid = self.presenter_hidden();
-            self.slide_show_with(ui, grid);
+        if self.show.is_none() {
+            return;
         }
+        let both = self.on_both();
+        if both {
+            self.window_turns(ui);
+            self.stir_tools(ui);
+        }
+        self.slide_show_with(ui, both);
     }
 
     /// The presenter view: in the window it has a title bar of its own clear of the window's

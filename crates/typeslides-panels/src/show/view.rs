@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use egui::{
     Context, CursorIcon, Event, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui,
-    UiBuilder, ViewportIdMap, WidgetInfo, vec2,
+    UiBuilder, ViewportId, ViewportIdMap, WidgetInfo, vec2,
 };
 use typecore_canvas::CanvasError;
 use typecore_canvas::PageTransform;
@@ -457,8 +457,28 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// What a frame's input does to a show before the show draws: a finger swiped, a wheel
     /// turned, the ruler turned by the wheel, the touch gestures; what the tools held for a slide
     /// ends when the show has left it. The steps the input gives are answered as the app's
-    /// commands ([`ShowAnswer::Run`]), which the app runs before it calls [`ShowCx::show_view`].
+    /// commands ([`ShowAnswer::Run`]), which the app runs before it calls [`ShowCx::show_frame`].
     pub fn show_input(&mut self, ui: &mut Ui) {
+        self.window_turns(ui);
+        // What the tools held for a slide ends when the show leaves it, by a step, a link, a
+        // timing or a jump.
+        let at = self.showing();
+        if let Some(show) = self.show.as_mut() {
+            show.ink.follow(at);
+        }
+        self.show_gestures(ui.ctx());
+    }
+
+    /// Shows the tools bars when the pointer moved over the window `ui` draws in, or a finger
+    /// touched it.
+    pub(crate) fn stir_tools(&mut self, ui: &Ui) {
+        if let Some(show) = self.show.as_mut() {
+            ui.input(|i| show.tools.read(&i.events, i.viewport_rect(), i.time));
+        }
+    }
+
+    /// Turns the show as the fingers and the wheel over the window `ui` draws in say.
+    pub(crate) fn window_turns(&mut self, ui: &Ui) {
         // The all-slides grid owns the fingers and the wheel while it is open: they scroll its
         // rows, and only a press on a slide or a key leaves it. The readers still read the
         // frame's events, so a finger or a notch that started over the grid turns nothing once
@@ -499,47 +519,44 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             };
             self.press(slot);
         }
-        // What the tools held for a slide ends when the show leaves it, by a step, a link, a
-        // timing or a jump.
-        let at = self.showing();
-        if let Some(show) = self.show.as_mut() {
-            show.ink.follow(at);
-        }
-        self.show_gestures(ui.ctx());
     }
 
-    /// The view of a show in progress, after [`ShowCx::show_input`] and the commands it
-    /// answered. In the presenter view with the slide show on another display, the app then
-    /// draws the slide show in a viewport of its own ([`ShowCx::audience_screens`],
-    /// [`ShowCx::audience`]).
-    pub fn show_view(&mut self, ui: &mut Ui) {
+    /// Begins a frame of a show in progress, after [`ShowCx::show_input`] and the commands it
+    /// answered, and says whether the show draws in it. The app then draws the slide show in a
+    /// viewport of its own where it stands on another display ([`ShowCx::audience_screens`],
+    /// [`ShowCx::audience`]), and its own window's view last ([`ShowCx::show_view`]): what the
+    /// audience's display asks to be drawn goes before what the presenter's does, and it keeps
+    /// the canvas's budget for its next slide where the pictures of both displays do not fit.
+    pub fn show_frame(&mut self, ui: &mut Ui) -> bool {
         let now = ui.input(|i| i.time);
         let starts = self.prefs.timer_starts;
         if let Some(show) = self.show.as_mut() {
             show.presenting.frame(now, starts);
             show.elapsed = show.presenting.timer.map_or(0.0, |t| t.elapsed(now));
-            ui.input(|i| show.tools.read(&i.events, i.viewport_rect(), now));
         }
+        self.stir_tools(ui);
         // With 「검은 화면으로 끝내기」 off a show ends where it would show its end screen.
         if self.end_unless_black() {
             ui.ctx().request_repaint();
-            return;
+            return false;
         }
         if let Some(show) = self.show.as_mut() {
-            show.media_rects.clear();
             // Each window that draws the show this frame says again whether it waits.
             show.playback.wait_for_slide(false);
+        }
+        true
+    }
+
+    /// The app's own window in a frame the show draws in ([`ShowCx::show_frame`]).
+    pub fn show_view(&mut self, ui: &mut Ui) {
+        if let Some(show) = self.show.as_mut() {
+            show.media_rects.clear();
         }
         match *self.view {
             View::Presenter => self.presenter_screens(ui),
             View::Reading | View::Show if self.opts.frameless => self.frameless_play(ui),
             View::Reading => self.reading(ui),
-            View::Show => {
-                self.slide_show(ui);
-                if let Some(show) = self.show.as_mut() {
-                    show.presenting.drew_show(now);
-                }
-            }
+            View::Show => self.slide_show(ui),
             // Escape ended it this frame; the view it went back to draws from the next.
             View::Normal | View::Sorter => ui.ctx().request_repaint(),
         }
@@ -986,21 +1003,26 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// slide that is on the screen already. A slide the show went on from while the window waited
     /// for it takes the place of what stays once its picture is there, so presses that come faster
     /// than the slides are drawn still turn them.
+    /// With the slide show on both displays the audience's sets the pace: the app's own window
+    /// asks for its slides once the audience's has changed, so no more than one change is drawn
+    /// beside what is on the screens, joins it once they are drawn, and holds no time for them.
     fn ready_or_last(&mut self, ctx: &Context, rect: Rect, drawn: Drawn) -> Option<Drawn> {
         let window = ctx.viewport_id();
         let threads = self.draws_on_threads();
         let show = self.show.as_mut()?;
+        let follows = show.presenting.on_both() && window == ViewportId::ROOT;
         // What was waited for is kept only while the window waits.
         let mut gone_over = show.waited_for.remove(&window).unwrap_or_default();
         let last = show.last_drawn.get(&window);
         let (index, stays) = match &drawn {
             Drawn::Transition { index, from, .. } => {
+                let frame = ctx.cumulative_frame_nr();
                 let size = device_size(ctx, rect);
                 let fitted = threads || last.is_none_or(|l| l.size == size);
-                if !show.playback.waits() && fitted {
+                let joined = last.is_some_and(|l| l.just_drawn(frame) && l.changes(*from, *index));
+                if !show.playback.waits() && fitted && (!follows || joined) {
                     return Some(drawn);
                 }
-                let frame = ctx.cumulative_frame_nr();
                 let stays =
                     last.filter(|l| from.is_some() && (l.slide() == *from || l.just_drawn(frame)));
                 (*index, stays)
@@ -1039,6 +1061,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             .scene(&scene)
             .ahead_from(shown_source(&shown, &deck, fonts));
         let ready = match in_frame {
+            _ if follows && show.playback.waits() => Ok(false),
             true => canvas.prepared(ctx, rect, page, WHOLE).map(|_| true),
             false => canvas.ready(ctx, rect, page),
         };
@@ -1055,10 +1078,14 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             Err(_) => false,
         };
         if !waits {
-            show.playback.change_drawn();
+            if !follows {
+                show.playback.change_drawn();
+            }
             return Some(drawn);
         }
-        show.playback.wait_for_slide(true);
+        if !follows {
+            show.playback.wait_for_slide(true);
+        }
         let landed = gone_over.iter().rposition(|d| match playing_of(d) {
             Some((over, playing)) if over != index && over < deck.slides.len() => {
                 let (page, played) = self.canvas.split();
@@ -1130,7 +1157,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         };
         // What waits to come on has the drawing threads to itself.
         let window = ctx.viewport_id();
-        if show.ahead_drawn.get(&window) == Some(&(here, rect.size())) || show.playback.waits() {
+        if show.drew_ahead(window, here, rect.size()) || show.playback.waits() {
             return;
         }
         let ahead = show.playback.ahead(&deck);
@@ -1179,11 +1206,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             }
         }
         // Everything drawn ahead for this step is not asked for again until the show moves.
-        if all
-            && failed.is_none()
-            && let Some(show) = self.show.as_mut()
-        {
-            show.ahead_drawn.insert(window, (here, rect.size()));
+        if let Some(show) = self.show.as_mut() {
+            if all && failed.is_none() {
+                show.ahead_drawn.insert(window, (here, rect.size()));
+            } else {
+                show.ahead_drawn.remove(&window);
+            }
         }
         // A slide that cannot be drawn ahead is reported as its drawing failing.
         if let Some((index, e)) = failed {

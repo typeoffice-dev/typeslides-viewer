@@ -3,8 +3,8 @@
 //! other and each at the screen's own size, whether the show was started on the screen or taken
 //! there from the presenter view by 「슬라이드 쇼 사용」, on a screen so large that the pictures of
 //! three slides do not fit in the canvas's budget, on the audience's display beside the
-//! presenter view and while the app's window comes to that display, for a press that comes before
-//! the next slide is drawn, and for a slide whose recorded strokes play on it.
+//! presenter view, on both displays after 「슬라이드 쇼 사용」, for a press that comes before the
+//! next slide is drawn, and for a slide whose recorded strokes play on it.
 
 use crate::support;
 
@@ -23,8 +23,9 @@ use std::time::{Duration, Instant};
 )]
 use egui::Shape;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, TextureId, Vec2, ViewportCommand,
-    ViewportId, ViewportInfo, pos2, vec2,
+    Context, Event, FullOutput, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
+    RawInput, Rect, TextureId, TouchPhase, Vec2, ViewportCommand, ViewportId, ViewportInfo, pos2,
+    vec2,
 };
 use support::motion::{MotionDeck, POINT_MS, STROKE_POINTS, record};
 use support::{common, scratch};
@@ -180,6 +181,10 @@ struct Windows {
     bar: bool,
     /// What the audience's window drew this frame.
     audience: Rc<RefCell<Option<FullOutput>>>,
+    /// What the audience's window is given in its next frame.
+    given: Rc<RefCell<Vec<Event>>>,
+    /// What the app's window showed, a run of frames alike once.
+    own: Vec<Seen>,
     /// Whether the audience's window stood beside the app's in the last frame.
     beside: bool,
     /// The displays the app's window was sent to, each with what the window showed as it went.
@@ -207,9 +212,11 @@ impl Windows {
         ctx.set_embed_viewports(false);
         let audience: Rc<RefCell<Option<FullOutput>>> = Rc::default();
         let drew = Rc::clone(&audience);
+        let given: Rc<RefCell<Vec<Event>>> = Rc::default();
+        let events = Rc::clone(&given);
         Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
             let ms = (ctx.input(|i| i.time) * 1000.0).round() as u64;
-            let input = input(viewport.ids.this, LARGE, ms, Vec::new());
+            let input = input(viewport.ids.this, LARGE, ms, events.take());
             let out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
             *drew.borrow_mut() = Some(out);
         });
@@ -220,6 +227,8 @@ impl Windows {
             size: vec2(1280.0, 800.0),
             bar: false,
             audience,
+            given,
+            own: Vec::new(),
             beside: false,
             sent: Vec::new(),
             textures: BTreeMap::new(),
@@ -294,10 +303,14 @@ impl Windows {
                 self.sent.push((*display, self.seen_in(&out, self.size)));
             }
         }
+        let own = self.seen_in(&out, self.size);
         let seen = match &audience {
             Some(audience) => self.seen_in(audience, LARGE),
-            None => self.seen_in(&out, self.size),
+            None => own.clone(),
         };
+        if self.own.last() != Some(&own) {
+            self.own.push(own);
+        }
         if self.seen.last() != Some(&seen) {
             self.seen.push(seen);
         }
@@ -326,10 +339,12 @@ impl Windows {
         }
     }
 
-    /// Presses 「다음」; what the show's screen showed is kept from the frame before it.
+    /// Presses 「다음」; what the windows showed is kept from the frame before it.
     fn press_next(&mut self) {
-        let last = self.seen.pop();
-        self.seen = last.into_iter().collect();
+        for seen in [&mut self.seen, &mut self.own] {
+            let last = seen.pop();
+            *seen = last.into_iter().collect();
+        }
         self.press_on();
     }
 
@@ -405,11 +420,11 @@ fn a_cut_on_the_audiences_large_display_shows_one_slide_and_then_the_next() {
     turns_show(&mut w, &[], "the audience's display");
 }
 
-/// 「슬라이드 쇼 사용」 with two displays brings the app's window to the audience's display: it goes
-/// with the slide on it, not the presenter view, and the window that shows the slide there stays
-/// until the app's has come and drawn it.
+/// 「슬라이드 쇼 사용」 with two displays shows the slides on both: the app's window draws them where
+/// the presenter view stood and the audience's keeps its own, a press on either turns both, and
+/// 「발표자 보기 표시」 brings the presenter view back beside it.
 #[test]
-fn the_audiences_window_stays_until_the_apps_shows_the_slide_on_its_display() {
+fn use_slide_show_shows_the_slides_on_both_displays_until_the_presenter_view_is_back() {
     let mut w = Windows::open("turn-use", "");
     w.size = SMALL;
     w.v.set_view(View::Presenter);
@@ -420,18 +435,98 @@ fn the_audiences_window_stays_until_the_apps_shows_the_slide_on_its_display() {
     let ctx = w.ctx.clone();
     let command = Command::Product(ViewerCommand::UseSlideShow);
     assert!(w.v.run(&ctx, command), "the command runs");
-    // Frames until the window system has brought the window there, then its first ones there.
-    for size in [SMALL, SMALL, SMALL, LARGE, LARGE, LARGE] {
-        w.size = size;
-        w.frame(Vec::new());
-        assert!(w.beside, "the audience's window stays at {size:?}");
+    w.settle();
+    let both = |w: &Windows, slide: usize| {
+        assert!(w.beside, "the audience's window stays, slide {slide}");
+        assert_eq!(w.own.last(), Some(&sharp(slide)), "the app's window");
+    };
+    both(&w, 0);
+    assert_eq!(w.seen, [sharp(0)], "the audience's display");
+    // A key in the app's window, twice, then a click and a notch of the wheel in the audience's.
+    // The audience's next slide is drawn ahead and kept, though the pictures of both displays do
+    // not fit in the canvas's budget: the press changes it in its own frame.
+    for slide in 1..=2 {
+        w.press_next();
+        let turned = [sharp(slide - 1), sharp(slide)];
+        assert_eq!(w.seen, turned, "the frame of the press");
+        w.settle();
+        both(&w, slide);
+        assert_eq!(w.seen, turned);
+        assert_eq!(w.own, turned, "the app's window");
     }
-    for _ in 0..40 {
-        w.frame(Vec::new());
+    let at = pos2(LARGE.x / 2.0, LARGE.y / 2.0);
+    let click = [true, false].map(|pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    let notch = Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, -1.0),
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+        source: MouseWheelSource::Wheel,
+    };
+    for (events, slide) in [
+        ([vec![Event::PointerMoved(at)], click.to_vec()].concat(), 3),
+        (vec![notch], 4),
+    ] {
+        *w.given.borrow_mut() = events;
+        w.seen = vec![sharp(slide - 1)];
+        w.settle();
+        both(&w, slide);
+        assert_eq!(w.seen, [sharp(slide - 1), sharp(slide)]);
     }
-    assert!(!w.beside, "the app's window alone");
-    assert_eq!(w.seen, [sharp(0)]);
-    assert_eq!(w.sent, [(1, sharp(0))]);
+    let back = Command::Product(ViewerCommand::ShowPresenter);
+    assert!(w.v.run(&ctx, back), "the command runs");
+    w.settle();
+    assert_eq!(w.v.view(), View::Presenter);
+    assert!(w.beside, "two windows with the presenter view");
+    assert_eq!(
+        w.seen.last(),
+        Some(&sharp(4)),
+        "the audience keeps its slide"
+    );
+    assert_eq!(
+        w.seen.len(),
+        2,
+        "nothing else came on the audience's display"
+    );
+    assert!(
+        w.sent.is_empty(),
+        "no window went to another display: {:?}",
+        w.sent
+    );
+}
+
+/// A fade on both displays begins once the audience's slides are drawn. The app's window keeps the
+/// slide before it until its own are, and holds no time of the show for them.
+#[test]
+fn a_fade_on_both_displays_begins_with_the_audiences() {
+    let mut w = Windows::open(
+        "turn-use-fade",
+        r#"transition={{ fade: true, spd: "slow" }}"#,
+    );
+    w.size = SMALL;
+    w.v.set_view(View::Presenter);
+    w.settle();
+    let ctx = w.ctx.clone();
+    let command = Command::Product(ViewerCommand::UseSlideShow);
+    assert!(w.v.run(&ctx, command), "the command runs");
+    w.settle();
+    for slide in 0..2 {
+        w.press_next();
+        w.settle();
+        let (before, after) = (sharp(slide), sharp(slide + 1));
+        assert_eq!(w.seen, [before.clone(), Seen::Layers, after.clone()]);
+        let own = &w.own;
+        assert_eq!((own.first(), own.last()), (Some(&before), Some(&after)));
+        assert!(
+            own[1..own.len() - 1].iter().all(|s| *s == Seen::Layers),
+            "the app's window: {own:?}"
+        );
+    }
 }
 
 #[test]

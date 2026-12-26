@@ -629,7 +629,9 @@ fn without_threads_moved(
                     Some(Move::Link(jump)) => cx.jump(jump),
                     None => {}
                 }
-                cx.show_view(ui);
+                if cx.show_frame(ui) {
+                    cx.show_view(ui);
+                }
             });
         });
         output.textures_delta.clear();

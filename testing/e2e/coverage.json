@@ -667,6 +667,7 @@
         "frame:뷰어 · 발표자 보기 · 타이머 일시 중지",
         "frame:뷰어 · 발표자 보기 · 노트 없는 마지막 슬라이드",
         "frame:뷰어 · 두 디스플레이",
+        "frame:뷰어 · 두 디스플레이 · 슬라이드 쇼 사용",
         "command:swap-displays@desktop"
       ]
     },

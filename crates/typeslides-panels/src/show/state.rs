@@ -16,7 +16,7 @@ use super::bars::BarDrag;
 use super::links::Links;
 use super::platform::CaptionTracks;
 use super::play::{Drawn, Playback};
-use super::presenter::{Presenting, WindowScreen};
+use super::presenter::{AUDIENCE, Presenting, WindowScreen};
 use super::rows::ShowSlot;
 use super::strokes::ShowInk;
 use super::tools::ToolsShown;
@@ -86,6 +86,11 @@ impl LastDrawn {
             (Drawn::End, Drawn::End) => true,
             _ => false,
         }
+    }
+
+    /// Whether it is the transition from the slide `from` to `to`.
+    pub(crate) fn changes(&self, from: Option<usize>, to: usize) -> bool {
+        matches!(self.drawn, Drawn::Transition { index, from: f, .. } if (f, index) == (from, to))
     }
 
     /// Whether it is a step of the slide `slide`.
@@ -269,6 +274,21 @@ impl ShowState {
         self.ahead_drawn.clear();
     }
 
+    /// Whether what the next press shows is drawn ahead for `window`, `size` large, where the
+    /// show stands at the slide and step `here`. With the slide show on both displays
+    /// ([`Presenting::on_both`]) neither window is done before the other is: they share the
+    /// canvas's budget, and a picture no longer asked for gives way to one that is.
+    pub(crate) fn drew_ahead(&self, window: ViewportId, here: (usize, usize), size: Vec2) -> bool {
+        let done = |window| {
+            self.ahead_drawn
+                .get(&window)
+                .is_some_and(|(at, _)| *at == here)
+        };
+        self.ahead_drawn.get(&window) == Some(&(here, size))
+            && (!self.presenting.on_both()
+                || (done(ViewportId::ROOT) && done(ViewportId::from_hash_of(AUDIENCE))))
+    }
+
     /// How long the show has played, on the show clock, in ms.
     #[must_use]
     pub fn show_ms(&self) -> u64 {
@@ -308,14 +328,14 @@ impl ShowState {
     }
 
     /// Where the window stands for `view`: the slide show on its display (the whole of the
-    /// window's own when it has none; for a moment after 「슬라이드 쇼 사용」 still the presenter
-    /// view's), the presenter view on its display with two, in the window with one unless hidden
-    /// behind the slide show.
+    /// window's own when it has none; the presenter view's while the slide show stands on both),
+    /// the presenter view on its display with two, in the window with one unless hidden behind
+    /// the slide show.
     #[must_use]
     pub fn window_screen(&self, view: View) -> WindowScreen {
         let s = &self.presenting;
         match (view, s.screens) {
-            (View::Show, Some(screens)) if s.before_move() => WindowScreen::On(screens.presenter),
+            (View::Show, Some(screens)) if s.on_both() => WindowScreen::On(screens.presenter),
             (View::Show, Some(screens)) => WindowScreen::On(screens.audience),
             (View::Show, None) => WindowScreen::Full,
             (View::Presenter, Some(screens)) => WindowScreen::On(screens.presenter),

@@ -297,20 +297,23 @@ fn a_press_on_the_strip_goes_to_its_slide_hidden_too() {
 }
 
 #[test]
-fn the_displays_swap_and_the_slide_show_alone_takes_its_display() {
+fn the_displays_swap_and_the_slide_show_takes_both() {
     let mut h = presenter("presenter-swap");
     assert!(run(&mut h, Command::Product(ViewerCommand::SwapDisplays)));
-    assert_eq!(
-        h.state().viewer.show_screens(),
-        Some(Screens {
-            presenter: 1,
-            audience: 0
-        })
-    );
+    let on = Some(Screens {
+        presenter: 1,
+        audience: 0,
+    });
+    assert_eq!(h.state().viewer.show_screens(), on);
     assert!(run(&mut h, Command::Product(ViewerCommand::Next)));
     assert!(run(&mut h, Command::Product(ViewerCommand::UseSlideShow)));
     assert_eq!(h.state().viewer.view(), View::Show);
     assert_eq!(h.state().viewer.showing(), Some(1), "the show runs on");
+    assert_eq!(
+        h.state().viewer.show_screens(),
+        on,
+        "each window on its display"
+    );
     assert!(
         !h.state()
             .viewer

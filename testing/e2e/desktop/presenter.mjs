@@ -335,14 +335,21 @@ export const presenterScenarios = [
           await settle(1500);
           checkDisplays(ctx, app, w.all, "swapped");
 
-          // 「슬라이드 쇼 사용」: the slide show alone, on its display.
+          // 「슬라이드 쇼 사용」: the slide show on both displays, each window staying on its own.
           await app.press(button(ctx, "use-slide-show"));
-          w = await app.until("the slide show alone on the added display", async () => {
-            const now = await windowsBy(app, SCREEN);
-            return now.all.length === 1 && now.on.length === 1 && now.on[0].bounds[0] !== 0 ? now : null;
-          }, 15000);
+          await app.until(
+            "the presenter view to be gone",
+            async () => !(await app.find({ role: "AXButton", name: ctx.ko.get("viewer-command-shortcuts.tips") })),
+            15000,
+          );
           await settle(1500);
-          checkDisplays(ctx, app, w.all, "alone");
+          const both = await windowsBy(app, SCREEN);
+          const places = JSON.stringify(both.all.map((v) => v.bounds));
+          check(
+            both.all.length === 2 && both.on.length === 1 && both.on[0].bounds[0] !== 0 && both.off[0].bounds[0] === 0,
+            `the slide show does not stand on both displays: ${places}`,
+          );
+          checkDisplays(ctx, app, both.all, "both");
           await escapeTo(ctx, app, "Normal", "the window back after the show");
 
           // 「처음부터」 with two displays starts the presenter view; with 「발표자 보기 사용」 off,
