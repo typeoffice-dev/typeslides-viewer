@@ -99,6 +99,7 @@ fn state_with(extra: usize) -> State {
         marks: Vec::new(),
         label: None,
         keyboard_when_free: true,
+        asked: false,
     }
 }
 
@@ -1099,6 +1100,7 @@ fn a_composition_key_on_a_crowded_slide_draws_one_element_and_one_box() {
         marks: Vec::new(),
         label: None,
         keyboard_when_free: true,
+        asked: false,
     });
     let first = NodeKey::new("long/0").unwrap();
     h.run();

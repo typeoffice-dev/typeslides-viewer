@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 // egui's rectangle is named apart from the slide's `Rect`, which the helpers below answer.
 use egui::Rect as ScreenRect;
-use egui::{Area, Event, Id, Modifiers, Order, PointerButton, Pos2, Sense, Shape, vec2};
+use egui::{Area, Event, Id, Modal, Modifiers, Order, PointerButton, Pos2, Sense, Shape, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
 use typecore_canvas::PageTransform;
@@ -39,6 +39,8 @@ pub struct State {
     pub label: Option<&'static str>,
     /// Whether the canvas asks for the input method while no widget holds the keyboard.
     pub keyboard_when_free: bool,
+    /// Whether a modal window without a field stands over the canvas.
+    pub asked: bool,
 }
 
 /// The canvas's test deck opened from its files, writable when `writable`.
@@ -84,6 +86,7 @@ pub fn state_edited(
         marks: Vec::new(),
         label: None,
         keyboard_when_free: true,
+        asked: false,
     }
 }
 
@@ -145,6 +148,9 @@ fn harness_built(
                     && !s.marks.is_empty()
                 {
                     slot.paint(s.marks.clone());
+                }
+                if s.asked {
+                    Modal::new(Id::unique("question")).show(ui.ctx(), |ui| ui.label("?"));
                 }
                 if let Some(cover) = cover {
                     Area::new(Id::unique("cover"))
