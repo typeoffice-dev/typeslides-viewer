@@ -510,8 +510,7 @@ export class App {
         break;
       } catch (e) {
         if (tries >= 4) {
-          const [x, y, w, h] = win.bounds;
-          execFileSync("/usr/sbin/screencapture", ["-x", `-R${x},${y},${w},${h}`, file], { timeout: CAPTURE_TIMEOUT_MS });
+          this.captureScreen(win.bounds, file);
           break;
         }
         await sleep(250);
@@ -532,6 +531,13 @@ export class App {
     };
     for (const r of (await this.tree()).roots ?? []) walk(r);
     return { image, scale: image.width / w, frame: win.bounds, file, texts };
+  }
+
+  /// The pixels the displays show within `bounds` (x, y, width, height in points), whatever
+  /// stands there, written to `file`.
+  captureScreen([x, y, w, h], file) {
+    execFileSync("/usr/sbin/screencapture", ["-x", `-R${x},${y},${w},${h}`, file], { timeout: CAPTURE_TIMEOUT_MS });
+    return file;
   }
 
   /// The pixels of the window numbered `number`, written to `file`.

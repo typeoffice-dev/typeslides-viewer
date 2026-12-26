@@ -520,7 +520,12 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             View::Presenter => self.presenter_screens(ui),
             View::Reading | View::Show if self.opts.frameless => self.frameless_play(ui),
             View::Reading => self.reading(ui),
-            View::Show => self.slide_show(ui),
+            View::Show => {
+                self.slide_show(ui);
+                if let Some(show) = self.show.as_mut() {
+                    show.presenting.drew_show(now);
+                }
+            }
             // Escape ended it this frame; the view it went back to draws from the next.
             View::Normal | View::Sorter => ui.ctx().request_repaint(),
         }

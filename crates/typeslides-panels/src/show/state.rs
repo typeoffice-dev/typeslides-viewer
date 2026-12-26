@@ -270,12 +270,14 @@ impl ShowState {
     }
 
     /// Where the window stands for `view`: the slide show on its display (the whole of the
-    /// window's own when it has none), the presenter view on its display with two, in the
-    /// window with one unless hidden behind the slide show.
+    /// window's own when it has none; for a moment after 「슬라이드 쇼 사용」 still the presenter
+    /// view's), the presenter view on its display with two, in the window with one unless hidden
+    /// behind the slide show.
     #[must_use]
     pub fn window_screen(&self, view: View) -> WindowScreen {
         let s = &self.presenting;
         match (view, s.screens) {
+            (View::Show, Some(screens)) if s.before_move() => WindowScreen::On(screens.presenter),
             (View::Show, Some(screens)) => WindowScreen::On(screens.audience),
             (View::Show, None) => WindowScreen::Full,
             (View::Presenter, Some(screens)) => WindowScreen::On(screens.presenter),

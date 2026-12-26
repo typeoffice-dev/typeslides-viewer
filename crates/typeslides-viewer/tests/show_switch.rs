@@ -3,8 +3,8 @@
 //! other and each at the screen's own size, whether the show was started on the screen or taken
 //! there from the presenter view by 「슬라이드 쇼 사용」, on a screen so large that the pictures of
 //! three slides do not fit in the canvas's budget, on the audience's display beside the
-//! presenter view, for a press that comes before the next slide is drawn, and for a slide whose
-//! recorded strokes play on it.
+//! presenter view and while the app's window comes to that display, for a press that comes before
+//! the next slide is drawn, and for a slide whose recorded strokes play on it.
 
 use crate::support;
 
@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 )]
 use egui::Shape;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, TextureId, Vec2, ViewportId,
-    ViewportInfo, pos2, vec2,
+    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, TextureId, Vec2, ViewportCommand,
+    ViewportId, ViewportInfo, pos2, vec2,
 };
 use support::motion::{MotionDeck, POINT_MS, STROKE_POINTS, record};
 use support::{common, scratch};
@@ -177,6 +177,10 @@ struct Windows {
     size: Vec2,
     /// What the audience's window drew this frame.
     audience: Rc<RefCell<Option<FullOutput>>>,
+    /// Whether the audience's window stood beside the app's in the last frame.
+    beside: bool,
+    /// The displays the app's window was sent to, each with what the window showed as it went.
+    sent: Vec<(usize, Seen)>,
     /// The name and the width in pixels of each texture the window system holds: one painted
     /// after it was let go of would be drawn from nothing.
     textures: BTreeMap<TextureId, (String, usize)>,
@@ -210,6 +214,8 @@ impl Windows {
             ms: 0,
             size: vec2(1280.0, 800.0),
             audience,
+            beside: false,
+            sent: Vec::new(),
             textures: BTreeMap::new(),
             seen: Vec::new(),
             peak: 0,
@@ -254,6 +260,7 @@ impl Windows {
         let (layers, budget) = (played.held().2, played.budget());
         assert!(layers <= budget, "layers of {layers} bytes past {budget}");
         let mut audience = self.audience.borrow_mut().take();
+        self.beside = audience.is_some();
         // What a frame lets go of goes after it is painted.
         let mut gone = Vec::new();
         for out in [Some(&mut out), audience.as_mut()].into_iter().flatten() {
@@ -267,6 +274,11 @@ impl Windows {
             }
             gone.extend(out.textures_delta.free.iter().copied());
             out.textures_delta.clear();
+        }
+        for command in &out.viewport_output[&ViewportId::ROOT].commands {
+            if let ViewportCommand::SetMonitor(display) = command {
+                self.sent.push((*display, self.seen_in(&out, self.size)));
+            }
         }
         let seen = match &audience {
             Some(audience) => self.seen_in(audience, LARGE),
@@ -377,6 +389,35 @@ fn a_cut_on_the_audiences_large_display_shows_one_slide_and_then_the_next() {
     w.settle();
     assert_eq!(w.seen.last(), Some(&sharp(0)), "the audience's slide");
     turns_show(&mut w, &[], "the audience's display");
+}
+
+/// 「슬라이드 쇼 사용」 with two displays brings the app's window to the audience's display: it goes
+/// with the slide on it, not the presenter view, and the window that shows the slide there stays
+/// until the app's has come and drawn it.
+#[test]
+fn the_audiences_window_stays_until_the_apps_shows_the_slide_on_its_display() {
+    let mut w = Windows::open("turn-use", "");
+    w.size = SMALL;
+    w.v.set_view(View::Presenter);
+    w.settle();
+    assert!(w.beside, "two windows with the presenter view");
+    w.seen = vec![sharp(0)];
+    w.sent.clear();
+    let ctx = w.ctx.clone();
+    let command = Command::Product(ViewerCommand::UseSlideShow);
+    assert!(w.v.run(&ctx, command), "the command runs");
+    // Frames until the window system has brought the window there, then its first ones there.
+    for size in [SMALL, SMALL, SMALL, LARGE, LARGE, LARGE] {
+        w.size = size;
+        w.frame(Vec::new());
+        assert!(w.beside, "the audience's window stays at {size:?}");
+    }
+    for _ in 0..40 {
+        w.frame(Vec::new());
+    }
+    assert!(!w.beside, "the app's window alone");
+    assert_eq!(w.seen, [sharp(0)]);
+    assert_eq!(w.sent, [(1, sharp(0))]);
 }
 
 #[test]
