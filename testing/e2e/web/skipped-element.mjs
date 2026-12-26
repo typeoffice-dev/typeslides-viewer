@@ -1,9 +1,9 @@
-// A show slide with one element no frame can draw, in the page's show: the middle of three white
-// boxes has its opacity set to NaN by the click's first effect while the right box fades in with
-// it (skipped_element_deck.py). The show leaves out the middle box and draws the other two, and
-// says what it left out once however many frames repeat it (the page's console, where the page
-// logs; viewer.md 「그리지 못한 슬라이드」). The page publishes no tree, so the boxes are read from
-// its pixels: the slide fitted to the page, the boxes at 8, 38 and 68 percent of its width.
+// A show slide with one element no frame can draw, in the page's show: the click's first effect sets
+// the middle of three white boxes so far off that its place in px is no finite number while the right
+// box fades in with it (skipped_element_deck.py). The show leaves out the middle box and draws the
+// other two, and says what it left out once however many frames repeat it (the page's console, where
+// the page logs; viewer.md 「그리지 못한 슬라이드」). The page publishes no tree, so the boxes are read
+// from its pixels: the slide fitted to the page, the boxes at 8, 38 and 68 percent of its width.
 
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";

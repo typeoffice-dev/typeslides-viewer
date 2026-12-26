@@ -1,7 +1,7 @@
 // A show slide with one element no frame can draw, in the desktop show (the web scenario's twin,
 // web/skipped-element.mjs, over the same deck): the click's effects set the middle of three white
-// boxes to an opacity no frame can draw while the right box fades in, and the show draws the left
-// and right boxes and leaves the middle one out. The window's pixels are read: the slide fitted to
+// boxes to a place no frame can draw while the right box fades in, and the show draws the left and
+// right boxes and leaves the middle one out. The window's pixels are read: the slide fitted to
 // the window on the show's black.
 
 import { execFileSync } from "node:child_process";
