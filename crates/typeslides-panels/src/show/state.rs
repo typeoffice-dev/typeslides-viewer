@@ -124,6 +124,8 @@ pub struct ShowState {
     pub(crate) media_rects: BTreeMap<String, Rect>,
     /// The place last handed to the media host for each video playing.
     pub(crate) media_placed: BTreeMap<PlayerId, Option<Rect>>,
+    /// The display of the audience the media host was told last, by its place in the list.
+    pub(crate) media_display: Option<usize>,
     /// The camera feeds handed to the media host, by slide and cameo shape.
     pub(crate) cameras: BTreeMap<(usize, String), Rect>,
     /// Whether the show draws media controls (`p14:showMediaCtrls`).

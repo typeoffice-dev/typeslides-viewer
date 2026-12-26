@@ -143,6 +143,7 @@ impl App for Windows {
 
     fn on_exit(&mut self) {
         host::with::<ViewerDesktop, _>(host::Host::exit);
+        media::end_players();
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {

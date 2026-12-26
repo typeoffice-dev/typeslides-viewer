@@ -1,26 +1,30 @@
 //! The desktop's media host (viewer.md 「보기」 미디어, decision D4): the show's video and sound
 //! play in the system's player. On macOS that is QuickTime Player, driven through its scripting
 //! interface (`osascript`), so the show's commands reach it: play from a point, pause, resume,
-//! move, the volume, stop and the loop. A video plays over the whole screen: the show stands in
-//! a full-screen space of its own, where no window of another app can stand over the slide, so
-//! the player's own full screen is the one place the audience sees it; the window takes the
-//! keyboard back when the video ends or stops. A sound's window is folded away and the window
-//! takes the keyboard back at once. A cameo's live feed is a new movie recording whose window is
-//! put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
+//! move, the volume, stop and the loop. A video plays over the whole of the audience's display:
+//! with one display the show stands in a full-screen space of its own, where no window of another
+//! app can stand over the slide, so the player's own full screen is the one place the audience
+//! sees it. The player fills the display its window stands on, so with the show on a display of
+//! its own the player's window is moved there first; when the displays are swapped, the video's file
+//! is closed and opened anew on the other one, from the point it reached. A video taken out of the
+//! player's full screen (Esc there) is stopped, so the audience sees the slide again. The window
+//! takes the keyboard back when the video ends or stops. A sound's window is folded away and the
+//! window takes the keyboard back at once. A cameo's live feed is a new movie recording whose window
+//! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
 //!
 //! A file of the deck is written to a folder of this process under the system's temporary
-//! folder, one file a start, so each player is told apart by its path; the folder is removed
-//! when the host is dropped. The folder has a name no one can guess and is readable by this
-//! user alone, each file in it is created new (an existing file or a symbolic link there is never
-//! followed), and a file's extension comes from what its first bytes say it is, from a fixed list
-//! of sound and video formats; bytes that are none of them are not written, and nothing but a
-//! sound or a video is ever handed to the system to open. The commands run in order on a thread of their own, so a slow
-//! player never holds a frame. The thread asks QuickTime Player every half second which of its
-//! players ended.
+//! folder, one name each time it is opened, so each player is told apart by its path; the folder is
+//! removed when the host is dropped, or the app ends ([`end_players`]). The folder has a name no one
+//! can guess and is readable by this user alone, each file in it is created new (an existing file or
+//! a symbolic link there is never followed), and a file's extension comes from what its first bytes
+//! say it is, from a fixed list of sound and video formats; bytes that are none of them are not
+//! written, and nothing but a sound or a video is ever handed to the system to open. The commands
+//! run in order on a thread of their own, so a slow player never holds a frame. The thread asks
+//! QuickTime Player every half second which of its players ended.
 //!
 //! Bound: one file a media playing, removed when it stops; the players the show started, let go
-//! when they stop or the show ends.
+//! when they stop, the show ends or the app does.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -28,21 +32,58 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{Pos2, Rect};
 use tempfile::TempDir;
 use typeslides_viewer::media::{HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
+use typeslides_viewer::presenter::SystemDisplays;
 
 /// How often the thread asks the player which media ended.
 const POLL: Duration = Duration::from_millis(500);
 
+/// How long the end of the app waits for the player to close what the show opened in it.
+const ENDING: Duration = Duration::from_secs(5);
+
+/// What the player's thread is given to do.
+enum Job {
+    Command(HostCommand),
+    /// Close every player and end the thread.
+    End,
+}
+
+/// A player thread that runs: where it takes its end from, and the channel it lets go as it ends.
+struct Running {
+    jobs: Sender<Job>,
+    done: Receiver<()>,
+}
+
+/// The player threads of the app's windows. One is let go here when the next window opens.
+static RUNNING: Mutex<Vec<Running>> = Mutex::new(Vec::new());
+
+/// Closes what the shows of every window still have open in the system's player, as the app ends:
+/// the player is another app and would play on. Waits [`ENDING`] at most.
+pub fn end_players() {
+    let running = std::mem::take(&mut *RUNNING.lock().unwrap_or_else(PoisonError::into_inner));
+    for thread in &running {
+        // A thread that has ended has closed its players.
+        let _ = thread.jobs.send(Job::End);
+    }
+    let until = Instant::now() + ENDING;
+    for thread in &running {
+        let left = until.saturating_duration_since(Instant::now());
+        if thread.done.recv_timeout(left) == Err(RecvTimeoutError::Timeout) {
+            log::warn!("media: the player did not close within {ENDING:?}");
+        }
+    }
+}
+
 /// The media host of one window.
 pub struct Media {
-    jobs: Mutex<Sender<HostCommand>>,
+    jobs: Mutex<Sender<Job>>,
     ended: Arc<Mutex<Vec<PlayerId>>>,
     closed: Arc<Mutex<Vec<PlayerId>>>,
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
@@ -69,11 +110,24 @@ impl Media {
             focus: Arc::clone(&focus),
             files: 0,
         };
+        let (running, done) = mpsc::channel();
         let spawned = thread::Builder::new()
             .name("typeslides-media".into())
-            .spawn(move || worker.run(&rx));
-        if let Err(e) = spawned {
-            log::warn!("media: the player thread did not start: {e}");
+            .spawn(move || {
+                worker.run(&rx);
+                drop(rx);
+                drop(running);
+            });
+        match spawned {
+            Ok(_) => {
+                let mut threads = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+                threads.retain(|t| t.done.try_recv() == Err(TryRecvError::Empty));
+                threads.push(Running {
+                    jobs: jobs.clone(),
+                    done,
+                });
+            }
+            Err(e) => log::warn!("media: the player thread did not start: {e}"),
         }
         Media {
             jobs: Mutex::new(jobs),
@@ -85,13 +139,24 @@ impl Media {
     }
 }
 
+impl Drop for Media {
+    fn drop(&mut self) {
+        // A thread that has ended needs no word of it.
+        let _ = self
+            .jobs
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(Job::End);
+    }
+}
+
 impl MediaHost for Media {
     fn command(&self, command: HostCommand) {
         let sent = self
             .jobs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .send(command);
+            .send(Job::Command(command));
         if sent.is_err() {
             log::warn!("media: the player thread has stopped");
         }
@@ -126,6 +191,9 @@ struct Player {
     paused: bool,
     /// Whether its file's end was reported, so it is reported once until it plays again.
     ended: bool,
+    /// Whether the player was seen to fill the display with it: out of it again is the person's
+    /// doing.
+    presented: bool,
 }
 
 struct Worker {
@@ -148,12 +216,12 @@ struct Worker {
 }
 
 impl Worker {
-    fn run(mut self, rx: &Receiver<HostCommand>) {
+    fn run(mut self, rx: &Receiver<Job>) {
         loop {
             match rx.recv_timeout(POLL) {
-                Ok(command) => self.command(command),
+                Ok(Job::Command(command)) => self.command(command),
                 Err(RecvTimeoutError::Timeout) => self.poll(),
-                Err(RecvTimeoutError::Disconnected) => break,
+                Ok(Job::End) | Err(RecvTimeoutError::Disconnected) => break,
             }
         }
         let ids: Vec<PlayerId> = self.players.keys().cloned().collect();
@@ -209,17 +277,22 @@ impl Worker {
         Ok(path)
     }
 
-    /// A new file of the folder for a medium of format `ext`, named after the folder and the
-    /// next number: QuickTime Player tells its documents apart by name alone, and no other
-    /// host's folder has this name.
-    fn new_file(&mut self, ext: &str) -> io::Result<(PathBuf, File)> {
+    /// A name not used yet for a medium of format `ext`, of the folder and the next number:
+    /// QuickTime Player tells its documents apart by name alone, and no other host's folder has
+    /// this name.
+    fn new_name(&mut self, ext: &str) -> io::Result<PathBuf> {
         let folder = self.folder()?;
         self.files += 1;
         let stem = folder.file_name().map_or_else(
             || "typeslides-media".to_owned(),
             |n| n.to_string_lossy().into_owned(),
         );
-        let path = folder.join(format!("{stem}-{}.{ext}", self.files));
+        Ok(folder.join(format!("{stem}-{}.{ext}", self.files)))
+    }
+
+    /// A new file of the folder for a medium of format `ext`.
+    fn new_file(&mut self, ext: &str) -> io::Result<(PathBuf, File)> {
+        let path = self.new_name(ext)?;
         let file = create_new(&path)?;
         Ok((path, file))
     }
@@ -235,7 +308,17 @@ impl Worker {
                 looped,
                 full_screen: _,
                 captions: _,
-            } => self.start(id, &file, kind, from, gain, looped),
+                display,
+            } => {
+                let how = Playing {
+                    kind,
+                    from,
+                    gain,
+                    looped,
+                    over: display.and_then(SystemDisplays::bounds),
+                };
+                self.start(id, &file, &how)
+            }
             HostCommand::Pause { id, at } => {
                 self.mark(&id, true);
                 self.on(&id, |f| pause_script(f, at))
@@ -258,13 +341,13 @@ impl Worker {
                 self.stop(&id);
                 Ok(())
             }
-            HostCommand::Place { id, rect, origin } => match rect {
-                Some(rect) => {
-                    let origin = origin.unwrap_or(Pos2::ZERO);
-                    self.on(&id, |f| place_script(f, rect.translate(origin.to_vec2())))
-                }
+            HostCommand::Display { id, display } => match SystemDisplays::bounds(display) {
+                Some(over) => self.take_over(&id, over),
                 None => Ok(()),
             },
+            // A video fills the audience's display: given the bounds of its place, the player would
+            // show it that small on a black screen.
+            HostCommand::Place { .. } => Ok(()),
             HostCommand::Camera {
                 slide,
                 spid,
@@ -281,15 +364,7 @@ impl Worker {
         }
     }
 
-    fn start(
-        &mut self,
-        id: PlayerId,
-        file: &MediaFile,
-        kind: MediaKind,
-        from: f64,
-        gain: f64,
-        looped: bool,
-    ) -> io::Result<()> {
+    fn start(&mut self, id: PlayerId, file: &MediaFile, how: &Playing) -> io::Result<()> {
         self.stop(&id);
         let (path, copy) = self.write(file)?;
         if !cfg!(target_os = "macos") {
@@ -298,15 +373,16 @@ impl Worker {
                 Player {
                     file: path.clone(),
                     copy,
-                    looped,
-                    video: kind == MediaKind::Video,
+                    looped: how.looped,
+                    video: how.kind == MediaKind::Video,
                     paused: false,
                     ended: false,
+                    presented: false,
                 },
             );
             return open_in_system(&path);
         }
-        let length = quicktime(&start_script(&path, kind, from, gain, looped))?;
+        let length = quicktime(&start_script(&path, how))?;
         if let Ok(seconds) = length.trim().replace(',', ".").parse::<f64>() {
             self.lengths
                 .lock()
@@ -314,7 +390,7 @@ impl Worker {
                 .push((id.clone(), seconds * 1000.0));
         }
         // A sound shows nothing: the show keeps the keyboard.
-        if kind == MediaKind::Audio {
+        if how.kind == MediaKind::Audio {
             self.focus.store(true, Ordering::Relaxed);
         }
         self.players.insert(
@@ -322,13 +398,41 @@ impl Worker {
             Player {
                 file: path,
                 copy,
-                looped,
-                video: kind == MediaKind::Video,
+                looped: how.looped,
+                video: how.kind == MediaKind::Video,
                 paused: false,
                 ended: false,
+                presented: false,
             },
         );
         Ok(())
+    }
+
+    /// Plays the video of `id` on over `display`, opened anew there: the player puts a window that
+    /// leaves its full screen back on the display it came from, whatever moved it meanwhile. The
+    /// file gets another name for it, so that the document being closed is not taken for the new
+    /// one.
+    fn take_over(&mut self, id: &PlayerId, display: Rect) -> io::Result<()> {
+        if !cfg!(target_os = "macos") {
+            return Ok(());
+        }
+        let Some(from) = self.players.get(id).map(|p| p.file.clone()) else {
+            return Ok(());
+        };
+        let ext = from.extension().unwrap_or_default().to_string_lossy();
+        let to = self.new_name(&ext)?;
+        fs::hard_link(&from, &to)?;
+        let moved = quicktime(&display_script(&from, &to, display));
+        if moved.is_err() {
+            // The script may have stopped before it closed the document.
+            quicktime(&stop_script(&from))?;
+        }
+        if let Some(p) = self.players.get_mut(id) {
+            p.file = to;
+            p.presented = false;
+        }
+        fs::remove_file(&from)?;
+        moved.map(drop)
     }
 
     /// Records whether the show paused `id`'s player; either way it plays from its point again.
@@ -401,20 +505,23 @@ impl Worker {
     }
 
     /// Asks the player about each media: whether it ended (it is not playing at the end of its file
-    /// and does not repeat) and whether the person closed its document, which the viewer takes as
-    /// the media stopped.
+    /// and does not repeat) and whether the person closed its document or took its video out of the
+    /// full screen, which the viewer takes as the media stopped.
     fn poll(&mut self) {
         if !cfg!(target_os = "macos") || self.players.is_empty() {
             return;
         }
-        let watched: Vec<(PlayerId, PathBuf, bool)> = self
+        let watched: Vec<(PlayerId, PathBuf, bool, bool)> = self
             .players
             .iter()
             .filter(|(_, p)| !p.ended)
-            .map(|(id, p)| (id.clone(), p.file.clone(), !p.looped && !p.paused))
+            .map(|(id, p)| {
+                let at_end = !p.looped && !p.paused;
+                (id.clone(), p.file.clone(), at_end, p.video)
+            })
             .collect();
-        for (id, file, at_end) in watched {
-            let answer = match quicktime(&ended_script(&file, at_end)) {
+        for (id, file, at_end, video) in watched {
+            let answer = match quicktime(&ended_script(&file, at_end, video)) {
                 Ok(answer) => Answer::of(&answer),
                 Err(e) => {
                     log::warn!("media: {e}");
@@ -422,10 +529,17 @@ impl Worker {
                 }
             };
             // The show decides what the end means: a stop, or a repeat it seeks back for.
+            let presented = self.players.get(&id).is_some_and(|p| p.presented);
             let tell = match answer {
                 Answer::Ended => &self.ended,
                 Answer::Gone => &self.closed,
-                Answer::Playing => continue,
+                Answer::Window if presented => &self.closed,
+                Answer::Playing | Answer::Window => {
+                    if let Some(p) = self.players.get_mut(&id) {
+                        p.presented = answer == Answer::Playing;
+                    }
+                    continue;
+                }
             };
             tell.lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -568,23 +682,75 @@ fn seconds(ms: f64) -> String {
     format!("{:.3}", ms.max(0.0) / 1000.0)
 }
 
-fn start_script(file: &Path, kind: MediaKind, from: f64, gain: f64, looped: bool) -> String {
-    let mut lines = vec![
-        format!(
-            "set d to open POSIX file {}",
-            quoted(&file.to_string_lossy())
-        ),
-        format!("set current time of d to {}", seconds(from)),
-        format!("set audio volume of d to {:.3}", gain.clamp(0.0, 1.0)),
-        format!("set looping of d to {looped}"),
-    ];
-    // A video plays over the whole screen, which the show's full-screen space leaves to it;
-    // `p:video@fullScrn` asks the same.
-    if kind == MediaKind::Video {
+/// Moves the window of `file`'s player to the middle of `display`, a rectangle in screen points;
+/// a window that cannot be moved is passed over and logged.
+fn onto(file: &Path, display: Rect) -> String {
+    let middle = Rect::from_center_size(display.center(), display.size() / 2.0);
+    format!(
+        "try\nset bounds of (first window whose name is {}) to {}\non error why\nlog why\nend try",
+        quoted(&document_name(file)),
+        bounds(middle)
+    )
+}
+
+/// Closes the video of `from` on the display it fills and opens the same video, named `to`, over
+/// `display`: from the point it reached, as loud, and playing if it played.
+fn display_script(from: &Path, to: &Path, display: Rect) -> String {
+    let d = document(from);
+    [
+        format!("if exists {d} then"),
+        format!("set reached to current time of {d}"),
+        format!("set loudness to audio volume of {d}"),
+        format!("set again to looping of {d}"),
+        format!("set played to playing of {d}"),
+        format!("close {d} saving no"),
+        format!("set d to open POSIX file {}", quoted(&to.to_string_lossy())),
+        onto(to, display),
+        "set current time of d to reached".into(),
+        "set audio volume of d to loudness".into(),
+        "set looping of d to again".into(),
+        "set presenting of d to true".into(),
+        "if played then play d".into(),
+        "end if".into(),
+    ]
+    .join("\n")
+}
+
+/// How a player starts.
+struct Playing {
+    kind: MediaKind,
+    /// The point it plays from, in ms.
+    from: f64,
+    gain: f64,
+    looped: bool,
+    /// The display a video fills, in screen points; the one its window opens on when `None`.
+    over: Option<Rect>,
+}
+
+fn start_script(file: &Path, how: &Playing) -> String {
+    let mut lines = vec![format!(
+        "set d to open POSIX file {}",
+        quoted(&file.to_string_lossy())
+    )];
+    // The player fills the display its window stands on, and opens the window on the one the
+    // person works at: the window goes to the audience's before anything else. A window that
+    // cannot be moved leaves the video playing where it opened.
+    if how.kind == MediaKind::Video
+        && let Some(display) = how.over
+    {
+        lines.push(onto(file, display));
+    }
+    lines.extend([
+        format!("set current time of d to {}", seconds(how.from)),
+        format!("set audio volume of d to {:.3}", how.gain.clamp(0.0, 1.0)),
+        format!("set looping of d to {}", how.looped),
+    ]);
+    // A video plays over the whole of the audience's display; `p:video@fullScrn` asks the same.
+    if how.kind == MediaKind::Video {
         lines.push("set presenting of d to true".into());
     }
     lines.push("play d".into());
-    if kind == MediaKind::Audio {
+    if how.kind == MediaKind::Audio {
         // A sound shows no picture: its window stays out of the way. QuickTime Player finds a
         // document's window by its name; a window it cannot fold leaves the sound playing.
         lines.push(
@@ -630,17 +796,23 @@ fn stop_script(file: &Path) -> String {
 }
 
 /// What QuickTime Player answers for `file`'s document: `gone` when the document is not there (the
-/// person closed it), else, when `at_end` asks (the media neither repeats nor is paused), whether it
-/// stopped at the end of its file, `true` or `false`.
-fn ended_script(file: &Path, at_end: bool) -> String {
+/// person closed it), else, when `at_end` asks (the media neither repeats nor is paused), `true` when
+/// it stopped at the end of its file, `window` for a `video` that does not fill the display, and
+/// `false` otherwise.
+fn ended_script(file: &Path, at_end: bool, video: bool) -> String {
     let d = document(file);
-    let end = match at_end {
-        true => {
-            format!("(not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05")
-        }
-        false => "false".to_owned(),
-    };
-    format!("if exists {d} then\nreturn {end}\nend if\nreturn \"gone\"")
+    let mut lines = vec![format!("if not (exists {d}) then return \"gone\"")];
+    if at_end {
+        lines.push(format!(
+            "if (not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05 then \
+             return true"
+        ));
+    }
+    if video {
+        lines.push(format!("if not (presenting of {d}) then return \"window\""));
+    }
+    lines.push("return false".into());
+    lines.join("\n")
 }
 
 /// What [`ended_script`] answered.
@@ -650,6 +822,8 @@ enum Answer {
     Ended,
     /// The document is not there: the person closed it.
     Gone,
+    /// The video plays in the player's window and does not fill the display.
+    Window,
     /// The document is there and plays on.
     Playing,
 }
@@ -659,6 +833,7 @@ impl Answer {
         match answer.trim() {
             "true" => Answer::Ended,
             "gone" => Answer::Gone,
+            "window" => Answer::Window,
             _ => Answer::Playing,
         }
     }
@@ -672,15 +847,6 @@ fn bounds(rect: Rect) -> String {
         rect.top().round() as i64,
         rect.right().round() as i64,
         rect.bottom().round() as i64
-    )
-}
-
-fn place_script(file: &Path, rect: Rect) -> String {
-    let d = document(file);
-    format!(
-        "if exists {d} then set bounds of (first window whose name is {}) to {}",
-        quoted(&document_name(file)),
-        bounds(rect)
     )
 }
 
@@ -708,6 +874,11 @@ fn quicktime(script: &str) -> io::Result<String> {
             String::from_utf8_lossy(&out.stderr).trim(),
             script.replace('\n', "; ")
         )));
+    }
+    // What a script passed over and wrote with `log`.
+    let passed = String::from_utf8_lossy(&out.stderr);
+    if !passed.trim().is_empty() {
+        log::warn!("media: {}", passed.trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -818,14 +989,78 @@ mod tests {
         assert_eq!(fs::read(&victim).expect("read"), b"keep");
     }
 
+    /// A media played once from its start, on the display its window opens on.
+    fn playing(kind: MediaKind) -> Playing {
+        Playing {
+            kind,
+            from: 0.0,
+            gain: 1.0,
+            looped: false,
+            over: None,
+        }
+    }
+
+    /// The player fills the display its window stands on, so a video for the audience's display
+    /// has its window there before the player fills it; a move that fails leaves it playing.
+    #[test]
+    fn a_video_for_a_display_has_its_window_there_before_it_fills_it() {
+        let file = Path::new("/tmp/1.mp4");
+        let over = Rect::from_min_max(pos2(1792.0, 0.0), pos2(4352.0, 1440.0));
+        let s = start_script(
+            file,
+            &Playing {
+                over: Some(over),
+                ..playing(MediaKind::Video)
+            },
+        );
+        let moved = s
+            .find(
+                "try\nset bounds of (first window whose name is \"1.mp4\") \
+                 to {2432, 360, 3712, 1080}\non error",
+            )
+            .expect("the window is moved");
+        let fills = s.find("set presenting of d to true").expect("fills");
+        assert!(moved < fills, "{s}");
+        let opened = s.find("set d to open").expect("opens");
+        let point = s.find("set current time").expect("the point");
+        assert!(opened < moved && moved < point, "{s}");
+        let alone = start_script(file, &playing(MediaKind::Video));
+        assert!(!alone.contains("set bounds"), "{alone}");
+    }
+
+    /// The player puts a window that leaves its full screen back where it came from, so a video
+    /// goes to another display as a document of its own: read where it stands, closed, opened there
+    /// and played on only if it played.
+    #[test]
+    fn a_video_goes_to_another_display_as_a_new_document_from_the_point_it_reached() {
+        let over = Rect::from_min_max(pos2(0.0, 0.0), pos2(1792.0, 1120.0));
+        let s = display_script(Path::new("/tmp/1.mp4"), Path::new("/tmp/2.mp4"), over);
+        let steps = [
+            "if exists (first document whose name is \"1.mp4\")",
+            "set reached to current time of (first document whose name is \"1.mp4\")",
+            "set played to playing of (first document whose name is \"1.mp4\")",
+            "close (first document whose name is \"1.mp4\") saving no",
+            "set d to open POSIX file \"/tmp/2.mp4\"",
+            "set bounds of (first window whose name is \"2.mp4\") to {448, 280, 1344, 840}",
+            "set current time of d to reached",
+            "set presenting of d to true",
+            "if played then play d",
+        ];
+        let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
+        assert!(places.is_sorted(), "{s}");
+        assert!(!s.contains("to false"), "the window is not taken out: {s}");
+    }
+
     #[test]
     fn the_start_script_sets_the_point_volume_and_loop_before_it_plays() {
         let s = start_script(
             Path::new("/tmp/1-a.mp4"),
-            MediaKind::Video,
-            1500.0,
-            0.8,
-            true,
+            &Playing {
+                from: 1500.0,
+                gain: 0.8,
+                looped: true,
+                ..playing(MediaKind::Video)
+            },
         );
         assert!(s.contains("set current time of d to 1.500"), "{s}");
         assert!(s.contains("set audio volume of d to 0.800"), "{s}");
@@ -843,7 +1078,7 @@ mod tests {
     /// does not keep it from playing (QuickTime Player does not compare a window's document).
     #[test]
     fn a_sound_plays_before_its_window_is_folded_and_a_fold_that_fails_is_passed_over() {
-        let s = start_script(Path::new("/tmp/1.wav"), MediaKind::Audio, 0.0, 1.0, false);
+        let s = start_script(Path::new("/tmp/1.wav"), &playing(MediaKind::Audio));
         let play = s.find("play d").expect("plays");
         let fold = s.find("set miniaturized").expect("folds");
         assert!(play < fold, "{s}");
@@ -859,14 +1094,17 @@ mod tests {
     /// `whose name is (name of` the document stops with -10008, so a window is found by its
     /// name written out, which is its document's.
     #[test]
-    fn a_video_is_placed_by_its_windows_name_not_its_document() {
-        let s = place_script(
+    fn a_video_is_moved_by_its_windows_name_not_its_document() {
+        let s = start_script(
             Path::new("/tmp/1.mp4"),
-            Rect::from_min_max(pos2(10.0, 20.0), pos2(110.0, 220.0)),
+            &Playing {
+                over: Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 400.0))),
+                ..playing(MediaKind::Video)
+            },
         );
         assert!(
             s.contains(
-                "set bounds of (first window whose name is \"1.mp4\") to {10, 20, 110, 220}"
+                "set bounds of (first window whose name is \"1.mp4\") to {50, 100, 150, 300}"
             ),
             "{s}"
         );
@@ -880,15 +1118,36 @@ mod tests {
     fn a_player_the_person_closed_is_told_apart_from_one_that_ended() {
         let file = Path::new("/tmp/1.mp4");
         for at_end in [true, false] {
-            let s = ended_script(file, at_end);
-            assert!(s.ends_with("return \"gone\""), "{s}");
+            let s = ended_script(file, at_end, true);
+            assert!(
+                s.lines()
+                    .next()
+                    .is_some_and(|l| l.ends_with("return \"gone\"")),
+                "{s}"
+            );
         }
-        assert!(ended_script(file, true).contains("duration of"));
-        assert!(!ended_script(file, false).contains("duration of"));
+        assert!(ended_script(file, true, false).contains("duration of"));
+        assert!(!ended_script(file, false, false).contains("duration of"));
+        // A video out of the player's full screen; at its end it is told as ended.
+        let video = ended_script(file, true, true);
+        assert!(
+            video.find("return true") < video.find("return \"window\""),
+            "{video}"
+        );
+        assert!(!ended_script(file, true, false).contains("presenting"));
+        assert_eq!(Answer::of("window\n"), Answer::Window);
         assert_eq!(Answer::of("gone\n"), Answer::Gone);
         assert_eq!(Answer::of("true\n"), Answer::Ended);
         assert_eq!(Answer::of("false\n"), Answer::Playing);
         assert_eq!(Answer::of(""), Answer::Playing);
+    }
+
+    #[test]
+    fn the_end_of_the_app_ends_the_players_thread() {
+        let media = Media::new();
+        end_players();
+        let jobs = media.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(jobs.send(Job::End).is_err(), "the thread runs on");
     }
 
     #[test]
