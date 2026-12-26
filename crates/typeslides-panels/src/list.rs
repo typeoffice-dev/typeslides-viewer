@@ -377,7 +377,14 @@ pub struct SlideListOptions<'a, R> {
     pub menu: SlideMenu<'a, R>,
     /// Editing: none for an app that only views (the viewer app), which drags nothing.
     pub editing: Option<ListEditing<'a, R>>,
+    /// For a list slides are chosen from, beside the presentation shown: the title of the slide at
+    /// an index, asked for the rows on the screen alone. It stands under the preview and is read
+    /// after the number, and no slide is marked as the one shown.
+    pub titles: Option<SlideTitles<'a>>,
 }
+
+/// The title of the slide at an index; none for a slide without one.
+pub type SlideTitles<'a> = &'a dyn Fn(usize) -> Option<String>;
 
 /// The slide list: the previews on the screen drawn ahead ([`Need::Shown`]), hatched until they
 /// land, and a screenful past each end of them asked for next ([`Need::Ahead`]), the way it last
@@ -407,16 +414,18 @@ pub fn slide_list<R: Copy>(
     };
     let height = thumbnail_height(preview, width, slide_height);
     let size = vec2(preview, height);
+    let titles = options.titles;
     let runs = shown.runs();
     let sections = list_sections(runs, &view.folded, |run| run.len);
     let scale = f64::from(preview * ui.ctx().pixels_per_point()) / width.max(1.0);
-    let extent = match across {
-        true => preview + touch::STRIP_GAP,
-        false => height + LIST_GAP,
-    };
     let place = match across {
         true => NumberPlace::BelowCentred,
         false => NumberPlace::Beside,
+    };
+    let extent = match across {
+        true => preview + touch::STRIP_GAP,
+        false if titles.is_some() => SlideTile::titled_size(size, place).y + LIST_GAP,
+        false => height + LIST_GAP,
     };
     let (look, l10n) = (env.look, env.l10n);
     let chosen = view.slide;
@@ -519,7 +528,8 @@ pub fn slide_list<R: Copy>(
             .pending(pending)
             .failed(failed.then_some(look))
             .no_font(no_font.then_some(look))
-            .chosen(index == chosen || picked.contains(&index))
+            .title(titles.and_then(|title| title(index)))
+            .chosen((index == chosen && titles.is_none()) || picked.contains(&index))
             .hidden(hidden)
             .motion(motion.then_some(look))
             .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))

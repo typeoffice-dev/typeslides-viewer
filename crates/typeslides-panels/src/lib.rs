@@ -68,9 +68,9 @@ pub use find::{
 pub use l10n::{RESOURCES, keys};
 pub use list::{
     Dragging, LIST_GAP, ListEditing, ListMotion, ListState, MenuRow, SectionRename,
-    SlideListAnswer, SlideListOptions, SlideMenu, SlidePlace, SorterState, THUMBNAIL_WIDTH,
-    TileMenu, TileParts, list_leading, list_sections, shown_in_show, slide_list, targets_of,
-    tile_menu, tile_parts, toggle_fold,
+    SlideListAnswer, SlideListOptions, SlideMenu, SlidePlace, SlideTitles, SorterState,
+    THUMBNAIL_WIDTH, TileMenu, TileParts, list_leading, list_sections, shown_in_show, slide_list,
+    targets_of, tile_menu, tile_parts, toggle_fold,
 };
 pub use notes::{NotesAnswer, NotesPane, POINTS_PER_PX, notes_body, notes_pane};
 pub use sections::{SlideRun, slide_runs};

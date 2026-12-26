@@ -230,3 +230,26 @@ fn a_tile_takes_a_name_a_column_of_its_own_and_no_number() {
     let plain = h.get_by_label("2");
     assert_eq!(plain.rect().size(), SIZE);
 }
+
+/// A tile with its title is a line higher and no wider, however long the title is, and is read as
+/// its number and its title; one without a title is the plain tile.
+#[test]
+fn a_tile_writes_its_title_under_the_preview() {
+    let mut h = Harness::builder()
+        .with_size(vec2(480.0, 280.0))
+        .build_ui(|ui: &mut Ui| {
+            let l10n = Localizer::new(Language::Korean, &test_resources());
+            let tile = |number, title: Option<&str>| {
+                SlideTile::new(None, SIZE, l10n.number(number, Some(0)))
+                    .title(title.map(str::to_owned))
+            };
+            ui.add(tile(3.0, Some(&"wide ".repeat(40))));
+            ui.add(tile(4.0, None));
+        });
+    h.run();
+    let titled = SlideTile::titled_size(SIZE, NumberPlace::Beside);
+    assert!(titled.y > SIZE.y + slides::NUMBER_TEXT);
+    assert_eq!(h.get_by_label_contains("3, wide").rect().size(), titled);
+    let plain = SlideTile::outer_size(SIZE, NumberPlace::Beside);
+    assert_eq!(h.get_by_label("4").rect().size(), plain);
+}

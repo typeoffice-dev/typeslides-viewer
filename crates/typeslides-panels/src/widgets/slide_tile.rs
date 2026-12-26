@@ -2,6 +2,7 @@
 //! the hatched place of a slide whose picture is still being drawn.
 
 use crate::tokens::slides;
+use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
@@ -30,6 +31,9 @@ pub enum NumberPlace {
     BelowCentred,
 }
 
+/// The height of a line of words under a preview, with the space above it.
+const LINE_BELOW: f32 = slides::NUMBER_GAP + slides::NUMBER_TEXT * 1.5;
+
 /// The width of the number column left of a slide list preview.
 pub const NUMBER_COLUMN: f32 = 36.0;
 
@@ -46,7 +50,7 @@ const HIDDEN_RADIUS: u8 = 4;
 /// number struck through, an eye mark at its lower right), and its number beside or below it,
 /// with a star for a slide with a transition or effects: under the number in a slide list, at the
 /// other end of the number's line in the sorter, where the time the slide moves on after follows
-/// it.
+/// it. A list slides are chosen from writes the slide's title under the preview, cut to its width.
 /// Its marks: the number of find hits on the slide and 「방금 바뀜」 as badges at its top right,
 /// and the mark of a slide that could not be drawn in place of its picture.
 #[derive(Debug)]
@@ -56,6 +60,7 @@ pub struct SlideTile<'a> {
     size: Vec2,
     number: ScreenText,
     name: Option<ScreenText>,
+    title: Option<String>,
     place: NumberPlace,
     chosen: bool,
     hidden: bool,
@@ -83,6 +88,7 @@ impl<'a> SlideTile<'a> {
             size,
             number,
             name: None,
+            title: None,
             place: NumberPlace::Beside,
             chosen: false,
             hidden: false,
@@ -105,6 +111,14 @@ impl<'a> SlideTile<'a> {
     #[must_use]
     pub fn named(mut self, name: ScreenText) -> Self {
         self.name = Some(name);
+        self
+    }
+
+    /// The slide's title, written under a preview whose number stands beside it, and read after
+    /// the number.
+    #[must_use]
+    pub fn title(mut self, title: Option<String>) -> Self {
+        self.title = title;
         self
     }
 
@@ -227,11 +241,15 @@ impl<'a> SlideTile<'a> {
             NumberPlace::Beside => vec2(NUMBER_COLUMN + size.x, size.y),
             NumberPlace::BesideIn { column, .. } => vec2(column + size.x, size.y),
             NumberPlace::Unnumbered => size,
-            NumberPlace::Below | NumberPlace::BelowCentred => vec2(
-                size.x,
-                size.y + slides::NUMBER_GAP + slides::NUMBER_TEXT * 1.5,
-            ),
+            NumberPlace::Below | NumberPlace::BelowCentred => vec2(size.x, size.y + LINE_BELOW),
         }
+    }
+
+    /// The space a tile with its title takes: what its number takes at `place`, and the title's
+    /// line.
+    #[must_use]
+    pub fn titled_size(size: Vec2, place: NumberPlace) -> Vec2 {
+        SlideTile::outer_size(size, place) + vec2(0.0, LINE_BELOW)
     }
 
     /// Where the preview `size` large stands in a tile at `rect` that puts its number at
@@ -316,6 +334,20 @@ impl<'a> SlideTile<'a> {
         self.star(ui, pos2(right - half, middle));
     }
 
+    /// The title under the preview, on one line cut to the preview's width.
+    fn paint_title(&self, ui: &Ui, picture: Rect) {
+        let Some(title) = &self.title else {
+            return;
+        };
+        let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
+        let ink = colors(ui).page_label;
+        let mut job = LayoutJob::simple_singleline(title.clone(), font, ink);
+        job.wrap = TextWrapping::truncate_at_width(picture.width());
+        let galley = ui.painter().layout_job(job);
+        let at = picture.left_bottom() + vec2(0.0, slides::NUMBER_GAP / 2.0);
+        ui.painter().galley(at, galley, ink);
+    }
+
     /// The number where the tile's place puts it, struck through for a hidden slide; nothing
     /// for a tile that has none.
     fn paint_number(&self, ui: &Ui, rect: Rect, picture: Rect) {
@@ -381,7 +413,10 @@ fn badge(
 
 impl Widget for SlideTile<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let outer = SlideTile::outer_size(self.size, self.place);
+        let outer = match self.title {
+            Some(_) => SlideTile::titled_size(self.size, self.place),
+            None => SlideTile::outer_size(self.size, self.place),
+        };
         let sense = match self.draggable {
             true => Sense::click_and_drag(),
             false => Sense::click(),
@@ -420,6 +455,7 @@ impl Widget for SlideTile<'_> {
                 );
             }
             self.paint_number(ui, rect, picture);
+            self.paint_title(ui, picture);
         }
         let mut name = self
             .name
@@ -427,9 +463,10 @@ impl Widget for SlideTile<'_> {
             .unwrap_or(&self.number)
             .as_str()
             .to_owned();
-        for state in &self.states {
+        let title = self.title.as_deref().into_iter();
+        for part in title.chain(self.states.iter().map(ScreenText::as_str)) {
             name.push_str(", ");
-            name.push_str(state.as_str());
+            name.push_str(part);
         }
         let chosen = self.chosen;
         if chosen {
