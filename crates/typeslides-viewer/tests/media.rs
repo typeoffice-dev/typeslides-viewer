@@ -325,11 +325,12 @@ fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
         ("media-hides-esc", |h, _, _| h.key_press(Key::Escape)),
     ];
     for (name, over) in overs {
-        let tells = Recorder {
+        let host = Recorder {
             tells: true,
+            hides: true,
             ..Recorder::default()
         };
-        let (mut h, recorder) = show_on(name, None, tells);
+        let (mut h, recorder) = show_on(name, None, host);
         assert!(!asks_hidden_frames(&h), "{name}: nothing plays");
         recorder.take();
         press(&mut h, centre(CLIP));
@@ -353,13 +354,14 @@ fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
 #[test]
 fn a_show_whose_window_no_video_hides_asks_for_no_hidden_frames() {
     let two: Arc<dyn DisplayHost> = Arc::new(TwoDisplays);
-    for (name, displays, tells, at) in [
+    for (name, displays, hides, at) in [
         ("media-beside", Some(two), true, CLIP),
         ("media-sound", None, true, TONE),
         ("media-inside", None, false, CLIP),
     ] {
         let host = Recorder {
-            tells,
+            tells: true,
+            hides,
             ..Recorder::default()
         };
         let (mut h, recorder) = show_on(name, displays, host);

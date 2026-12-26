@@ -20,6 +20,11 @@
 //! the browser refuses anyway is reported by [`WebMedia::take_blocked`] and tried again by
 //! [`WebMedia::resume`] inside another action.
 //!
+//! The browser starts a sound a moment after `play`, the first one of a page up to a second later,
+//! and its `playing` event comes before the sound is heard. A media has begun once its element's
+//! point has moved from where it was to start ([`MediaHost::began`]); an online video's frame tells
+//! nothing, so the show does not wait for it, nor for a play the browser refuses.
+//!
 //! Bound: one element a media playing, one a camera feed shown, and at most [`POOL_AUDIO`] and
 //! [`POOL_VIDEO`] primed elements kept; all removed when the host is dropped.
 
@@ -53,6 +58,10 @@ pub const POOL_AUDIO: usize = 4;
 /// The most primed video elements kept.
 pub const POOL_VIDEO: usize = 2;
 
+/// How far an element's point has to be from where it was to start for the media to play, in
+/// seconds: a point the browser rounded to its own clock has not moved yet.
+const MOVED: f64 = 0.005;
+
 /// An event listener an element holds, with the event it listens to.
 type Listener = (&'static str, Closure<dyn FnMut()>);
 
@@ -76,12 +85,15 @@ struct Player {
 }
 
 /// What the elements report until the viewer asks: the players that reached their file's end,
-/// the lengths of the files they opened, the players whose play the browser refused and the
-/// ones whose file it could not play.
+/// the lengths of the files they opened, the players the show waits for no longer, the ones whose
+/// play the browser refused and the ones whose file it could not play, for the show (`closed`) and
+/// for the page (`failed`).
 #[derive(Clone, Default)]
 struct Reports {
     ended: Rc<RefCell<Vec<PlayerId>>>,
     lengths: Rc<RefCell<Vec<(PlayerId, f64)>>>,
+    began: Rc<RefCell<Vec<PlayerId>>>,
+    closed: Rc<RefCell<Vec<PlayerId>>>,
     blocked: Rc<RefCell<Vec<PlayerId>>>,
     failed: Rc<RefCell<Vec<PlayerId>>>,
 }
@@ -107,6 +119,8 @@ struct State {
     /// Which online videos play in a frame.
     online: OnlineVideo,
     players: BTreeMap<PlayerId, Player>,
+    /// The players whose point has not moved yet, each with where it starts, in seconds.
+    starting: BTreeMap<PlayerId, f64>,
     cameras: BTreeMap<(usize, String), HtmlElement>,
     reports: Reports,
     layout: Layout,
@@ -234,7 +248,7 @@ impl WebMedia {
                     continue;
                 }
                 if let Some(media) = media_of(state, &id) {
-                    play(&media, &id, &state.reports.blocked);
+                    play(&media, &id, &state.reports);
                 }
             }
         });
@@ -320,6 +334,33 @@ impl MediaHost for WebMedia {
     fn lengths(&self) -> Vec<(PlayerId, f64)> {
         self.with(|state| std::mem::take(&mut *state.reports.lengths.borrow_mut()))
     }
+
+    fn closed(&self) -> Vec<PlayerId> {
+        self.with(|state| std::mem::take(&mut *state.reports.closed.borrow_mut()))
+    }
+
+    fn tells_begin(&self) -> bool {
+        true
+    }
+
+    fn began(&self) -> Vec<PlayerId> {
+        self.with(|state| {
+            let moved: Vec<PlayerId> = state
+                .starting
+                .iter()
+                .filter(|(id, from)| {
+                    media_of(state, id).is_some_and(|m| (m.current_time() - **from).abs() > MOVED)
+                })
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in &moved {
+                state.starting.remove(id);
+            }
+            let mut began = std::mem::take(&mut *state.reports.began.borrow_mut());
+            began.extend(moved);
+            began
+        })
+    }
 }
 
 fn run(state: &mut State, document: &Document, command: HostCommand) {
@@ -343,8 +384,17 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
                 looped,
                 full_screen,
             };
-            if let Some(player) = start(state, document, &id, (&file, kind), &how, &captions) {
-                state.players.insert(id, player);
+            match start(state, document, &id, (&file, kind), &how, &captions) {
+                Some(player) => {
+                    match file {
+                        MediaFile::Bytes { .. } => {
+                            state.starting.insert(id.clone(), from / 1000.0);
+                        }
+                        MediaFile::Web(_) => state.reports.began.borrow_mut().push(id.clone()),
+                    }
+                    state.players.insert(id, player);
+                }
+                None => state.reports.closed.borrow_mut().push(id),
             }
         }
         HostCommand::Pause { id, at } => {
@@ -363,17 +413,20 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
             }
             if let Some(media) = media_of(state, &id) {
                 media.set_current_time(from / 1000.0);
-                play(&media, &id, &state.reports.blocked);
+                play(&media, &id, &state.reports);
             }
         }
         HostCommand::Seek { id, to } => {
             // A player not paused plays on from the point, also after it stopped at its file's
             // end (a repeat of its span).
             let paused = state.players.get(&id).is_some_and(|p| p.paused);
+            if let Some(from) = state.starting.get_mut(&id) {
+                *from = to / 1000.0;
+            }
             if let Some(media) = media_of(state, &id) {
                 media.set_current_time(to / 1000.0);
                 if !paused {
-                    play(&media, &id, &state.reports.blocked);
+                    play(&media, &id, &state.reports);
                 }
             }
         }
@@ -408,17 +461,18 @@ fn media_of(state: &State, id: &PlayerId) -> Option<HtmlMediaElement> {
 }
 
 /// Plays `media`; a play the browser refuses for want of a person's action is reported as
-/// blocked for the player `id`.
-fn play(media: &HtmlMediaElement, id: &PlayerId, blocked: &Rc<RefCell<Vec<PlayerId>>>) {
+/// blocked for the player `id`, and the show does not wait for it.
+fn play(media: &HtmlMediaElement, id: &PlayerId, reports: &Reports) {
     let Ok(promise) = media.play() else {
         return;
     };
-    let blocked = Rc::clone(blocked);
+    let (blocked, began) = (Rc::clone(&reports.blocked), Rc::clone(&reports.began));
     let id = id.clone();
     wasm_bindgen_futures::spawn_local(async move {
         if let Err(e) = JsFuture::from(promise).await
             && refused(&e)
         {
+            began.borrow_mut().push(id.clone());
             blocked.borrow_mut().push(id);
         }
     });
@@ -435,6 +489,7 @@ fn refused(error: &wasm_bindgen::JsValue) -> bool {
 
 fn stop(state: &mut State, id: &PlayerId) {
     state.refused.remove(id);
+    state.starting.remove(id);
     let Some(player) = state.players.remove(id) else {
         return;
     };
@@ -700,9 +755,12 @@ fn start(
     element
         .add_event_listener_with_callback("loadedmetadata", on_meta.as_ref().unchecked_ref())
         .ok()?;
-    let tell = Rc::clone(&reports.failed);
+    let (failed, closed) = (Rc::clone(&reports.failed), Rc::clone(&reports.closed));
     let who = id.clone();
-    let on_error = Closure::<dyn FnMut()>::new(move || tell.borrow_mut().push(who.clone()));
+    let on_error = Closure::<dyn FnMut()>::new(move || {
+        failed.borrow_mut().push(who.clone());
+        closed.borrow_mut().push(who.clone());
+    });
     element
         .add_event_listener_with_callback("error", on_error.as_ref().unchecked_ref())
         .ok()?;
@@ -710,7 +768,7 @@ fn start(
     place(state, &html, None, full_screen);
     layer.append_child(&html).ok()?;
     element.set_current_time(from / 1000.0);
-    play(&element, id, &reports.blocked);
+    play(&element, id, &reports);
     // The player holds its listeners, and `stop` takes them off before they drop.
     Some(Player {
         element: html,
