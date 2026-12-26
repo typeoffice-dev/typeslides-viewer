@@ -55,12 +55,17 @@ export default (
   return dir;
 }
 
+/// The checkout of the repository that holds the crate `name` this workspace builds against.
+function checkoutOf(name) {
+  const crate = metadata(ROOT).packages.find((p) => p.name === name);
+  if (!crate) throw new Error(`this workspace builds against no crate ${name}`);
+  return resolve(dirname(crate.manifest_path), "../..");
+}
+
 /// The decks the scenarios use: the builder's feature deck (folder and PPTX) and the
 /// quarterly deck, found through the builder checkout this workspace builds against.
 export function builderRoot(named) {
-  if (named) return resolve(named);
-  const model = metadata(ROOT).packages.find((p) => p.name === "typeslides-model");
-  return resolve(dirname(model.manifest_path), "../..");
+  return named ? resolve(named) : checkoutOf("typeslides-model");
 }
 
 /// The builder's CLI the playback scenario renders with: TYPESLIDES_CLI, else a build in the
@@ -93,8 +98,8 @@ export function scenarioDecks(builder, scratch) {
     quarterly: join(builder, "testing", "decks", "quarterly"),
     featureFolder: join(builder, "testing", "feature-deck", "deck"),
     featurePptx: join(builder, "testing", "feature-deck", "feature-deck.pptx"),
-    // A face the builder's tests use, which a scenario marks as not embeddable.
-    restrictedFont: join(builder, "testing", "fixtures", "fonts", "DejaVuSans.ttf"),
+    // A face TypeCORE's tests use, which a scenario marks as not embeddable.
+    restrictedFont: join(checkoutOf("typecore-model"), "testing", "fixtures", "fonts", "DejaVuSans.ttf"),
   };
   for (const [name, path] of Object.entries(decks)) {
     if (!existsSync(path)) throw new Error(`deck ${name} is missing at ${path}`);
