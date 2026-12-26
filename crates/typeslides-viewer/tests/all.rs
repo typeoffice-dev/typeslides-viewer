@@ -41,6 +41,7 @@ mod frames_installed;
 mod frames_links;
 mod frames_normal;
 mod frames_opening;
+mod frames_print;
 mod frames_select;
 mod frames_settings;
 mod frames_shell;

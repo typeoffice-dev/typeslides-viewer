@@ -25,6 +25,17 @@ pub mod window {
     pub const NOTES_TEXT: f32 = 13.0;
 }
 
+/// The dialog 「인쇄」.
+pub mod print {
+    /// The labels' column, the gap between it and the values, and the gap between two rows (mockup
+    /// `.vw-dlgf`). A value takes what the labels leave of the dialog's body.
+    pub const LABEL_WIDTH: f32 = 90.0;
+    pub const COLUMN_GAP: f32 = 10.0;
+    pub const ROW_GAP: f32 = 8.0;
+    /// The text size of the sentence under the check boxes (mockup `.dlg .hint`).
+    pub const NOTE_TEXT: f32 = 11.5;
+}
+
 /// Touch input on the presentation's parts (viewer.md 「터치 치수」, 「터치 제스처」).
 pub mod touch {
     use egui::Vec2;
