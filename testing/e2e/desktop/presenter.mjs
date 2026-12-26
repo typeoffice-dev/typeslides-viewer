@@ -137,10 +137,9 @@ export default function ${name}() {
 `;
 
 /// The share of the pixels of `rect` (x, y, width, height in window points) of the capture
-/// `file`, `scale` pixels a point, that are white: a slide's paper against the presenter view's
+/// `image`, `scale` pixels a point, that are white: a slide's paper against the presenter view's
 /// dark ground.
-function whiteShare(file, scale, [x, y, w, h]) {
-  const image = readPng(file);
+function whiteShare(image, scale, [x, y, w, h]) {
   let white = 0;
   let all = 0;
   for (let py = Math.round(y * scale); py < Math.round((y + h) * scale); py += 4) {
@@ -151,6 +150,18 @@ function whiteShare(file, scale, [x, y, w, h]) {
     }
   }
   return white / all;
+}
+
+/// Checks that the display under each of `windows` shows it, as `when` says: read from the
+/// screen, since a window's number gives its own pixels whatever its display shows.
+function checkDisplays(ctx, app, windows, when) {
+  windows.forEach((win, i) => {
+    const image = readPng(app.captureScreen(win.bounds, join(ctx.evidence, `desktop-two-displays-${when}-${i + 1}.png`)));
+    const [, , w, h] = win.bounds;
+    const share = whiteShare(image, image.width / w, [0, 0, w, h]);
+    ctx.rec.notes.push(`${when}: the white share of the display at ${win.bounds.slice(0, 2)}: ${share.toFixed(2)}`);
+    check(share > 0.05, `${when}: the display at ${win.bounds} does not show its window (white share ${share.toFixed(2)})`);
+  });
 }
 
 export const presenterScenarios = [
@@ -272,6 +283,7 @@ export const presenterScenarios = [
           await app.press(button(ctx, "presenter"));
           let w = await waitWindows(app, 2, SCREEN, "the presenter view on the added display and the slide show on the main one");
           await settle(1500);
+          checkDisplays(ctx, app, w.all, "started");
           let shot = await app.captureWindow(w.on[0], join(ctx.evidence, "desktop-presenter.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 발표자 보기", {
             size: SCREEN,
@@ -327,13 +339,17 @@ export const presenterScenarios = [
             return presenter.bounds[0] === 0 && show.bounds[0] !== 0 ? now : null;
           }, 15000);
           await app.waitFor({ role: "AXButton", name: ctx.ko.get("viewer-command-shortcuts.tips") }, "the presenter view after the swap");
+          await settle(1500);
+          checkDisplays(ctx, app, w.all, "swapped");
 
           // 「슬라이드 쇼 사용」: the slide show alone, on its display.
           await app.press(button(ctx, "use-slide-show"));
-          await app.until("the slide show alone on the added display", async () => {
+          w = await app.until("the slide show alone on the added display", async () => {
             const now = await windowsBy(app, SCREEN);
-            return now.all.length === 1 && now.on.length === 1;
+            return now.all.length === 1 && now.on.length === 1 && now.on[0].bounds[0] !== 0 ? now : null;
           }, 15000);
+          await settle(1500);
+          checkDisplays(ctx, app, w.all, "alone");
           await escapeTo(ctx, app, "Normal", "the window back after the show");
 
           // 「처음부터」 with two displays starts the presenter view; with 「발표자 보기 사용」 off,
@@ -389,7 +405,7 @@ export const presenterScenarios = [
           const file = join(ctx.evidence, "desktop-presenter-played.png");
           await app.captureWindow(w.on[0], file);
           // The slide's place in the presenter view (viewer.md 「치수」 발표자 보기, scaled).
-          const share = whiteShare(file, 1, [(24 / 2560) * SCREEN[0], (112 / 1440) * SCREEN[1], (1513 / 2560) * SCREEN[0], (851 / 1440) * SCREEN[1]]);
+          const share = whiteShare(readPng(file), 1, [(24 / 2560) * SCREEN[0], (112 / 1440) * SCREEN[1], (1513 / 2560) * SCREEN[0], (851 / 1440) * SCREEN[1]]);
           ctx.rec.notes.push(`the white share of the presenter view's slide place: ${share.toFixed(2)}`);
           check(share > 0.2, `the presenter view's slide place is empty (white share ${share.toFixed(2)})`);
           await escapeTo(ctx, app, "Normal", "the window back after the show");
