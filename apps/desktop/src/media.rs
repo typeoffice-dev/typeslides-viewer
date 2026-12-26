@@ -7,9 +7,12 @@
 //! sees it. The player fills the display its window stands on, so with the show on a display of
 //! its own the player's window is moved there first; when the displays are swapped, the video's file
 //! is closed and opened anew on the other one, from the point it reached. A video taken out of the
-//! player's full screen (Esc there) is stopped, so the audience sees the slide again. The window
-//! takes the keyboard back when the video ends or stops. A sound's window is folded away and the
-//! window takes the keyboard back at once. A cameo's live feed is a new movie recording whose window
+//! player's full screen (Esc there) is stopped, so the audience sees the slide again. With one
+//! display the player comes to the front, so that Esc reaches it, and the window takes the keyboard
+//! back when the video ends or stops. With the presenter view on another display the window takes it
+//! back at once: the player in front would lay its menu bar over the view's controls. A sound's
+//! window is folded away and the window takes the keyboard back at once too.
+//! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
 //!
@@ -389,8 +392,9 @@ impl Worker {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((id.clone(), seconds * 1000.0));
         }
-        // A sound shows nothing: the show keeps the keyboard.
-        if how.kind == MediaKind::Audio {
+        // A sound shows nothing, and beside a video on the audience's display the person works in
+        // the presenter view: the show keeps the keyboard.
+        if how.kind == MediaKind::Audio || how.over.is_some() {
             self.focus.store(true, Ordering::Relaxed);
         }
         self.players.insert(
@@ -431,6 +435,7 @@ impl Worker {
             p.file = to;
             p.presented = false;
         }
+        self.focus.store(true, Ordering::Relaxed);
         fs::remove_file(&from)?;
         moved.map(drop)
     }
@@ -748,6 +753,11 @@ fn start_script(file: &Path, how: &Playing) -> String {
     // A video plays over the whole of the audience's display; `p:video@fullScrn` asks the same.
     if how.kind == MediaKind::Video {
         lines.push("set presenting of d to true".into());
+        // A player that ran before stays behind the show's window, which is out of sight then and
+        // would get the person's Esc.
+        if how.over.is_none() {
+            lines.push("activate".into());
+        }
     }
     lines.push("play d".into());
     if how.kind == MediaKind::Audio {
@@ -1026,6 +1036,18 @@ mod tests {
         assert!(opened < moved && moved < point, "{s}");
         let alone = start_script(file, &playing(MediaKind::Video));
         assert!(!alone.contains("set bounds"), "{alone}");
+        // With one display Esc has to reach the player; with two the presenter view keeps the keys.
+        let front = alone
+            .find("\nactivate\n")
+            .expect("the player comes to the front");
+        assert!(alone.find("set presenting") < Some(front), "{alone}");
+        let beside = Playing {
+            over: Some(over),
+            ..playing(MediaKind::Video)
+        };
+        assert!(!start_script(file, &beside).contains("activate"), "{alone}");
+        let sound = start_script(file, &playing(MediaKind::Audio));
+        assert!(!sound.contains("activate"), "{sound}");
     }
 
     /// The player puts a window that leaves its full screen back where it came from, so a video

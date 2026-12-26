@@ -393,7 +393,13 @@ export const mediaScenarios = [
         // The video plays over the whole screen, where the viewer's window has no image of its own:
         // the screen is what the audience sees.
         execFileSync("/usr/sbin/screencapture", ["-x", join(evidence, "playing.png")]);
-        closePlayers();
+        // A person's Esc goes to the player, which has the keyboard: the video leaves the display
+        // and stops, and the show goes on.
+        const front = () => app.driver.ask({ op: "front" });
+        await app.until("the player to have the keyboard", async () => (await front()).name === "QuickTime Player");
+        await app.driver.ask({ op: "key", code: KEY_CODES.Escape, mods: [], pid: (await front()).pid });
+        await app.until("the video closed after Esc in the player", async () => players().length === 0, 10000);
+        await app.until("the show to have the keyboard again", async () => (await front()).pid === app.pid, 10000);
         await app.until("the show's window drawn again", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
 
         // The person closed the player: the show noticed that the video ended, so a press plays
@@ -541,16 +547,15 @@ export const mediaScenarios = [
         const front = async (app) => app.driver.ask({ op: "front" });
         await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
           await play(app);
-          // A person's Esc goes to the player, which has the keyboard: the video leaves the
-          // display and stops, and the show goes on.
-          const player = await front(app);
-          check(player.name === "QuickTime Player", `${player.name} has the keyboard while the video plays`);
-          await app.driver.ask({ op: "key", code: KEY_CODES.Escape, mods: [], pid: player.pid });
-          await app.until("the video closed after Esc in the player", async () => players().length === 0, 10000);
-          await app.until("the presenter view to have the keyboard again", async () => (await front(app)).pid === app.pid, 10000);
-          check((await app.windows()).length === 2, "the show ended with its video");
+          // The person works in the presenter view, which has the keyboard while the audience
+          // sees the video: their Esc ends the show, and the video with it.
+          await app.until("the presenter view to have the keyboard", async () => (await front(app)).pid === app.pid, 10000);
+          await settle(2000);
+          const show = (await app.windows()).find((x) => x.bounds[2] === SCREEN[0] && x.bounds[3] === SCREEN[1]);
+          await over(app, show.bounds, "the video still over the added display");
           await app.key(KEY_CODES.Escape, [], "Esc");
           await waitShown(ctx, app, "Normal", "the document window after the show");
+          await app.until("the video closed with the show", async () => players().length === 0, 10000);
         });
         // The player is another app: what the show opened in it goes with the viewer.
         await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
@@ -561,7 +566,6 @@ export const mediaScenarios = [
           await waitPlayer(ctx, app, "the video playing on after the swap", async () => players().some((p) => p.playing && p.presenting));
           await over(app, presenter.bounds, "the video over the whole of the main display");
           check(players().length === 1, "the video is open twice after the swap");
-          await app.driver.ask({ op: "activate", pid: app.pid });
           await app.until("the presenter view to have the keyboard", async () => (await front(app)).pid === app.pid, 10000);
           await app.key(KEY_CODES.Q, ["cmd"], "⌘Q while the video plays");
           await app.until("the video closed with the viewer", async () => players().length === 0, 15000);
