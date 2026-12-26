@@ -11,7 +11,7 @@ use typecore_l10n::ScreenText;
 use typecore_look::palette::colors;
 use typecore_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET, BADGE_PADDING, BADGE_TEXT};
 use typecore_look::tokens::{AS_DRAWN, LINE_WIDTH};
-use typecore_look::widgets::hatch;
+use typecore_look::widgets::{hatch, stands_for_pane};
 use typecore_look::{Icon, IconSize, Look};
 
 /// Where a tile puts a slide's number.
@@ -432,6 +432,9 @@ impl Widget for SlideTile<'_> {
             name.push_str(state.as_str());
         }
         let chosen = self.chosen;
+        if chosen {
+            stands_for_pane(ui.ctx(), response.id);
+        }
         response
             .widget_info(move || WidgetInfo::selected(Role::ListItem, true, chosen, name.clone()));
         response

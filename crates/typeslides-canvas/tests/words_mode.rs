@@ -9,7 +9,7 @@ use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use harness::{State, click, frame_of, harness_of, state_of};
-use typecore_canvas::{Editing, Intent, Mode};
+use typecore_canvas::{Asked, Editing, Intent, Mode};
 use typecore_draw::NodeKey;
 use typecore_text::editing::{TextPos, TextSpan};
 
@@ -308,6 +308,18 @@ fn an_accessibility_press_enters_the_first_body_at_its_end_and_takes_the_keyboar
             steps: None,
         }]
     );
+}
+
+#[test]
+fn the_owner_enters_the_first_body_at_its_end_as_an_accessibility_press_does() {
+    let mut h = words_mode();
+    h.state_mut().canvas.edit.ask(Asked::EnterWords);
+    h.run();
+    assert_eq!(h.state().intents, [editing(bare())]);
+    h.state_mut().intents.clear();
+    h.event(Event::Text("a".into()));
+    h.run();
+    assert_eq!(h.state().intents.len(), 1, "the canvas has the keyboard");
 }
 
 #[test]
