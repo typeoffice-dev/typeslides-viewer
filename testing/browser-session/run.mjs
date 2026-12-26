@@ -29,6 +29,9 @@ const chrome =
 const ARG = "--chrome-arg=";
 const switches = args.filter((arg) => arg.startsWith(ARG)).map((arg) => arg.slice(ARG.length));
 const runner = process.env.WASM_BINDGEN_TEST_RUNNER ?? "wasm-bindgen-test-runner";
+// How long the runner may take to serve the page: it rewrites the whole module first, which for a
+// large one built without optimization takes several minutes.
+const SERVE_MS = Number(process.env.BROWSER_TEST_SERVE_MS ?? 120_000);
 // How long the page may take to report every test.
 const PATIENCE_MS = Number(process.env.BROWSER_TEST_PATIENCE_MS ?? 1_800_000);
 
@@ -62,7 +65,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
 try {
   const url = await new Promise((resolve, reject) => {
     let seen = "";
-    const timer = setTimeout(() => reject(new Error(`the runner served nothing:\n${seen}`)), 120_000);
+    const timer = setTimeout(() => reject(new Error(`the runner served nothing:\n${seen}`)), SERVE_MS);
     const read = (chunk) => {
       seen += chunk.toString();
       const found = seen.match(/https?:\/\/[0-9.]+:[0-9]+\S*/);
