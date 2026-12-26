@@ -4,13 +4,14 @@
 //! one replace of its words, and words not built yet move the lines under them as their build
 //! does.
 
+use std::mem;
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::common;
 
 use common::app_fonts;
-use egui::{Event, Pos2, Rect as ScreenRect, UiBuilder, pos2, vec2};
+use egui::{Event, Id, Modal, Pos2, Rect as ScreenRect, UiBuilder, pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::hit::Answers;
 use typecore_canvas::page::{PageDrawer, PageDrawing};
@@ -202,6 +203,10 @@ struct Panel {
     transform: Option<PageTransform>,
     /// Whether the row is only shown, until it is pressed.
     shown: bool,
+    /// Whether the row of another slide, only shown, is drawn before it with the same state.
+    listed: bool,
+    /// Whether a modal window without a field stands over the rows.
+    asked: bool,
 }
 
 /// The first slide's row on the canvas in words mode, or only shown and turned to words mode in
@@ -216,6 +221,8 @@ fn harness() -> Harness<'static, Panel> {
         intents: Vec::new(),
         transform: None,
         shown: false,
+        listed: false,
+        asked: false,
     };
     let mut h = Harness::builder()
         .with_step_dt(0.25)
@@ -230,6 +237,21 @@ fn harness() -> Harness<'static, Panel> {
                     true => Mode::View,
                     false => Mode::Words,
                 };
+                if p.listed {
+                    // The words edited are the other row's.
+                    let edited = mem::take(&mut p.state.edit);
+                    let place = ScreenRect::from_min_size(pos2(0.0, 150.0), vec2(600.0, 50.0));
+                    let row = UiBuilder::new().max_rect(place).id_salt("listed");
+                    let out = OutlineCanvas::new(OutlineDrawer::new(&deck, &options, &outline), 2)
+                        .zoom(Zoom::Scale(0.75))
+                        .without_zoom_keys()
+                        .show(&mut ui.new_child(row), &mut p.state);
+                    assert!(out.error.is_none(), "{:?}", out.error);
+                    p.state.edit = edited;
+                }
+                if p.asked {
+                    Modal::new(Id::unique("question")).show(ui.ctx(), |ui| ui.label("?"));
+                }
                 let out = OutlineCanvas::new(OutlineDrawer::new(&deck, &options, &outline), 0)
                     .mode(mode)
                     .takes_presses(true)
@@ -311,7 +333,6 @@ fn a_letter_typed_into_a_row_is_one_replace_of_the_slides_own_placeholder() {
     );
 }
 
-/// `n` slides: those of `deck` over and over, each with a key of its own.
 /// A list of rows types into one of them: a row only shown enters its words at the place it is
 /// pressed at when the press turns it to words mode.
 #[test]
@@ -327,6 +348,29 @@ fn the_press_that_turns_a_row_only_shown_to_words_enters_them_there() {
     assert_eq!(words.cursor.pos, TextPos::new(1, 0));
 }
 
+/// The rows of a list share one state: once a modal window closes, the row typed into has the
+/// keyboard again, not the one drawn before it.
+#[test]
+fn the_row_typed_into_has_the_keyboard_again_once_a_modal_window_closes() {
+    let mut h = harness();
+    h.state_mut().listed = true;
+    h.run();
+    let at = within(&h, 1, 1.0, 10.0);
+    click(&mut h, at);
+    for asked in [true, false] {
+        h.state_mut().asked = asked;
+        h.run();
+        h.state_mut().intents.clear();
+        h.event(Event::Text("x".into()));
+        h.run();
+        let typed = h.state().intents.iter().any(
+            |i| matches!(i, Intent::Replace { key: into, text, .. } if *into == key(1) && text == "x"),
+        );
+        assert_eq!(typed, !asked, "{:?}", h.state().intents);
+    }
+}
+
+/// `n` slides: those of `deck` over and over, each with a key of its own.
 fn many_slides(deck: &Deck, n: usize) -> Deck {
     let mut out = deck.clone();
     while out.slides.len() < n {

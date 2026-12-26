@@ -207,6 +207,40 @@ fn every_intent_is_a_replace_or_the_words_edited() {
 }
 
 #[test]
+fn the_words_have_the_keyboard_again_once_a_modal_window_closes() {
+    let mut h = words_mode();
+    let on_worded = middle(&h, &worded());
+    click(&mut h, on_worded, Modifiers::NONE);
+    let selection = |h: &Harness<'static, State>| {
+        let edit = &h.state().canvas.edit;
+        edit.editing.as_ref().map(|words| words.selection())
+    };
+    let caret = selection(&h);
+    assert!(caret.is_some());
+    h.state_mut().asked = true;
+    h.run();
+    h.state_mut().intents.clear();
+    h.event(Event::Text("x".into()));
+    h.event(Event::Ime(ImeEvent::Commit("가".into())));
+    h.run();
+    for k in [Key::Backspace, Key::Enter, Key::Escape] {
+        key(&mut h, k, Modifiers::NONE);
+    }
+    assert_eq!(h.state().intents, []);
+    assert_eq!(selection(&h), caret);
+    assert!(h.output().platform_output.ime.is_none());
+    // The window closed, what is typed goes to the words.
+    h.state_mut().asked = false;
+    h.run();
+    key(&mut h, Key::Backspace, Modifiers::NONE);
+    let intents = &h.state().intents;
+    assert!(
+        matches!(intents.first(), Some(Intent::Replace { text, .. }) if text.is_empty()),
+        "{intents:?}"
+    );
+}
+
+#[test]
 fn a_composition_asks_for_nothing_until_its_commit_hands_one_replace() {
     let mut h = words_mode();
     let at_empty = middle(&h, &empty());
