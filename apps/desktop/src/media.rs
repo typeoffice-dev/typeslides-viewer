@@ -29,7 +29,10 @@
 //! say it is, from a fixed list of sound and video formats; bytes that are none of them are not
 //! written, and nothing but a sound or a video is ever handed to the system to open. The commands
 //! run in order on a thread of their own, so a slow player never holds a frame. The thread asks
-//! QuickTime Player every half second which of its players ended.
+//! QuickTime Player every half second which of its players ended. A player the person quits is over
+//! for the show, and nothing starts it again but the next video or sound: the question and the close
+//! go to its process ([`to_player`]), since a script that names the app opens it when it finds it
+//! quitting, and every other command asks first whether it runs ([`if_running`]).
 //!
 //! Bound: one file a media playing, removed when it stops; the players the show started, let go
 //! when they stop, the show ends or the app does.
@@ -336,7 +339,7 @@ impl Worker {
             self.stop(&id);
         }
         if let Some(name) = self.recording.take() {
-            let _ = quicktime(&close_recording(&name));
+            let _ = quicktime(&if_running(&close_recording(&name)));
         }
         if let Some(folder) = self.folder.take()
             && let Err(e) = folder.close()
@@ -538,10 +541,10 @@ impl Worker {
         let ext = from.extension().unwrap_or_default().to_string_lossy();
         let to = self.new_name(&ext)?;
         fs::hard_link(&from, &to)?;
-        let moved = quicktime(&display_script(&from, &to, display));
+        let moved = quicktime(&if_running(&display_script(&from, &to, display)));
         if moved.is_err() {
             // The script may have stopped before it closed the document.
-            quicktime(&stop_script(&from))?;
+            javascript(&stop_script(&from))?;
         }
         if let Some(p) = self.players.get_mut(id) {
             p.file = to;
@@ -577,7 +580,7 @@ impl Worker {
         let Some(player) = self.players.get(id) else {
             return Ok(());
         };
-        quicktime(&script(&player.file)).map(drop)
+        quicktime(&if_running(&script(&player.file))).map(drop)
     }
 
     fn stop(&mut self, id: &PlayerId) {
@@ -585,7 +588,7 @@ impl Worker {
             return;
         };
         if cfg!(target_os = "macos") {
-            let answer = quicktime(&stop_script(&player.file)).map(|a| Answer::of(&a));
+            let answer = javascript(&stop_script(&player.file)).map(|a| Answer::of(&a));
             if let Err(e) = &answer {
                 log::warn!("media: {e}");
             }
@@ -634,12 +637,12 @@ impl Worker {
                         name
                     }
                 };
-                quicktime(&camera_script(&name, rect)).map(drop)
+                quicktime(&if_running(&camera_script(&name, rect))).map(drop)
             }
             None => {
                 self.cameras.remove(&key);
                 match (self.cameras.is_empty(), self.recording.take()) {
-                    (true, Some(name)) => quicktime(&close_recording(&name)).map(drop),
+                    (true, Some(name)) => quicktime(&if_running(&close_recording(&name))).map(drop),
                     (_, name) => {
                         self.recording = name;
                         Ok(())
@@ -672,7 +675,7 @@ impl Worker {
             })
             .collect();
         for (id, script) in watched {
-            let answer = match quicktime(&script) {
+            let answer = match javascript(&script) {
                 Ok(answer) => Answer::of(&answer),
                 Err(e) => {
                     log::warn!("media: {e}");
@@ -958,21 +961,47 @@ fn gain_script(file: &Path, gain: f64) -> String {
     )
 }
 
-/// Closes the document `d`, and answers whether the player was the app in front before: closing it may
-/// bring another app there ([`Answer::Closed`]).
-fn close_lines(d: &str) -> String {
+/// The player, by the name the system knows its running processes under.
+const PLAYER: &str = "com.apple.QuickTimePlayerX";
+
+/// `script`, for a player that runs: one that does not is not opened for it.
+fn if_running(script: &str) -> String {
+    format!("if it is not running then return\n{script}")
+}
+
+/// `lines` of JavaScript for the player `p` and its document `d` playing `file`. The player is found
+/// among the system's running apps and spoken to by its process, so that one the person quits meanwhile
+/// is not opened again by the events on their way to it; `absent` is the answer when it does not run.
+fn to_player(file: &Path, lines: &[String], absent: &str) -> String {
     format!(
-        "set inFront to frontmost\nif exists {d} then close {d} saving no\n\
-         return \"closed \" & inFront"
+        "(() => {{\n\
+         ObjC.import('AppKit');\n\
+         const players = () => $.NSRunningApplication.runningApplicationsWithBundleIdentifier('{PLAYER}');\n\
+         const gone = () => Number(players().count) === 0;\n\
+         if (gone()) return '{absent}';\n\
+         try {{\n\
+         const p = Application(players().objectAtIndex(0).processIdentifier);\n\
+         const d = p.documents.whose({{name: {name}}})[0];\n\
+         {lines}\n\
+         }} catch (e) {{\n\
+         if (gone()) return '{absent}';\n\
+         throw e;\n\
+         }}\n\
+         }})()",
+        name = quoted(&document_name(file)),
+        lines = lines.join("\n"),
     )
 }
 
-/// Closes the document of `file`. A player the person quit is not opened again for it.
+/// Closes the document `d`, and answers whether the player was the app in front before: closing it may
+/// bring another app there ([`Answer::Closed`]).
+const CLOSE: &str = "const front = p.frontmost();\n\
+                     if (d.exists()) d.close({saving: 'no'});\n\
+                     return 'closed ' + front;";
+
+/// Closes the document of `file`.
 fn stop_script(file: &Path) -> String {
-    format!(
-        "if it is not running then return \"closed false\"\n{}",
-        close_lines(&document(file))
-    )
+    to_player(file, &[CLOSE.into()], "closed false")
 }
 
 /// What the player is asked about a document it has open ([`ended_script`]).
@@ -989,35 +1018,26 @@ struct Asks {
 }
 
 /// What QuickTime Player answers for `file`'s document: `gone` when the document is not there (the
-/// person closed it, or quit the player, which is not opened again for the question), else, as `asks`
-/// says, `true` when it stopped at the end of its file, `window` for a video that does not fill the
-/// display yet, `closed` for one that filled it and does no more, which this closes, `front` when the
-/// player is the app in front, and `false` otherwise.
+/// person closed it, or quit the player), else, as `asks` says, `true` when it stopped at the end of its
+/// file, `window` for a video that does not fill the display yet, `closed` for one that filled it and
+/// does no more, which this closes, `front` when the player is the app in front, and `false` otherwise.
 fn ended_script(file: &Path, asks: Asks) -> String {
-    let d = document(file);
-    let mut lines = vec![
-        "if it is not running then return \"gone\"".into(),
-        format!("if not (exists {d}) then return \"gone\""),
-    ];
+    let mut lines = vec!["if (!d.exists()) return 'gone';".into()];
     if asks.at_end {
-        lines.push(format!(
-            "if (not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05 then \
-             return true"
-        ));
+        lines.push(
+            "if (!d.playing() && d.currentTime() >= d.duration() - 0.05) return 'true';".into(),
+        );
     }
     if asks.video && asks.presented {
-        lines.push(format!(
-            "if not (presenting of {d}) then\n{}\nend if",
-            close_lines(&d)
-        ));
+        lines.push(format!("if (!d.presenting()) {{\n{CLOSE}\n}}"));
     } else if asks.video {
-        lines.push(format!("if not (presenting of {d}) then return \"window\""));
+        lines.push("if (!d.presenting()) return 'window';".into());
     }
     if asks.front {
-        lines.push("if frontmost then return \"front\"".into());
+        lines.push("if (p.frontmost()) return 'front';".into());
     }
-    lines.push("return false".into());
-    lines.join("\n")
+    lines.push("return 'false';".into());
+    to_player(file, &lines, "gone")
 }
 
 /// What [`ended_script`] or [`stop_script`] answered.
@@ -1075,16 +1095,26 @@ fn close_recording(name: &str) -> String {
     format!("if exists {d} then close {d} saving no")
 }
 
-/// Runs `script` in QuickTime Player; its answer.
+/// Runs `script` in QuickTime Player, which is opened for it; its answer.
 fn quicktime(script: &str) -> io::Result<String> {
     let full = format!("tell application \"QuickTime Player\"\n{script}\nend tell");
-    let out = Command::new("osascript").arg("-e").arg(full).output()?;
+    osascript(&["-e", &full])
+}
+
+/// Runs `script` of JavaScript, as [`to_player`] makes them; its answer.
+fn javascript(script: &str) -> io::Result<String> {
+    osascript(&["-l", "JavaScript", "-e", script])
+}
+
+/// Runs the system's scripting with `args`, the script the last of them; the script's answer.
+fn osascript(args: &[&str]) -> io::Result<String> {
+    let out = Command::new("osascript").args(args).output()?;
     if !out.status.success() {
         // The script is named so that the log says which command failed.
         return Err(io::Error::other(format!(
             "{} (script: {})",
             String::from_utf8_lossy(&out.stderr).trim(),
-            script.replace('\n', "; ")
+            args.last().copied().unwrap_or_default().replace('\n', "; ")
         )));
     }
     // What a script passed over and wrote with `log`.
@@ -1364,19 +1394,14 @@ mod tests {
         let sound = Asks::default();
         for at_end in [true, false] {
             let s = ended_script(file, Asks { at_end, ..video });
-            assert!(
-                s.lines()
-                    .next()
-                    .is_some_and(|l| l.ends_with("return \"gone\"")),
-                "{s}"
-            );
+            assert!(s.contains("if (!d.exists()) return 'gone';"), "{s}");
         }
         let at_end = Asks {
             at_end: true,
             ..sound
         };
-        assert!(ended_script(file, at_end).contains("duration of"));
-        assert!(!ended_script(file, sound).contains("duration of"));
+        assert!(ended_script(file, at_end).contains("duration"));
+        assert!(!ended_script(file, sound).contains("duration"));
         // A video that fills the display no more is closed; at its end it is told as ended.
         let shown = ended_script(
             file,
@@ -1387,14 +1412,14 @@ mod tests {
             },
         );
         assert!(
-            shown.find("return true") < shown.find("saving no"),
+            shown.find("return 'true'") < shown.find("saving: 'no'"),
             "{shown}"
         );
         assert!(!shown.contains("window"), "{shown}");
         // One that has not filled it yet plays on.
         let comes = ended_script(file, video);
-        assert!(comes.contains("return \"window\""), "{comes}");
-        assert!(!comes.contains("close"), "{comes}");
+        assert!(comes.contains("return 'window'"), "{comes}");
+        assert!(!comes.contains("d.close"), "{comes}");
         assert!(!ended_script(file, at_end).contains("presenting"));
         assert_eq!(Answer::of("window\n"), Answer::Window);
         assert_eq!(Answer::of("gone\n"), Answer::Gone);
@@ -1435,7 +1460,7 @@ mod tests {
             },
         );
         assert!(
-            asks.find("return \"window\"") < asks.find("if frontmost then return \"front\""),
+            asks.find("return 'window'") < asks.find("if (p.frontmost()) return 'front'"),
             "{asks}"
         );
         assert!(!ended_script(file, video).contains("frontmost"));
@@ -1443,33 +1468,47 @@ mod tests {
     }
 
     /// The keyboard is taken back from the player alone: whether it is in front is read before its
-    /// document closes, which may bring another app there. A player the person quit is opened
-    /// neither to be asked nor to be closed.
+    /// document closes, which may bring another app there.
     #[test]
     fn a_closed_player_says_whether_it_was_in_front() {
-        let file = Path::new("/tmp/1.mp4");
-        let stop = stop_script(file);
-        let lines: Vec<&str> = stop.lines().collect();
-        assert_eq!(
-            lines[0],
-            "if it is not running then return \"closed false\""
+        let stop = stop_script(Path::new("/tmp/1.mp4"));
+        assert!(
+            stop.find("const front = p.frontmost()") < stop.find("d.close("),
+            "{stop}"
         );
-        assert_eq!(lines[1], "set inFront to frontmost");
-        assert!(lines[2].ends_with("saving no"), "{stop}");
-        assert_eq!(lines[3], "return \"closed \" & inFront");
+        assert!(stop.contains("return 'closed ' + front;"), "{stop}");
         for (answer, front) in [("closed true\n", true), ("closed false\n", false)] {
             assert_eq!(Answer::of(answer), Answer::Closed { front });
         }
-        assert!(
-            ended_script(file, Asks::default())
-                .starts_with("if it is not running then return \"gone\"\n")
-        );
 
         // The length comes with the system's decimal sign.
         assert_eq!(started("12.5, false\n"), (Some(12.5), false));
         assert_eq!(started("1,044, true\n"), (Some(1.044), true));
         assert_eq!(started("missing value, true"), (None, true));
         assert_eq!(started(""), (None, false));
+    }
+
+    /// What asks the player or closes its document names no app, which would open one the person quit: the
+    /// player is found among the running ones, before anything is sent to it. Every other script for a
+    /// player that is there is run only while it runs.
+    #[test]
+    fn a_player_the_person_quit_is_not_opened_again() {
+        let file = Path::new("/tmp/1.mp4");
+        let ended = ended_script(file, Asks::default());
+        for (script, absent) in [(ended, "gone"), (stop_script(file), "closed false")] {
+            let gone = format!("if (gone()) return '{absent}';");
+            assert!(script.find(&gone) < script.find("Application("), "{script}");
+            assert!(
+                script.contains("Application(players().objectAtIndex(0).processIdentifier)"),
+                "{script}"
+            );
+            assert!(!script.contains("QuickTime Player"), "{script}");
+            assert!(script.contains("whose({name: \"1.mp4\"})"), "{script}");
+        }
+        assert_eq!(
+            if_running(&gain_script(file, 0.5)).lines().next(),
+            Some("if it is not running then return")
+        );
     }
 
     /// A video closed behind another app leaves that app in front: the window is asked once whether its
