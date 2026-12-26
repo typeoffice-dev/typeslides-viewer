@@ -160,6 +160,53 @@ mod web {
         wheel: WheelEnds,
     }
 
+    /// The page's own bar over the viewer, drawn after the frame's keys: its open button gives
+    /// 「열기」 through the command table, as ⌘O and the viewer's own 「열기」 do, and the page
+    /// answers the request with the pickers' menu under what this returns.
+    ///
+    /// The show takes the whole page: the bar is left out while it runs, from its first frame. A
+    /// touch screen draws no bar over a presentation or one being opened: 「열기」 is the
+    /// toolbar's (viewer.md 「너비 등급과 터치 배치」 웹 페이지), and the menu of the pickers opens
+    /// under it.
+    fn page_bar(viewer: &mut Viewer, fonts: &Fonts, ui: &mut Ui) -> Option<Response> {
+        let touch = viewer.form().touch();
+        if touch && (viewer.presentation().is_some() || viewer.is_reading()) {
+            let below = pos2(8.0, viewer.form().metrics().toolbar_height);
+            let at = Rect::from_min_size(below, vec2(1.0, 1.0));
+            return Some(ui.interact(at, ui.scope_id().with("toolbar open"), Sense::hover()));
+        }
+        if viewer.view() == View::Show {
+            return None;
+        }
+        let mut opener = None;
+        WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
+            let l10n = viewer.localizer();
+            let enabled = viewer.enabled(Command::Core(CoreCommand::Open));
+            let label = l10n.text(VIEWER_WEB_OPEN);
+            // A touch screen with nothing open has the page bar alone, its 「열기」 the primary
+            // button (mockup 「뷰어 태블릿 · 시작 쪽」).
+            opener = Some(match touch {
+                true => ui.add(Button::primary(viewer.look(), label).enabled(enabled)),
+                false => ui.add(
+                    ToolbarButton::new(viewer.look(), Icon::FolderOpen, label).enabled(enabled),
+                ),
+            });
+            let place = Args::new().message("place", place_message(&fonts.place()));
+            if fonts.fetching() {
+                let fetching = l10n.text_with(VIEWER_FETCHING_FONTS, &place);
+                ui.add(Label::new(fetching).tone(Tone::Secondary));
+            } else if fonts.in_flight() > 0 {
+                let args = place.number("count", fonts.in_flight() as f64);
+                let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
+                ui.add(Label::new(fetching).tone(Tone::Secondary));
+            }
+        });
+        if opener.as_ref().is_some_and(Response::clicked) {
+            viewer.run(ui.ctx(), Command::Core(CoreCommand::Open));
+        }
+        opener
+    }
+
     impl App for Page {
         /// Hands egui the page's safe-area insets each frame, which its content rect leaves out
         /// and the viewer's bars keep their content out of (viewer.md 「너비 등급과 터치 배치」
@@ -280,63 +327,10 @@ mod web {
             if let Some(document) = self.viewer.take_print_request() {
                 print(&document, &self.inbox, &mut self.printout);
             }
-            // The page's open button gives 「열기」 through the command table, as ⌘O and the
-            // viewer's own 「열기」 do; the request is answered below with the pickers' menu.
-            let mut run_open = false;
             let mut opener = None;
-            // The show takes the whole page: the page bar is left out while it runs. A touch
-            // screen draws no page bar over a presentation or one being opened: 「열기」 is the
-            // toolbar's (viewer.md 「너비 등급과 터치 배치」 웹 페이지), and the menu of the
-            // pickers opens under it.
-            let showing = self.viewer.view() == View::Show;
-            let bare = self.viewer.form().touch()
-                && (self.viewer.presentation().is_some() || self.viewer.is_reading());
-            if bare {
-                let at = Rect::from_min_size(
-                    pos2(8.0, self.viewer.form().metrics().toolbar_height),
-                    vec2(1.0, 1.0),
-                );
-                opener = Some(ui.interact(at, ui.scope_id().with("toolbar open"), Sense::hover()));
-            }
-            if !showing && !bare {
-                WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
-                    let l10n = self.viewer.localizer();
-                    let enabled = self.viewer.enabled(Command::Core(CoreCommand::Open));
-                    // A touch screen with nothing open has the page bar alone, its 「열기」 the
-                    // primary button (mockup 「뷰어 태블릿 · 시작 쪽」).
-                    let open = match self.viewer.form().touch() {
-                        true => ui.add(
-                            Button::primary(self.viewer.look(), l10n.text(VIEWER_WEB_OPEN))
-                                .enabled(enabled),
-                        ),
-                        false => ui.add(
-                            ToolbarButton::new(
-                                self.viewer.look(),
-                                Icon::FolderOpen,
-                                l10n.text(VIEWER_WEB_OPEN),
-                            )
-                            .enabled(enabled),
-                        ),
-                    };
-                    if open.clicked() {
-                        run_open = true;
-                    }
-                    opener = Some(open);
-                    let place = Args::new().message("place", place_message(&self.fonts.place()));
-                    if self.fonts.fetching() {
-                        let fetching = l10n.text_with(VIEWER_FETCHING_FONTS, &place);
-                        ui.add(Label::new(fetching).tone(Tone::Secondary));
-                    } else if self.fonts.in_flight() > 0 {
-                        let args = place.number("count", self.fonts.in_flight() as f64);
-                        let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
-                        ui.add(Label::new(fetching).tone(Tone::Secondary));
-                    }
-                });
-            }
-            if run_open {
-                self.viewer.run(ui.ctx(), Command::Core(CoreCommand::Open));
-            }
-            self.viewer.show(ui);
+            let fonts = &self.fonts;
+            self.viewer
+                .show_under(ui, |viewer, ui| opener = page_bar(viewer, fonts, ui));
             self.follow_show();
             self.inbox.borrow_mut().text_field = self.viewer.text_field();
             if let Some(opener) = &opener {

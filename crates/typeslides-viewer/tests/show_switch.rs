@@ -9,7 +9,7 @@
 use crate::support;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -31,6 +31,7 @@ use support::{common, scratch};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_canvas::PICTURE_BUDGET;
+use typecore_look::widgets::{Edge, Surface, WindowLayout};
 use typecore_session::Session;
 use typeslides_doc::ENTRY;
 use typeslides_playback::Position;
@@ -47,15 +48,15 @@ const PIXELS_PER_POINT: f32 = 2.0;
 /// The slides of the deck.
 const SLIDES: usize = 5;
 
-struct TwoDisplays;
+/// The displays of these names, the first the main one.
+struct Displays(&'static [&'static str]);
 
-impl DisplayHost for TwoDisplays {
+impl DisplayHost for Displays {
     fn displays(&self) -> Vec<DisplayInfo> {
-        ["Notebook", "Projector"]
-            .into_iter()
+        (self.0.iter())
             .enumerate()
             .map(|(i, name)| DisplayInfo {
-                name: name.to_owned(),
+                name: (*name).to_owned(),
                 main: i == 0,
             })
             .collect()
@@ -104,7 +105,7 @@ fn viewer(root: &Path) -> Viewer {
     let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
     let problem = v.session().unwrap().problem();
     assert!(problem.is_none(), "{problem:?}");
-    v.set_display_host(Arc::new(TwoDisplays));
+    v.set_display_host(Arc::new(Displays(&["Notebook", "Projector"])));
     v
 }
 
@@ -175,6 +176,8 @@ struct Windows {
     v: Viewer,
     ms: u64,
     size: Vec2,
+    /// Whether the host draws a bar of its own over the app, which it leaves out of a show.
+    bar: bool,
     /// What the audience's window drew this frame.
     audience: Rc<RefCell<Option<FullOutput>>>,
     /// Whether the audience's window stood beside the app's in the last frame.
@@ -184,6 +187,8 @@ struct Windows {
     /// The name and the width in pixels of each texture the window system holds: one painted
     /// after it was let go of would be drawn from nothing.
     textures: BTreeMap<TextureId, (String, usize)>,
+    /// The name of every texture the window system was given, each with its size in it.
+    named: BTreeSet<String>,
     /// What the show's screen showed, a run of frames alike once.
     seen: Vec<Seen>,
     /// The most bytes of pixels the canvas held after a frame in its slides' pictures.
@@ -213,10 +218,12 @@ impl Windows {
             v,
             ms: 0,
             size: vec2(1280.0, 800.0),
+            bar: false,
             audience,
             beside: false,
             sent: Vec::new(),
             textures: BTreeMap::new(),
+            named: BTreeSet::new(),
             seen: Vec::new(),
             peak: 0,
         };
@@ -250,10 +257,16 @@ impl Windows {
     fn frame(&mut self, events: Vec<Event>) {
         self.ms += 16;
         let input = input(ViewportId::ROOT, self.size, self.ms, events);
-        let v = &mut self.v;
+        let (v, bar) = (&mut self.v, self.bar);
         let mut out = self.ctx.run_ui(input, |ui| {
             v.logic_at(ui.ctx(), Instant::now());
-            v.show(ui);
+            v.show_under(ui, |v, ui| {
+                if bar && v.view() != View::Show {
+                    WindowLayout::new(ui, "host").bar(Edge::Top, Surface::Chrome, |ui| {
+                        ui.allocate_space(vec2(1.0, 20.0));
+                    });
+                }
+            });
         });
         self.peak = self.peak.max(self.v.canvas().cache().pictures().1);
         let played = self.v.canvas().played();
@@ -268,6 +281,7 @@ impl Windows {
             let textures = textures.read();
             for id in out.textures_delta.set.keys() {
                 if let Some(meta) = textures.meta(*id) {
+                    self.named.insert(meta.name.clone());
                     self.textures
                         .insert(*id, (meta.name.clone(), meta.resolution[0]));
                 }
@@ -487,6 +501,31 @@ fn a_press_before_the_next_slide_is_drawn_keeps_the_one_shown_until_it_is() {
         );
     }
     assert!(waited, "a slide not drawn yet is waited for");
+}
+
+/// A host that leaves its bar out of a show leaves it out of the first frame of one a key starts:
+/// the slide is drawn once, at the size it stays.
+#[test]
+fn a_show_a_key_starts_under_a_hosts_bar_draws_its_slide_at_one_size() {
+    let mut w = Windows::open("turn-bar", "");
+    w.v.set_display_host(Arc::new(Displays(&["Notebook"])));
+    w.bar = true;
+    // As high as the slide itself, so the bar would make it smaller.
+    w.size = vec2(1280.0, 720.0);
+    w.settle();
+    let before = w.named.clone();
+    w.frame(vec![Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT,
+    }]);
+    assert_eq!(w.v.view(), View::Show, "the key starts the show");
+    w.settle();
+    let drawn = w.named.difference(&before);
+    let sizes: Vec<_> = drawn.filter(|n| n.starts_with("page p0 ")).collect();
+    assert_eq!(sizes, ["page p0 2560x1440"]);
 }
 
 /// Each picture begun is shown once it is drawn, though the show has gone on by then: none is
