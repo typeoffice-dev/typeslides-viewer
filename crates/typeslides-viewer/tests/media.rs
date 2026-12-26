@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use egui::accesskit::Role;
 use egui::os::OperatingSystem;
-use egui::{Event, Modifiers, PointerButton, Pos2, Rect, ViewportCommand, pos2, vec2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, ViewportCommand, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use support::media::{CLIP, Recorder, TONE};
@@ -305,34 +305,76 @@ fn a_media_is_over_its_length_after_its_player_plays() {
     assert!(stops(&recorder), "it is over");
 }
 
+/// Whether the last frame asked for the next one of a window that is hidden.
+fn asks_hidden_frames(h: &Harness<'static, Framed>) -> bool {
+    h.output().viewport_output.values().any(|v| {
+        v.commands
+            .contains(&ViewportCommand::RequestPaintWhileHidden)
+    })
+}
+
 /// A video of a system player over the only display hides the show's window, for which no frame is
-/// drawn of itself: the show asks for them, so its keys and its time go on. With the audience on
-/// another display nothing hides the window.
+/// drawn of itself: the show asks for them while the video plays, so its keys and its time go on.
+/// Once the video is over, its player was closed or the show ended, a hidden window rests again.
 #[test]
-fn a_show_behind_a_video_goes_on_running() {
-    let two: Arc<dyn DisplayHost> = Arc::new(TwoDisplays);
-    for (name, displays, hidden) in [
-        ("media-hides", None, true),
-        ("media-beside", Some(two), false),
-    ] {
+fn a_show_asks_for_hidden_frames_while_a_video_covers_its_only_display() {
+    type Over = fn(&mut Harness<'static, Framed>, &Recorder, PlayerId);
+    let overs: [(&str, Over); 3] = [
+        ("media-hides-end", |_, recorder, id| recorder.end(id)),
+        ("media-hides-close", |_, recorder, id| recorder.close(id)),
+        ("media-hides-esc", |h, _, _| h.key_press(Key::Escape)),
+    ];
+    for (name, over) in overs {
         let tells = Recorder {
             tells: true,
             ..Recorder::default()
         };
-        let (mut h, recorder) = show_on(name, displays, tells);
-        let asked = |h: &Harness<'static, Framed>| {
-            h.output().viewport_output.values().any(|v| {
-                v.commands
-                    .contains(&ViewportCommand::RequestPaintWhileHidden)
-            })
-        };
-        assert!(!asked(&h), "{name}: nothing plays");
+        let (mut h, recorder) = show_on(name, None, tells);
+        assert!(!asks_hidden_frames(&h), "{name}: nothing plays");
         recorder.take();
         press(&mut h, centre(CLIP));
         let id = starts(&recorder.take())[0].0.clone();
-        recorder.begin(id);
+        recorder.begin(id.clone());
+        for _ in 0..3 {
+            h.step();
+            assert!(asks_hidden_frames(&h), "{name}: the video plays");
+        }
+        over(&mut h, &recorder, id);
         h.run_steps(2);
-        assert_eq!(asked(&h), hidden, "{name}");
+        for _ in 0..3 {
+            h.step();
+            assert!(!asks_hidden_frames(&h), "{name}: the video is over");
+        }
+    }
+}
+
+/// A video on another display and a sound leave the show's window in sight, and so does a host that
+/// plays in the window itself.
+#[test]
+fn a_show_whose_window_no_video_hides_asks_for_no_hidden_frames() {
+    let two: Arc<dyn DisplayHost> = Arc::new(TwoDisplays);
+    for (name, displays, tells, at) in [
+        ("media-beside", Some(two), true, CLIP),
+        ("media-sound", None, true, TONE),
+        ("media-inside", None, false, CLIP),
+    ] {
+        let host = Recorder {
+            tells,
+            ..Recorder::default()
+        };
+        let (mut h, recorder) = show_on(name, displays, host);
+        recorder.take();
+        press(&mut h, centre(at));
+        let id = starts(&recorder.take())[0].0.clone();
+        recorder.begin(id);
+        for _ in 0..3 {
+            h.step();
+            assert!(
+                !h.state().viewer.show_media().is_empty(),
+                "{name}: it plays"
+            );
+            assert!(!asks_hidden_frames(&h), "{name}");
+        }
     }
 }
 
