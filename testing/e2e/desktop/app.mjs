@@ -57,6 +57,9 @@ const CAPTURE_TIMEOUT_MS = 20000;
 /// How long `codesign` may take: a keychain prompt waiting for the person is a failure, not a wait.
 const SIGN_TIMEOUT_MS = 60000;
 
+/// How long a key pressed as a person does is down: shorter than the system's repeat delay.
+const PERSON_KEY_MS = 60;
+
 /// Wraps `binary` in `<dir>/<identity.bundleName>.app` (the viewer's unless given), once per
 /// lane.
 export function bundle(binary, dir, identity = VIEWER) {
@@ -376,6 +379,14 @@ export class App {
     const r = await this.driver.ask({ op: "hold", code, ms, mods });
     if (!r.ok) throw new StepError(`${step ?? `hold ${code}`}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `hold ${code} for ${ms} ms`);
+  }
+
+  /// Presses the key `code` as a person does: it goes to whichever app has the keyboard, so a step
+  /// that rests on who has it uses this one (`key` reaches the app's process also when it has not).
+  /// The driver presses nothing unless the app, or one let in front (`allowFront`), is in front.
+  async personKey(code, mods = [], step) {
+    const r = await this.driver.ask({ op: "hold", code, ms: PERSON_KEY_MS, mods });
+    if (!r.ok) throw new StepError(`${step ?? `a person's key ${code}`}: ${r.error ?? "not posted"}`);
   }
 
   /// Posts the key `code` with `mods` to the process `pid`: a window the app shows that another
