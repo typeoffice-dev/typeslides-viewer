@@ -525,15 +525,16 @@ fn a_show_open_reads_the_edited_slide_again_in_a_deck_of_20_and_of_200() {
     }
 }
 
-/// Without drawing threads, as on the web, the frame a change comes on in draws both its slides
-/// whole, one the change fades in from nothing too, and its drawing is no time of the show:
-/// a fade of 1 s after a drawing of 3 s begins, no later frame of it draws a slide, and it plays as
-/// long as any. A slide that comes on by a cut and goes on after a set time stands that long
-/// from when it is seen.
-#[test]
-fn without_drawing_threads_what_comes_on_is_drawn_in_one_frame_that_takes_no_time_of_the_show() {
+/// Shows a deck of four slides, the ones `transitions` names with theirs, without drawing threads,
+/// as on the web. `play` is given a frame at a time in seconds, the show moved on in it when the
+/// second value says so, and has back where the show stands then and how many layers of played
+/// slides have been rasterised.
+fn without_threads(
+    transitions: &[(usize, &str)],
+    play: impl FnOnce(&mut dyn FnMut(f64, bool) -> (Position, u64)),
+) {
     let mut files = deck_of(4);
-    for (i, transition) in [(1, "fade: true, spd: \"slow\""), (2, "advTm: \"1000\"")] {
+    for (i, transition) in transitions {
         let slide = files.get_mut(&format!("slides/s{i}.tsx")).expect("a slide");
         let source = String::from_utf8(slide.clone()).expect("the source is text");
         let key = format!("key=\"s{i}\"");
@@ -556,9 +557,7 @@ fn without_drawing_threads_what_comes_on_is_drawn_in_one_frame_that_takes_no_tim
     });
     let ctx = Context::default();
     ctx.set_fonts(pseudo::ui_fonts());
-    // A frame at `time`, the show moved on in it when `press`: where the show stands then, and how
-    // many layers of played slides have been rasterised.
-    let mut frame = |time: f64, press: bool| {
+    play(&mut |time, press| {
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0))),
             time: Some(time),
@@ -577,33 +576,69 @@ fn without_drawing_threads_what_comes_on_is_drawn_in_one_frame_that_takes_no_tim
         assert!(view.canvas.cache().source().is_none(), "no drawing threads");
         let show = view.show.as_ref().expect("the show runs");
         (show.position().clone(), view.canvas.played().work().layers)
-    };
-    // How far into its fade the second slide is, and the layers.
-    let fade = |(position, drawn): (Position, u64)| match position {
-        Position::Transition { slide: 1, t, .. } => Some((t, drawn)),
+    });
+}
+
+/// How far the show is into the change to its second slide.
+fn into_the_second(position: &Position) -> Option<u32> {
+    match position {
+        Position::Transition { slide: 1, t, .. } => Some(*t),
         _ => None,
-    };
-    frame(0.0, false);
-    let begun = fade(frame(0.1, true)).expect("the press begins the fade");
-    assert_eq!(begun.0, 0);
-    assert!(begun.1 >= 2, "both slides are drawn: {}", begun.1);
-    for (time, passed) in [(3.1, 16..=17), (3.6, 516..=517), (4.0, 916..=917)] {
-        let (t, drawn) = fade(frame(time, false)).expect("the fade goes on");
-        assert!(passed.contains(&t), "{t} ms of the fade at {time} s");
-        assert_eq!(
-            drawn, begun.1,
-            "a slide drawn in the fade's course, at {time} s"
-        );
     }
-    let slide = |position: &Position| match position {
+}
+
+/// The slide the show stands on.
+fn stands_on(position: &Position) -> Option<usize> {
+    match position {
         Position::Step { slide, .. } => Some(*slide),
         _ => None,
-    };
-    assert_eq!(slide(&frame(4.2, false).0), Some(1), "the fade is over");
-    assert_eq!(slide(&frame(4.3, true).0), Some(2));
-    frame(7.3, false);
-    assert_eq!(slide(&frame(8.2, false).0), Some(2), "seen for 0.9 s");
-    assert_eq!(slide(&frame(8.3, false).0), Some(3), "seen for 1 s");
+    }
+}
+
+/// Without drawing threads what drawing a slide took is no time of the show: a fade of 1 s whose
+/// first frame draws for 3 s begins after it, no later frame of it draws a slide, and it plays as
+/// long as any. A slide that comes on by a cut and goes on after a set time stands that long
+/// from when it is seen.
+#[test]
+fn without_drawing_threads_what_comes_on_is_drawn_in_one_frame_that_takes_no_time_of_the_show() {
+    let transitions = [(1, "fade: true, spd: \"slow\""), (2, "advTm: \"1000\"")];
+    without_threads(&transitions, |frame| {
+        frame(0.0, false);
+        let (at, begun) = frame(0.1, true);
+        assert_eq!(into_the_second(&at), Some(0), "the press begins the fade");
+        assert!(begun >= 2, "both slides are drawn: {begun}");
+        for (time, passed) in [(3.1, 16..=17), (3.6, 516..=517), (4.0, 916..=917)] {
+            let (at, drawn) = frame(time, false);
+            let t = into_the_second(&at).expect("the fade goes on");
+            assert!(passed.contains(&t), "{t} ms of the fade at {time} s");
+            assert_eq!(drawn, begun, "a slide drawn in the fade's course, {t} ms");
+        }
+        assert_eq!(stands_on(&frame(4.2, false).0), Some(1), "the fade is over");
+        assert_eq!(stands_on(&frame(4.3, true).0), Some(2));
+        frame(7.3, false);
+        assert_eq!(stands_on(&frame(8.2, false).0), Some(2), "seen for 0.9 s");
+        assert_eq!(stands_on(&frame(8.3, false).0), Some(3), "seen for 1 s");
+    });
+}
+
+/// A fade through black shows the slide before in its first half and the next one in its second.
+/// Without drawing threads its first frame draws both, so none of its later frames stops to draw
+/// the slide that comes on.
+#[test]
+fn without_drawing_threads_a_change_draws_a_slide_it_shows_later_in_its_first_frame() {
+    let transitions = [(1, "fade: { thruBlk: true }, spd: \"slow\"")];
+    without_threads(&transitions, |frame| {
+        let (_, before) = frame(0.0, false);
+        let (at, begun) = frame(0.1, true);
+        assert_eq!(into_the_second(&at), Some(0), "the press begins the fade");
+        assert!(begun >= before + 2, "{before} layers, then {begun}");
+        for i in 1..=10_u32 {
+            let (at, drawn) = frame(0.1 + 0.09 * f64::from(i), false);
+            let t = into_the_second(&at).expect("the fade goes on");
+            assert_eq!(drawn, begun, "a slide drawn {t} ms into the fade");
+        }
+        assert_eq!(stands_on(&frame(1.3, false).0), Some(1), "the fade is over");
+    });
 }
 
 /// No font group waits for the user.
