@@ -7,10 +7,11 @@
 //! sees it. The player fills the display its window stands on, so with the show on a display of
 //! its own the player's window is moved there first; when the displays are swapped, the video's file
 //! is closed and opened anew on the other one, from the point it reached. A video taken out of the
-//! player's full screen (Esc there) is stopped, so the audience sees the slide again. With one
-//! display the player comes to the front, so that Esc reaches it, and the window takes the keyboard
-//! back when the video ends or stops. With the presenter view on another display the window takes it
-//! back at once: the player in front would lay its menu bar over the view's controls. A sound's
+//! player's full screen (Esc there) is stopped, so the audience sees the slide again. The show keeps
+//! the keyboard while a video plays, so its own keys go on working. With one display the video hides
+//! the show's window, whose show runs its frames all the same (`show_media_frame`); with the
+//! presenter view on another display the window takes the keyboard back at once: the player in front
+//! would lay its menu bar over the view's controls. A sound's
 //! window is folded away and the window takes the keyboard back at once too.
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
@@ -90,6 +91,7 @@ pub struct Media {
     ended: Arc<Mutex<Vec<PlayerId>>>,
     closed: Arc<Mutex<Vec<PlayerId>>>,
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
+    began: Arc<Mutex<Vec<PlayerId>>>,
     focus: Arc<AtomicBool>,
 }
 
@@ -101,6 +103,7 @@ impl Media {
         let ended = Arc::new(Mutex::new(Vec::new()));
         let closed = Arc::new(Mutex::new(Vec::new()));
         let lengths = Arc::new(Mutex::new(Vec::new()));
+        let began = Arc::new(Mutex::new(Vec::new()));
         let focus = Arc::new(AtomicBool::new(false));
         let worker = Worker {
             folder: None,
@@ -110,6 +113,7 @@ impl Media {
             ended: Arc::clone(&ended),
             closed: Arc::clone(&closed),
             lengths: Arc::clone(&lengths),
+            began: Arc::clone(&began),
             focus: Arc::clone(&focus),
             files: 0,
         };
@@ -137,6 +141,7 @@ impl Media {
             ended,
             closed,
             lengths,
+            began,
             focus,
         }
     }
@@ -177,6 +182,14 @@ impl MediaHost for Media {
         std::mem::take(&mut *self.lengths.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    fn tells_begin(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    fn began(&self) -> Vec<PlayerId> {
+        std::mem::take(&mut *self.began.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     fn wants_focus(&self) -> bool {
         self.focus.swap(false, Ordering::Relaxed)
     }
@@ -212,6 +225,8 @@ struct Worker {
     closed: Arc<Mutex<Vec<PlayerId>>>,
     /// The lengths of the files opened, which the viewer takes.
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
+    /// The players that play since the viewer asked last.
+    began: Arc<Mutex<Vec<PlayerId>>>,
     /// Set when the window should take the keyboard back from the player.
     focus: Arc<AtomicBool>,
     /// The files written so far, which numbers the next.
@@ -320,7 +335,9 @@ impl Worker {
                     looped,
                     over: display.and_then(SystemDisplays::bounds),
                 };
-                self.start(id, &file, &how)
+                let started = self.start(id.clone(), &file, &how);
+                self.tell(id, &started);
+                started
             }
             HostCommand::Pause { id, at } => {
                 self.mark(&id, true);
@@ -344,10 +361,14 @@ impl Worker {
                 self.stop(&id);
                 Ok(())
             }
-            HostCommand::Display { id, display } => match SystemDisplays::bounds(display) {
-                Some(over) => self.take_over(&id, over),
-                None => Ok(()),
-            },
+            HostCommand::Display { id, display } => {
+                let moved = match SystemDisplays::bounds(display) {
+                    Some(over) => self.take_over(&id, over),
+                    None => Ok(()),
+                };
+                self.tell(id, &moved);
+                moved
+            }
             // A video fills the audience's display: given the bounds of its place, the player would
             // show it that small on a black screen.
             HostCommand::Place { .. } => Ok(()),
@@ -438,6 +459,15 @@ impl Worker {
         self.focus.store(true, Ordering::Relaxed);
         fs::remove_file(&from)?;
         moved.map(drop)
+    }
+
+    /// Tells the show that `id` plays, or that it does not and is over.
+    fn tell(&self, id: PlayerId, played: &io::Result<()>) {
+        let told = match played {
+            Ok(()) => &self.began,
+            Err(_) => &self.closed,
+        };
+        told.lock().unwrap_or_else(PoisonError::into_inner).push(id);
     }
 
     /// Records whether the show paused `id`'s player; either way it plays from its point again.
@@ -753,11 +783,6 @@ fn start_script(file: &Path, how: &Playing) -> String {
     // A video plays over the whole of the audience's display; `p:video@fullScrn` asks the same.
     if how.kind == MediaKind::Video {
         lines.push("set presenting of d to true".into());
-        // A player that ran before stays behind the show's window, which is out of sight then and
-        // would get the person's Esc.
-        if how.over.is_none() {
-            lines.push("activate".into());
-        }
     }
     lines.push("play d".into());
     if how.kind == MediaKind::Audio {
@@ -917,6 +942,7 @@ mod tests {
                 ended: Arc::default(),
                 closed: Arc::default(),
                 lengths: Arc::default(),
+                began: Arc::default(),
                 focus: Arc::default(),
                 files: 0,
             }
@@ -945,6 +971,31 @@ mod tests {
         assert_eq!(format_of(b"PK\x03\x04\x14\0"), None);
         assert_eq!(format_of(b"MZ\x90\0"), None);
         assert_eq!(format_of(b""), None);
+    }
+
+    #[test]
+    fn a_media_that_cannot_be_played_is_over_for_the_show() {
+        let mut worker = Worker::detached();
+        let id = PlayerId::Media {
+            slide: 0,
+            spid: "4".into(),
+        };
+        worker.command(HostCommand::Start {
+            id: id.clone(),
+            file: MediaFile::Bytes {
+                name: "clip.mp4".into(),
+                bytes: Arc::from(&b"#!/bin/sh\necho owned\n"[..]),
+            },
+            kind: MediaKind::Video,
+            from: 0.0,
+            gain: 1.0,
+            looped: false,
+            full_screen: false,
+            captions: Vec::new(),
+            display: None,
+        });
+        assert_eq!(*worker.closed.lock().unwrap(), [id]);
+        assert!(worker.began.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -1036,18 +1087,6 @@ mod tests {
         assert!(opened < moved && moved < point, "{s}");
         let alone = start_script(file, &playing(MediaKind::Video));
         assert!(!alone.contains("set bounds"), "{alone}");
-        // With one display Esc has to reach the player; with two the presenter view keeps the keys.
-        let front = alone
-            .find("\nactivate\n")
-            .expect("the player comes to the front");
-        assert!(alone.find("set presenting") < Some(front), "{alone}");
-        let beside = Playing {
-            over: Some(over),
-            ..playing(MediaKind::Video)
-        };
-        assert!(!start_script(file, &beside).contains("activate"), "{alone}");
-        let sound = start_script(file, &playing(MediaKind::Audio));
-        assert!(!sound.contains("activate"), "{sound}");
     }
 
     /// The player puts a window that leaves its full screen back where it came from, so a video

@@ -93,6 +93,9 @@ pub struct Playback {
     /// While the show is paused ([`Playback::set_paused`]): the media it paused, which it
     /// plays on when it goes on.
     paused: Option<Vec<PlayerId>>,
+    /// The media whose players open their files ([`Playback::media_opens`]), each with egui's input
+    /// time from which the show waits for it no longer.
+    opening: Vec<(PlayerId, f64)>,
     /// The seed the show's `rand` draws for ([`Timelines::seeded`]), kept for the timelines an
     /// edit reads again.
     seed: u64,
@@ -101,6 +104,10 @@ pub struct Playback {
 /// The most rounds of media events one move delivers: a bookmark's sequence playing a call
 /// that stops a sound whose stop starts another sequence, and so on.
 const MEDIA_ROUNDS: usize = 8;
+
+/// How long the show's clock stands at most for a player that opens a file, in seconds: a player
+/// that never comes does not hold the show.
+const OPENS_AT_MOST: f64 = 30.0;
 
 impl Playback {
     /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
@@ -165,6 +172,7 @@ impl Playback {
             media: ShowMedia::new(ShowSettings::of(deck).narrations()),
             started: None,
             paused: None,
+            opening: Vec::new(),
             seed,
         };
         playback.hold(deck);
@@ -365,6 +373,9 @@ impl Playback {
             self.rest_until(now);
             return;
         }
+        if self.waits_for_player(now) {
+            return;
+        }
         let Some(last) = self.clock.replace(now) else {
             self.input_at.get_or_insert(now);
             self.started = Some(now);
@@ -407,10 +418,33 @@ impl Playback {
         self.hold(deck);
     }
 
+    /// Whether the show's clock stands at egui's input time `now` for a player that opens a file:
+    /// one the show stopped or paused, or that does not come in time, is not waited for any more,
+    /// and what was waited counts for nothing.
+    fn waits_for_player(&mut self, now: f64) -> bool {
+        if self.opening.is_empty() {
+            return false;
+        }
+        let states = self.media.states(self.show_ms());
+        self.opening
+            .retain(|(id, until)| *until > now && states.iter().any(|s| s.id == *id && !s.paused));
+        if self.opening.is_empty() {
+            self.rest_until(now);
+        }
+        !self.opening.is_empty()
+    }
+
+    /// Takes the show up again at egui's input time `now` after a linked show covered it, which
+    /// paused what played and heard what the players said meanwhile.
+    pub fn take_up(&mut self, now: f64) {
+        self.opening.clear();
+        self.rest_until(now);
+    }
+
     /// Takes the show's clock up again at egui's input time `now` after a time it was not
-    /// moved (a linked show covered it): the time between counts for nothing, so the slide's
-    /// timings and the media clock go on from where they stood.
-    pub fn rest_until(&mut self, now: f64) {
+    /// moved: the time between counts for nothing, so the slide's timings and the media clock go
+    /// on from where they stood.
+    fn rest_until(&mut self, now: f64) {
         let Some(last) = self.clock else {
             return;
         };
@@ -553,6 +587,30 @@ impl Playback {
         self.media.lengths(lengths);
     }
 
+    /// The media host opens the file of `id` from egui's input time `now` on and says when it plays:
+    /// the show's clock stands until then ([`Playback::media_began`]), so the media plays its whole
+    /// length, and the effects and timings after it come when it is over.
+    pub fn media_opens(&mut self, id: &PlayerId, now: f64) {
+        if matches!(id, PlayerId::Media { .. }) {
+            self.opening.push((id.clone(), now + OPENS_AT_MOST));
+        }
+    }
+
+    /// The media host reports at egui's input time `now` the players that play from then on.
+    pub fn media_began(&mut self, began: &[PlayerId], now: f64) {
+        for id in began {
+            if let Some(at) = self.opening.iter().position(|(o, _)| o == id) {
+                self.opening.remove(at);
+                self.rest_until(now);
+            }
+        }
+    }
+
+    /// Whether the show's clock stands for a player that opens a file.
+    pub fn media_opening(&self) -> bool {
+        !self.opening.is_empty()
+    }
+
     /// The media controls pause or play `id`.
     pub fn media_paused(&mut self, id: &PlayerId, paused: bool) {
         let now = self.show_ms();
@@ -640,8 +698,8 @@ impl Playback {
 
     /// How long until the show next changes, as [`Playback::due`] answers it, uncounted.
     pub fn wait(&mut self, deck: &Deck) -> Option<u32> {
-        // A paused show changes only by input.
-        if self.paused.is_some() {
+        // A paused show changes only by input, and one that waits for a player by its word.
+        if self.paused.is_some() || self.media_opening() {
             return None;
         }
         let due = match self.position {

@@ -143,6 +143,21 @@ pub trait MediaHost: Send + Sync {
         Vec::new()
     }
 
+    /// Whether the media play in an app of the system's that the host drives, which says when a
+    /// player plays ([`MediaHost::began`]). Such an app takes seconds to open a file, for which the
+    /// show's clock stands, and its video over the only display hides the show's window, whose show
+    /// goes on all the same.
+    fn tells_begin(&self) -> bool {
+        false
+    }
+
+    /// The players that play since the last call: a [`HostCommand::Start`] was carried out, or a
+    /// video plays on over another display ([`HostCommand::Display`]). One that failed is
+    /// [`MediaHost::closed`].
+    fn began(&self) -> Vec<PlayerId> {
+        Vec::new()
+    }
+
     /// Whether the window should take the keyboard back from the player since the last call:
     /// a system player that came to the front for a sound, or for a video that ended or stopped.
     fn wants_focus(&self) -> bool {
@@ -167,6 +182,10 @@ pub fn shape_rect(timeline: &SlideTimeline, transform: &PageTransform, spid: &st
     Some(transform.rect_to_screen(r))
 }
 
+/// How long the show waits before it asks the host again whether a player that opens its file plays,
+/// or what became of a video that hides the show's window.
+const HOST_ASKED: Duration = Duration::from_millis(100);
+
 /// The time a media bar shows: the point played less the trim, `m:ss.cc`.
 pub(crate) fn media_time(at: f64, start: f64) -> String {
     let cs = ((at - start).max(0.0) / 10.0).round() as u64;
@@ -185,7 +204,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let Some(show) = self.show.as_mut() else {
             return;
         };
+        let now = ctx.input(|i| i.time);
         if let Some(host) = &host {
+            show.playback.media_began(&host.began(), now);
             let ended = host.ended();
             if !ended.is_empty() {
                 show.playback.media_ended(&deck, &ended);
@@ -215,6 +236,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             if let (Some(host), Some(display)) = (&host, display) {
                 for state in show.playback.media_states() {
                     if state.kind == MediaKind::Video && !starts(&state.id) {
+                        if host.tells_begin() {
+                            show.playback.media_opens(&state.id, now);
+                        }
                         host.command(HostCommand::Display {
                             id: state.id,
                             display,
@@ -249,22 +273,27 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     full_screen,
                     captions: tracks,
                 } => match self.host.media_file(&deck, &source) {
-                    Ok(file) => HostCommand::Start {
-                        id,
-                        file,
-                        kind,
-                        from,
-                        gain,
-                        looped,
-                        full_screen,
-                        captions: self
-                            .host
-                            .captions(&deck, &tracks)
-                            .into_iter()
-                            .filter(|c| !matches!(c.file, MediaFile::Web(_)))
-                            .collect(),
-                        display,
-                    },
+                    Ok(file) => {
+                        if host.tells_begin() {
+                            show.playback.media_opens(&id, now);
+                        }
+                        HostCommand::Start {
+                            id,
+                            file,
+                            kind,
+                            from,
+                            gain,
+                            looped,
+                            full_screen,
+                            captions: self
+                                .host
+                                .captions(&deck, &tracks)
+                                .into_iter()
+                                .filter(|c| !matches!(c.file, MediaFile::Web(_)))
+                                .collect(),
+                            display,
+                        }
+                    }
                     Err(why) => {
                         unplayable = Some(why);
                         continue;
@@ -346,6 +375,17 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             show.cameras = cameras;
         }
         show.media_placed = placed;
+        // A video over the only display hides this window, which draws no frame of itself then. The
+        // show runs its frames all the same: its keys, its time and what became of the video reach it.
+        let hides = display.is_none()
+            && host.is_some_and(|h| h.tells_begin())
+            && states.iter().any(|s| s.kind == MediaKind::Video);
+        if hides {
+            ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        }
+        if hides || show.playback.media_opening() {
+            ctx.request_repaint_after(HOST_ASKED);
+        }
         if let Some(why) = unplayable {
             self.answers.push(ShowAnswer::Notice(why));
         }

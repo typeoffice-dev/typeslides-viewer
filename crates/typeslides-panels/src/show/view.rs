@@ -341,7 +341,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         // Taken up after a linked show covered it: the covered time counts for nothing and the
         // media the cover paused play on.
         if let Some(paused) = show.covered.take() {
-            show.playback.rest_until(now);
+            show.playback.take_up(now);
             for id in &paused {
                 show.playback.media_paused(id, false);
             }
