@@ -395,11 +395,11 @@ export const mediaScenarios = [
         // the video stops, the slide is back and the next Esc is the show's, which ends it.
         const front = () => app.driver.ask({ op: "front" });
         await app.until("the player to have the keyboard", async () => (await front()).name === "QuickTime Player");
-        await app.driver.ask({ op: "key", code: KEY_CODES.Escape, mods: [], pid: (await front()).pid });
+        await app.personKey(KEY_CODES.Escape, [], "Esc with the player in front");
         await app.until("the video closed after Esc in the player", async () => players().length === 0, 10000);
         await app.until("the show to have the keyboard again", async () => (await front()).pid === app.pid, 10000);
         await app.until("the show's window drawn again", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
-        await app.key(KEY_CODES.Escape, [], "Esc in the show after its video");
+        await app.personKey(KEY_CODES.Escape, [], "Esc in the show after its video");
         await waitShown(ctx, app, "Normal", "the document window after Esc");
 
         await showOn(app, MEDIA_SLIDE);
@@ -503,8 +503,9 @@ export const mediaScenarios = [
           await pressOn(app, tone, "a press on the sound");
           await waitPlayer(ctx, app, "the sound playing", async () => players().some((p) => p.file.endsWith(".mp3")));
           await pressOn(app, clip, "a press on the video");
-          await waitPlayer(ctx, app, "the video playing", async () => video()?.playing === true);
-          await app.key(KEY_CODES.Escape, [], "Esc");
+          await waitPlayer(ctx, app, "the video playing", async () => video()?.playing === true && video().presenting);
+          await app.until("the keyboard with the show beside the second video", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
+          await app.personKey(KEY_CODES.Escape, [], "Esc");
           await app.until("the end of the show closed every player", async () => players().length === 0, 10000);
         });
         // The bookmark commands move the paused video to its bookmarks at 0.25 s and 0.75 s.
