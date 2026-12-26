@@ -2,6 +2,7 @@
 w-end-show = 쇼 마침
 w-show-ended = 슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.
 w-media-play = 재생
+w-media-online = 온라인 미디어 재생
 w-media-pause = 일시 중지
 w-media-back = 0.25초 뒤로 이동
 w-media-forward = 0.25초 앞으로 이동

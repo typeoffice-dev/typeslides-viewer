@@ -12,6 +12,8 @@ scenario time to act on it:
 - cameo: a cameo placeholder (p232:cameo) at the slide's lower right;
 - highlight: a button whose click is highlighted (highlightClick) and plays a sound (a:snd);
 - linked: the video's media is linked to a file that is not there (r:link);
+- online: the video is linked to an address on the web that names no host (the reserved name
+  `invalid`) and starts with the slide;
 - bookmarks: the one-second video carries bookmarks at 250 and 750 ms (p14:bmkLst);
 - gif: an animated GIF of red and green, half a second each, beside the video;
 - transition: slide 5 comes in with a sound (p:sndAc) that repeats until the next sound event;
@@ -109,6 +111,22 @@ EFFECT_SOUND = (
     '</p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl>'
     '</p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>'
     '<p:bldP spid="904" grpId="0" animBg="1"/></p:bldLst></p:timing>'
+)
+
+ONLINE = "https://media.invalid/clip"
+
+# The video `spid` starts with the slide: an after-previous play first in the main sequence.
+STARTS = (
+    '<p:seq concurrent="1" nextAc="seek"><p:cTn id="902" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+    '<p:par><p:cTn id="903" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0">'
+    '<p:tn val="902"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id="904" fill="hold"><p:stCondLst>'
+    '<p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="905" presetID="1" presetClass="mediacall" '
+    'presetSubtype="0" fill="hold" nodeType="afterEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+    '<p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="906" dur="1000" fill="hold"/>'
+    '<p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par></p:childTnLst>'
+    '</p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:prevCondLst>'
+    '<p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst>'
+    '<p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>'
 )
 
 TRANSITION_SOUND = (
@@ -303,6 +321,12 @@ def write(source, out, name):
                     text = text.replace("</p:spTree>", BUTTON, 1)
                 elif name == "linked":
                     text = text.replace('<p14:media r:embed="rIdA5"/>', '<p14:media r:link="rIdGone"/>', 1)
+                elif name == "online":
+                    text = text.replace('<p14:media r:embed="rIdA5"/>', '<p14:media r:link="rIdOnline"/>', 1)
+                    video = re.search(r'<p:video>.*?<p:spTgt spid="([^"]+)"', text, re.S)
+                    if video is None or text.count("<p:childTnLst>") == 0:
+                        raise SystemExit("slide 4 has no video node")
+                    text = text.replace("<p:childTnLst>", "<p:childTnLst>" + STARTS.format(spid=video.group(1)), 1)
                 elif name == "bookmarks":
                     text = text.replace(
                         '<p14:media r:embed="rIdA5"/>',
@@ -326,6 +350,9 @@ def write(source, out, name):
                 elif name == "linked":
                     text = add_rel(text, "rIdGone", MEDIA, "intro.mov", external=True)
                     text = text.replace('Target="../media/clip.mp4"/>', 'Target="intro.mov" TargetMode="External"/>', 1)
+                elif name == "online":
+                    text = add_rel(text, "rIdOnline", MEDIA, ONLINE, external=True)
+                    text = text.replace('Target="../media/clip.mp4"/>', f'Target="{ONLINE}" TargetMode="External"/>', 1)
                 elif name == "gif":
                     text = add_rel(text, "rIdBlink", IMAGE, "../media/blink.gif")
                     extra["ppt/media/blink.gif"] = gif()
@@ -359,7 +386,7 @@ def write(source, out, name):
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("plain", "captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition", "effect-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
+    for name in ("plain", "captions", "cameo", "highlight", "linked", "online", "bookmarks", "gif", "transition", "effect-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
         write(source, out, name)
 
 

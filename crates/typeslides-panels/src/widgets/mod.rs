@@ -63,7 +63,9 @@ pub use animation_parts::{
     class_color, class_icon, tag_places,
 };
 pub use comment_marker::CommentMarker;
-pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
+pub use media_bar::{
+    CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress, MediaMark,
+};
 pub use notes_view::NotesView;
 pub use presenter::PresenterLayout;
 pub use presenter_parts::{
@@ -255,6 +257,11 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "MediaBar",
         parts: &["MediaBarNames", "MediaBarPress"],
         mockup: "vmBar (parts/75-viewer-media.js, .vm-bar, .vm-track, .vm-time) in 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」",
+    },
+    PanelWidget {
+        widget: "MediaMark",
+        parts: &[],
+        mockup: "vmMark (parts/75-viewer-media.js, .vm-mark) in 「뷰어 · 슬라이드 쇼 · 온라인 미디어」",
     },
     PanelWidget {
         widget: "CaptionLine",

@@ -7,8 +7,10 @@
 //!
 //! A media file of the deck is handed over as its bytes; a linked file only once it passes the
 //! checks a file link passes (`typeslides_panels::show::link_target`) and is a sound or a video, which plays
-//! without asking as PowerPoint plays linked media; an online video by its `http` or `https`
-//! address, parsed and written out again (`crate::web_address`). A source that passes none of these is not played, and the status line says so.
+//! without asking as PowerPoint plays linked media, so its path is followed one name at a time and
+//! never off this computer's own disks (`typecore_doc::resolve_local`); an online sound or video by
+//! its `http` or `https` address, parsed and written out again (`crate::web_address`), once a person
+//! pressed it. A source that passes none of these is not played, and the status line says so.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -26,6 +28,8 @@ use typecore_panels::link_target::file_name;
 
 use crate::keys;
 
+#[cfg(not(target_arch = "wasm32"))]
+use typecore_doc::resolve_local;
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_panels::link_target::{confirmed_of, lexical_of};
 
@@ -93,6 +97,7 @@ fn source_file(
             let refused = || Unplayable::Linked(link.clone());
             let folder = link_folder(opened);
             let path = lexical_of(link, folder.as_deref(), kinds).map_err(|_| refused())?;
+            let path = resolve_local(&path).ok_or_else(refused)?;
             // The file the link resolves to, symbolic links followed, is of the kind too.
             let target = confirmed_of(&path, kinds).map_err(|_| refused())?;
             Ok(MediaFile::Path(target))
@@ -217,6 +222,11 @@ mod tests {
             lang: None,
             source: linked(path),
         };
+        // A link on the way that names a share leads off this computer.
+        let share = write(r"\\host\share\clip.mp4");
+        let away = dir.join("away.mp4");
+        std::os::unix::fs::symlink(share.file_name().expect("a name"), &away).expect("linked");
+        assert!(media_file(&deck, &linked(&away), None).is_err());
         let read = captions(&deck, &[track(&cues), track(&clip)], None);
         assert_eq!(read.len(), 1, "only the WebVTT file is a caption track");
         assert_eq!(read[0].file, MediaFile::Path(cues));

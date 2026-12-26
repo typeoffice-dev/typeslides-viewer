@@ -234,6 +234,11 @@ pub mod show {
     pub const MEDIA_STEP_MS: f64 = 250.0;
     pub const MEDIA_SEEK_MS: f64 = 250.0;
     pub const MEDIA_VOLUME_STEP: f64 = 0.1;
+    /// The mark on a medium that waits for a person's press (viewer.md 「치수」 슬라이드 쇼 ·
+    /// 온라인 미디어 표시): a disc 56 across in the middle of the medium, of its shorter side where
+    /// that is less and at least 28, in the tools bar's fill and border, the play mark half as wide.
+    pub const MEDIA_MARK: f32 = 56.0;
+    pub const MEDIA_MARK_MIN: f32 = 28.0;
     /// The outline around a shape held pressed whose hyperlink highlights its click
     /// (`highlightClick`, viewer.md 「치수」 슬라이드 쇼 · 클릭 강조): the shape's bounding box, a line
     /// 1 point wide on its edge in dashes 4 points long, `#CC01CC` and `#32FF33` in turn from each

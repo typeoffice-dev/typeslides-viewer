@@ -60,7 +60,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ),
     (
         "viewer_media_parts",
-        &["MediaBar", "CaptionLine", "ClickHighlight"],
+        &["MediaBar", "MediaMark", "CaptionLine", "ClickHighlight"],
     ),
     (
         "viewer_animation_parts",

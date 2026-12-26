@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use typeslides_viewer::media::{HostCommand, MediaHost, PlayerId};
+use typeslides_viewer::media::{HostCommand, MediaHost, PlayerId, WebAddress};
 
 use super::copy_dir;
 
@@ -83,6 +83,8 @@ pub struct Recorder {
     pub commands: Arc<Mutex<Vec<HostCommand>>>,
     pub ending: Arc<Mutex<Vec<PlayerId>>>,
     pub closing: Arc<Mutex<Vec<PlayerId>>>,
+    /// Whether it plays media at web addresses itself.
+    pub online: bool,
 }
 
 impl Recorder {
@@ -116,6 +118,10 @@ impl MediaHost for Recorder {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(command);
+    }
+
+    fn plays_online(&self, _address: &WebAddress) -> bool {
+        self.online
     }
 
     fn ended(&self) -> Vec<PlayerId> {

@@ -2,6 +2,7 @@
 w-end-show = End Show
 w-show-ended = End of slide show. Click to exit.
 w-media-play = Play
+w-media-online = Play online media
 w-media-pause = Pause
 w-media-back = Move back 0.25 seconds
 w-media-forward = Move forward 0.25 seconds

@@ -24,9 +24,9 @@ use typecore_model::schema::a;
 use typeslides_model::deck::Deck;
 use typeslides_model::schema::p;
 use typeslides_playback::{
-    At, Fired, Heard, Input, LaserTraces, MediaState, NextChange, PlaybackError, PlayerCommand,
-    PlayerId, Position, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline, Timelines,
-    TriggerAt, TriggerEvent,
+    At, Fired, Heard, Input, LaserTraces, MediaObject, MediaState, NextChange, PlaybackError,
+    PlayerCommand, PlayerId, Position, Route, ShowPlan, ShowSettings, SlideSound, SlideTimeline,
+    Timelines, TriggerAt, TriggerEvent,
 };
 use typeslides_render::{CUSTOM_SHOW, slide_size};
 
@@ -530,6 +530,24 @@ impl Playback {
         did
     }
 
+    /// The media at web addresses of the slide shown that wait for a person's press.
+    pub fn media_waiting(&self) -> impl Iterator<Item = &MediaObject> {
+        self.media.waiting()
+    }
+
+    /// A person asks for the medium of the shape `spid`, which waits for it; the element the slide
+    /// draws the shape as.
+    pub fn media_asked(&mut self, deck: &Deck, spid: &str) -> Option<String> {
+        let slide = self.slide()?;
+        let now = self.show_ms();
+        if !self.media.play(spid, now) {
+            return None;
+        }
+        self.follow_media(deck);
+        let timeline = self.timeline(deck, slide).ok()?;
+        timeline.targets().get(spid).map(|t| t.key.clone())
+    }
+
     /// The media host reports the lengths of the files its players opened.
     pub fn media_lengths(&mut self, lengths: &[(PlayerId, f64)]) {
         self.media.lengths(lengths);
@@ -826,8 +844,8 @@ impl Playback {
         self.fire(deck, key, TriggerEvent::Click)
     }
 
-    /// The input `event` on the element `key` of the slide shown, delivered to the trigger
-    /// sequences and the nodes of the slide that wait for it ([`ShowPlan::fire`]).
+    /// The press `event` a person made on the element `key` of the slide shown, delivered to the
+    /// trigger sequences and the nodes of the slide that wait for it ([`ShowPlan::fire`]).
     pub fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> Heard {
         let Position::Step { slide, .. } = self.position else {
             return Heard::No;
@@ -835,8 +853,9 @@ impl Playback {
         let Some(spid) = self.spid_of(deck, slide, key) else {
             return Heard::No;
         };
-        let heard = self.fire_on(spid, event);
+        let heard = self.fire_on(spid.clone(), event);
         if heard != Heard::No {
+            self.media.pressed(&spid);
             self.follow_media(deck);
         }
         heard

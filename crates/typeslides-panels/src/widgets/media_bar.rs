@@ -2,16 +2,17 @@
 //! the bar under a playing or paused video or sound while the pointer stands over it or over the
 //! media: 「재생」 or 「일시 중지」, 「뒤로」, 「앞으로」, the progress track with the bookmarks,
 //! the time played, and 「음소거」 or 「음소거 해제」. A press on the track moves the media to
-//! that point. The captions of a video (desktop, where the system player draws none of the
+//! that point. A medium that waits for a press carries [`MediaMark`]. The captions of a video (desktop, where the system player draws none of the
 //! deck's tracks) are drawn by [`CaptionLine`].
 
 use egui::{
-    Align2, Area, Context, CornerRadius, FontFamily, FontId, Frame, Id, Order, Pos2, Rect,
-    Response, Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, Order, Pos2,
+    Rect, Response, Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_l10n::ScreenText;
 
 use crate::tokens::show;
+use typecore_look::palette::colors;
 use typecore_look::tokens::dark;
 use typecore_look::tokens::{LINE_WIDTH, icon};
 use typecore_look::{Icon, IconSize, Look};
@@ -360,6 +361,97 @@ impl CaptionLine {
                         });
                     });
             });
+    }
+}
+
+/// The mark on a sound or a video that waits for a person's press before it plays: a disc with the
+/// play mark in the middle of the place `media` (screen points) of the medium, no larger than the
+/// medium but for the least size a press finds.
+pub struct MediaMark<'a> {
+    look: &'a Look,
+    id: Id,
+    media: Rect,
+    name: ScreenText,
+    takes: bool,
+}
+
+impl<'a> MediaMark<'a> {
+    #[must_use]
+    pub fn new(look: &'a Look, id: Id, media: Rect, name: ScreenText) -> Self {
+        MediaMark {
+            look,
+            id,
+            media,
+            name,
+            takes: true,
+        }
+    }
+
+    /// Whether a press on the mark is the mark's; it is the pen's while one draws on the slide.
+    #[must_use]
+    pub fn takes_presses(mut self, takes: bool) -> Self {
+        self.takes = takes;
+        self
+    }
+
+    /// Where the mark stands.
+    #[must_use]
+    pub fn place(media: Rect) -> Rect {
+        let side = media
+            .width()
+            .min(media.height())
+            .clamp(show::MEDIA_MARK_MIN, show::MEDIA_MARK);
+        Rect::from_center_size(media.center(), Vec2::splat(side))
+    }
+
+    /// Draws the mark over the slide; whether it was pressed, by the pointer or by Space and
+    /// Return while it has the keyboard.
+    pub fn show(self, ctx: &Context) -> bool {
+        let place = Self::place(self.media);
+        Area::new(self.id)
+            .fade_in(false)
+            .order(Order::Middle)
+            .pivot(Align2::LEFT_TOP)
+            .fixed_pos(place.min)
+            .interactable(self.takes)
+            .show(ctx, |ui| {
+                let sense = match self.takes {
+                    true => Sense::click(),
+                    false => Sense::hover(),
+                };
+                let (rect, response) = ui.allocate_exact_size(place.size(), sense);
+                let radius = rect.width() / 2.0;
+                let painter = ui.painter();
+                painter.circle(
+                    rect.center(),
+                    radius - LINE_WIDTH / 2.0,
+                    show::TOOLS_FILL,
+                    Stroke::new(LINE_WIDTH, show::TOOLS_BORDER),
+                );
+                if response.hovered() && self.takes {
+                    painter.circle_filled(rect.center(), radius - LINE_WIDTH, dark::TOOL_HOVER);
+                }
+                if response.has_focus() {
+                    painter.circle_stroke(
+                        rect.center(),
+                        radius + LINE_WIDTH,
+                        Stroke::new(LINE_WIDTH * 2.0, colors(ui).accent),
+                    );
+                }
+                let icon = Rect::from_center_size(rect.center(), Vec2::splat(radius));
+                if let Some(texture) = self.look.icon(ui.ctx(), Icon::Play, IconSize::S28) {
+                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    painter.image(texture.id(), icon, uv, dark::TOOLS_INK);
+                }
+                let name = self.name.as_str().to_owned();
+                let takes = self.takes;
+                response.widget_info(move || WidgetInfo::labeled(Role::Button, takes, &name));
+                response
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(self.name.as_str())
+                    .clicked()
+            })
+            .inner
     }
 }
 

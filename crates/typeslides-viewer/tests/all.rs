@@ -52,6 +52,7 @@ mod links;
 mod look_design;
 mod look_tokens;
 mod media;
+mod online_media;
 mod open_commands;
 mod open_memory;
 mod opening;

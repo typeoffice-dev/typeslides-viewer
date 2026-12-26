@@ -26,6 +26,10 @@ workspace's.
 
 ### Changed
 
+- A video or a sound at an address on the web plays only when a person presses it: a slide that starts
+  one by itself keeps its poster with a play mark, and no frame is made. A press on one whose address
+  `options.onlineVideo` does not allow is handled as a press on a hyperlink with that address: a `link`
+  event, and with `links: "open"` a new tab.
 - The state's `drawing` is also on while the slide shown waits for fonts that are not here (a prompt, a
   fetch under way), and is kept for the slide and step of a show. It goes off when the slide is drawn with
   its fonts.
