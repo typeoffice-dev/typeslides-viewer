@@ -295,6 +295,11 @@
         "state:인쇄 · 슬라이드 지정"
       ]
     },
+    "desktop/print-again": {
+      "covers": [
+        "command:print@desktop"
+      ]
+    },
     "desktop/print-progress": {
       "covers": [
         "frame:뷰어 · 인쇄 준비 중",
