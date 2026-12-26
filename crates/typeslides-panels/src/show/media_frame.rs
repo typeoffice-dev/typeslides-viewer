@@ -384,7 +384,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         show.media_placed = placed;
         // A video over the only display hides this window, which draws no frame of itself then. The
-        // show runs its frames all the same: its keys, its time and what became of the video reach it.
+        // show runs its frames all the same: its time goes on and what became of the video reaches it.
         // It runs them on when the video is over: the host closes its file after that, and the window
         // stays hidden until the frame that takes the keyboard back for it.
         let hides = display.is_none()
