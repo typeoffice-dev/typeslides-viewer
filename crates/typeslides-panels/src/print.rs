@@ -6,11 +6,10 @@
 
 use std::collections::BTreeSet;
 
-use egui::{Grid, Ui, Widget};
+use egui::{Grid, Ui, Widget, vec2};
 use typecore_apphost::paper::PaperSize;
 use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_look::Look;
-use typecore_look::tokens::dialog::EXPORT_WIDTH;
 use typecore_look::widgets::{
     Checkbox, DialogButton, DialogKind, DialogSpec, Dropdown, Label, TextField, Tone,
 };
@@ -33,6 +32,7 @@ use crate::keys::{
     VIEWER_PRINT_TURN, VIEWER_PRINT_TURN_UPRIGHT, VIEWER_PRINT_TURN_WIDE,
 };
 use crate::list::shown_in_show;
+use crate::tokens::print::{COLUMN_GAP, LABEL_WIDTH, NOTE_TEXT, ROW_GAP};
 
 /// Which slides a print takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -195,10 +195,6 @@ const COLOURS: [(ColourMode, Key); 3] = [
     (ColourMode::BlackAndWhite, VIEWER_PRINT_COLOUR_BLACK),
 ];
 
-/// The width of a list and of the numbers' field: what is left of the dialog after the labels'
-/// column, the gap after it and the body's margins.
-const VALUE_WIDTH: f32 = EXPORT_WIDTH - 140.0;
-
 /// The name of `shape` in the list.
 fn shape_name(l10n: &Localizer, shape: PrintShape) -> ScreenText {
     match shape {
@@ -255,6 +251,8 @@ pub fn print_body(
 ) {
     Grid::new("typeslides-panels-print-fields")
         .num_columns(2)
+        .min_col_width(LABEL_WIDTH)
+        .spacing(vec2(COLUMN_GAP, ROW_GAP))
         .show(ui, |ui| {
             let shapes = SHAPES.map(|s| (s, shape_name(l10n, s))).to_vec();
             let at = SHAPES.iter().position(|s| *s == form.shape).unwrap_or(0);
@@ -269,12 +267,13 @@ pub fn print_body(
                 form.slides = chosen;
             }
             if form.slides == PrintSlides::Numbers {
-                ui.add(Label::new(l10n.text(VIEWER_PRINT_NUMBERS)).tone(Tone::Secondary));
+                ui.add(Label::new(l10n.text(VIEWER_PRINT_NUMBERS)));
+                let width = ui.available_width();
                 TextField::new(
                     look,
                     &mut form.numbers,
                     l10n.text(VIEWER_PRINT_NUMBERS),
-                    VALUE_WIDTH,
+                    width,
                 )
                 .dialog()
                 .hint(l10n.text(VIEWER_PRINT_NUMBERS__HINT))
@@ -345,7 +344,12 @@ pub fn print_body(
         ),
         None => l10n.text(VIEWER_PRINT_NUMBERS_NONE),
     };
-    ui.add(Label::new(note).tone(Tone::Secondary).wrap());
+    ui.add(
+        Label::new(note)
+            .tone(Tone::Secondary)
+            .size(NOTE_TEXT)
+            .wrap(),
+    );
 }
 
 /// What the list of slides offers: all of them, the one shown, a range, and each custom show.
@@ -375,8 +379,9 @@ fn row<T: Clone>(
     options: Vec<(T, ScreenText)>,
     chosen: usize,
 ) -> Option<T> {
-    ui.add(Label::new(l10n.text(name)).tone(Tone::Secondary));
-    let pressed = Dropdown::new(look, l10n.text(name), options, chosen, VALUE_WIDTH).show(ui);
+    ui.add(Label::new(l10n.text(name)));
+    let width = ui.available_width();
+    let pressed = Dropdown::new(look, l10n.text(name), options, chosen, width).show(ui);
     ui.end_row();
     pressed
 }
