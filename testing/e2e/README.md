@@ -59,7 +59,9 @@ pressed in a show held to their whole-screen frames) add one for as long as they
 through CoreGraphics' virtual display classes and removes it when the scenario ends or the lane
 stops it. The link scenario writes its decks from the frame deck: the builder's CLI exports it to
 PPTX and `desktop/link_decks.py` writes one copy per link, its third slide covered by a clear
-shape that runs the link.
+shape that runs the link. The hover link scenario opens the copies whose link the pointer
+follows, over the right half of a slide, and holds the show at rest where two slides lead to
+each other.
 
 ## The feature list
 

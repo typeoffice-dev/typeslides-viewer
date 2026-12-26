@@ -643,6 +643,11 @@
         "frame:뷰어 · 설정 · 슬라이드 쇼"
       ]
     },
+    "desktop/hover-links": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 쇼 · 링크 위의 포인터"
+      ]
+    },
     "desktop/show-links": {
       "covers": [
         "frame:뷰어 · 슬라이드 쇼 · 링크 위의 포인터",

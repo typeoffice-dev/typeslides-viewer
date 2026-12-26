@@ -1,45 +1,78 @@
 //! The links of the slide a show shows (viewer.md 「하이퍼링크와 동작」): over a link the pointer is
-//! a pointing hand, and a press follows it. A slide jump, a custom show and the last slide viewed
-//! move the show through the playback's show plan and the show's route; any other link is the
-//! app's ([`super::ShowAnswer::Link`]). The areas a press is tested against are the drawing's
-//! own (`typeslides_render::boxes::links`), read once per drawing of the slide shown.
+//! a pointing hand, a press follows it, and the pointer coming onto a link for the pointer
+//! (`a:hlinkHover`, `a:hlinkMouseOver`) follows that one where it moves the show. A slide jump, a
+//! custom show and the last slide viewed move the show through the playback's show plan and the
+//! show's route; any other link is the app's ([`super::ShowAnswer::Link`]), and only a press
+//! follows it: nothing outside the presentation opens because a pointer passed over a slide.
+//! The areas are the drawing's own (`typeslides_render::boxes::links`), read once per drawing of
+//! the slide shown.
 
 use std::fmt;
 use std::sync::{Arc, Weak};
 
-use egui::Context;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::OpenUrl;
+use egui::{Context, Pos2};
 
-use typecore_draw::{Jump, Link, Run};
+use typecore_draw::{Jump, Link, NodeKey, Run};
 use typeslides_canvas::DrawnSlide;
+use typeslides_playback::Places;
 use typeslides_render::boxes::links::{LinkArea, link_areas};
 
 use typecore_panels::web_address::WebAddress;
 
-/// The links of the slide shown and the link pressed this frame.
+/// The links of the slide shown, where the pointer was over them and the link pressed this frame.
 ///
 /// Bound: the link areas of one drawing, released when the next slide's drawing replaces it;
 /// the drawing itself is held weakly, so the canvas's cache still releases it.
 #[derive(Clone, Default)]
 pub struct Links {
     areas: Option<(Weak<DrawnSlide>, Vec<LinkArea>)>,
-    pressed: Option<Link>,
+    pointer: Option<Pointer>,
+    pressed: Option<Pressed>,
+}
+
+/// A link pressed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pressed {
+    pub link: Link,
+    /// The element under the press, whose link's sound plays.
+    pub on: Option<NodeKey>,
+}
+
+/// Where the pointer was in the last frame the show was drawn.
+#[derive(Clone, Copy, Debug)]
+struct Pointer {
+    /// Its place in the window; `None` once it left the slide.
+    at: Option<Pos2>,
+    /// The slide shown under it, and the area with a link for the pointer it was over there.
+    slide: usize,
+    over: Option<usize>,
+}
+
+/// The links at a place of the slide.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    /// What a press there follows.
+    pub press: Option<Link>,
+    /// The area whose link the pointer coming there follows, with that link.
+    hover: Option<(usize, Link)>,
 }
 
 impl fmt::Debug for Links {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Links")
             .field("areas", &self.areas.as_ref().map(|(_, a)| a.len()))
+            .field("pointer", &self.pointer)
             .field("pressed", &self.pressed)
             .finish()
     }
 }
 
 impl Links {
-    /// The link at the slide point `(x, y)` of `drawn`, its areas read again when `drawn` is
-    /// not the drawing they were read from.
-    pub fn at(&mut self, drawn: &Arc<DrawnSlide>, x: f64, y: f64) -> Option<Link> {
+    /// Whether `drawn` draws a link, its areas read again when it is not the drawing they were
+    /// read from.
+    pub fn on(&mut self, drawn: &Arc<DrawnSlide>) -> bool {
         let same = self
             .areas
             .as_ref()
@@ -49,24 +82,71 @@ impl Links {
             let areas = link_areas(&rendered.list, rendered.faces.as_slice()).unwrap_or_default();
             self.areas = Some((Arc::downgrade(drawn), areas));
         }
-        let (_, areas) = self.areas.as_ref()?;
-        areas
-            .iter()
-            .rev()
-            .find(|a| {
-                let r = a.area;
-                x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom()
-            })
-            .map(|a| a.link.clone())
+        self.areas.as_ref().is_some_and(|(_, a)| !a.is_empty())
     }
 
-    /// Keeps `link` as pressed this frame.
-    pub fn press(&mut self, link: Link) {
-        self.pressed = Some(link);
+    /// The links at the slide point `at`, where `places` says the slide's shapes stand. Of the
+    /// areas that hold it the one drawn last answers. A press on one with a link for the pointer
+    /// alone follows that link, unless the element it is drawn in has one for a press: a finger
+    /// has no other way to it, and an address is opened by a press alone.
+    pub fn at(&self, places: &Places, at: (f64, f64)) -> Found {
+        let areas = self.areas.as_ref().map_or(&[][..], |(_, a)| a);
+        let holds = |a: &LinkArea| {
+            places
+                .at_rest(&a.within, at)
+                .is_some_and(|(x, y)| a.holds(x, y))
+        };
+        let last = |wanted: fn(&LinkArea) -> bool| {
+            areas
+                .iter()
+                .enumerate()
+                .rev()
+                .find(|(_, a)| wanted(a) && holds(a))
+        };
+        let press = last(|a| a.link.is_some());
+        let hover = last(|a| a.hover.is_some());
+        let own = match (press, hover) {
+            (Some((p, pressed)), Some((h, hovered))) => {
+                p < h && !hovered.within.starts_with(&pressed.within)
+            }
+            (press, _) => press.is_none(),
+        };
+        Found {
+            press: match own {
+                true => hover.and_then(|(_, a)| a.hover.clone()),
+                false => press.and_then(|(_, a)| a.link.clone()),
+            },
+            hover: hover.and_then(|(i, a)| Some((i, a.hover.clone()?))),
+        }
+    }
+
+    /// The pointer stands at `at` of its window (`None` outside the slide), over `found` of the
+    /// slide `slide`: the move of the show its coming there asks for.
+    ///
+    /// The pointer has to come onto the area from beside it on the same slide. One that a slide,
+    /// an effect or the show's start brings under the pointer is not followed until the pointer
+    /// has left it and come back, so slides whose links lead to each other come to rest on the
+    /// first of them, the pointer at rest or on its way.
+    pub fn pointer_on(&mut self, at: Option<Pos2>, slide: usize, found: &Found) -> Option<Jump> {
+        let over = found.hover.as_ref().map(|(area, _)| *area);
+        let last = self.pointer.replace(Pointer { at, slide, over })?;
+        let moved = at.is_some() && last.at != at;
+        if !moved || last.slide != slide || last.over == over {
+            return None;
+        }
+        match follow(&found.hover.as_ref()?.1) {
+            Follow::Jump(jump) => Some(jump),
+            Follow::Web(_) | Follow::Ask(_) | Follow::Refused => None,
+        }
+    }
+
+    /// Keeps `link` as pressed on the element `on` this frame.
+    pub fn press(&mut self, link: Link, on: Option<NodeKey>) {
+        self.pressed = Some(Pressed { link, on });
     }
 
     /// The link pressed this frame, taken.
-    pub fn take_pressed(&mut self) -> Option<Link> {
+    pub fn take_pressed(&mut self) -> Option<Pressed> {
         self.pressed.take()
     }
 }

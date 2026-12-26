@@ -28,7 +28,7 @@ const PATHS = [/^\//, /^찾아본 위치: /];
 
 /// The app data the scenario starts the viewer with: the slide show on the added display and no
 /// presenter view, so 「현재 슬라이드부터」 puts the show there alone.
-function seedSettings(home) {
+export function seedSettings(home) {
   const dir = join(home, "Library", "Application Support", "TypeSlides");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -50,7 +50,7 @@ function showWindow(app) {
 
 /// Starts the viewer on the link deck `name` in `home`, goes to the third slide and starts the
 /// show there; runs `body` with the app and the show's window.
-async function onLink(ctx, home, decks, name, body) {
+export async function onLink(ctx, home, decks, name, body) {
   await using(await start(ctx, { home, args: [join(decks, `${name}.pptx`)] }), async (app) => {
     await toFrameSlide(ctx, app);
     await app.key(KEY_CODES.Enter, ["cmd"], "「현재 슬라이드부터」");
@@ -61,7 +61,7 @@ async function onLink(ctx, home, decks, name, body) {
 }
 
 /// The centre of the window `win`, where the link's rectangle stands.
-function centre(win) {
+export function centre(win) {
   const [x, y, w, h] = win.bounds;
   return [x + w / 2, y + h / 2];
 }
@@ -74,7 +74,7 @@ const PRESS_WAIT_MS = 8000;
 
 /// Presses at the screen point `at` and waits for the node `match`, pressing again when it has
 /// not come in `PRESS_WAIT_MS`; every press beyond the first is noted.
-async function pressUntil(ctx, app, at, match, what) {
+export async function pressUntil(ctx, app, at, match, what) {
   for (let n = 1; ; n++) {
     await app.pointer(at[0], at[1], true, "a press on the link");
     try {
@@ -125,23 +125,30 @@ async function holdShow(ctx, app, win, frame, slug, mask = []) {
 }
 
 /// Presses the dialog's button `name` and waits for the dialog to go.
-async function answer(ctx, app, name, gone) {
+export async function answer(ctx, app, name, gone) {
   await app.press({ role: "AXButton", name });
   await app.waitGone({ role: "AXStaticText", contains: gone }, "the dialog closed");
+}
+
+/// The link decks (desktop/link_decks.py) in the scenario's folder `name`, and the frame deck
+/// they are made of.
+export function writeDecks(ctx, name) {
+  if (!ctx.cli) throw new StepError(ctx.cliMissing);
+  const decks = ctx.folder(name);
+  const frame = ctx.copy(ctx.decks.frame, DECK_NAME);
+  const pptx = join(decks, `${DECK_NAME}.pptx`);
+  execFileSync(ctx.cli, ["export", frame, pptx], { env: { ...process.env, TYPECORE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
+  execFileSync("python3", ["-I", join(HERE, "link_decks.py"), pptx, decks], { stdio: "pipe" });
+  return { decks, pptx };
 }
 
 export const linkScenarios = [
   {
     id: "desktop/show-links",
     async run(ctx) {
-      if (!ctx.cli) throw new StepError(ctx.cliMissing);
       const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
       try {
-        const decks = ctx.folder("link-decks");
-        const frame = ctx.copy(ctx.decks.frame, DECK_NAME);
-        const pptx = join(decks, `${DECK_NAME}.pptx`);
-        execFileSync(ctx.cli, ["export", frame, pptx], { env: { ...process.env, TYPECORE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
-        execFileSync("python3", ["-I", join(HERE, "link_decks.py"), pptx, decks], { stdio: "pipe" });
+        const { decks, pptx } = writeDecks(ctx, "link-decks");
         // The presentations the linked decks name: the frame deck itself, and bytes no package
         // holds.
         copyFileSync(pptx, join(decks, "연간 계획.pptx"));

@@ -11,6 +11,7 @@ import { fontsScenarios } from "./fonts.mjs";
 import { hidingScenarios } from "./hiding.mjs";
 import { drawRefusedScenarios, drawScenarios } from "./draw.mjs";
 import { inkScenarios } from "./ink.mjs";
+import { hoverLinkScenarios } from "./hover-links.mjs";
 import { linkScenarios } from "./links.mjs";
 import { mediaScenarios } from "./media.mjs";
 import { normalScenarios } from "./normal.mjs";
@@ -52,6 +53,7 @@ export function desktopScenarios() {
     ...skippedScenarios,
     ...presenterPointerScenarios,
     ...linkScenarios,
+    ...hoverLinkScenarios,
     ...mediaScenarios,
     ...pictureScenarios,
     ...showToolsScenarios,

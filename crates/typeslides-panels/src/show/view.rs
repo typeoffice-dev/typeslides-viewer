@@ -20,6 +20,7 @@ use egui::{
     ViewportIdMap, WidgetInfo, vec2,
 };
 use typecore_canvas::CanvasError;
+use typecore_canvas::PageTransform;
 use typecore_canvas::Prepared;
 use typecore_canvas::Zoom;
 use typecore_canvas::ahead::DRAWERS;
@@ -32,16 +33,17 @@ use typecore_look::wheel::{Pages, Turn, WheelPager};
 use typecore_look::widgets::{Label, Surface, TitleBar, Tone, WindowLayout};
 use typecore_panels::unshown::{unshown_mark, unshown_words};
 use typecore_render::RenderError;
-use typeslides_canvas::{Canvas, PlayedScene, SlideDrawer};
+use typeslides_canvas::{Canvas, DrawnSlide, PlayedScene, SlideDrawer};
 use typeslides_playback::{
-    Heard, Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
+    At, DrawnParts, Heard, Input, PlayerCommand, PlayerId, Position, ShowSettings, SlideTimeline,
+    TriggerAt, TriggerEvent,
 };
 use typeslides_render::{notes_text, slide_size};
 
 use super::answers::{FramelessEvent, KeptInk, ShowAnswer, ShowEndCause, key_text};
 use super::bars::Bar;
 use super::cx::{Picked, ShowCx};
-use super::links::Links;
+use super::links::{Found, Links};
 use super::media_frame::{HostCommand, shape_rect};
 use super::pen::starting_ink;
 use super::platform::CaptionTracks;
@@ -131,6 +133,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     waited_for: ViewportIdMap::default(),
                     ahead_drawn: ViewportIdMap::default(),
                     pointed: None,
+                    pointer_window: None,
                     ink,
                     fitted: None,
                     media_rects: BTreeMap::new(),
@@ -140,6 +143,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     media_bar: None,
                     cues: CaptionTracks::default(),
                     links: Links::default(),
+                    hovered: None,
                     trigger_press: None,
                     end_cause: None,
                     covered: None,
@@ -892,6 +896,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         let pressed = self.draw_played(ui, drawn, true);
         self.pointer_moved(ui.ctx());
+        self.pointer_followed(ui.ctx());
         self.prepare_ahead(ui.ctx(), rect);
         pressed
     }
@@ -914,6 +919,15 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             heard |= playback.fire(&built.deck, &key, TriggerEvent::DoubleClick) != Heard::No;
         }
         if heard {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Moves the show as the link the pointer came onto this frame asks, after its sound started
+    /// ([`Self::pointer_moved`]).
+    fn pointer_followed(&mut self, ctx: &Context) {
+        if let Some(jump) = self.show.as_mut().and_then(|s| s.hovered.take()) {
+            self.jump(jump);
             ctx.request_repaint();
         }
     }
@@ -1321,7 +1335,9 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 .input(|i| i.pointer.button_double_clicked(PointerButton::Primary))
                 .then(|| over.clone())
                 .flatten();
-            if let Some(show) = self.show.as_mut() {
+            if let Some(show) = self.show.as_mut()
+                && show.has_pointer(ui.ctx().viewport_id(), pointer.is_some())
+            {
                 show.pointed = Some((over, double));
             }
         }
@@ -1350,26 +1366,20 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         // A link under the pointer on the slide shown (not the presenter view's next slide): a
         // pointing hand, and a press follows it rather than playing a trigger or stepping on.
-        // The canvas in view mode only hovers, so the pointer is read from the context and kept
-        // to the canvas's place.
-        let link = match main {
-            true => ui
-                .ctx()
-                .pointer_hover_pos()
-                .filter(|p| out.response.rect.contains(*p))
-                .and_then(|p| {
-                    let (x, y) = t.to_page(p);
-                    self.show.as_mut().and_then(|s| s.links.at(&rest, x, y))
-                }),
-            false => None,
+        let link = match &drawn {
+            Drawn::Step { timeline, at, .. } if main => {
+                self.link_under(ui, (&rest, timeline, at), &t, out.response.rect)
+            }
+            _ => None,
         };
         if let Some(link) = link {
             // The canvas's response reports no hover in view mode, so the hand is set on the
             // context, the pointer already found over the canvas.
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            if press.is_some() {
+            if let Some(at) = press {
+                let (x, y) = t.to_page(at);
                 if let Some(show) = self.show.as_mut() {
-                    show.links.press(link);
+                    show.links.press(link, rest.element_at(x, y).cloned());
                 }
                 return Some(None);
             }
@@ -1400,6 +1410,39 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         Some(rest.element_at(x, y).cloned())
     }
 
+    /// The link a press at the pointer follows on the slide drawn as `rest`, which stands at `at`
+    /// of its `timeline`. A link the pointer has just come onto is kept for
+    /// [`Self::pointer_moved`], unless a button is held or a tool of the show takes the pointer.
+    ///
+    /// The canvas in view mode only hovers, so the pointer is read from the context and kept to
+    /// the canvas's place `on`.
+    fn link_under(
+        &mut self,
+        ui: &Ui,
+        (rest, timeline, at): (&Arc<DrawnSlide>, &SlideTimeline, &At),
+        t: &PageTransform,
+        on: Rect,
+    ) -> Option<Link> {
+        let pointer = ui.ctx().pointer_hover_pos().filter(|p| on.contains(*p));
+        let busy = self.tool_takes_presses() || ui.input(|i| i.pointer.any_down());
+        let show = self.show.as_mut()?;
+        let found = match pointer {
+            Some(p) if show.links.on(rest) => {
+                let parts = DrawnParts {
+                    text: &rest.rendered.text_ranges,
+                    graphic: &rest.rendered.graphic_parts,
+                };
+                show.links.at(&timeline.places(parts, at), t.to_page(p))
+            }
+            _ => Found::default(),
+        };
+        if show.has_pointer(ui.ctx().viewport_id(), pointer.is_some()) {
+            let hovered = show.links.pointer_on(pointer, rest.index, &found);
+            show.hovered = hovered.filter(|_| !busy);
+        }
+        found.press
+    }
+
     /// The trigger shapes of the slide the show stands on, with their names.
     fn trigger_shapes(&mut self) -> Vec<(String, Option<String>)> {
         let (Some(session), Some(show)) = (self.shown, self.show.as_mut()) else {
@@ -1422,10 +1465,14 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             ctx.request_repaint();
             return;
         }
-        let link = self.show.as_mut().and_then(|s| s.links.take_pressed());
-        if let Some(link) = link {
+        let pressed = self.show.as_mut().and_then(|s| s.links.take_pressed());
+        if let Some(pressed) = pressed {
             self.clicked("link", on);
-            self.follow_link(&link);
+            // The link's own sound starts first and plays on across the move.
+            if let Some(key) = &pressed.on {
+                self.media_pressed(key);
+            }
+            self.follow_link(&pressed.link);
             return;
         }
         if let Some(key) = on
