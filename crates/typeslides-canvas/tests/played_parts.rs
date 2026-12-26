@@ -57,7 +57,8 @@ export default function Words() {
 }
 "##;
 
-/// A chart of three series brought in one a press, its axes there from the start.
+/// A chart of three series brought in one a press, its axes there from the start. It has no legend,
+/// which would show the colours of the series beside them.
 const SERIES: &str = r##"import { BarChart, Slide } from "@typeslides/components";
 
 const press = (series) => ({ cTn: {
@@ -89,7 +90,7 @@ export default function Words() {
         nextCondLst: { cond: [{ evt: "onNext", delay: "0", tgtEl: { sldTgt: true } }] },
       }] } } }] },
     }}>
-      <BarChart key="chart" frame={{ x: "2cm", y: "3cm", width: "28cm", height: "14cm" }} categories={["A", "B"]}
+      <BarChart key="chart" frame={{ x: "2cm", y: "3cm", width: "28cm", height: "14cm" }} legend={false} categories={["A", "B"]}
                 series={[{ name: "R", values: [3, 4], color: "#FF0000" }, { name: "G", values: [5, 2], color: "#00FF00" }, { name: "B", values: [4, 4], color: "#0000FF" }]} />
     </Slide>
   );
