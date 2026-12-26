@@ -201,7 +201,20 @@ impl Playing<'_> {
             } => from_timeline.draws_graphic_parts() || timeline.draws_graphic_parts(),
         }
     }
+
+    /// The keys of the groups a step's effects target in `rest`, the slide at rest; none for a
+    /// transition, which moves whole slides.
+    fn moving(&self, rest: &Frame) -> BTreeSet<String> {
+        match self {
+            Playing::Step { timeline, .. } => moving_keys(timeline, rest),
+            Playing::Transition { .. } => BTreeSet::new(),
+        }
+    }
 }
+
+/// Names the elements the effects of a slide target in the slide at rest it is given: asked once a
+/// scene, when its items are first cut into layers.
+type Moving<'a> = &'a dyn Fn(&Frame) -> BTreeSet<String>;
 
 /// What the played drawing has done, counted rather than timed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -661,7 +674,8 @@ impl PlayedCache {
 
     /// Whether `playing` shows the slide `key` at rest, its picture at rest serving: a step
     /// at which every shape its effects target rests, of a slide whose steps are not drawn in
-    /// layers already ([`PlayedCache::played`] answers `None` for it). Draws nothing.
+    /// layers already ([`PlayedCache::played`] answers `None` for it). Draws nothing, so a slide
+    /// whose effects target parts of shapes is not told to rest here: it is played to find out.
     pub(crate) fn shows_rest(
         &self,
         key: &str,
@@ -716,6 +730,16 @@ impl PlayedCache {
                 };
                 let mut played = play_redrawn(&rest, timeline, at, &redraw)
                     .map_err(|e| CanvasError::from(SlideError::Playback(e)))?;
+                // Where parts of shapes play, the slide rests when it is drawn as it rests.
+                if !layered
+                    && !gifs
+                    && plays_parts(timeline)
+                    && played.skipped.is_empty()
+                    && played.frame.list == rest.list
+                {
+                    self.next_gif = None;
+                    return Ok(None);
+                }
                 self.next_gif = match gifs {
                     true => self.animated.apply(&mut played.frame.list, self.since),
                     false => None,
@@ -778,7 +802,7 @@ impl PlayedCache {
         }))
     }
 
-    /// Draws `played`, whose slide's effects target the elements `moving`, in the place `id`
+    /// Draws `played`, whose slide's effects target the elements `moving` names, in the place `id`
     /// at `scale` device pixels a slide px into `rect`; rasterises the layers whose items
     /// changed since the place's last frame.
     ///
@@ -792,7 +816,7 @@ impl PlayedCache {
         painter: &Painter,
         id: Id,
         played: Played,
-        moving: &BTreeSet<String>,
+        moving: Moving<'_>,
         scale: f64,
         rect: Rect,
     ) -> Result<bool, CanvasError> {
@@ -878,7 +902,7 @@ impl PlayedCache {
     }
 
     /// Brings the place at `at` up to `frame`, whose slide at rest is `rest` (`None` for a
-    /// transition) and whose effects target the elements `moving`: cuts its items into layers
+    /// transition) and whose effects target the elements `moving` names: cuts its items into layers
     /// and rasterises the layers whose items changed, at most `budget` of them when one is
     /// given (the others left for a later frame). Answers the frame's idents and whether its
     /// layers fit in [`PLAYED_BUDGET`] (`layers`).
@@ -889,7 +913,7 @@ impl PlayedCache {
         at: usize,
         frame: &Frame,
         rest: Option<&Frame>,
-        moving: &BTreeSet<String>,
+        moving: Moving<'_>,
         scale: f64,
         budget: Option<usize>,
         pixels: Option<usize>,
@@ -907,6 +931,7 @@ impl PlayedCache {
                 // An element an effect of the slide targets is a layer of its own from the
                 // scene's first frame, hidden or not; the elements between two of them are one.
                 let rest = rest.unwrap_or(frame);
+                let moving = moving(rest);
                 // A transition moves, fades or cuts each slide it shows as one item: each is a
                 // layer of its own, drawn from its picture as the wrap changes.
                 if matches!(&scene, Scene::Transition(..)) {
@@ -914,7 +939,7 @@ impl PlayedCache {
                 }
                 let mut segment = 0;
                 for (item, ident) in rest.list.items.iter().zip(idents_of(&rest.list.items)) {
-                    if draws_any(item, moving) {
+                    if draws_any(item, &moving) {
                         slot.split.insert(ident);
                         segment += 1;
                     } else {
@@ -944,7 +969,7 @@ impl PlayedCache {
         Ok((idents, fits))
     }
 
-    /// Draws ahead what `played`, whose slide's effects target the elements `moving`, shows at
+    /// Draws ahead what `played`, whose slide's effects target the elements `moving` names, shows at
     /// `scale` device pixels a slide px: at most `budget` of its layers are rasterised in a
     /// place of its own, which the first frame that shows its scene at that size takes over.
     /// With `drawers` running threads the layers are rasterised there and `budget` of the ones
@@ -958,7 +983,7 @@ impl PlayedCache {
         &mut self,
         ctx: &Context,
         played: Played,
-        moving: &BTreeSet<String>,
+        moving: Moving<'_>,
         scale: f64,
         budget: usize,
         pixels: Option<usize>,
@@ -1725,11 +1750,20 @@ fn intersection(a: PageRect, b: PageRect) -> Option<PageRect> {
     (x1 > x0 && y1 > y0).then(|| PageRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
+/// Whether an effect of the slide targets a part of a shape: paragraphs, words or letters of its
+/// text, or a part of a chart. Where such a part stands only the slide's drawing tells, so
+/// `SlideTimeline::state` leaves it out.
+fn plays_parts(timeline: &SlideTimeline) -> bool {
+    timeline.draws_text_ranges() || timeline.draws_graphic_parts()
+}
+
 /// Whether every shape `timeline`'s effects target draws at `at` as it rests, and every recorded
-/// stroke is drawn whole.
+/// stroke is drawn whole. `false` for a slide that plays parts of shapes, which its frame played
+/// tells ([`PlayedCache::played`]).
 fn at_rest(timeline: &SlideTimeline, at: &At) -> bool {
     let targets = timeline.targets();
-    timeline.strokes_whole(at)
+    !plays_parts(timeline)
+        && timeline.strokes_whole(at)
         && timeline
             .state(at)
             .shapes
@@ -1742,14 +1776,14 @@ fn holds_gif(list: &DisplayList) -> bool {
     list.images().iter().any(|i| i.format == ImageFormat::Gif)
 }
 
-/// The keys of the groups that draw the shapes `timeline`'s effects target and the recorded
-/// strokes it draws along their times.
-pub(crate) fn moving_keys(timeline: &SlideTimeline) -> BTreeSet<String> {
+/// The keys of the groups that draw the shapes `timeline`'s effects target, whole or a part of
+/// them in `rest`, the slide at rest, and the recorded strokes it draws along their times.
+fn moving_keys(timeline: &SlideTimeline, rest: &Frame) -> BTreeSet<String> {
     let targets = timeline.targets();
     let mut keys: BTreeSet<String> = timeline.recorded_keys().map(str::to_owned).collect();
-    for spid in timeline.state(&At::step(0, 0)).shapes.keys() {
-        // A range of a shape's paragraphs is targeted under its shape's id and the range.
-        let shape = spid.split('#').next().unwrap_or(spid);
+    for id in timeline.state_in(rest, &At::step(0, 0)).shapes.keys() {
+        // A part of a shape is targeted under its shape's id and what names the part.
+        let shape = id.split('#').next().unwrap_or(id);
         if let Some(target) = targets.get(shape) {
             keys.insert(target.key.clone());
             keys.extend(target.parts.iter().cloned());
@@ -1970,16 +2004,13 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
             return Ok(false);
         };
         self.skipped.replace(std::mem::take(&mut played.skipped));
-        let moving = match self.playing.get() {
-            Playing::Step { timeline, .. } => moving_keys(timeline),
-            Playing::Transition { .. } => BTreeSet::new(),
-        };
+        let playing = self.playing.get();
         cache.paint(
             ui.ctx(),
             painter,
             id,
             played,
-            &moving,
+            &|rest| playing.moving(rest),
             scale,
             t.page_rect(drawn.size().into()),
         )
@@ -2079,10 +2110,7 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
         else {
             return Ok(None);
         };
-        let moving = match self.playing.get() {
-            Playing::Step { timeline, .. } => moving_keys(timeline),
-            Playing::Transition { .. } => BTreeSet::new(),
-        };
+        let playing = self.playing.get();
         // Where drawing threads run, the layers are rasterised there.
         let threads = state.cache().source().is_some();
         let drawers = threads.then(|| state.cache_mut().drawers());
@@ -2090,7 +2118,7 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
             .prepare(
                 ctx,
                 played,
-                &moving,
+                &|rest| playing.moving(rest),
                 played_scale,
                 ahead.layers,
                 ahead.pixels,
@@ -2182,13 +2210,12 @@ mod tests {
         };
         let mut out = ctx.run_ui(input, |_| {});
         out.textures_delta.clear();
-        let none = BTreeSet::new();
         let ahead = |cache: &mut PlayedCache, from, into| {
             cache
                 .prepare(
                     &ctx,
                     change(w, h, from, into),
-                    &none,
+                    &|_| BTreeSet::new(),
                     1.0,
                     usize::MAX,
                     None,
@@ -2225,14 +2252,13 @@ mod tests {
         };
         let mut out = ctx.run_ui(input, |_| {});
         out.textures_delta.clear();
-        let none = BTreeSet::new();
         let mut cache = PlayedCache::default();
         let ask = |cache: &mut PlayedCache, from: &str, into: &str| {
             cache
                 .prepare(
                     &ctx,
                     change(w, h, from, into),
-                    &none,
+                    &|_| BTreeSet::new(),
                     1.0,
                     usize::MAX,
                     None,
@@ -2285,7 +2311,7 @@ mod tests {
                 .prepare(
                     &ctx,
                     played,
-                    &BTreeSet::new(),
+                    &|_| BTreeSet::new(),
                     1.0,
                     usize::MAX,
                     None,
