@@ -2,14 +2,16 @@
 //! by the same distance on the screen at every zoom, stays with its own handles while members of
 //! the group are selected, and a press on it selects the group and drags it.
 
-use egui::{Modifiers, Pos2, Vec2, vec2};
+use egui::{Modifiers, Pos2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::{
     Answers, FrameHold, GROUP_GAP, GroupFrame, Handle, Intent, Mode, Side, Zoom,
 };
 use typecore_draw::NodeKey;
 
-use crate::harness::{State, click, edit_drawing, frame_of, harness_of, off_words, state_of};
+use crate::harness::{
+    State, click, dragged, edit_drawing, frame_of, harness_of, off_words, state_of,
+};
 
 /// The slide of the hit deck that holds groups inside groups.
 const NESTED: usize = 3;
@@ -35,20 +37,6 @@ fn shown(h: &mut Harness<'static, State>, keys: &[&NodeKey]) -> Option<GroupFram
     h.state_mut().canvas.edit.selected = keys.iter().map(|k| (*k).clone()).collect();
     h.run();
     h.state().overlay.group.clone()
-}
-
-/// A drag of the primary button from `from` by `by`; the intents it hands back.
-fn dragged(h: &mut Harness<'static, State>, from: Pos2, by: Vec2) -> Vec<Intent> {
-    h.state_mut().intents.clear();
-    h.hover_at(from);
-    h.run();
-    h.drag_at(from);
-    h.run();
-    h.hover_at(from + by);
-    h.run();
-    h.drop_at(from + by);
-    h.run();
-    h.state().intents.clone()
 }
 
 /// A place on the frame's top line away from its handles.

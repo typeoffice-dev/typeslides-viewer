@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 // egui's rectangle is named apart from the slide's `Rect`, which the helpers below answer.
 use egui::Rect as ScreenRect;
-use egui::{Area, Event, Id, Modal, Modifiers, Order, PointerButton, Pos2, Sense, Shape, vec2};
+use egui::{
+    Area, Event, Id, Modal, Modifiers, Order, PointerButton, Pos2, Sense, Shape, Vec2, vec2,
+};
 use egui_kittest::Harness;
 use typecore_canvas::Answers;
 use typecore_canvas::PageTransform;
@@ -259,6 +261,38 @@ pub fn click(h: &mut Harness<'static, State>, at: Pos2, modifiers: Modifiers) {
         );
         h.run();
     }
+}
+
+/// A drag of the primary button from `from` by `by`; the intents it hands back.
+pub fn dragged(h: &mut Harness<'static, State>, from: Pos2, by: Vec2) -> Vec<Intent> {
+    dragged_with(h, from, by, Modifiers::NONE)
+}
+
+/// [`dragged`], released with `modifiers` held.
+pub fn dragged_with(
+    h: &mut Harness<'static, State>,
+    from: Pos2,
+    by: Vec2,
+    modifiers: Modifiers,
+) -> Vec<Intent> {
+    h.state_mut().intents.clear();
+    h.hover_at(from);
+    h.run();
+    h.drag_at(from);
+    h.run();
+    h.hover_at(from + by);
+    h.run();
+    h.event_modifiers(
+        Event::PointerButton {
+            pos: from + by,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers,
+        },
+        modifiers,
+    );
+    h.run();
+    h.state().intents.clone()
 }
 
 /// Delivers `events` to the widget as the events of one frame, as a loaded machine hands them

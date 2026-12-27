@@ -35,6 +35,7 @@ mod page_master;
 mod played_morph;
 mod played_parts;
 mod read;
+mod several;
 mod stand_in;
 mod typing;
 mod widget;
