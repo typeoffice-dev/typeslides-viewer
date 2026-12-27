@@ -14,7 +14,7 @@ use crate::cover::{Cover, rect_of};
 /// What a layer's wrapping groups do that the screen composes on the picture of what they
 /// wrap: the map from the picture's slide px to the slide's, its opacity, the rectangle of the
 /// slide it is cut to, the soft edge a wipe or a split masks it with, and any other mask of a
-/// change between slides as triangles.
+/// change between slides, or the planes it lays a slide on, as triangles.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Wrap {
     pub at: Affine,
@@ -22,22 +22,6 @@ pub(crate) struct Wrap {
     pub clip: Option<PageRect>,
     pub ramp: Option<Ramp>,
     pub cover: Option<Cover>,
-}
-
-impl Wrap {
-    /// The rectangle of the slide past which nothing of the picture shows, which stands at `cut` of the
-    /// slide: `None` where nothing cuts it, and a rectangle of no area where nothing of it is
-    /// left. Triangles may reach past the picture, whose edge pixels must not be drawn on there.
-    pub(crate) fn clipped_to(&self, cut: PageRect) -> Option<PageRect> {
-        if self.cover.is_none() {
-            return self.clip;
-        }
-        let shown = self.at.covering(cut);
-        Some(match self.clip {
-            Some(clip) => intersection(clip, shown).unwrap_or(PageRect::new(0.0, 0.0, 0.0, 0.0)),
-            None => shown,
-        })
-    }
 }
 
 /// A mask whose alpha changes along one axis of the picture alone, as a wipe's and a split's
@@ -123,16 +107,21 @@ pub(crate) fn wrapped_mesh(
         let p = wrap.at.apply(Point::new(x, y));
         rect.lerp_inside(Vec2::new((p.x / w) as f32, (p.y / h) as f32))
     };
-    let tint = |alpha: f32| {
-        let a = (wrap.opacity.clamp(0.0, 1.0) * alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-        Color32::from_rgba_premultiplied(a, a, a, a)
+    let lit = |alpha: f32, light: f32| {
+        let a = wrap.opacity.clamp(0.0, 1.0) * alpha.clamp(0.0, 1.0) * 255.0;
+        let c = (a * light.clamp(0.0, 1.0)).round() as u8;
+        Color32::from_rgba_premultiplied(c, c, c, a.round() as u8)
+    };
+    let tint = |alpha: f32| lit(alpha, 1.0);
+    let on_picture = |x: f64, y: f64| {
+        pos2(
+            ((x - x0) / (x1 - x0).max(f64::MIN_POSITIVE)) as f32,
+            ((y - y0) / (y1 - y0).max(f64::MIN_POSITIVE)) as f32,
+        )
     };
     let place = |x: f64, y: f64, color: Color32| Vertex {
         pos: on_screen(x, y),
-        uv: pos2(
-            ((x - x0) / (x1 - x0).max(f64::MIN_POSITIVE)) as f32,
-            ((y - y0) / (y1 - y0).max(f64::MIN_POSITIVE)) as f32,
-        ),
+        uv: on_picture(x, y),
         color,
     };
     let mut mesh = Mesh::with_texture(texture);
@@ -142,11 +131,14 @@ pub(crate) fn wrapped_mesh(
             true => (v * scale).round() / scale,
             false => v,
         };
-        let corners = cover.corners.iter();
-        mesh.vertices
-            .extend(corners.map(|(p, alpha)| place(on(p.x), on(p.y), tint(*alpha))));
-        for [a, b, c] in &cover.triangles {
-            mesh.add_triangle(*a, *b, *c);
+        let (corners, triangles) = cover.within(PageRect::new(x0, y0, x1 - x0, y1 - y0));
+        mesh.vertices.extend(corners.iter().map(|c| Vertex {
+            pos: on_screen(on(c.to.x), on(c.to.y)),
+            uv: on_picture(on(c.from.x), on(c.from.y)),
+            color: lit(c.alpha, c.light),
+        }));
+        for [a, b, c] in triangles {
+            mesh.add_triangle(a, b, c);
         }
         return mesh;
     }
@@ -177,13 +169,13 @@ pub(crate) fn wrapped_mesh(
 
 /// `item` as wrapping groups around what they draw: groups of the playback's own (no key) with
 /// no filter, link or snap, whose transforms, opacities, clips standing square to the slide
-/// and one mask that is a [`Ramp`] fold into one `Wrap`, and with `change`, for the whole slides a
-/// change between two shows, one that is a [`Cover`]. What they draw is the item inside a
-/// chain of one-item groups, or the innermost group itself without its transform, opacity,
-/// clip and mask when it holds several items (a whole slide a transition moves, fades or
-/// wipes). `None` when `item` is no such group, a clip is not a rectangle standing square to
+/// and one mask that is a [`Ramp`] fold into one `Wrap`, and for the whole slides a change between
+/// two on the page `change` shows, one that is a [`Cover`], or the warp they are laid on. What they
+/// draw is the item inside a chain of one-item groups, or the innermost group itself without its
+/// transform, opacity, clip and mask when it holds several items (a whole slide a transition
+/// moves, fades or wipes). `None` when `item` is no such group, a clip is not a rectangle standing square to
 /// the slide, or a group below the masked one moves what it masks.
-pub(crate) fn unwrap(item: &Item, change: bool) -> Option<(Wrap, Item)> {
+pub(crate) fn unwrap(item: &Item, change: Option<PageRect>) -> Option<(Wrap, Item)> {
     let mut wrap = Wrap {
         at: Affine::IDENTITY,
         opacity: 1.0,
@@ -206,7 +198,7 @@ pub(crate) fn unwrap(item: &Item, change: bool) -> Option<(Wrap, Item)> {
             Some(_) if wrap.ramp.is_some() || wrap.cover.is_some() => break,
             Some(mask) => match ramp_of(mask) {
                 Some(ramp) => (Some(ramp), None),
-                None if change && at.is_axis_aligned() => match Cover::of(mask) {
+                None if change.is_some() && at.is_axis_aligned() => match Cover::of_mask(mask) {
                     Some(cover) => (None, Some(cover)),
                     None => break,
                 },
@@ -259,13 +251,19 @@ pub(crate) fn unwrap(item: &Item, change: bool) -> Option<(Wrap, Item)> {
     if masked_at.is_some_and(|a| a != wrap.at) {
         return None;
     }
+    if let (Item::Warp(warp), Some(page), None) = (inner, change, masked_at)
+        && let Some((cover, source)) = Cover::of_warp(warp, page)
+    {
+        wrap.cover = Some(cover);
+        return Some((wrap, source));
+    }
     (depth > 0).then(|| (wrap, inner.clone()))
 }
 
-/// What the picture of `item`, a whole slide in a change, holds: what is inside its wrapping groups,
-/// or the item itself where it only holds the slide's items, as in the change's first moment.
-pub(crate) fn pictured(item: &Item) -> Option<Item> {
-    match (unwrap(item, true), item) {
+/// What the picture of `item`, a whole slide in a change on `page`, holds: what is inside its wrapping
+/// groups, or the item itself where it only holds the slide's items, as in the change's first moment.
+pub(crate) fn pictured(item: &Item, page: PageRect) -> Option<Item> {
+    match (unwrap(item, Some(page)), item) {
         (Some((_, inner)), _) => Some(inner),
         (None, Item::Group(group)) if plain(group) && still(group) => Some(item.clone()),
         _ => None,
@@ -371,7 +369,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use typecore_color::{ResolvedColor, Rgb};
-    use typecore_draw::{DisplayList, FillRule, Path, PathEl, PathItem};
+    use typecore_draw::{DisplayList, FillRule, Path, PathEl, PathItem, Warp, WarpCell};
     use typeslides_playback::transition::{Toward, Transition, transition};
     use typeslides_playback::{Frame, TransitionKind};
 
@@ -602,11 +600,11 @@ mod tests {
         smoothed: usize,
     }
 
-    /// Compares every `step`th pixel, either way, of `composed` as the screen draws it with the
-    /// mask of `incoming`. Every pixel is held to `flat` levels of 255 from what the mask's parts have at the
-    /// pixel's middle, by their outlines and gradients, and to what the backend draws: `flat` where no
-    /// edge runs through it and `most` where one part's does. Where edges of two parts run, the
-    /// backend's pixel is a mean over parts smoothed one by one, which no screen that smooths
+    /// Compares every `step`th pixel, either way, of `composed` as the screen draws it with the mask
+    /// of `incoming`. Every pixel is held to `flat` levels of 255 from what the mask's parts have at
+    /// the pixel's middle, by their outlines and gradients, and to what the backend draws: `flat`
+    /// where no edge runs through it and `most` where one part's does. Where edges of two parts run,
+    /// the backend's pixel is a mean over parts smoothed one by one, which no screen that smooths
     /// nothing shows, and the middle alone is held.
     fn compared(
         list: &DisplayList,
@@ -621,7 +619,7 @@ mod tests {
         let drawn =
             typecore_raster::render_items(list, &[], one, twice, w as u32, h as u32).unwrap();
         let drawn = drawn.premultiplied();
-        let (wrap, _) = unwrap(composed, true).expect("the incoming slide");
+        let (wrap, _) = unwrap(composed, Some(list.bounds())).expect("the incoming slide");
         let unit = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         let screen = Rect::from_min_max(pos2(0.0, 0.0), pos2(w as f32, h as f32));
         let size = (w as f64 / 2.0, h as f64 / 2.0);
@@ -696,10 +694,11 @@ mod tests {
                 let list = change_at(kind, t);
                 let incoming = &list.items[1];
                 assert!(
-                    unwrap(incoming, false).is_none_or(|(w, _)| w.cover.is_none()),
+                    unwrap(incoming, None).is_none_or(|(w, _)| w.cover.is_none()),
                     "only a change between slides takes a cover"
                 );
-                let (wrap, inner) = unwrap(incoming, true).expect("the incoming slide");
+                let (wrap, inner) =
+                    unwrap(incoming, Some(list.bounds())).expect("the incoming slide");
                 assert!(
                     wrap.cover.is_some() || wrap.ramp.is_some(),
                     "{kind:?} at {t} ms is drawn into its picture"
@@ -751,6 +750,172 @@ mod tests {
         }
     }
 
+    /// A slide of `rgb` with a dark square off its middle, so a point of it is told from another.
+    fn marked(w: f64, h: f64, rgb: (u8, u8, u8)) -> Frame {
+        let mut frame = filled(w, h, rgb);
+        let mut square = filled(w / 4.0, h / 3.0, (20, 20, 20)).list.items;
+        if let Some(Item::Path(path)) = square.first_mut() {
+            let area = PageRect::new(w / 8.0, h / 2.0, w / 4.0, h / 3.0);
+            path.path = Path::rect(area).unwrap();
+        }
+        frame.list.items.append(&mut square);
+        frame
+    }
+
+    /// Draws `mesh` of the picture `picture`, both `w` by `h` pixels of premultiplied RGBA, over
+    /// `onto`: a pixel is the triangle's its middle lies in, and takes the picture's nearest pixel.
+    fn draw_over(onto: &mut [f32], mesh: &Mesh, picture: &[u8], (w, h): (usize, usize)) {
+        for t in mesh.indices.chunks(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.vertices[i as usize]);
+            let all = (b.pos - a.pos).x * (c.pos - a.pos).y - (b.pos - a.pos).y * (c.pos - a.pos).x;
+            if all == 0.0 {
+                continue;
+            }
+            let around = Rect::from_points(&[a.pos, b.pos, c.pos]);
+            let (x0, x1) = (
+                around.min.x.max(0.0) as usize,
+                around.max.x.ceil().max(0.0) as usize,
+            );
+            let (y0, y1) = (
+                around.min.y.max(0.0) as usize,
+                around.max.y.ceil().max(0.0) as usize,
+            );
+            for y in y0..y1.min(h) {
+                for x in x0..x1.min(w) {
+                    let p = pos2(x as f32 + 0.503, y as f32 + 0.507);
+                    let side = |p0: &Vertex, p1: &Vertex| {
+                        let (along, to) = (p1.pos - p0.pos, p - p0.pos);
+                        (along.x * to.y - along.y * to.x) / all
+                    };
+                    let parts = [side(&b, &c), side(&c, &a), side(&a, &b)];
+                    if parts.iter().any(|s| *s < 0.0) {
+                        continue;
+                    }
+                    let mix = |of: &dyn Fn(&Vertex) -> f32| {
+                        parts[0] * of(&a) + parts[1] * of(&b) + parts[2] * of(&c)
+                    };
+                    let (u, v) = (mix(&|v| v.uv.x), mix(&|v| v.uv.y));
+                    let px = ((u * w as f32) as usize).min(w - 1);
+                    let py = ((v * h as f32) as usize).min(h - 1);
+                    let light = mix(&|v| f32::from(v.color.r())) / 255.0;
+                    let alpha = mix(&|v| f32::from(v.color.a())) / 255.0;
+                    let from = (py * w + px) * 4;
+                    let covered = f32::from(picture[from + 3]) / 255.0 * alpha;
+                    for channel in 0..3 {
+                        let under = &mut onto[(y * w + x) * 3 + channel];
+                        *under =
+                            f32::from(picture[from + channel]) * light + *under * (1.0 - covered);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn slides_laid_on_planes_are_composed_from_their_pictures_as_the_backend_lays_them() {
+        let (w, h) = (192.0_f64, 108.0_f64);
+        let (from, into) = (marked(w, h, (40, 90, 230)), marked(w, h, (230, 160, 60)));
+        for kind in [
+            TransitionKind::Blinds { horizontal: true },
+            TransitionKind::Blinds { horizontal: false },
+            TransitionKind::Checker { horizontal: true },
+            TransitionKind::Comb { horizontal: true },
+            TransitionKind::Comb { horizontal: false },
+        ] {
+            // The bands of a comb that go down are off the slide at 0.6336 of its length, by the
+            // measured rule: they are composed right before it, and nothing is left right after.
+            let down = kind == TransitionKind::Comb { horizontal: false };
+            for t in if down {
+                [200, 500, 625]
+            } else {
+                [200, 500, 800]
+            } {
+                let change = Transition {
+                    kind,
+                    duration: 1000,
+                    random: false,
+                };
+                let played = transition(&from, &into, &change, t).unwrap();
+                let list = &played.frame.list;
+                let raster = |items: &[Item]| {
+                    let twice = Affine::scale(2.0, 2.0);
+                    typecore_raster::render_items(list, &[], items, twice, 384, 216).unwrap()
+                };
+                let unit = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                let screen = Rect::from_min_max(pos2(0.0, 0.0), pos2(384.0, 216.0));
+                let mut drawn = vec![0.0_f32; 384 * 216 * 3];
+                let mut warps = 0;
+                for item in &list.items {
+                    let (wrap, inner) = unwrap(item, Some(list.bounds())).unwrap_or_else(|| {
+                        let whole = Wrap {
+                            at: Affine::IDENTITY,
+                            opacity: 1.0,
+                            clip: None,
+                            ramp: None,
+                            cover: None,
+                        };
+                        (whole, item.clone())
+                    });
+                    warps += usize::from(wrap.cover.is_some());
+                    let picture = raster(std::slice::from_ref(&inner));
+                    let mesh = wrapped_mesh(TextureId::default(), unit, &wrap, (w, h), 2.0, screen);
+                    draw_over(&mut drawn, &mesh, picture.premultiplied(), (384, 216));
+                }
+                assert!(warps > 0, "{kind:?} at {t} ms: no warp is composed");
+                let whole = raster(&list.items);
+                let whole = whole.premultiplied();
+                let off = (0..384 * 216)
+                    .filter(|p| {
+                        (0..3)
+                            .any(|c| (drawn[p * 3 + c] - f32::from(whole[p * 4 + c])).abs() > 12.0)
+                    })
+                    .count();
+                assert!(
+                    off * 100 < 384 * 216,
+                    "{kind:?} at {t} ms: {off} pixels of {} differ",
+                    384 * 216
+                );
+            }
+        }
+        let comb = Transition {
+            kind: TransitionKind::Comb { horizontal: false },
+            duration: 1000,
+            random: false,
+        };
+        let bands_at = |t| {
+            let played = transition(&from, &into, &comb, t).unwrap();
+            let items = &played.frame.list.items;
+            items.iter().any(|i| matches!(i, Item::Warp(_)))
+        };
+        assert!(bands_at(633), "the bands of a comb are gone too early");
+        assert!(!bands_at(634), "the bands of a comb stay too long");
+    }
+
+    #[test]
+    fn a_warp_that_reads_past_the_page_is_drawn_into_the_picture() {
+        let page = PageRect::new(0.0, 0.0, 100.0, 50.0);
+        let corners = [
+            Point::new(0.0, 0.0),
+            Point::new(50.0, 0.0),
+            Point::new(50.0, 50.0),
+        ];
+        let warp = |width: f64| {
+            let cell = WarpCell {
+                from: corners,
+                to: corners,
+                shade: 0.0,
+            };
+            Warp::new(
+                Group::new(Vec::new()),
+                PageRect::new(0.0, 0.0, width, 50.0),
+                vec![cell],
+            )
+            .unwrap()
+        };
+        assert!(Cover::of_warp(&warp(100.0), page).is_some());
+        assert!(Cover::of_warp(&warp(200.0), page).is_none());
+    }
+
     #[test]
     fn parts_of_one_path_over_one_another_are_drawn_into_the_picture() {
         let square = |x: f64| Path::rect(PageRect::new(x, 0.0, 10.0, 10.0)).unwrap();
@@ -768,8 +933,11 @@ mod tests {
                 ))],
             }
         };
-        assert!(Cover::of(&mask(10.0)).is_some(), "side by side");
-        assert!(Cover::of(&mask(5.0)).is_none(), "half over one another");
+        assert!(Cover::of_mask(&mask(10.0)).is_some(), "side by side");
+        assert!(
+            Cover::of_mask(&mask(5.0)).is_none(),
+            "half over one another"
+        );
     }
 
     #[test]
@@ -787,7 +955,7 @@ mod tests {
                 let list = &played.frame.list;
                 let incoming = &list.items[1];
                 let (wrap, inner) =
-                    unwrap(incoming, false).expect("the incoming slide under its ramp");
+                    unwrap(incoming, None).expect("the incoming slide under its ramp");
                 assert!(wrap.ramp.is_some(), "the split's mask is a ramp");
                 // What the backend draws of the masked slide, and of its picture alone.
                 let masked = typecore_raster::render_items(

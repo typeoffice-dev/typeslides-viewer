@@ -54,9 +54,7 @@ use egui::{Color32, ColorImage, Context, Id, Painter, Rect, Shape, TextureHandle
 #[cfg(not(target_arch = "wasm32"))]
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use typecore_color::{ResolvedColor, Rgb};
-use typecore_draw::{
-    DisplayList, Fill, FillRule, ImageFormat, Item, Paint, Path, PathItem, Rect as PageRect,
-};
+use typecore_draw::{DisplayList, Fill, FillRule, ImageFormat, Item, Paint, Path, PathItem};
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
     Animated, At, Frame, PlaybackError, Skipped, SlidePicture, SlideRedraw, SlideTimeline,
@@ -824,12 +822,10 @@ impl PlayedCache {
             here && s.size == size && s.scene != played.scene && came
         })?;
         let rest = &leaves.list.items;
-        let goes = played
-            .frame
-            .list
-            .items
-            .iter()
-            .find_map(|item| pictured(item).filter(|inner| goes_whole(inner, rest)))?;
+        let page = played.frame.list.bounds();
+        let mut items = played.frame.list.items.iter();
+        let goes =
+            items.find_map(|item| pictured(item, page).filter(|inner| goes_whole(inner, rest)))?;
         let layers = &self.slots[slot].layers;
         let layer = layers.iter().position(|l| shows_whole(l, rest))?;
         Some((slot, layer, goes))
@@ -942,13 +938,7 @@ impl PlayedCache {
                 continue;
             };
             let mesh = wrapped_mesh(texture.id(), *cut, wrap, (w, h), scale, rect);
-            let shown = PageRect::new(
-                f64::from(cut.min.x) * w,
-                f64::from(cut.min.y) * h,
-                f64::from(cut.width()) * w,
-                f64::from(cut.height()) * h,
-            );
-            let clipped = match wrap.clipped_to(shown) {
+            let clipped = match wrap.clip {
                 Some(c) => {
                     let on = Rect::from_min_max(
                         rect.lerp_inside(Vec2::new((c.x / w) as f32, (c.y / h) as f32)),
@@ -1249,7 +1239,8 @@ impl PlayedCache {
             .map(|(_, s)| s.bytes())
             .sum();
         let items = &frame.list.items;
-        let change = matches!(self.slots[at].scene, Scene::Transition(..));
+        let change =
+            matches!(self.slots[at].scene, Scene::Transition(..)).then(|| frame.list.bounds());
         // What each run draws: its wrap and the items its picture holds.
         let wanted: Vec<(Range<usize>, Option<Wrap>, Vec<Item>)> = runs
             .into_iter()
@@ -1292,6 +1283,21 @@ impl PlayedCache {
                 layer.wrap = wrap;
                 layer.idle = false;
                 layers.push(layer);
+                continue;
+            }
+            // The slides a change lays on many planes are drawn once for all of them.
+            let same = |l: &&Layer| change.is_some() && l.wrap.is_some() && l.items == content;
+            if let (Some(wrap), Some(drawn)) = (&wrap, layers.iter().find(same)) {
+                work.composed += 1;
+                let picture = drawn.picture.clone();
+                layers.push(Layer {
+                    items: content,
+                    picture,
+                    pixels: None,
+                    bytes: 0,
+                    wrap: Some(wrap.clone()),
+                    idle: false,
+                });
                 continue;
             }
             if let Some(mut layer) = old
@@ -1996,6 +2002,7 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
 #[cfg(test)]
 mod tests {
     use egui::RawInput;
+    use typecore_draw::Rect as PageRect;
 
     use super::*;
 

@@ -1,7 +1,13 @@
-//! A mask as triangles the screen draws a kept picture in ([`Cover`]): each corner with the alpha
-//! the mask has there. The changes between slides mask the slide that comes with a shape that
-//! moves every frame (a dissolve's cells, a circle, a diamond, a plus, a wedge, a wheel, strips);
-//! drawn so, a frame of them costs its triangles and no raster of the slide.
+//! The triangles the screen draws a kept picture in ([`Cover`]), for the changes between slides
+//! that show a slide through a shape or laid on planes: a frame of them costs its triangles and no
+//! raster of the slide.
+//!
+//! A mask ([`Cover::of_mask`]) gives each corner the alpha it has there: the slide that comes is
+//! seen through a shape that moves every frame (a dissolve's cells, a circle, a diamond, a plus, a
+//! wedge, a wheel, strips). A warp ([`Cover::of_warp`]) gives each corner the point of the slide
+//! that lies there and its light: blinds, a checkerboard's cards, a comb's bands, doors. The
+//! backend gives a pixel to the triangle of a warp its middle lies in, as a screen does, so both
+//! draw the same edges.
 //!
 //! Triangles drawn one after another give an opaque picture the alpha the mask's own items, drawn
 //! over one another, add up to: seen through `a` and then through `b` it covers `a + b - ab`. So
@@ -10,7 +16,7 @@
 
 use typecore_draw::{
     Affine, EdgeMode, GradientStop, Item, LinearGradient, Mask, MaskKind, Opacity, Paint, Path,
-    PathEl, Point, RadialGradient, Rect as PageRect, Spread,
+    PathEl, Point, RadialGradient, Rect as PageRect, Spread, Warp,
 };
 
 /// The straight pieces a circle of a radial gradient is drawn in: at 2,000 pixels across the
@@ -23,11 +29,44 @@ const MOST_TRIANGLES: usize = 1 << 16;
 /// How far two edges of one place may differ in the mask's own space, by rounding.
 const NEAR: f64 = 1e-6;
 
-/// A mask as triangles in its group's space.
+/// A corner of a triangle: where it stands, the point of the picture there and how that is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Corner {
+    pub to: Point,
+    pub from: Point,
+    pub alpha: f32,
+    /// The light the picture keeps, 0 for black.
+    pub light: f32,
+}
+
+impl Corner {
+    /// The corner of a mask at `at`, where the picture stands in its place.
+    fn masked(at: Point, alpha: f32) -> Self {
+        Corner {
+            to: at,
+            from: at,
+            alpha,
+            light: 1.0,
+        }
+    }
+
+    /// The corner `k` of the way from this one to `other`.
+    fn towards(self, other: Corner, k: f64) -> Self {
+        let on = |a: Point, b: Point| Point::new(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+        let share = |a: f32, b: f32| a + (b - a) * k as f32;
+        Corner {
+            to: on(self.to, other.to),
+            from: on(self.from, other.from),
+            alpha: share(self.alpha, other.alpha),
+            light: share(self.light, other.light),
+        }
+    }
+}
+
+/// A picture's triangles in the space of the group that holds it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Cover {
-    /// The corners, each with the mask's alpha there.
-    pub corners: Vec<(Point, f32)>,
+    pub corners: Vec<Corner>,
     /// The triangles by their corners, in the order they are drawn.
     pub triangles: Vec<[u32; 3]>,
     /// Whether the edges stand on whole device pixels ([`EdgeMode::Crisp`]).
@@ -40,7 +79,7 @@ impl Cover {
     /// `mask` as triangles; `None` for one that is not an alpha mask of straight-edged paths
     /// filled with one colour or a linear gradient, or of one rectangle filled with a radial
     /// gradient about its focus.
-    pub(crate) fn of(mask: &Mask) -> Option<Self> {
+    pub(crate) fn of_mask(mask: &Mask) -> Option<Self> {
         if mask.kind != MaskKind::Alpha {
             return None;
         }
@@ -51,6 +90,61 @@ impl Cover {
         }
         cover.crisp = edges == Some(EdgeMode::Crisp);
         (cover.triangles.len() <= MOST_TRIANGLES).then_some(cover)
+    }
+
+    /// The cells of `warp` as triangles, and its source as the item whose picture they show;
+    /// `None` for one that reads its source past `page`, where a layer's picture ends.
+    pub(crate) fn of_warp(warp: &Warp, page: PageRect) -> Option<(Self, Item)> {
+        let area = warp.area();
+        let past = |a: f64, b: f64| a > b + NEAR;
+        if past(page.x, area.x)
+            || past(page.y, area.y)
+            || past(area.right(), page.right())
+            || past(area.bottom(), page.bottom())
+        {
+            return None;
+        }
+        let mut cover = Cover::default();
+        for cell in warp.cells() {
+            let first = cover.corners.len() as u32;
+            let light = (1.0 - cell.shade) as f32;
+            let corners = cell.to.iter().zip(&cell.from);
+            cover.corners.extend(corners.map(|(to, from)| Corner {
+                to: *to,
+                from: *from,
+                alpha: 1.0,
+                light,
+            }));
+            cover.triangles.push([first, first + 1, first + 2]);
+        }
+        Some((cover, Item::Group(warp.source().clone())))
+    }
+
+    /// The triangles over the part `cut` of the picture's space, where the picture has pixels: one
+    /// that reads past it is cut there, so no pixel of the picture's edge is drawn on beyond it.
+    pub(crate) fn within(&self, cut: PageRect) -> (Vec<Corner>, Vec<[u32; 3]>) {
+        let past = |c: &Corner| {
+            cut.x - c.from.x > NEAR
+                || cut.y - c.from.y > NEAR
+                || c.from.x - cut.right() > NEAR
+                || c.from.y - cut.bottom() > NEAR
+        };
+        if !self.corners.iter().any(past) {
+            return (self.corners.clone(), self.triangles.clone());
+        }
+        let mut out = Cover::default();
+        for t in &self.triangles {
+            let corners = t.map(|i| self.corners[i as usize]);
+            if !corners.iter().any(past) {
+                out.fan(corners.into_iter());
+                continue;
+            }
+            let left = cut_at(&corners, &|c| c.from.x - cut.x);
+            let right = cut_at(&left, &|c| cut.right() - c.from.x);
+            let below = cut_at(&right, &|c| c.from.y - cut.y);
+            out.fan(cut_at(&below, &|c| cut.bottom() - c.from.y).into_iter());
+        }
+        (out.corners, out.triangles)
     }
 
     /// Adds what `item` draws in the space `at` maps to the mask's; `edges` is how the items
@@ -87,7 +181,7 @@ impl Cover {
                 }
                 let alpha = colour.alpha.clamp(0.0, 1.0) as f32;
                 for part in &parts {
-                    self.fan(part.iter().map(|p| (at.apply(*p), alpha)));
+                    self.fan(part.iter().map(|p| Corner::masked(at.apply(*p), alpha)));
                 }
                 Some(())
             }
@@ -110,11 +204,11 @@ impl Cover {
 
     /// The triangles of the outline `corners`, each from its first corner; nothing of one no
     /// corner of which shows.
-    fn fan(&mut self, corners: impl Iterator<Item = (Point, f32)>) {
+    fn fan(&mut self, corners: impl Iterator<Item = Corner>) {
         let first = self.corners.len();
         self.corners.extend(corners);
         let added = &self.corners[first..];
-        if added.len() < 3 || added.iter().all(|(_, a)| *a <= 0.0) {
+        if added.len() < 3 || added.iter().all(|c| c.alpha <= 0.0) {
             self.corners.truncate(first);
             return;
         }
@@ -143,7 +237,11 @@ impl Cover {
         };
         for band in bands(gradient.stops.as_slice()) {
             let inside = between(part, &offset, band.from, band.to);
-            self.fan(inside.iter().map(|p| (at.apply(*p), band.alpha(offset(p)))));
+            self.fan(
+                inside
+                    .iter()
+                    .map(|p| Corner::masked(at.apply(*p), band.alpha(offset(p)))),
+            );
         }
         Some(())
     }
@@ -180,8 +278,9 @@ impl Cover {
             }
             let (inner, outer) = (band.alpha(from), band.alpha(to));
             if from == 0.0 {
-                let ring = (0..=CIRCLE_PIECES).map(|k| (on(to, k), outer));
-                self.fan(std::iter::once((at.apply(centre), inner)).chain(ring));
+                let ring = (0..=CIRCLE_PIECES).map(|k| Corner::masked(on(to, k), outer));
+                let middle = Corner::masked(at.apply(centre), inner);
+                self.fan(std::iter::once(middle).chain(ring));
                 continue;
             }
             for k in 0..CIRCLE_PIECES {
@@ -192,7 +291,8 @@ impl Cover {
                         (on(to, k + 1), outer),
                         (on(from, k + 1), inner),
                     ]
-                    .into_iter(),
+                    .into_iter()
+                    .map(|(p, alpha)| Corner::masked(p, alpha)),
                 );
             }
         }
@@ -252,26 +352,24 @@ fn bands(stops: &[GradientStop]) -> Vec<Band> {
 
 /// The part of the convex outline `part` where `offset` lies from `from` to `to`.
 fn between(part: &[Point], offset: &dyn Fn(&Point) -> f64, from: f64, to: f64) -> Vec<Point> {
-    let above = cut(part, &|p| offset(p) - from);
-    cut(&above, &|p| to - offset(p))
+    let part: Vec<Corner> = part.iter().map(|p| Corner::masked(*p, 1.0)).collect();
+    let above = cut_at(&part, &|c| offset(&c.to) - from);
+    let inside = cut_at(&above, &|c| to - offset(&c.to));
+    inside.iter().map(|c| c.to).collect()
 }
 
 /// The part of the convex outline `part` where `inside`, which changes evenly over the plane, is
 /// not negative.
-fn cut(part: &[Point], inside: &dyn Fn(&Point) -> f64) -> Vec<Point> {
+fn cut_at(part: &[Corner], inside: &dyn Fn(&Corner) -> f64) -> Vec<Corner> {
     let mut out = Vec::with_capacity(part.len() + 1);
-    for (k, p) in part.iter().enumerate() {
+    for (k, corner) in part.iter().enumerate() {
         let next = &part[(k + 1) % part.len()];
-        let (a, b) = (inside(p), inside(next));
+        let (a, b) = (inside(corner), inside(next));
         if a >= 0.0 {
-            out.push(*p);
+            out.push(*corner);
         }
         if (a > 0.0 && b < 0.0) || (a < 0.0 && b > 0.0) {
-            let t = a / (a - b);
-            out.push(Point::new(
-                p.x + (next.x - p.x) * t,
-                p.y + (next.y - p.y) * t,
-            ));
+            out.push(corner.towards(*next, a / (a - b)));
         }
     }
     out
