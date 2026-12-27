@@ -278,15 +278,17 @@ fn a_viewed_pptx_takes_show_0_in_its_slide_part_and_is_not_imported_again_for_it
     assert_eq!(package_shows(&file), vec![None, None]);
     assert_eq!(hidden(s.built()), Vec::<usize>::new());
     // A save from outside is still taken.
-    let hidden_elsewhere = typeslides_pptx::set_slides_hidden(
-        &std::fs::read(&file).unwrap(),
-        &BTreeSet::from([0]),
-        true,
+    let temp = file.with_extension("saving");
+    std::fs::copy(&file, &temp).unwrap();
+    let mut elsewhere = Session::view_pptx(
+        PackageOrigin::File(temp.clone()),
         &ReadLimits::default(),
+        None,
     )
     .unwrap();
-    let temp = file.with_extension("saving");
-    std::fs::write(&temp, &hidden_elsewhere.bytes).unwrap();
+    elsewhere
+        .set_slides_hidden(&BTreeSet::from([0]), true)
+        .unwrap();
     std::fs::rename(&temp, &file).unwrap();
     let end = Instant::now() + Duration::from_secs(20);
     while hidden(s.built()) != vec![0] && Instant::now() < end {
