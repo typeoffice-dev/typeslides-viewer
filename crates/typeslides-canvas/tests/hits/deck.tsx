@@ -3,11 +3,12 @@ import { hitTheme } from "./theme";
 import Overlap from "./slides/overlap";
 import Handles from "./slides/handles";
 import Locks from "./slides/locks";
+import Nested from "./slides/nested";
 
 // Shapes laid out as PowerPoint 16.114 was read clicking among them
 // (typeslides-builder testing/powerpoint-probes/screen-readings, readings 4 and 7), on a
-// 13.333 by 7.5 in slide, the handles edit mode takes presses on, and the locks and table
-// cells it answers.
+// 13.333 by 7.5 in slide, the handles edit mode takes presses on, the locks and table
+// cells it answers, and groups inside groups.
 export default (
   <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>
     <Master id="plain">
@@ -22,5 +23,6 @@ export default (
     <Overlap />
     <Handles />
     <Locks />
+    <Nested />
   </Presentation>
 );

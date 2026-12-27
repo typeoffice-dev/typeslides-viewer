@@ -34,6 +34,7 @@ use typeslides_session::SlidesSession;
 const SCALE: f64 = 83.0 / 96.0;
 
 const LOCKS: usize = 2;
+const NESTED: usize = 3;
 const FILE: &str = "slides/locks.tsx";
 
 fn key(k: &str) -> NodeKey {
@@ -334,6 +335,77 @@ fn tab() -> Event {
         repeat: false,
         modifiers: Modifiers::NONE,
     }
+}
+
+/// The keys the walk of `from` takes, one press of Tab each, or of ⇧Tab for `back`.
+fn walked(d: &DrawnSlide, from: &[&NodeKey], back: bool, presses: usize) -> Vec<NodeKey> {
+    let mut s = EditState {
+        selected: from.iter().map(|k| (*k).clone()).collect(),
+        ..EditState::default()
+    };
+    let press = Event::Key {
+        key: Key::Tab,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: match back {
+            true => Modifiers::SHIFT,
+            false => Modifiers::NONE,
+        },
+    };
+    (0..presses)
+        .map(|_| {
+            s.event(&press, d, |_| false);
+            let [key] = s.selected.as_slice() else {
+                panic!("{:?}", s.selected)
+            };
+            key.clone()
+        })
+        .collect()
+}
+
+/// Tab and ⇧Tab as PowerPoint 16.114 takes them: a group, then its members in drawing order,
+/// the group inside it passed over for its own; ⇧Tab the same way back, and from the first
+/// element to the last one drawn on the slide itself, a group as a whole.
+#[test]
+fn tab_goes_from_a_group_to_its_members_and_shift_tab_back() {
+    let d = drawn(NESTED);
+    let own: Vec<NodeKey> = d
+        .boxes()
+        .iter()
+        .filter(|b| d.element(&b.key).is_some_and(|e| e.own_part))
+        .map(|b| b.key.clone())
+        .collect();
+    let [
+        alpha,
+        outer,
+        outer1,
+        inner,
+        inner1,
+        inner2,
+        outer2,
+        last,
+        last1,
+        last2,
+    ] = &own[..]
+    else {
+        panic!("{own:?}")
+    };
+    let forth = [
+        alpha, outer, outer1, inner1, inner2, outer2, last, last1, last2,
+    ];
+    let named = |keys: &[&NodeKey]| keys.iter().map(|k| (*k).clone()).collect::<Vec<_>>();
+    assert_eq!(walked(&d, &[], false, 9), named(&forth));
+    let mut back = forth;
+    back.reverse();
+    assert_eq!(walked(&d, &[], true, 9), named(&back));
+    assert_eq!(walked(&d, &[last2], false, 1), named(&[alpha]));
+    assert_eq!(walked(&d, &[alpha], true, 2), named(&[last, outer2]));
+    // From the group inside a group, which only a list of the elements selects, and from the
+    // last of several.
+    assert_eq!(walked(&d, &[inner], false, 1), named(&[inner1]));
+    assert_eq!(walked(&d, &[inner], true, 1), named(&[outer1]));
+    assert_eq!(walked(&d, &[last, outer1], false, 1), named(&[inner1]));
 }
 
 #[test]
