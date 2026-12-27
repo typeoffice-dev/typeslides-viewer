@@ -15,6 +15,12 @@ const GONE = [-600, -609];
 // The error of an event that got no answer in `waitSeconds`.
 const LATE = -1712;
 
+// The error of an event the person does not let this app send: the system asks once.
+const REFUSED = -1743;
+
+const failure = (said, number) =>
+  Object.assign(new Error(`${said} (${number})`), { gone: GONE.includes(number), late: number === LATE, refused: number === REFUSED });
+
 const code = (four) => [...four].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
 const type = (four) => Descriptor.descriptorWithTypeCode(code(four));
 const constant = (four) => Descriptor.descriptorWithEnumCode(code(four));
@@ -35,14 +41,11 @@ const send = (pid, name, direct, parameters = {}) => {
   for (const [key, value] of Object.entries(parameters)) event.setParamDescriptorForKeyword(value, code(key));
   const why = $();
   const answer = event.sendEventWithOptionsTimeoutError(WAIT, waitSeconds, why);
-  if (answer.isNil()) {
-    const number = Number(why.code);
-    throw Object.assign(new Error(`${why.localizedDescription.js} (${number})`), { gone: GONE.includes(number), late: number === LATE });
-  }
+  if (answer.isNil()) throw failure(why.localizedDescription.js, Number(why.code));
   const failed = answer.paramDescriptorForKeyword(code('errn'));
   if (!failed.isNil() && Number(failed.int32Value) !== 0) {
     const said = answer.paramDescriptorForKeyword(code('errs'));
-    throw new Error(`${said.isNil() ? name : said.stringValue.js} (${failed.int32Value})`);
+    throw failure(said.isNil() ? name : said.stringValue.js, Number(failed.int32Value));
   }
   return answer.paramDescriptorForKeyword(code('----'));
 };
