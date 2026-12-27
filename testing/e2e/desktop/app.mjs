@@ -43,6 +43,11 @@ export const SIGNING_IDENTITIES = [SIGNING_IDENTITY, "SlideGlance E2E"];
 /// How long the launcher may take to start a viewer (it gives up after 60 s itself).
 const LAUNCH_TIMEOUT_MS = 75000;
 
+/// The button that starts an app afresh where macOS asks whether to open its windows again, by its
+/// whole name in the languages the lane runs in: the system asks when the app ended unexpectedly
+/// while it opened them, and stands its question in place of the app's window.
+const START_AFRESH = ["다시 열지 않음", "Don’t Reopen"];
+
 /// How long a started viewer may take to open its window and publish its controls: a loaded
 /// machine starts it slowly.
 const LAUNCH_WAIT_MS = 60000;
@@ -242,11 +247,12 @@ export class App {
     lane.started.add(pid);
     const app = new App(lane, pid, home, before);
     try {
-      await app.until("the window opens", async () => (await app.window()).ok, LAUNCH_WAIT_MS);
+      await app.until("the window opens", async () => !(await app.startAfresh()) && (await app.window()).ok, LAUNCH_WAIT_MS);
       await app.driver.ask({ op: "activate", pid });
       lane.bursts.push({ pid, started: Date.now() });
       // AccessKit builds the tree on the first query; the frame after it publishes the nodes.
       await app.until("the window publishes its controls", async () => {
+        if (await app.startAfresh()) return false;
         const found = await app.driver.ask({ op: "find", match: { role: "AXButton" } });
         return found.ok;
       }, LAUNCH_WAIT_MS);
@@ -264,6 +270,19 @@ export class App {
     this.home = home;
     this.front = front;
     this.driver = new Driver(lane.driver, pid);
+  }
+
+  /// Answers macOS's question whether to open the app's windows again, when it stands, and says so
+  /// in the run's log; whether it stood.
+  async startAfresh() {
+    for (const name of START_AFRESH) {
+      const match = { role: "AXButton", name };
+      if (!(await this.find(match))) continue;
+      const r = await this.driver.ask({ op: "press", match });
+      console.log(`ℹ macOS asked whether to open the windows of pid ${this.pid} again: 「${name}」${r.ok ? "" : ` not pressed (${r.error ?? r.code})`}`);
+      return true;
+    }
+    return false;
   }
 
   /// Fails when the viewer is no longer the frontmost app: its window may be covered, and a
