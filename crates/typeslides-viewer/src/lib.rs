@@ -179,14 +179,13 @@ use typecore_package::deferred::PackageOrigin;
 use typecore_panels::unlocking::UnlockingTexts;
 use typecore_registry::BuildProgress;
 use typeslides_doc::ENTRY;
+use typeslides_panels::FONT_TEXTS;
 use typeslides_panels::unlocking::UNLOCKING_TEXTS;
 use typeslides_session::TYPESLIDES;
 use typeslides_session::{FOLDER, PPTX, SlidesSession};
 
 use crate::keys::{
-    VIEWER_FONTS_DOWNLOADING_TITLE__HINT, VIEWER_FONTS_MISSING_TITLE,
-    VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION, VIEWER_SETTINGS_FETCH_ALL__DESCRIPTION,
-    VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
+    VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
     VIEWER_WEB_FONTS_FAILED_TITLE,
 };
 use crate::settings::OpenView;
@@ -370,15 +369,11 @@ pub const WEB_FONT_CACHE: &[&str] = &["typeslides-fonts", "slideglance-fonts"];
 
 /// The presentation's keys of the app's sentences.
 pub static SLIDES_TEXTS: AppTexts = AppTexts {
+    fonts: &FONT_TEXTS,
     dark_mode_off_description: keys::VIEWER_SETTINGS_DARK_MODE_OFF_DESCRIPTION,
     open_dialog_filter: keys::VIEWER_OPEN_DIALOG_FILTER,
     fonts_installed_row: keys::VIEWER_FONTS_INSTALLED_ROW,
-    fonts_confirm_hint: keys::VIEWER_FONTS_CONFIRM_HINT,
-    fonts_downloading_title: keys::VIEWER_FONTS_DOWNLOADING_TITLE,
-    fonts_missing_title_hint: keys::VIEWER_FONTS_MISSING_TITLE__HINT,
     web_fonts_failed_title_hint: keys::VIEWER_WEB_FONTS_FAILED_TITLE__HINT,
-    settings_fetch_all: keys::VIEWER_SETTINGS_FETCH_ALL,
-    settings_installed_fonts: keys::VIEWER_SETTINGS_INSTALLED_FONTS,
     settings_a11y_motion: keys::VIEWER_SETTINGS_A11Y_MOTION,
     settings_language: keys::VIEWER_SETTINGS_LANGUAGE,
     open_not_found: keys::VIEWER_OPEN_NOT_FOUND,
@@ -394,22 +389,15 @@ pub static SLIDES_TEXTS: AppTexts = AppTexts {
     pdf_cause_link: keys::VIEWER_PDF_CAUSE_LINK,
     pdf_cause_face: keys::VIEWER_PDF_CAUSE_FACE,
     pdf_installed: keys::VIEWER_PDF_INSTALLED,
-    fonts_confirm_message: keys::VIEWER_FONTS_CONFIRM_MESSAGE,
-    fonts_downloading_title_hint: VIEWER_FONTS_DOWNLOADING_TITLE__HINT,
-    fonts_missing_title: VIEWER_FONTS_MISSING_TITLE,
     fonts_pages: keys::VIEWER_FONTS_SLIDES,
     fonts_substituted_hint: keys::VIEWER_FONTS_SUBSTITUTED_HINT,
     fonts_substituted_title: keys::VIEWER_FONTS_SUBSTITUTED_TITLE,
-    fonts_unread_missing: keys::VIEWER_FONTS_UNREAD_MISSING,
-    fonts_unread_not_enabled: keys::VIEWER_FONTS_UNREAD_NOT_ENABLED,
     fonts_unread_title: keys::VIEWER_FONTS_UNREAD_TITLE,
-    settings_fetch_all_description: VIEWER_SETTINGS_FETCH_ALL__DESCRIPTION,
     window_title: keys::VIEWER_WINDOW_TITLE,
     about_license: keys::VIEWER_ABOUT_LICENSE,
     editor_open_failed: keys::VIEWER_EDITOR_OPEN_FAILED,
     external_folder_missing_message: keys::VIEWER_EXTERNAL_FOLDER_MISSING_MESSAGE,
     external_file_missing_message: keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
-    fonts_download_message: keys::VIEWER_FONTS_DOWNLOAD_MESSAGE,
     making_laying_out: keys::VIEWER_MAKING_LAYING_OUT,
     making_running: keys::VIEWER_MAKING_RUNNING,
     making_pages: keys::VIEWER_MAKING_SLIDES,
@@ -420,7 +408,6 @@ pub static SLIDES_TEXTS: AppTexts = AppTexts {
     settings_a11y_announce: keys::VIEWER_SETTINGS_A11Y_ANNOUNCE,
     settings_a11y_announce_description: keys::VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
     settings_a11y_motion_description: VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
-    settings_installed_fonts_description: VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
     settings_language_description: VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
     settings_pdf_folder_beside: keys::VIEWER_SETTINGS_PDF_FOLDER_BESIDE,
     settings_recent_count: keys::VIEWER_SETTINGS_RECENT_COUNT,

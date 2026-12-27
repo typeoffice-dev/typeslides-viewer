@@ -51,10 +51,6 @@ viewer-settings-a11y-announce = Tell screen readers the slide content
 ## When the saved settings cannot be used
 viewer-settings-language = Display language
     .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
-viewer-settings-installed-fonts = Use fonts installed on this computer
-    .description = After the embedded fonts and the presentation's fonts folder, and before the app's fonts, the fonts installed on this computer are used. On another computer the same presentation may be laid out differently.
-viewer-settings-fetch-all = Download all
-    .description = Downloads every font the app does not include. Download them before presenting somewhere without an internet connection.
 viewer-settings-a11y-motion = Animations and transitions
     .description = When reduced, animations end in their last state and the next slide appears without a transition.
 

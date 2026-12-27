@@ -22,7 +22,6 @@ viewer-deck-faces = The fonts of the presentation cannot be read.
 viewer-slide-failed = Slide { $number } could not be drawn. { $reason }
 viewer-slide-partial = Slide { $number } is drawn without an element its effect cannot draw.
 viewer-watch-failed = The presentation folder cannot be watched. { $reason }
-viewer-fonts-installed-only = The app fonts cannot be read, so slides are drawn with the fonts installed on this computer.
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = The presentation cannot be opened.

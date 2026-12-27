@@ -33,8 +33,9 @@ use typecore_doc::UnreadReason;
 use typecore_l10n::{Args, Language, Localizer};
 use typecore_look::palette::LIGHT;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use typeslides_panels::keys::VIEWER_FONTS_UNREAD_NOT_ENABLED;
 use typeslides_viewer::Viewer;
-use typeslides_viewer::keys::{VIEWER_FONTS_UNREAD_NOT_ENABLED, VIEWER_FONTS_UNREAD_TITLE};
+use typeslides_viewer::keys::VIEWER_FONTS_UNREAD_TITLE;
 use typeslides_viewer::resources;
 
 /// The window the frames are drawn in, as the mockup's frames are.

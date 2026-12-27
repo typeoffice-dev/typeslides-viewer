@@ -20,7 +20,6 @@ use typecore_look::Look;
 use typecore_look::widgets::MessageKind;
 use typeslides_canvas::Skipped;
 use typeslides_model::deck::Deck;
-use typeslides_panels::DeckView;
 use typeslides_panels::show::ink::held::InkStep;
 use typeslides_panels::show::ink::kept::{kept_parts, rgb_of};
 use typeslides_panels::show::platform::show_seed;
@@ -31,6 +30,7 @@ use typeslides_panels::show::{
     ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View,
     audience_viewport, eraser_reach, slide_has_ink,
 };
+use typeslides_panels::{DeckView, FONT_TEXTS};
 use typeslides_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 
 use crate::commands::{Command, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text};
@@ -326,7 +326,7 @@ impl ShowHost for ShowRecords<'_> {
     fn waiting_card(&mut self, ui: &mut Ui, rect: Rect, slide: usize, groups: &[String]) {
         let _ = typecore_app::fonts_ui::waiting_card(
             ui,
-            (self.look, self.l10n, &crate::SLIDES_TEXTS),
+            (self.look, self.l10n, &FONT_TEXTS),
             (self.font_downloads, self.fonts_problem),
             (rect, slide, groups),
             false,

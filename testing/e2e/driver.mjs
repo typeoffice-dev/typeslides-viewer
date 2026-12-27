@@ -31,6 +31,7 @@ export { compareBlocks } from "./lib/compare.mjs";
 export { compareTexts } from "./lib/layout.mjs";
 export { Mockup } from "./lib/mockup.mjs";
 export { VIEWER_FRAMES, VIEWER_TASKS, mockupFrames, planTasks } from "./lib/features.mjs";
+export { shippedFonts } from "./lib/fonts.mjs";
 export { holds, readLines } from "./lib/ocr.mjs";
 export { decodePngBytes, readPng, writePng } from "./lib/png.mjs";
 export { serve } from "./lib/serve.mjs";

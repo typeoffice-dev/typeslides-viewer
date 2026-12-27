@@ -22,7 +22,6 @@ viewer-deck-faces = 프레젠테이션의 글꼴을 읽지 못했습니다.
 viewer-slide-failed = 슬라이드 { $number }{ JOSA($number, "을") } 그리지 못했습니다. { $reason }
 viewer-slide-partial = 슬라이드 { $number }에서 효과를 그리지 못한 요소는 빼고 그렸습니다.
 viewer-watch-failed = 프레젠테이션 폴더를 지켜볼 수 없습니다. { $reason }
-viewer-fonts-installed-only = 앱 글꼴을 읽지 못해 이 컴퓨터에 설치된 글꼴로 슬라이드를 그립니다.
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = 프레젠테이션을 열 수 없습니다.

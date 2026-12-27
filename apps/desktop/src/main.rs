@@ -195,11 +195,11 @@ mod desktop {
     use typecore_desktop::dialog_language;
     use typecore_desktop::editor::Editor;
     use typecore_desktop::export::open_file;
+    use typeslides_panels::keys::VIEWER_FONTS_INSTALLED_ONLY;
     use typeslides_viewer::APP_ICON_PNG;
     use typeslides_viewer::LinkHost;
     use typeslides_viewer::VIEWER;
     use typeslides_viewer::font_fetch::FONT_USER_AGENT;
-    use typeslides_viewer::keys;
 
     use crate::about::ABOUT;
     use crate::media::Media;
@@ -332,7 +332,7 @@ mod desktop {
             .settings()
             .installed_fonts
             .then(InstalledFonts::system);
-        let (fonts, message) = desktop_fonts(store, installed, keys::VIEWER_FONTS_INSTALLED_ONLY);
+        let (fonts, message) = desktop_fonts(store, installed, VIEWER_FONTS_INSTALLED_ONLY);
         viewer.set_app_fonts(fonts.clone());
         if startup {
             viewer.open_startup();

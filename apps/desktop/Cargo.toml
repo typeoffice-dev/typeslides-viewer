@@ -23,6 +23,7 @@ harness = false
 
 [dependencies]
 typeslides-viewer.workspace = true
+typeslides-panels.workspace = true
 typecore-app.workspace = true
 typecore-desktop.workspace = true
 typecore-apphost.workspace = true

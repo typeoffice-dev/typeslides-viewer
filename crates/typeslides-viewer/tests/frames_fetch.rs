@@ -45,12 +45,12 @@ use typecore_commands::CoreCommand;
 use typecore_font::AppFonts;
 use typecore_l10n::{Args, Key, Language, Localizer};
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use typeslides_panels::keys::VIEWER_FONTS_MISSING_TITLE;
 use typeslides_panels::keys::VIEWER_SLIDES_SHOWN;
 use typeslides_viewer::View;
 use typeslides_viewer::Viewer;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
-use typeslides_viewer::keys::VIEWER_FONTS_MISSING_TITLE;
 use typeslides_viewer::resources;
 
 /// The window the frames are drawn in, as the mockup's frames are.

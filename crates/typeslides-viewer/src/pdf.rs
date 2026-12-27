@@ -25,9 +25,9 @@ use typeslides_model::schema::p;
 use typeslides_panels::SlidesShownOf;
 use typeslides_render::{Rendered, render_slide};
 
-use crate::keys::VIEWER_FONTS_MISSING_TITLE;
 use crate::{Viewer, keys, reason, shown_in_show};
 use typecore_app::keys::APP_PDF_FAILURE;
+use typeslides_panels::keys::VIEWER_FONTS_MISSING_TITLE;
 
 /// Why the deck could not be exported.
 #[derive(Debug)]

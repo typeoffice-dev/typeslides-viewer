@@ -24,10 +24,10 @@ use typecore_look::widgets::BarOutcome;
 use typecore_session::Session;
 use typeslides_doc::ENTRY;
 use typeslides_doc::read_folder;
+use typeslides_panels::keys::VIEWER_FONTS_DOWNLOAD_MESSAGE;
 use typeslides_registry::kinds::SLIDE;
 use typeslides_session::SlidesSession;
 use typeslides_viewer::Viewer;
-use typeslides_viewer::keys;
 
 /// The deck of [`support::japanese_deck_in`] as files, read from a folder under `dir`.
 fn deck(dir: &Path) -> Files {
@@ -129,7 +129,7 @@ fn a_group_is_fetched_only_once_confirmed_and_draws_only_its_slides_again() {
         .collect();
     assert_eq!(missing, vec![("sans-jp".to_string(), vec![0])]);
     let bar = v.bar().expect("the confirmation bar");
-    assert_eq!(bar.message.key, keys::VIEWER_FONTS_DOWNLOAD_MESSAGE);
+    assert_eq!(bar.message.key, VIEWER_FONTS_DOWNLOAD_MESSAGE);
     assert_eq!(v.font_downloads().started(), 0);
     assert!(transport.asked.lock().unwrap().is_empty());
     for _ in 0..30 {

@@ -4,10 +4,11 @@
 // the app data names and the slide is drawn, a fetch the mirror cannot answer fails with
 // 「다시 시도」, a show asks first, and 설정 › 글꼴 lists the groups.
 
-import { createReadStream, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { shippedFonts } from "../lib/fonts.mjs";
 import { KEY_CODES, check, position, settle, start, using } from "./helpers.mjs";
 import { openSettings } from "./settings.mjs";
 
@@ -30,38 +31,6 @@ const ADDRESS_TEXT = /https?:\/\/|GitHub의|에서 받습니다|에서 받는 �
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
-
-/// The files of the app font set's groups as `fonts.lock` lists them: file name → { group,
-/// essential }.
-function lockGroups(lock) {
-  const files = {};
-  let entry = null;
-  for (const line of readFileSync(lock, "utf8").split("\n")) {
-    if (line.trim() === "[[file]]") {
-      entry = {};
-      continue;
-    }
-    const m = line.match(/^(\w+)\s*=\s*"?([^"]*)"?\s*$/);
-    if (!entry || !m) continue;
-    entry[m[1]] = m[2];
-    if (entry.file && entry.group && "bytes" in entry && entry.family !== undefined) {
-      files[entry.file] = { group: entry.group, essential: entry.essential === "true" };
-    }
-  }
-  return files;
-}
-
-/// A folder in `dir` holding the essential groups of the app font set in `fonts`, linked: the
-/// app's own folder as a packaged app ships it.
-function shippedFonts(ctx, dir) {
-  const lock = join(ctx.decks.quarterly, "..", "..", "..", "fonts", "fonts.lock");
-  const shipped = join(dir, "shipped-fonts");
-  mkdirSync(shipped, { recursive: true });
-  for (const [file, { essential }] of Object.entries(lockGroups(lock))) {
-    if (essential) symlinkSync(join(ctx.lane.fonts, file), join(shipped, file));
-  }
-  return shipped;
-}
 
 /// The quarterly deck copied as `NAME` with a line of its second slide in Noto Sans JP: only
 /// that slide needs the Japanese Gothic group.
@@ -159,7 +128,7 @@ export const fontFetchScenarios = [
     id: "desktop/fonts-fetch",
     async run(ctx) {
       const dir = ctx.folder("fonts-fetch");
-      const shipped = shippedFonts(ctx, dir);
+      const shipped = shippedFonts(ctx.lane.fonts, dir);
       const deck = japaneseDeck(ctx);
       const source = await mirror(ctx.lane.fonts);
       try {
@@ -212,7 +181,7 @@ export const fontFetchScenarios = [
     id: "desktop/fonts-fetch-failed",
     async run(ctx) {
       const dir = ctx.folder("fonts-fetch-failed");
-      const shipped = shippedFonts(ctx, dir);
+      const shipped = shippedFonts(ctx.lane.fonts, dir);
       const deck = japaneseDeck(ctx);
       let missing = true;
       const source = await mirror(ctx.lane.fonts, () => missing);
@@ -248,7 +217,7 @@ export const fontFetchScenarios = [
     id: "desktop/fonts-fetch-show",
     async run(ctx) {
       const dir = ctx.folder("fonts-fetch-show");
-      const shipped = shippedFonts(ctx, dir);
+      const shipped = shippedFonts(ctx.lane.fonts, dir);
       const deck = japaneseDeck(ctx);
       const source = await mirror(ctx.lane.fonts);
       try {
@@ -293,7 +262,7 @@ export const fontFetchScenarios = [
     id: "desktop/fonts-settings",
     async run(ctx) {
       const dir = ctx.folder("fonts-settings");
-      const shipped = shippedFonts(ctx, dir);
+      const shipped = shippedFonts(ctx.lane.fonts, dir);
       const deck = japaneseDeck(ctx);
       const source = await mirror(ctx.lane.fonts);
       try {

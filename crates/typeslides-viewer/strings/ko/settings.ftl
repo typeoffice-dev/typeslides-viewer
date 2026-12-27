@@ -51,10 +51,6 @@ viewer-settings-a11y-announce = 화면 읽기 프로그램에 슬라이드 내�
 ## When the saved settings cannot be used
 viewer-settings-language = 표시 언어
     .description = 메뉴, 단추, 메시지에 쓰는 언어입니다. 슬라이드 내용과 내보낸 PDF는 바뀌지 않습니다.
-viewer-settings-installed-fonts = 컴퓨터에 설치된 글꼴 사용
-    .description = 포함한 글꼴과 프레젠테이션의 fonts 폴더 다음에, 앱 글꼴보다 먼저 이 컴퓨터에 설치된 글꼴을 씁니다. 다른 컴퓨터에서는 같은 프레젠테이션의 배치가 다르게 보일 수 있습니다.
-viewer-settings-fetch-all = 모두 받기
-    .description = 앱에 없는 글꼴을 모두 받습니다. 인터넷에 연결되지 않는 곳에서 발표하기 전에 받아 둡니다.
 viewer-settings-a11y-motion = 애니메이션과 화면 전환
     .description = 줄이면 애니메이션은 마지막 모양으로 보이고 화면 전환 없이 다음 슬라이드로 바뀝니다.
 

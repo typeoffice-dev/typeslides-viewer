@@ -29,6 +29,7 @@ mod build_errors;
 mod comments;
 mod effect_names;
 mod find;
+mod fonts;
 mod list;
 mod notes;
 pub mod print;
@@ -65,6 +66,7 @@ pub use find::{
     Find, FindPage, Hit, HitPlace, SearchFailure, TemplateFind, find_results, template_part,
     template_text,
 };
+pub use fonts::FONT_TEXTS;
 pub use l10n::{RESOURCES, keys};
 pub use list::{
     Dragging, LIST_GAP, ListEditing, ListMotion, ListState, MenuRow, SectionRename,
