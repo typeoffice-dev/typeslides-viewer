@@ -5,6 +5,7 @@
 //! A print reads the deck as it stood when 「인쇄」 was pressed; nothing here runs on an edit.
 
 use std::collections::BTreeSet;
+use std::sync::{Arc, Weak};
 
 use egui::{Grid, Ui, Widget, vec2};
 use typecore_apphost::paper::PaperSize;
@@ -65,12 +66,38 @@ pub struct PrintForm {
     pub slide_numbers: bool,
     /// Whether the slides the deck hides are printed with the others.
     pub hidden: bool,
+    shows: Shows,
+}
+
+/// The custom shows of a build's deck, each its name and its slides, read once a build and shared
+/// by the copies of the form that hold them.
+#[derive(Clone, Debug, Default)]
+struct Shows {
+    read_of: Weak<Deck>,
+    named: Arc<Vec<(String, Vec<usize>)>>,
+}
+
+impl PartialEq for Shows {
+    fn eq(&self, other: &Self) -> bool {
+        self.named == other.named
+    }
+}
+
+impl Shows {
+    /// The shows of `deck`, read again when it is another build than the one read last.
+    fn follow(&mut self, deck: &Arc<Deck>) {
+        let built = Arc::downgrade(deck);
+        if !Weak::ptr_eq(&self.read_of, &built) {
+            self.named = Arc::new(named_custom_shows(deck));
+            self.read_of = built;
+        }
+    }
 }
 
 impl PrintForm {
     /// The form of `deck` on `paper` as the dialog opens.
     #[must_use]
-    pub fn new(deck: &Deck, paper: PaperSize) -> Self {
+    pub fn new(deck: &Arc<Deck>, paper: PaperSize) -> Self {
         let mut form = PrintForm {
             shape: PrintShape::Slides,
             slides: PrintSlides::All,
@@ -82,7 +109,9 @@ impl PrintForm {
             frame: false,
             slide_numbers: false,
             hidden: false,
+            shows: Shows::default(),
         };
+        form.follow(deck);
         form.show_as(deck, PrintShape::Slides);
         form
     }
@@ -90,11 +119,18 @@ impl PrintForm {
     /// The form as it was answered before, for `deck` as it stands now: a custom show it no longer
     /// has gives way to every slide.
     #[must_use]
-    pub fn of(mut self, deck: &Deck) -> Self {
-        if matches!(self.slides, PrintSlides::Custom(at) if at >= named_custom_shows(deck).len()) {
+    pub fn of(mut self, deck: &Arc<Deck>) -> Self {
+        self.follow(deck);
+        if matches!(self.slides, PrintSlides::Custom(at) if at >= self.shows.named.len()) {
             self.slides = PrintSlides::All;
         }
         self
+    }
+
+    /// Reads the custom shows the form offers from `deck` when it is another build than the one
+    /// they were read from; the dialog calls it before it draws.
+    pub fn follow(&mut self, deck: &Arc<Deck>) {
+        self.shows.follow(deck);
     }
 
     /// Prints `shape`, with what goes with it: a slide alone turns the pages as it lies, anything
@@ -120,10 +156,11 @@ impl PrintForm {
                 Some((current < count).then_some(current).into_iter().collect())
             }
             PrintSlides::Numbers => numbered(&self.numbers, slide_number(deck, 0), count),
-            PrintSlides::Custom(at) => named_custom_shows(deck)
-                .into_iter()
-                .nth(*at)
-                .map(|(_, slides)| slides.into_iter().filter(printed).collect()),
+            PrintSlides::Custom(at) => self
+                .shows
+                .named
+                .get(*at)
+                .map(|(_, slides)| slides.iter().copied().filter(printed).collect()),
         }
     }
 
@@ -260,7 +297,7 @@ pub fn print_body(
                 form.show_as(deck, shape);
             }
 
-            let slides = slides_of(l10n, deck);
+            let slides = slides_of(l10n, &form.shows.named);
             let at = slides.iter().position(|(s, _)| *s == form.slides);
             if let Some(chosen) = row(ui, look, l10n, VIEWER_PRINT_SLIDES, slides, at.unwrap_or(0))
             {
@@ -352,14 +389,14 @@ pub fn print_body(
     );
 }
 
-/// What the list of slides offers: all of them, the one shown, a range, and each custom show.
-fn slides_of(l10n: &Localizer, deck: &Deck) -> Vec<(PrintSlides, ScreenText)> {
+/// What the list of slides offers: all of them, the one shown, a range, and each of the custom
+/// shows `shows`.
+fn slides_of(l10n: &Localizer, shows: &[(String, Vec<usize>)]) -> Vec<(PrintSlides, ScreenText)> {
     let mut slides = vec![
         (PrintSlides::All, l10n.text(VIEWER_PRINT_SLIDES_ALL)),
         (PrintSlides::Current, l10n.text(VIEWER_PRINT_SLIDES_CURRENT)),
         (PrintSlides::Numbers, l10n.text(VIEWER_PRINT_SLIDES_NUMBERS)),
     ];
-    let shows = named_custom_shows(deck);
     slides.extend(shows.iter().enumerate().map(|(at, (name, _))| {
         let name = l10n.text_with(
             VIEWER_PRINT_SLIDES_CUSTOM,
@@ -388,19 +425,40 @@ fn row<T: Clone>(
 
 #[cfg(test)]
 mod tests {
+    use typecore_l10n::Language;
+
     use super::*;
-    use crate::test_decks::deck;
+    use crate::RESOURCES;
+    use crate::test_decks::{deck, least};
 
     /// Five slides, the third hidden, and a custom show of the fifth and the third.
-    fn five() -> Deck {
-        deck(
+    fn five() -> Arc<Deck> {
+        let deck = deck(
             r#"    <Slide layout="l" key="s1" />
     <Slide layout="l" key="s2" />
     <Slide layout="l" key="s3" show={false} />
     <Slide layout="l" key="s4" />
     <Slide layout="l" key="s5" />
     <CustomShow name="Short" slides={["s5", "s3"]} />"#,
-        )
+        );
+        Arc::new(deck)
+    }
+
+    /// [`five`] with `count` custom shows, each named by its place, of the slides of its one.
+    fn with_shows(count: usize) -> Arc<Deck> {
+        let mut deck = Arc::unwrap_or_clone(five());
+        let shows = deck.presentation.cust_show_lst.as_deref_mut();
+        let shows = &mut shows.expect("a list of custom shows").cust_show;
+        let one = shows[0].clone();
+        *shows = (0..count)
+            .map(|i| {
+                let mut show = one.clone();
+                show.name = Some(format!("Show {i}"));
+                show.id = i64::try_from(i).ok();
+                show
+            })
+            .collect();
+        Arc::new(deck)
     }
 
     #[test]
@@ -468,7 +526,43 @@ mod tests {
         let mut form = PrintForm::new(&five(), PaperSize::Letter);
         form.slides = PrintSlides::Custom(0);
         assert_eq!(form.clone().of(&five()).slides, PrintSlides::Custom(0));
-        let without = deck(r#"    <Slide layout="l" key="s1" />"#);
+        let without = Arc::new(deck(r#"    <Slide layout="l" key="s1" />"#));
         assert_eq!(form.of(&without).slides, PrintSlides::All);
+    }
+
+    /// The shows offered are the deck's, read again when a build changes them under the dialog.
+    #[test]
+    fn the_custom_shows_offered_are_those_of_the_build_shown() {
+        let l10n = Localizer::new(Language::Korean, &[&RESOURCES]);
+        let offered = |form: &PrintForm| slides_of(&l10n, &form.shows.named).len() - 3;
+        let mut form = PrintForm::new(&with_shows(2), PaperSize::A4);
+        for count in [2, 3, 0, 1, 2, 1] {
+            let deck = with_shows(count);
+            form.follow(&deck);
+            assert_eq!(*form.shows.named, named_custom_shows(&deck));
+            assert_eq!(offered(&form), count);
+            form.slides = PrintSlides::Custom(1);
+            let printed = (count > 1).then(|| vec![4]);
+            assert_eq!(form.chosen(&deck, 0), printed, "{count} shows");
+        }
+    }
+
+    /// The times of what a frame of the open dialog asks of the deck's custom shows, for 1, 4 and
+    /// 16 times as many of them: a frame reads none of them again.
+    #[test]
+    fn a_frame_of_the_dialog_costs_the_same_for_any_number_of_custom_shows() {
+        let times = [250, 1_000, 4_000].map(|count| {
+            let deck = with_shows(count);
+            let mut form = PrintForm::new(&deck, PaperSize::A4);
+            form.slides = PrintSlides::Custom(count - 1);
+            least(9, || {
+                for _ in 0..20 {
+                    form.follow(&deck);
+                    assert_eq!(form.chosen(&deck, 0), Some(vec![4]));
+                }
+            })
+        });
+        let grown = times[2].as_secs_f64() / times[0].as_secs_f64();
+        assert!(grown < 8.0, "{grown:.1} times, {times:?}");
     }
 }
