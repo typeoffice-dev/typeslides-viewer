@@ -260,12 +260,10 @@ fn the_effects_a_click_on_a_shape_starts_stand_under_a_heading_of_their_own() {
     assert_eq!(bolts.count(), 2);
 }
 
-/// The effects a bookmark of a sound starts stand under a heading that names the sound and the
-/// bookmark, apart from those a click on the sound starts, and a play from one plays its
-/// sequence and not the one before it.
-#[test]
-fn the_effects_a_bookmark_starts_stand_under_the_sound_and_the_bookmark() {
-    let dir = scratch("fa-bookmark");
+/// The frame deck with a sound that has a bookmark, one more effect started by a click on the
+/// sound and one by the bookmark.
+fn open_marked_deck(name: &str, frameless: bool) -> Harness<'static, Framed> {
+    let dir = scratch(name);
     let root = support::animated_frame_deck(&dir);
     let file = root.join("slides/slide3.tsx");
     let source = fs::read_to_string(&file).unwrap();
@@ -286,12 +284,21 @@ fn the_effects_a_bookmark_starts_stand_under_the_sound_and_the_bookmark() {
         .save(root.join("media/sound/icon.png"))
         .unwrap();
     let mut v = viewer_in(&dir);
+    v.set_frameless(frameless);
     v.open_path(&root);
     support::opened(&mut v);
     v.go_to(ANIMATED);
     let mut h = framed(v, Language::Korean, WINDOW);
     settle(&mut h, |s| &s.viewer);
+    h
+}
 
+/// The effects a bookmark of a sound starts stand under a heading that names the sound and the
+/// bookmark, apart from those a click on the sound starts, and a play from one plays its
+/// sequence and not the one before it.
+#[test]
+fn the_effects_a_bookmark_starts_stand_under_the_sound_and_the_bookmark() {
+    let mut h = open_marked_deck("fa-bookmark", false);
     let all = rows(&h, ANIMATED);
     let started: Vec<_> = all.iter().filter(|r| r.trigger.is_some()).collect();
     let by = |name: &str| {
@@ -323,6 +330,8 @@ fn the_effects_a_bookmark_starts_stand_under_the_sound_and_the_bookmark() {
     let marked: Vec<_> = heads.iter().filter(|h| h.ends_with(" - 둘째")).collect();
     assert_eq!(marked.len(), 1, "{heads:?}");
 
+    // The end of a play is told to a host, which a viewer with its own frame has not.
+    let mut h = open_marked_deck("fa-bookmark-play", true);
     events(&mut h);
     h.state_mut().viewer.play_effects(Some(from)).unwrap();
     h.step();
