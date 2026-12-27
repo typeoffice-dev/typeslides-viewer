@@ -34,6 +34,7 @@ use typecore_look::form::Form;
 use typecore_look::widgets::MenuKind;
 use typecore_panels::comments::{CommentsWork, Thread, threads};
 use typecore_panels::shown::Shown;
+use typecore_panels::stepping::free_replaced;
 use typecore_panels::{FontWaits, PanelEnv};
 use typecore_render::UiLanguage;
 use typecore_session::SourcePatch;
@@ -109,6 +110,23 @@ fn retitle(s: &Session, i: usize, title: &str) -> SourcePatch {
         range: from..to,
         text: title.to_owned(),
     }
+}
+
+/// A session on the window's thread frees what an edit replaced in the frames after it.
+#[test]
+fn a_frame_after_an_edit_frees_what_it_replaced() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut s = Session::from_files(deck_of(20), ENTRY, Some(fonts));
+    s.edit(&[retitle(&s, 10, "Replaced")])
+        .expect("the edit applies");
+    assert!(s.held_replaced() > 0, "the edit replaced a slide");
+    let ctx = Context::default();
+    for _ in 0..100 {
+        free_replaced(&mut s, &ctx);
+    }
+    assert_eq!(s.held_replaced(), 0);
 }
 
 /// Edits the slide `i` to `title` and hands the build to the panels as an app does: the snapshot

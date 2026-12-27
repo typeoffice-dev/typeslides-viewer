@@ -83,6 +83,31 @@ fn holds_title(snapshot: &Snapshot<String>, title: &str) -> bool {
         .is_some_and(|deck| format!("{deck:?}").contains(title))
 }
 
+/// While nothing waits for it, the thread frees what an edit replaced: the window that shows the
+/// build after it lets go of the build before and frees none of its slides.
+#[test]
+fn the_thread_frees_the_slide_an_edit_replaced_while_nothing_waits() {
+    let root = deck_copy("background-freeing");
+    let (thread, opened) = start(&root);
+    retitle(&root, "Replaced");
+    let built = next_built(&thread);
+    let (was, is) = (opened.deck().unwrap(), built.deck().unwrap());
+    let replaced: Vec<_> = was
+        .slides
+        .iter()
+        .zip(&is.slides)
+        .filter(|(was, is)| !Arc::ptr_eq(was, is))
+        .map(|(was, _)| Arc::downgrade(was))
+        .collect();
+    assert_eq!(replaced.len(), 1, "one slide was edited");
+    drop(opened);
+    let end = Instant::now() + PATIENCE;
+    while replaced[0].strong_count() > 0 {
+        assert!(Instant::now() < end, "the slide before the edit is held");
+        std::thread::sleep(QUIET / 10);
+    }
+}
+
 #[test]
 fn a_burst_of_writes_is_built_once_on_the_last_one() {
     let root = deck_copy("background-burst");
