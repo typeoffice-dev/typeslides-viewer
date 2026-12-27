@@ -277,6 +277,7 @@ impl InkOps for Session {
             (Some(built), None) => built,
             _ => return Err(SessionError::Unbuilt),
         };
+        let root = &self.evaluated().ok_or(SessionError::Unbuilt)?.root;
         let place = |slide: usize| {
             built
                 .sites
@@ -317,7 +318,7 @@ impl InkOps for Session {
         let mut made: Vec<Option<InkChange>> = vec![None; slides.len()];
         for at in order {
             let (slide, edits) = slides[at];
-            let change = slide_ink_edit(built, &overlay, slide, edits, &|asset| {
+            let change = slide_ink_edit(built, root, &overlay, slide, edits, &|asset| {
                 taken.contains(&ink_part(asset))
             })
             .map_err(SlidesError::Ink)?;

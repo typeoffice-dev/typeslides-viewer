@@ -360,6 +360,45 @@ fn a_deck_in_memory_keeps_ink_in_memory_and_a_writer_records_a_step() {
     equals_full_build(&writer);
 }
 
+/// The slide's timing appears the ink: with the ink taken out the timing leaves the module, and
+/// the deck builds.
+#[test]
+fn ink_an_effect_plays_on_is_taken_out_with_the_effect() {
+    let add = InkEdit::Add {
+        traces: vec![stroke(2_540_160.0)],
+    };
+    let mut viewed = Session::view_files(imported(), ENTRY, None);
+    let asset = viewed.set_slide_ink(0, &[add]).unwrap().added[0].clone();
+    let mut files = viewed.files().to_files().unwrap();
+    let naming = |source: &[u8]| {
+        let source = str::from_utf8(source).unwrap();
+        let from = source.find("<ContentPart key=\"")? + "<ContentPart key=\"".len();
+        source[from..].split('"').next().map(str::to_string)
+    };
+    let (module, key) = files
+        .iter()
+        .filter(|(path, _)| path.ends_with(".tsx"))
+        .find_map(|(path, source)| Some((path.clone(), naming(source)?)))
+        .unwrap();
+    let source = String::from_utf8(files[&module].clone()).unwrap();
+    let timing = format!(
+        r#"<Slide timing={{{{ tnLst: {{ par: {{ cTn: {{ id: 1, nodeType: "tmRoot", childTnLst: {{ set: {{ cBhvr: {{ cTn: {{ dur: 1 }}, tgtEl: {{ spTgt: {{ spid: "{key}" }} }} }}, to: {{ strVal: {{ val: "visible" }} }} }} }} }} }} }} }}}}"#
+    );
+    assert_eq!(source.matches("<Slide ").count(), 1);
+    let source = source.replace("<Slide ", &format!("{timing} "));
+    files.insert(module.clone(), source.into_bytes());
+    let mut viewed = Session::view_files(files, ENTRY, None);
+    assert_eq!(parts(viewed.built()), vec![1, 0]);
+    viewed
+        .set_slide_ink(0, &[InkEdit::Remove { asset }])
+        .unwrap();
+    assert_eq!(parts(viewed.built()), vec![0, 0]);
+    equals_full_build(&viewed);
+    let files = viewed.files().to_files().unwrap();
+    let left = str::from_utf8(&files[&module]).unwrap();
+    assert!(!left.contains(&key) && !left.contains("timing="), "{left}");
+}
+
 #[test]
 fn a_slide_written_in_an_authored_module_is_refused() {
     let mut s = Session::view_files(deck_files(), ENTRY, None);
