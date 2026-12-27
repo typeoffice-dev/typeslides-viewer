@@ -262,3 +262,51 @@ fn the_sound_of_a_link_that_moves_the_show_plays_on_over_the_slide_it_leads_to()
         assert_eq!(stops(&commands), 0, "{name}: {commands:?}");
     }
 }
+
+/// Presses the bar at `at`. Each of `frames` is the time after the frame that read the press at
+/// which another frame is drawn, the last of them the one that reads the release; none reads the
+/// release with the press.
+fn press_over(h: &mut Harness<'static, Framed>, at: Pos2, frames: &[f64]) {
+    h.event(Event::PointerMoved(at));
+    h.step();
+    let button = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    h.event(button(true));
+    if let Some((last, held)) = frames.split_last() {
+        h.step();
+        let pressed = h.ctx.input(|i| i.time);
+        for time in held {
+            h.input_mut().time = Some(pressed + time);
+            h.step();
+        }
+        h.input_mut().time = Some(pressed + last);
+    }
+    h.event(button(false));
+    h.step();
+    h.input_mut().time = None;
+    h.run_steps(4);
+}
+
+/// The sounds a press over `frames` ([`press_over`]) starts on the bar that plays one.
+fn sounds_over(frames: &[f64]) -> usize {
+    let (mut h, recorder) = show("rules-e-link-sound-frames", package());
+    recorder.take();
+    press_over(&mut h, bar_at(300_000.0), frames);
+    starts(&recorder.take())
+}
+
+/// A quick click plays the sound when the frame that read its press took longer than a click
+/// lasts, and a press held over several frames plays none.
+#[test]
+fn a_click_over_a_slow_frame_plays_the_sound_and_a_held_press_does_not() {
+    for frames in [&[][..], &[0.1], &[0.79], &[0.81], &[1.0], &[3.0]] {
+        assert_eq!(sounds_over(frames), 1, "a click over {frames:?}");
+    }
+    for frames in [&[0.1, 0.9][..], &[0.5, 1.0, 1.5, 2.0]] {
+        assert_eq!(sounds_over(frames), 0, "a press held over {frames:?}");
+    }
+}
