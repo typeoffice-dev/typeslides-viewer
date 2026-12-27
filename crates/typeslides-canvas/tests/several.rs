@@ -5,7 +5,7 @@
 use egui::{Modifiers, Pos2, Vec2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::{Answers, End, Handle, Intent, Mode, Side};
-use typecore_draw::NodeKey;
+use typecore_draw::{Affine, NodeKey, Point};
 use typeslides_render::boxes::edit::ElementFrame;
 
 use crate::harness::{State, dragged, dragged_with, edit_drawing, harness_of, state_of};
@@ -50,12 +50,9 @@ fn stated(h: &Harness<'static, State>, key: &NodeKey) -> ElementFrame {
 
 /// The top left corner of `f` as it is turned, in the space it is stated in.
 fn corner(f: ElementFrame) -> (f64, f64) {
-    let (sin, cos) = f.rotation.to_radians().sin_cos();
-    let (x, y) = (-f.width / 2.0, -f.height / 2.0);
-    (
-        f.x + f.width / 2.0 + x * cos - y * sin,
-        f.y + f.height / 2.0 + x * sin + y * cos,
-    )
+    let (x, y) = (f.x + f.width / 2.0, f.y + f.height / 2.0);
+    let p = Affine::rotate(f.rotation, x, y).apply(Point::new(f.x, f.y));
+    (p.x, p.y)
 }
 
 /// `by` slide inches as the canvas shows them.

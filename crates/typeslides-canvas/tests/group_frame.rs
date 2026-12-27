@@ -129,6 +129,33 @@ fn a_press_on_the_frame_takes_the_group_in_the_place_of_its_member() {
 }
 
 #[test]
+fn a_dragged_corner_of_a_group_goes_to_the_pointer_and_a_shaken_press_leaves_it() {
+    let (mut h, [_, outer, ..]) = nested();
+    let frame = shown(&mut h, &[&outer]).unwrap();
+    let was = edit_drawing(h.state()).element(&outer).unwrap().frame;
+    // The handle stands off the corner by the gap: the corner takes the gap as well.
+    let told = dragged(&mut h, frame.outline[2], vec2(20.0, 30.0));
+    let [
+        Intent::Resize {
+            key, frame: now, ..
+        },
+    ] = &told[..]
+    else {
+        panic!("{told:?}");
+    };
+    let scale = f64::from(h.state().transform.unwrap().scale);
+    assert_eq!(*key, outer);
+    let grown = [(now.width, was.width, 20.0), (now.height, was.height, 30.0)];
+    for (now, was, by) in grown {
+        let to = was + (GROUP_GAP + by) / scale;
+        assert!((now - to).abs() < 0.05, "{now} {to}");
+    }
+
+    let told = dragged(&mut h, frame.outline[2], vec2(2.0, 2.0));
+    assert!(told.is_empty(), "{told:?}");
+}
+
+#[test]
 fn a_shift_press_outside_a_group_puts_the_group_in_the_place_of_its_members() {
     let (mut h, [alpha, outer, outer1, _, inner1]) = nested();
     shown(&mut h, &[&outer1]);
