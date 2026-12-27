@@ -131,10 +131,11 @@ fn a_drag_into_another_cell_chooses_the_cells_up_to_it_and_back_selects_words_ag
     assert_eq!((overlay.chosen.len(), overlay.handles.len()), (3, 8));
     assert_eq!((overlay.caret, overlay.editing), (None, None));
 
-    // Over the cell of two rows and two columns its whole block is taken.
+    // The cell of two rows and two columns is taken whole, 「Four」 beside its second row is not.
     let to = middle(&h, BOTH);
     drag_to(&mut h, to);
-    assert_eq!(chosen(&h), Some(range((1, 3), (1, 4))));
+    assert_eq!(chosen(&h), Some(range((1, 2), (1, 3))));
+    assert_eq!(h.state().overlay.chosen.len(), 2);
     // Past the table's corner the cell nearest to the pointer is the one reached.
     let to = point_in(&h, EIGHT, (1.5, 1.5));
     drag_to(&mut h, to);
@@ -153,7 +154,7 @@ fn a_drag_into_another_cell_chooses_the_cells_up_to_it_and_back_selects_words_ag
     button(&mut h, to, false, Modifiers::NONE);
     let elsewhere = middle(&h, EIGHT);
     drag_to(&mut h, elsewhere);
-    assert_eq!(chosen(&h), Some(range((1, 3), (0, 2))));
+    assert_eq!(chosen(&h), Some(range((1, 2), (0, 2))));
 }
 
 #[test]
@@ -166,12 +167,12 @@ fn a_press_with_shift_in_another_cell_chooses_the_cells_up_to_it() {
     // Another ⇧ press goes on from the first cell.
     click_in(&mut h, TWO, Modifiers::SHIFT);
     assert_eq!(chosen(&h), Some(range((0, 1), (2, 4))));
-    // Up to a merged cell whole merged cells are taken: the row of 「Three」 brings 「Both」 and
-    // 「Down」, which bring the row under it.
+    // Up to a merged cell: 「Across」 and 「Down」 are taken whole, 「Four」 beside 「Down」 is not.
     click_in(&mut h, THREE, Modifiers::NONE);
     assert_eq!((edited(&h), chosen(&h)), (Some(THREE), None));
     click_in(&mut h, ACROSS, Modifiers::SHIFT);
-    assert_eq!(chosen(&h), Some(range((0, 3), (0, 2))));
+    assert_eq!(chosen(&h), Some(range((0, 2), (0, 2))));
+    assert_eq!(h.state().overlay.chosen.len(), 3);
 }
 
 /// The deck of `h` with `was` in its source written as `is`, built and given to the canvas.
@@ -329,12 +330,12 @@ fn shift_and_an_arrow_key_past_the_words_of_a_cell_choose_cells() {
     chooses(Key::ArrowRight, range((3, 4), (1, 4)));
     chooses(Key::ArrowRight, range((3, 4), (1, 4)));
     chooses(Key::ArrowLeft, range((3, 4), (1, 3)));
-    // The cell of two rows and two columns over 「Seven」 comes whole.
-    chooses(Key::ArrowUp, range((1, 4), (1, 4)));
+    // Up to the cell of two rows and two columns over 「Seven」.
+    chooses(Key::ArrowUp, range((1, 4), (1, 3)));
 
     caret_after(&mut h, TWO);
     press_key(&mut h, Key::ArrowRight, Modifiers::SHIFT);
-    assert_eq!(chosen(&h), Some(range((0, 3), (2, 4))));
+    assert_eq!(chosen(&h), Some(range((0, 2), (2, 4))));
     caret_after(&mut h, FIVE);
     press_key(&mut h, Key::Home, Modifiers::NONE);
     press_key(&mut h, Key::ArrowLeft, Modifiers::SHIFT);
