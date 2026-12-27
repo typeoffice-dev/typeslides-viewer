@@ -11,6 +11,7 @@
 //! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -25,6 +26,7 @@ use typeslides_session::SlidesSession;
 use typecore_canvas::CanvasError;
 use typecore_doc::Files;
 use typecore_doc::face_parses;
+use typecore_draw::Jump;
 use typecore_font::{AppFonts, DirectorySource};
 use typecore_l10n::{Language, Localizer, Message};
 use typecore_look::Look;
@@ -529,8 +531,8 @@ fn a_show_open_reads_the_edited_slide_again_in_a_deck_of_20_and_of_200() {
 
 /// Shows a deck of four slides, the ones `transitions` names with theirs, without drawing threads,
 /// as on the web. `play` is given a frame at a time in seconds, the show moved on in it when the
-/// second value says so, and has back where the show stands then and how many layers of played
-/// slides have been rasterised.
+/// second value says so, and has back where the show stands then and how many pictures of slides have
+/// been rasterised, at rest and played.
 fn without_threads(
     transitions: &[(usize, &str)],
     play: impl FnOnce(&mut dyn FnMut(f64, bool) -> (Position, u64)),
@@ -560,6 +562,25 @@ fn without_threads_in(
     files: Files,
     play: impl FnOnce(&mut dyn FnMut(Vec2, f64, bool) -> (Position, u64)),
 ) {
+    without_threads_moved(files, |frame| {
+        play(&mut |size, time, press| frame(size, time, press.then_some(Move::Press)));
+    });
+}
+
+/// What moves a show on.
+#[derive(Clone, Copy)]
+enum Move {
+    /// A press: the next step, or the next slide after the last.
+    Press,
+    /// A link to a slide, whatever steps the slide shown has left.
+    Link(Jump),
+}
+
+/// [`without_threads_in`], each frame given what moves the show on in it.
+fn without_threads_moved(
+    files: Files,
+    play: impl FnOnce(&mut dyn FnMut(Vec2, f64, Option<Move>) -> (Position, u64)),
+) {
     let fonts = Arc::new(
         AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
     );
@@ -574,7 +595,7 @@ fn without_threads_in(
     });
     let ctx = Context::default();
     ctx.set_fonts(pseudo::ui_fonts());
-    play(&mut |size, time, press| {
+    play(&mut |size, time, moved| {
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
             time: Some(time),
@@ -583,8 +604,12 @@ fn without_threads_in(
         let mut output = ctx.run_ui(input, |ui| {
             with_show(&shown, &mut view, &mut app_view, |cx| {
                 cx.show_tick(ui.ctx());
-                if press {
-                    cx.advance(true);
+                match moved {
+                    Some(Move::Press) => {
+                        cx.advance(true);
+                    }
+                    Some(Move::Link(jump)) => cx.jump(jump),
+                    None => {}
                 }
                 cx.show_view(ui);
             });
@@ -592,7 +617,8 @@ fn without_threads_in(
         output.textures_delta.clear();
         assert!(view.canvas.cache().source().is_none(), "no drawing threads");
         let show = view.show.as_ref().expect("the show runs");
-        (show.position().clone(), view.canvas.played().work().layers)
+        let pictures = view.canvas.cache().work().rastered + view.canvas.played().work().layers;
+        (show.position().clone(), pictures)
     });
 }
 
@@ -656,6 +682,103 @@ fn without_drawing_threads_a_change_draws_a_slide_it_shows_later_in_its_first_fr
         }
         assert_eq!(stands_on(&frame(1.3, false).0), Some(1), "the fade is over");
     });
+}
+
+/// Plays the show from `from` s on, a frame each 0.1 s, until it stands on `slide`; the time of that
+/// frame. Every frame leaves the pictures rasterised at `pictures`.
+fn plays_on(
+    frame: &mut dyn FnMut(f64, bool) -> (Position, u64),
+    from: f64,
+    slide: usize,
+    pictures: u64,
+    change: &str,
+) -> f64 {
+    for i in 1..=60 {
+        let time = from + 0.1 * f64::from(i);
+        let (at, drawn) = frame(time, false);
+        assert_eq!(drawn, pictures, "{change}: a picture drawn at {time} s");
+        if stands_on(&at) == Some(slide) {
+            return time;
+        }
+    }
+    panic!("{change}: slide {slide} never stands");
+}
+
+/// Without drawing threads the one picture drawn of a slide serves the change it comes on in, the
+/// slide at rest after it and the change it goes in, whatever shape the change shows it through: a
+/// turn of the page rasterises the slide that comes and nothing else, in its first frame when it
+/// follows at once, and ahead of it when the slide before has stood a while.
+#[test]
+fn without_drawing_threads_a_turn_of_the_page_draws_the_slide_that_comes_and_nothing_else() {
+    for change in [
+        "fade: true",
+        "push: true",
+        "dissolve: true",
+        "circle: true",
+        "diamond: true",
+        "plus: true",
+        "wedge: true",
+        "wheel: true",
+        "strips: true",
+    ] {
+        for stands_a_second in [false, true] {
+            let change = format!("{change}, spd: \"slow\"");
+            without_threads(&[(1, &change), (2, &change)], |frame| {
+                frame(0.0, false);
+                frame(0.1, true);
+                let (at, came) = frame(0.2, false);
+                assert!(into_the_second(&at).is_some(), "{change}: it plays");
+                let mut time = plays_on(frame, 0.2, 1, came, &change);
+                if stands_a_second {
+                    let mut drawn = came;
+                    for _ in 0..10 {
+                        time += 0.1;
+                        drawn = frame(time, false).1;
+                        assert!(drawn <= came + 1, "{change}: {drawn} pictures from {came}");
+                    }
+                    assert_eq!(drawn, came + 1, "{change}: the next slide is drawn ahead");
+                }
+                let (_, drawn) = frame(time + 0.1, true);
+                assert_eq!(drawn, came + 1, "{change}: the next slide alone is drawn");
+                plays_on(frame, time + 0.1, 2, came + 1, &change);
+            });
+        }
+    }
+}
+
+/// A slide that goes otherwise than it came is drawn for the change it goes in: a link leaves the
+/// slide before its effect has played, and the change shows it as the effect leaves it, grown. The
+/// same slide without the effect goes from the picture it came as.
+#[test]
+fn without_drawing_threads_a_slide_an_effect_leaves_changed_is_drawn_for_the_change_it_goes_in() {
+    for (effect, slides) in [(None, 1), (Some("GrowShrink"), 2)] {
+        let fade = "fade: true, spd: \"slow\"";
+        let mut files = four_slides(&[(1, fade), (2, fade)]);
+        if let Some(effect) = effect {
+            let slide = files.get_mut("slides/s1.tsx").expect("a slide");
+            let source = String::from_utf8(slide.clone()).expect("the source is text");
+            let played = source.replace("import { P,", &format!("import {{ Animate, {effect}, P,"));
+            let effects = format!("<Animate><{effect} target=\"note\" /></Animate></Slide>");
+            let played = played.replace("</Slide>", &effects);
+            assert!(played.contains("import { Animate"), "{played}");
+            *slide = played.into_bytes();
+        }
+        let size = vec2(1280.0, 720.0);
+        without_threads_moved(files, |frame| {
+            frame(size, 0.0, None);
+            frame(size, 0.1, Some(Move::Press));
+            let (_, came) = frame(size, 0.2, None);
+            let mut still = |time: f64, _: bool| frame(size, time, None);
+            let time = plays_on(&mut still, 0.2, 1, came, "the fade");
+            let third = Jump::Part(NonZeroU32::new(3).expect("a slide's number"));
+            let (at, drawn) = frame(size, time + 0.1, Some(Move::Link(third)));
+            assert!(
+                matches!(at, Position::Transition { slide: 2, .. }),
+                "{effect:?}: {at:?}"
+            );
+            assert_eq!(drawn, came + slides, "{effect:?}: slides drawn");
+        });
+    }
 }
 
 /// Without drawing threads a window that takes another size, as a browser's does when a show takes

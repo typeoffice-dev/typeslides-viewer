@@ -852,7 +852,7 @@ fn a_recorded_stroke_grows_point_by_point_and_a_frame_of_it_rasterises_its_ink_a
         let at = STROKE_MS + POINT_MS * point;
         frame_at(&ctx, &mut v, at, Vec::new());
         // Between two points nothing changes.
-        let out = frame_at(&ctx, &mut v, at + POINT_MS / 2, Vec::new());
+        let out = drawn_ahead_at(&ctx, &mut v, at + POINT_MS / 2);
         let last = point + 1 == STROKE_POINTS;
         assert_eq!(
             asked(&out).is_some_and(|d| d <= Duration::from_millis(u64::from(POINT_MS / 2))),

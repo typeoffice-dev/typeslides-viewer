@@ -29,6 +29,7 @@
 
 use typecore_canvas::canvas;
 
+mod cover;
 mod fonts;
 mod layer_pixels;
 mod layouts;
@@ -46,6 +47,7 @@ mod slide_reading;
 mod slide_state;
 mod slide_surface;
 mod template_parts;
+mod wrap;
 pub use template_parts::changed_template_parts;
 
 pub use fonts::DeckFonts;

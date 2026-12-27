@@ -11,7 +11,13 @@
 //! layer only when its items differ from the ones its picture was drawn from, so on a step
 //! the still elements are drawn once and the moved ones once a frame in which they moved.
 //! Layers compose with the source-over rule the backend draws with, so the picture is the
-//! whole list's within one level of each channel's rounding.
+//! whole list's within one level of each channel's rounding. What only moves, fades, cuts or masks
+//! a picture drawn before is the screen's work ([`crate::wrap`]): a change between two slides
+//! rasterises each of them once.
+//!
+//! From one change to the next a slide's picture is kept where the slide stands as it was drawn:
+//! the one a change ended on is what shows the slide at rest where no drawing threads run
+//! ([`PlayedCache::stands`]), and what the next change starts from.
 //!
 //! Bound: [`PLAYED_SLOTS`] places drawn (the show's slide on the audience's display and in the
 //! presenter view, and the presenter's preview), the
@@ -44,22 +50,17 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::OnceLock;
 
-use egui::epaint::Vertex;
-use egui::{
-    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Ui,
-    Vec2, pos2,
-};
+use egui::{Color32, ColorImage, Context, Id, Painter, Rect, Shape, TextureHandle, Ui, Vec2, pos2};
 #[cfg(not(target_arch = "wasm32"))]
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use typecore_color::{ResolvedColor, Rgb};
 use typecore_draw::{
-    Affine, DisplayList, Fill, FillRule, GradientStop, ImageFormat, Item, Mask, MaskKind, Opacity,
-    Paint, Path, PathEl, PathItem, Point, Rect as PageRect, Spread,
+    DisplayList, Fill, FillRule, ImageFormat, Item, Paint, Path, PathItem, Rect as PageRect,
 };
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
     Animated, At, Frame, PlaybackError, Skipped, SlidePicture, SlideRedraw, SlideTimeline,
-    play_redrawn, transition_into, transition_into_redrawn,
+    last_position, play_redrawn, transition_into, transition_into_redrawn,
 };
 use typeslides_render::RenderOptions;
 
@@ -67,6 +68,7 @@ use crate::layer_pixels::{Pixels, draw, image_of, over, upload, upload_image};
 use crate::slide_cache::SlideCache;
 use crate::slide_drawn::{DrawnSlide, SlideDrawer};
 use crate::slide_error::SlideError;
+use crate::wrap::{Wrap, pictured, unwrap, wrapped_mesh};
 use typecore_canvas::ahead::{Drawers, TASKS_IN_FLIGHT, Task};
 use typecore_canvas::canvas::{AheadLimits, Canvas, PageState};
 use typecore_canvas::error::CanvasError;
@@ -77,7 +79,7 @@ use typecore_canvas::surface::build_key;
 use typecore_canvas::transform::PageTransform;
 use typecore_registry::part::PartChanges;
 use typeslides_playback::TransitionKind;
-use typeslides_playback::transition::Transition;
+use typeslides_playback::transition::{FROM, Transition};
 use typeslides_registry::kinds::SLIDE;
 
 /// The most places the cache draws played slides in at once: the show's slide on the audience's
@@ -246,6 +248,9 @@ pub(crate) struct Played {
     /// The elements the position could not draw ([`typeslides_playback::Skipped`]).
     pub skipped: Vec<Skipped>,
     pub rest: Option<Arc<Frame>>,
+    /// The picture at rest of the slide a change comes from, when its last step leaves it as it
+    /// rests: a change into it that ended on that picture holds what this one starts from.
+    pub leaves: Option<Arc<Frame>>,
 }
 
 /// What a place draws: a slide's steps, or one change between two slides.
@@ -276,71 +281,6 @@ struct Layer {
     /// Whether the last frame drew nothing of it: a layer of a change between slides, or of a
     /// scene drawn ahead, that another of its frames draws, kept for that one.
     idle: bool,
-}
-
-/// What a layer's wrapping groups do that the screen composes on the picture of what they
-/// wrap: the map from the picture's slide px to the slide's, its opacity, the rectangle of the
-/// slide it is cut to and the soft edge a wipe or a split masks it with.
-#[derive(Clone, Debug, PartialEq)]
-struct Wrap {
-    at: Affine,
-    opacity: f32,
-    clip: Option<PageRect>,
-    ramp: Option<Ramp>,
-}
-
-/// A mask whose alpha changes along one axis of the picture alone, as a wipe's and a split's
-/// do: offset 0 at `from` and 1 at `to` along x (`across`) or y, in the picture's slide px,
-/// and the alphas at the offsets `stops` names, in order, the ends carried on past them.
-#[derive(Clone, Debug, PartialEq)]
-struct Ramp {
-    across: bool,
-    from: f64,
-    to: f64,
-    stops: Vec<(f64, f32)>,
-}
-
-impl Ramp {
-    /// The alpha at `x` along the axis: coming from below (`after` false) or from above, so a
-    /// hard edge (two stops at one offset) has each side's alpha.
-    fn alpha(&self, x: f64, after: bool) -> f32 {
-        let span = self.to - self.from;
-        let t = if span == 0.0 {
-            0.0
-        } else {
-            (x - self.from) / span
-        };
-        let Some(first) = self.stops.first() else {
-            return 0.0;
-        };
-        let last = self.stops[self.stops.len() - 1];
-        if t < first.0 || (t == first.0 && !after) {
-            return first.1;
-        }
-        if t > last.0 || (t == last.0 && after) {
-            return last.1;
-        }
-        for w in self.stops.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            let inside = if after {
-                t >= a.0 && t < b.0
-            } else {
-                t > a.0 && t <= b.0
-            };
-            if inside {
-                let k = ((t - a.0) / (b.0 - a.0)) as f32;
-                return a.1 + (b.1 - a.1) * k;
-            }
-        }
-        last.1
-    }
-
-    /// Where along the axis the alpha's slope changes, in the picture's slide px.
-    fn breaks(&self) -> impl Iterator<Item = f64> + '_ {
-        self.stops
-            .iter()
-            .map(|(o, _)| self.from + (self.to - self.from) * o)
-    }
 }
 
 /// A place a played slide is drawn in.
@@ -393,6 +333,24 @@ impl Slot {
 
     fn bytes(&self) -> usize {
         self.layers.iter().map(|l| l.bytes).sum()
+    }
+
+    /// Keeps `layer` for the scene's frames, unless a layer draws the same already.
+    fn hold(&mut self, layer: Layer) {
+        if self.layers.iter().all(|l| l.items != layer.items) {
+            self.layers.push(layer);
+        }
+    }
+
+    /// The picture of the whole slide `key`, whose items at rest are `rest`, that the change into it
+    /// drew here at `size`; `None` for a place that shows no such change, or one that drew the slide
+    /// otherwise than it rests.
+    fn ends_on(&self, key: &str, size: [u32; 2], rest: &[Item]) -> Option<&(TextureHandle, Rect)> {
+        if self.size != size || !matches!(&self.scene, Scene::Transition(_, into) if into == key) {
+            return None;
+        }
+        let whole = self.layers.iter().find(|l| shows_whole(l, rest));
+        whole.and_then(|l| l.picture.as_ref())
     }
 }
 
@@ -709,7 +667,7 @@ impl PlayedCache {
         options: &RenderOptions<'_>,
     ) -> Result<Option<Played>, CanvasError> {
         let rest = self.rest(&into.key, into);
-        let (scene, played, at_rest_frame) = match *playing {
+        let (scene, played, at_rest_frame, leaves) = match *playing {
             Playing::Step { timeline, at } => {
                 // A slide at rest is its picture at rest, unless its steps are drawn in layers
                 // already: those draw it at rest too, where the picture would be a raster of the
@@ -744,7 +702,7 @@ impl PlayedCache {
                     true => self.animated.apply(&mut played.frame.list, self.since),
                     false => None,
                 };
-                (scene, played, Some(rest))
+                (scene, played, Some(rest), None)
             }
             Playing::Transition {
                 from: playing_from,
@@ -791,7 +749,12 @@ impl PlayedCache {
                     )
                 }
                 .map_err(|e| CanvasError::from(SlideError::Playback(e)))?;
-                (Scene::Transition(from_key, into.key.clone()), played, None)
+                // The change draws the slide it comes from as its last step leaves it.
+                let leaves = (!from_key.is_empty()
+                    && at_rest(from_timeline, &last_position(from_timeline)))
+                .then(|| Arc::clone(&outgoing));
+                let scene = Scene::Transition(from_key, into.key.clone());
+                (scene, played, None, leaves)
             }
         };
         Ok(Some(Played {
@@ -799,7 +762,103 @@ impl PlayedCache {
             frame: played.frame,
             skipped: played.skipped,
             rest: at_rest_frame,
+            leaves,
         }))
+    }
+
+    /// Draws the slide `key` at rest from the picture the change into it ended on in the place
+    /// `id`, and says whether it did: `false` when the place shows no such change at this size, or
+    /// the change drew the slide otherwise than it rests (`drawn`).
+    pub(crate) fn stands(
+        &mut self,
+        painter: &Painter,
+        id: Id,
+        drawn: &Arc<DrawnSlide>,
+        scale: f64,
+        rect: Rect,
+    ) -> bool {
+        let rest = self.rest(&drawn.key, drawn);
+        let bounds = rest.list.bounds();
+        let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        let clock = self.clock + 1;
+        let Some(slot) = self.slots.iter_mut().find(|s| s.id == id && !s.prepared) else {
+            return false;
+        };
+        let Some((texture, cut)) = slot.ends_on(&drawn.key, size, &rest.list.items) else {
+            return false;
+        };
+        let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        painter.image(texture.id(), placed(rect, *cut), full, Color32::WHITE);
+        slot.used = clock;
+        self.clock = clock;
+        true
+    }
+
+    /// Whether a change into the slide `drawn`, played or drawn ahead, holds the picture the slide
+    /// at rest will be drawn from once it is over ([`Self::stands`]).
+    fn will_stand(&mut self, drawn: &Arc<DrawnSlide>, scale: f64) -> bool {
+        let rest = self.rest(&drawn.key, drawn);
+        let bounds = rest.list.bounds();
+        let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        let ends = |s: &Slot| s.ends_on(&drawn.key, size, &rest.list.items).is_some();
+        self.slots.iter().any(ends)
+    }
+
+    /// Where the picture of the slide `played` comes from is held since the change into that slide,
+    /// drawn in the place `id`, or in any for a change drawn ahead, at `size`: the place, its layer
+    /// and what `played` draws of the slide. `None` when no place drew that change, or the slide
+    /// goes otherwise than it came.
+    fn came(
+        &self,
+        id: Option<Id>,
+        played: &Played,
+        size: [u32; 2],
+    ) -> Option<(usize, usize, Item)> {
+        let leaves = played.leaves.as_ref()?;
+        let Scene::Transition(from, _) = &played.scene else {
+            return None;
+        };
+        let slot = self.slots.iter().position(|s| {
+            let came = matches!(&s.scene, Scene::Transition(_, into) if into == from);
+            let here = id.is_none_or(|id| s.id == id) && !s.prepared;
+            here && s.size == size && s.scene != played.scene && came
+        })?;
+        let rest = &leaves.list.items;
+        let goes = played
+            .frame
+            .list
+            .items
+            .iter()
+            .find_map(|item| pictured(item).filter(|inner| goes_whole(inner, rest)))?;
+        let layers = &self.slots[slot].layers;
+        let layer = layers.iter().position(|l| shows_whole(l, rest))?;
+        Some((slot, layer, goes))
+    }
+
+    /// The layer of the slide `played` comes from, taken from the place `id`, which drew the
+    /// change into it ([`Self::came`]).
+    fn carried(&mut self, id: Id, played: &Played, size: [u32; 2]) -> Option<Layer> {
+        let (slot, layer, goes) = self.came(Some(id), played, size)?;
+        let mut layer = self.slots[slot].layers.swap_remove(layer);
+        layer.items = vec![goes];
+        layer.idle = true;
+        Some(layer)
+    }
+
+    /// The layer of the slide `played`, a change drawn ahead, comes from, with the picture the
+    /// place that shows the slide holds ([`Self::came`]). It is counted in both places, so the
+    /// count stands when one of them lets it go.
+    fn shared(&self, played: &Played, size: [u32; 2]) -> Option<Layer> {
+        let (slot, layer, goes) = self.came(None, played, size)?;
+        let layer = &self.slots[slot].layers[layer];
+        Some(Layer {
+            items: vec![goes],
+            picture: layer.picture.clone(),
+            pixels: None,
+            bytes: layer.bytes,
+            wrap: None,
+            idle: true,
+        })
     }
 
     /// Draws `played`, whose slide's effects target the elements `moving` names, in the place `id`
@@ -820,18 +879,22 @@ impl PlayedCache {
         scale: f64,
         rect: Rect,
     ) -> Result<bool, CanvasError> {
+        self.work.played += 1;
+        self.clock += 1;
+        let bounds = played.frame.list.bounds();
+        let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        let carried = self.carried(id, &played, size);
         let Played {
             scene, frame, rest, ..
         } = played;
         let frame = &frame;
-        self.work.played += 1;
-        self.clock += 1;
-        let bounds = frame.list.bounds();
-        let size = [side(bounds.width * scale), side(bounds.height * scale)];
         if !self.slots.iter().any(|s| s.id == id && s.scene == scene) {
             self.refused.clear();
         }
         let at = self.slot(id, &scene, size);
+        if let Some(layer) = carried {
+            self.slots[at].hold(layer);
+        }
         let items = &frame.list.items;
         let (idents, fits) = self.update(
             ctx,
@@ -875,15 +938,17 @@ impl PlayedCache {
                 continue;
             };
             let Some(wrap) = &layer.wrap else {
-                let on = Rect::from_min_max(
-                    rect.lerp_inside(cut.min.to_vec2()),
-                    rect.lerp_inside(cut.max.to_vec2()),
-                );
-                painter.image(texture.id(), on, full, Color32::WHITE);
+                painter.image(texture.id(), placed(rect, *cut), full, Color32::WHITE);
                 continue;
             };
-            let mesh = wrapped_mesh(texture.id(), *cut, wrap, (w, h), rect);
-            let clipped = match wrap.clip {
+            let mesh = wrapped_mesh(texture.id(), *cut, wrap, (w, h), scale, rect);
+            let shown = PageRect::new(
+                f64::from(cut.min.x) * w,
+                f64::from(cut.min.y) * h,
+                f64::from(cut.width()) * w,
+                f64::from(cut.height()) * h,
+            );
+            let clipped = match wrap.clipped_to(shown) {
                 Some(c) => {
                     let on = Rect::from_min_max(
                         rect.lerp_inside(Vec2::new((c.x / w) as f32, (c.y / h) as f32)),
@@ -989,11 +1054,12 @@ impl PlayedCache {
         pixels: Option<usize>,
         mut drawers: Option<&mut Drawers<DrawnSlide>>,
     ) -> Result<Prepared, CanvasError> {
+        let bounds = played.frame.list.bounds();
+        let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        let shared = self.shared(&played, size);
         let Played {
             scene, frame, rest, ..
         } = played;
-        let bounds = frame.list.bounds();
-        let size = [side(bounds.width * scale), side(bounds.height * scale)];
         if let Some(d) = drawers.as_deref_mut() {
             for landed in take_layers(d) {
                 if let Some(p) = self.pending.iter_mut().find(|p| p.id == landed.id) {
@@ -1038,6 +1104,9 @@ impl PlayedCache {
                 self.slots.len() - 1
             }
         };
+        if let Some(layer) = shared {
+            self.slots[at].hold(layer);
+        }
         self.slots[at].used = self.clock;
         // The layers waited for of a scene no place holds are let go.
         let slots = &self.slots;
@@ -1180,12 +1249,13 @@ impl PlayedCache {
             .map(|(_, s)| s.bytes())
             .sum();
         let items = &frame.list.items;
+        let change = matches!(self.slots[at].scene, Scene::Transition(..));
         // What each run draws: its wrap and the items its picture holds.
         let wanted: Vec<(Range<usize>, Option<Wrap>, Vec<Item>)> = runs
             .into_iter()
             .map(|run| {
                 let unwrapped = match &items[run.clone()] {
-                    [item] => unwrap(item),
+                    [item] => unwrap(item, change),
                     _ => None,
                 };
                 match unwrapped {
@@ -1438,6 +1508,39 @@ fn folds(layer: &Layer, content: &[Item]) -> bool {
         && content.starts_with(&layer.items)
 }
 
+/// Whether the picture of `layer` is a whole slide whose items at rest are `rest`: alone as one
+/// group a change wraps, or its one item.
+fn shows_whole(layer: &Layer, rest: &[Item]) -> bool {
+    match layer.items.as_slice() {
+        [Item::Group(g)] if g.key.is_none() => g.items == rest,
+        items => items == rest,
+    }
+}
+
+/// Whether `inner`, what a change draws a picture of, is the whole slide it comes from, whose items
+/// at rest are `rest`: the same items by their keys, which a change marks with [`FROM`].
+fn goes_whole(inner: &Item, rest: &[Item]) -> bool {
+    let items = match inner {
+        Item::Group(g) if g.key.is_none() => g.items.as_slice(),
+        item => std::slice::from_ref(item),
+    };
+    let marked = |item: &Item| first_key(item).map(|key| format!("{FROM}{key}"));
+    items.len() == rest.len()
+        && items.iter().any(|i| first_key(i).is_some())
+        && items
+            .iter()
+            .zip(rest)
+            .all(|(goes, rests)| first_key(goes) == marked(rests))
+}
+
+/// The part `cut` of the unit rectangle on the screen rectangle `rect` of a slide.
+fn placed(rect: Rect, cut: Rect) -> Rect {
+    Rect::from_min_max(
+        rect.lerp_inside(cut.min.to_vec2()),
+        rect.lerp_inside(cut.max.to_vec2()),
+    )
+}
+
 /// The box holding `pixels` and `target`.
 fn union_box(pixels: &Pixels, target: PixelBox) -> PixelBox {
     [
@@ -1483,245 +1586,6 @@ fn fold_still(
     }
 }
 
-/// The picture `texture`, cut from the slide's unit rectangle `cut`, moved and faded by
-/// `wrap` and placed on the screen rectangle `rect` of a slide `size` px: one quad, or a strip
-/// of quads along a ramp, each corner's alpha the ramp's there.
-fn wrapped_mesh(texture: TextureId, cut: Rect, wrap: &Wrap, size: (f64, f64), rect: Rect) -> Mesh {
-    let (w, h) = size;
-    let (x0, y0) = (f64::from(cut.min.x) * w, f64::from(cut.min.y) * h);
-    let (x1, y1) = (f64::from(cut.max.x) * w, f64::from(cut.max.y) * h);
-    let (lo, hi) = match &wrap.ramp {
-        Some(r) if r.across => (x0, x1),
-        Some(_) => (y0, y1),
-        None => (x0, x1),
-    };
-    let mut cuts = vec![lo, hi];
-    if let Some(ramp) = &wrap.ramp {
-        cuts.extend(ramp.breaks().filter(|x| *x > lo && *x < hi));
-        cuts.sort_by(f64::total_cmp);
-    }
-    let on_screen = |x: f64, y: f64| {
-        let p = wrap.at.apply(Point::new(x, y));
-        rect.lerp_inside(Vec2::new((p.x / w) as f32, (p.y / h) as f32))
-    };
-    let tint = |alpha: f32| {
-        let a = (wrap.opacity.clamp(0.0, 1.0) * alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-        Color32::from_rgba_premultiplied(a, a, a, a)
-    };
-    let mut mesh = Mesh::with_texture(texture);
-    for pair in cuts.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        if b <= a && cuts.len() > 2 {
-            continue;
-        }
-        let (start, end) = match &wrap.ramp {
-            Some(r) => (tint(r.alpha(a, true)), tint(r.alpha(b, false))),
-            None => (tint(1.0), tint(1.0)),
-        };
-        let across = wrap.ramp.as_ref().is_none_or(|r| r.across);
-        // The quad's corners from `a` to `b` along the axis, the whole picture the other way.
-        let corners = if across {
-            [(a, y0, start), (b, y0, end), (b, y1, end), (a, y1, start)]
-        } else {
-            [(x0, a, start), (x1, a, start), (x1, b, end), (x0, b, end)]
-        };
-        let base = mesh.vertices.len() as u32;
-        for (x, y, color) in corners {
-            let uv = pos2(
-                ((x - x0) / (x1 - x0).max(f64::MIN_POSITIVE)) as f32,
-                ((y - y0) / (y1 - y0).max(f64::MIN_POSITIVE)) as f32,
-            );
-            mesh.vertices.push(Vertex {
-                pos: on_screen(x, y),
-                uv,
-                color,
-            });
-        }
-        mesh.add_triangle(base, base + 1, base + 2);
-        mesh.add_triangle(base, base + 2, base + 3);
-    }
-    mesh
-}
-
-/// `item` as wrapping groups around what they draw: groups of the playback's own (no key) with
-/// no filter, link or snap, whose transforms, opacities, clips standing square to the slide
-/// and one mask that is a [`Ramp`] fold into one `Wrap`. What they draw is the item inside a
-/// chain of one-item groups, or the innermost group itself without its transform, opacity,
-/// clip and mask when it holds several items (a whole slide a transition moves, fades or
-/// wipes). `None` when `item` is no such group, a clip is not a rectangle standing square to
-/// the slide, or a group below the ramp's moves what it masks.
-fn unwrap(item: &Item) -> Option<(Wrap, Item)> {
-    let mut wrap = Wrap {
-        at: Affine::IDENTITY,
-        opacity: 1.0,
-        clip: None,
-        ramp: None,
-    };
-    // The map of the masked group's space, which the picture's must stay.
-    let mut ramp_at = None;
-    let mut inner = item;
-    let mut depth = 0;
-    while let Item::Group(group) = inner {
-        let plain = group.key.is_none()
-            && group.filter.is_none()
-            && group.link.is_none()
-            && group.snap.is_none();
-        let bare = group.transform == Affine::IDENTITY
-            && group.opacity == Opacity::OPAQUE
-            && group.clip.is_none()
-            && group.mask.is_none();
-        if !plain || (group.items.len() != 1 && bare) {
-            break;
-        }
-        // A mask other than one ramp is drawn into the picture, with what it masks.
-        let ramp = match &group.mask {
-            Some(_) if wrap.ramp.is_some() => break,
-            Some(mask) => match ramp_of(mask) {
-                Some(ramp) => Some(ramp),
-                None => break,
-            },
-            None => None,
-        };
-        let at = wrap.at.then(group.transform);
-        if let Some(clip) = &group.clip {
-            let cut = rect_of(&clip.path).filter(|_| at.is_axis_aligned())?;
-            let cut = at.covering(cut);
-            wrap.clip = Some(match wrap.clip {
-                Some(c) => intersection(c, cut)?,
-                None => cut,
-            });
-        }
-        if let Some((ramp, cut)) = ramp {
-            // Past the mask's rectangle the mask shows nothing.
-            let cut = at.covering(cut);
-            wrap.clip = Some(match wrap.clip {
-                Some(c) => intersection(c, cut)?,
-                None => cut,
-            });
-            wrap.ramp = Some(ramp);
-            ramp_at = Some(at);
-        }
-        wrap.at = at;
-        wrap.opacity *= group.opacity.get() as f32;
-        depth += 1;
-        if group.items.len() != 1 {
-            let mut core = group.clone();
-            core.transform = Affine::IDENTITY;
-            core.opacity = Opacity::OPAQUE;
-            core.clip = None;
-            core.mask = None;
-            if ramp_at.is_some_and(|a| a != wrap.at) {
-                return None;
-            }
-            return Some((wrap, Item::Group(core)));
-        }
-        inner = &group.items[0];
-    }
-    if ramp_at.is_some_and(|a| a != wrap.at) {
-        return None;
-    }
-    (depth > 0).then(|| (wrap, inner.clone()))
-}
-
-/// `mask` as a [`Ramp`] in its group's space and the rectangle past which it shows nothing:
-/// one rectangle standing square to the axes (in groups that only move or scale it), filled
-/// white with a linear gradient along x or y whose ends carry on. A mask that draws nothing
-/// is a ramp of alpha 0. `None` for any other mask.
-fn ramp_of(mask: &Mask) -> Option<(Ramp, PageRect)> {
-    let Some(mut item) = (match mask.items.as_slice() {
-        [] => None,
-        [item] => Some(item),
-        _ => return None,
-    }) else {
-        let ramp = Ramp {
-            across: true,
-            from: 0.0,
-            to: 1.0,
-            stops: vec![(0.0, 0.0)],
-        };
-        return Some((ramp, PageRect::new(0.0, 0.0, 0.0, 0.0)));
-    };
-    let mut at = Affine::IDENTITY;
-    while let Item::Group(g) = item {
-        let bare = g.items.len() == 1
-            && g.clip.is_none()
-            && g.mask.is_none()
-            && g.filter.is_none()
-            && g.opacity == Opacity::OPAQUE;
-        if !bare {
-            return None;
-        }
-        at = at.then(g.transform);
-        item = &g.items[0];
-    }
-    let Item::Path(path) = item else {
-        return None;
-    };
-    let Some(Fill {
-        paint: Paint::Linear(gradient),
-        ..
-    }) = &path.fill
-    else {
-        return None;
-    };
-    if path.stroke.is_some() || gradient.spread != Spread::Pad || !at.is_axis_aligned() {
-        return None;
-    }
-    let cut = at.covering(rect_of(&path.path)?);
-    let to_space = at.then(gradient.transform);
-    if !to_space.is_axis_aligned() {
-        return None;
-    }
-    let (a, b) = (to_space.apply(gradient.start), to_space.apply(gradient.end));
-    let across = (a.y - b.y).abs() < 1e-9;
-    if !across && (a.x - b.x).abs() >= 1e-9 {
-        return None;
-    }
-    let white = |c: &GradientStop| {
-        let k = c.color.rgb;
-        (k.r, k.g, k.b) == (255, 255, 255)
-    };
-    let stops = gradient.stops.as_slice();
-    if mask.kind == MaskKind::Luminance && !stops.iter().all(white) {
-        return None;
-    }
-    let ramp = Ramp {
-        across,
-        from: if across { a.x } else { a.y },
-        to: if across { b.x } else { b.y },
-        stops: stops
-            .iter()
-            .map(|s| (s.offset, s.color.alpha.clamp(0.0, 1.0) as f32))
-            .collect(),
-    };
-    Some((ramp, cut))
-}
-
-/// The rectangle `path` outlines, when it is one standing square to its axes.
-fn rect_of(path: &Path) -> Option<PageRect> {
-    let bounds = path.control_bounds();
-    let corners = bounds.corners();
-    let on = |p: &Point| {
-        corners
-            .iter()
-            .any(|c| (c.x - p.x).abs() < 1e-6 && (c.y - p.y).abs() < 1e-6)
-    };
-    let mut points = 0;
-    for el in path.elements() {
-        match el {
-            PathEl::MoveTo(p) | PathEl::LineTo(p) => {
-                if !on(p) {
-                    return None;
-                }
-                points += 1;
-            }
-            PathEl::Close => {}
-            PathEl::QuadTo(..) | PathEl::CubicTo(..) => return None,
-        }
-    }
-    (4..=5).contains(&points).then_some(bounds)
-}
-
 /// A picture of `like`'s size filled black: what a show coming from no slide changes from.
 fn black(like: &Frame) -> Result<Frame, CanvasError> {
     let bounds = like.list.bounds();
@@ -1741,13 +1605,6 @@ fn black(like: &Frame) -> Result<Frame, CanvasError> {
         text_ranges: Vec::new(),
         graphic_parts: Vec::new(),
     })
-}
-
-/// The part two rectangles share; `None` when they share none.
-fn intersection(a: PageRect, b: PageRect) -> Option<PageRect> {
-    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
-    let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
-    (x1 > x0 && y1 > y0).then(|| PageRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
 /// Whether an effect of the slide targets a part of a shape: paragraphs, words or letters of its
@@ -2001,7 +1858,11 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
         )?
         else {
             self.skipped.replace(Vec::new());
-            return Ok(false);
+            // Without drawing threads the picture at rest would be a raster of the whole slide in
+            // the frame after the change into it, whose picture shows the same.
+            let page = t.page_rect(drawn.size().into());
+            let threads = state.cache().source().is_some();
+            return Ok(!threads && cache.stands(painter, id, drawn, scale, page));
         };
         self.skipped.replace(std::mem::take(&mut played.skipped));
         let playing = self.playing.get();
@@ -2108,7 +1969,11 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
             options,
         )?
         else {
-            return Ok(None);
+            // Without drawing threads the change into the slide, drawn ahead before it, draws the
+            // slide at rest too: no picture of its own is drawn beside the change's.
+            let threads = state.cache().source().is_some();
+            let held = !threads && cache.will_stand(drawn, played_scale);
+            return Ok(held.then_some(Prepared::Ready));
         };
         let playing = self.playing.get();
         // Where drawing threads run, the layers are rasterised there.
@@ -2130,9 +1995,6 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
 
 #[cfg(test)]
 mod tests {
-    use typeslides_playback::transition::Transition;
-    use typeslides_playback::{TransitionKind, transition};
-
     use egui::RawInput;
 
     use super::*;
@@ -2194,6 +2056,7 @@ mod tests {
             frame,
             skipped: Vec::new(),
             rest: None,
+            leaves: None,
         }
     }
 
@@ -2306,6 +2169,7 @@ mod tests {
                     graphic_parts: Vec::new(),
                 },
                 rest: None,
+                leaves: None,
             };
             answer = cache
                 .prepare(
@@ -2336,65 +2200,5 @@ mod tests {
             "the scene refused, drawn in its frames"
         );
         assert!(cache.pending.is_empty(), "nothing waited for once refused");
-    }
-
-    #[test]
-    fn a_split_composed_from_its_picture_shows_what_its_mask_shows() {
-        let (w, h) = (96.0, 54.0);
-        let (from, into) = (filled(w, h, (0, 0, 255)), filled(w, h, (255, 0, 0)));
-        for (horizontal, out) in [(false, true), (true, false)] {
-            let split = Transition {
-                kind: TransitionKind::Split { horizontal, out },
-                duration: 1000,
-                random: false,
-            };
-            for t in [150, 500, 850] {
-                let played = transition(&from, &into, &split, t).unwrap();
-                let list = &played.frame.list;
-                let incoming = &list.items[1];
-                let (wrap, inner) = unwrap(incoming).expect("the incoming slide under its ramp");
-                assert!(wrap.ramp.is_some(), "the split's mask is a ramp");
-                // What the backend draws of the masked slide, and of its picture alone.
-                let masked = typecore_raster::render_items(
-                    list,
-                    &[],
-                    std::slice::from_ref(incoming),
-                    Affine::IDENTITY,
-                    96,
-                    54,
-                )
-                .unwrap();
-                let picture = typecore_raster::render_items(
-                    list,
-                    &[],
-                    std::slice::from_ref(&inner),
-                    Affine::IDENTITY,
-                    96,
-                    54,
-                )
-                .unwrap();
-                let (m, p) = (masked.premultiplied(), picture.premultiplied());
-                let ramp = wrap.ramp.as_ref().unwrap();
-                let clip = wrap.clip.unwrap();
-                for y in 0..54 {
-                    for x in 0..96 {
-                        let (cx, cy) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-                        let along = if ramp.across { cx } else { cy };
-                        let inside = cx >= clip.x
-                            && cx <= clip.right()
-                            && cy >= clip.y
-                            && cy <= clip.bottom();
-                        let alpha = if inside { ramp.alpha(along, true) } else { 0.0 };
-                        let i = ((y * 96 + x) * 4 + 3) as usize;
-                        let want = f32::from(p[i]) * alpha * wrap.opacity;
-                        assert!(
-                            (want - f32::from(m[i])).abs() <= 3.0,
-                            "split {horizontal} {out} at {t} ms, pixel {x},{y}: {} drawn, {want} composed",
-                            m[i]
-                        );
-                    }
-                }
-            }
-        }
     }
 }
