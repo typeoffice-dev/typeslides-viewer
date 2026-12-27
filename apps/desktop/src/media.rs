@@ -34,8 +34,8 @@
 //! run in order on a thread of their own, so a slow player never holds a frame. The thread asks
 //! QuickTime Player every half second which of its players ended. A player the person quits is over
 //! for the show, and nothing starts it again but the next video or sound: the question and the close
-//! go to its process ([`to_player`]), since a script that names the app opens it when it finds it
-//! quitting, and every other command asks first whether it runs ([`if_running`]).
+//! are events sent to its process ([`to_player`]), since the system's scripting opens an app that quits
+//! with an event under way, and every other command asks first whether it runs ([`if_running`]).
 //!
 //! Bound: one file a media playing, removed when it stops; the players the show started, let go
 //! when they stop, the show ends or the app does.
@@ -1062,22 +1062,24 @@ fn if_running(script: &str) -> String {
     format!("if it is not running then return\n{script}")
 }
 
-/// `lines` of JavaScript for the player `p` and its document `d` playing `file`. The player is found
-/// among the system's running apps and spoken to by its process, so that one the person quits meanwhile
-/// is not opened again by the events on their way to it; `absent` is the answer when it does not run.
+/// What sends the events of [`to_player`]'s scripts to the player's process.
+const PLAYER_EVENTS: &str = include_str!("player.js");
+
+/// `lines` of JavaScript for the player `p` and its document `d` playing `file`, over [`PLAYER_EVENTS`].
+/// The player is found among the system's running apps and spoken to by its process, so that one the
+/// person quits meanwhile is not opened again by the events on their way to it; `absent` is the answer
+/// when it does not run, or ends before it answers.
 fn to_player(file: &Path, lines: &[String], absent: &str) -> String {
     format!(
         "(() => {{\n\
-         ObjC.import('AppKit');\n\
          const players = () => $.NSRunningApplication.runningApplicationsWithBundleIdentifier('{PLAYER}');\n\
          const gone = () => Number(players().count) === 0;\n\
          if (gone()) return '{absent}';\n\
          try {{\n\
-         const p = Application(players().objectAtIndex(0).processIdentifier);\n\
-         const d = p.documents.whose({{name: {name}}})[0];\n\
+         const {{ p, d }} = playerOf(players().objectAtIndex(0).processIdentifier, {name});\n\
          {lines}\n\
          }} catch (e) {{\n\
-         if (gone()) return '{absent}';\n\
+         if (e.gone || gone()) return '{absent}';\n\
          throw e;\n\
          }}\n\
          }})()",
@@ -1089,7 +1091,7 @@ fn to_player(file: &Path, lines: &[String], absent: &str) -> String {
 /// Closes the document `d`, and answers whether the player was the app in front before: closing it may
 /// bring another app there ([`Answer::Closed`]).
 const CLOSE: &str = "const front = p.frontmost();\n\
-                     if (d.exists()) d.close({saving: 'no'});\n\
+                     if (d.exists()) d.close();\n\
                      return 'closed ' + front;";
 
 /// Closes the document of `file`.
@@ -1196,7 +1198,7 @@ fn quicktime(script: &str) -> io::Result<String> {
 
 /// Runs `script` of JavaScript, as [`to_player`] makes them; its answer.
 fn javascript(script: &str) -> io::Result<String> {
-    osascript(&["-l", "JavaScript", "-e", script])
+    osascript(&["-l", "JavaScript", "-e", PLAYER_EVENTS, "-e", script])
 }
 
 /// Runs the system's scripting with `args`, the script the last of them; the script's answer.
@@ -1536,7 +1538,7 @@ mod tests {
             },
         );
         assert!(
-            shown.find("return 'true'") < shown.find("saving: 'no'"),
+            shown.find("return 'true'") < shown.find("d.close()"),
             "{shown}"
         );
         assert!(!shown.contains("window"), "{shown}");
@@ -1612,8 +1614,9 @@ mod tests {
         assert_eq!(started(""), (None, false));
     }
 
-    /// What asks the player or closes its document names no app, which would open one the person quit: the
-    /// player is found among the running ones, before anything is sent to it. Every other script for a
+    /// What asks the player or closes its document sends its events to the player's process: through an
+    /// `Application` object, the one of a process too, the scripting opens an app that quits with an event
+    /// under way. A player that ends before it answers is one that does not run. Every other script for a
     /// player that is there is run only while it runs.
     #[test]
     fn a_player_the_person_quit_is_not_opened_again() {
@@ -1621,13 +1624,17 @@ mod tests {
         let ended = ended_script(file, Asks::default());
         for (script, absent) in [(ended, "gone"), (stop_script(file), "closed false")] {
             let gone = format!("if (gone()) return '{absent}';");
-            assert!(script.find(&gone) < script.find("Application("), "{script}");
+            assert!(script.find(&gone) < script.find("playerOf("), "{script}");
             assert!(
-                script.contains("Application(players().objectAtIndex(0).processIdentifier)"),
+                script.contains("objectAtIndex(0).processIdentifier, \"1.mp4\")"),
                 "{script}"
             );
-            assert!(!script.contains("QuickTime Player"), "{script}");
-            assert!(script.contains("whose({name: \"1.mp4\"})"), "{script}");
+            let ends = format!("if (e.gone || gone()) return '{absent}';");
+            assert!(script.contains(&ends), "{script}");
+            for sent in [script.as_str(), PLAYER_EVENTS] {
+                assert!(!sent.contains("Application("), "{sent}");
+                assert!(!sent.contains("tell application"), "{sent}");
+            }
         }
         assert_eq!(
             if_running(&gain_script(file, 0.5)).lines().next(),
