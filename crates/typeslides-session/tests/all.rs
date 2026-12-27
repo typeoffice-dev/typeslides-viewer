@@ -27,6 +27,7 @@ mod progress;
 mod put_off;
 mod recent_file;
 mod recorder;
+mod section_lists;
 mod source_index;
 mod supposed;
 mod variants;

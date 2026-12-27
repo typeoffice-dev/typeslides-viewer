@@ -31,10 +31,15 @@ use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageOrigin;
 use typecore_registry::BuildProgress;
-use typeslides_doc::{ChangeWork, ImportForm, ImportOptions, SlideKeys, import_pptx_deferred};
+use typeslides_doc::{
+    ChangeWork, DeckModel, ImportForm, ImportOptions, SlideKeys, import_pptx_deferred,
+};
+
+use typeslides_pptx::SlideId;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
+use crate::SlidesError;
 #[cfg(target_arch = "wasm32")]
 use typecore_session::BrowserFolder;
 use typecore_session::SessionError;
@@ -85,6 +90,45 @@ pub struct PackageNames {
     /// ([`Session::name_package`]).
     pub file: String,
     pub slide_ids: BTreeMap<String, u32>,
+}
+
+/// The slides of the package a session views, as the package itself names them.
+pub(crate) trait PackageSlides {
+    /// The identifiers in the package's slide list of the slides at `slides` (places in the
+    /// deck shown), one for each; none for a session that views no package. The identifier is
+    /// the one the slide was read with, so a change reaches that slide's part whatever order
+    /// the deck shows the slides in.
+    ///
+    /// # Errors
+    ///
+    /// [`SlidesError::Unidentified`] for a slide the package gives no identifier of its own.
+    fn package_slides(
+        &self,
+        slides: impl IntoIterator<Item = usize>,
+    ) -> Result<Vec<SlideId>, SessionError>;
+}
+
+impl PackageSlides for Session {
+    fn package_slides(
+        &self,
+        slides: impl IntoIterator<Item = usize>,
+    ) -> Result<Vec<SlideId>, SessionError> {
+        let Some(names) = &self.slides().package else {
+            return Ok(Vec::new());
+        };
+        let built = self.built().ok_or(SessionError::Unbuilt)?;
+        let shown = &DeckModel::of(built).deck.slides;
+        slides
+            .into_iter()
+            .map(|at| {
+                shown
+                    .get(at)
+                    .and_then(|slide| names.slide_ids.get(&slide.key))
+                    .map(|&id| SlideId(id))
+                    .ok_or_else(|| SlidesError::Unidentified(at).into())
+            })
+            .collect()
+    }
 }
 
 /// The package of a PPTX read from memory, kept for [`Session::export_package`]; none for one

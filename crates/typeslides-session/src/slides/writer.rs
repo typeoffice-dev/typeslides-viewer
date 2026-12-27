@@ -23,7 +23,7 @@ use std::thread::JoinHandle;
 
 use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
-use typeslides_pptx::{InkPartEdit, set_slide_ink};
+use typeslides_pptx::{InkPartEdit, SlideId, set_slide_ink};
 
 use crate::SlidesError;
 use typecore_session::SessionError;
@@ -35,8 +35,7 @@ use typecore_session::{Own, Stamp};
 pub(super) struct Pending {
     /// The edit's ticket: the order the session made it in.
     pub(super) ticket: u64,
-    /// The slide's index in the presentation's slide list.
-    pub(super) slide: usize,
+    pub(super) slide: SlideId,
     pub(super) edits: Vec<InkPartEdit>,
 }
 
@@ -219,7 +218,7 @@ fn write(shared: &Shared, batch: &[Pending]) -> Result<bool, SessionError> {
         error,
     };
     let bytes = std::fs::read(&shared.file).map_err(io)?;
-    let mut by_slide: BTreeMap<usize, Vec<InkPartEdit>> = BTreeMap::new();
+    let mut by_slide: BTreeMap<SlideId, Vec<InkPartEdit>> = BTreeMap::new();
     for pending in batch {
         by_slide
             .entry(pending.slide)

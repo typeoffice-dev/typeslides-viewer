@@ -71,7 +71,9 @@ fn slides_error(error: &SlidesError) -> Message {
             keys::VIEWER_REASON_HIDE_WRITTEN,
             Args::new().number("number", *slide as f64 + 1.0),
         ),
-        SlidesError::Package(_) => Message::from(keys::VIEWER_REASON_HIDE_PACKAGE),
+        SlidesError::Package(_) | SlidesError::Unidentified(_) => {
+            Message::from(keys::VIEWER_REASON_HIDE_PACKAGE)
+        }
         SlidesError::Ink(InkEditError::Shared(slide)) => Message::new(
             keys::VIEWER_REASON_HIDE_SHARED,
             Args::new().number("number", *slide as f64 + 1.0),

@@ -4,7 +4,8 @@
 //! `hidden` prop is written into its source under the folder's write lock, taken for the write
 //! alone, so a session writing the deck refuses it with its holder named. In a PPTX file, the
 //! slide part's `show` attribute is written into the package, every other entry copied as
-//! stored ([`set_slides_hidden`]), and the imported sources take the same change; a package
+//! stored ([`set_slides_hidden`]), the part being the one of the slide's identifier in the
+//! package's slide list ([`PackageSlides`]), and the imported sources take the same change; a package
 //! encrypted with a password is refused ([`SlidesError::Package`]), since writing it would need
 //! it encrypted again. A deck read
 //! from memory takes it in memory only ([`Saved::Memory`]). In every case the sources change by
@@ -21,6 +22,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use super::ink::InkOps;
 use crate::product::SlidesOf;
+use crate::slides::PackageSlides;
 use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -31,7 +33,7 @@ use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 use typeslides_doc::{DeckModel, slides_hidden_patches};
 #[cfg(not(target_arch = "wasm32"))]
-use typeslides_pptx::set_slides_hidden;
+use typeslides_pptx::{SlideId, set_slides_hidden};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
@@ -58,7 +60,7 @@ pub(crate) trait HiddenOps: Sized {
     #[cfg(not(target_arch = "wasm32"))]
     fn write_hidden(
         &mut self,
-        slides: &BTreeSet<usize>,
+        slides: &[SlideId],
         hidden: bool,
     ) -> Result<(Option<WriteLock>, bool), SessionError>;
 }
@@ -109,8 +111,9 @@ impl HiddenOps for Session {
             self.edit_changes(&changes)?;
             return Ok(saved);
         }
+        let of_package = self.package_slides(slides.iter().copied())?;
         #[cfg(not(target_arch = "wasm32"))]
-        let (_lock, signature_dropped) = self.write_hidden(slides, hidden)?;
+        let (_lock, signature_dropped) = self.write_hidden(&of_package, hidden)?;
         let entry = Entry {
             origin: Origin::Edit,
             changes,
@@ -124,7 +127,8 @@ impl HiddenOps for Session {
             return Err(e);
         }
         if let Some(held) = &mut self.slides_mut().held {
-            held.record_hidden(&before, hidden);
+            let states = before.iter().map(|(_, was)| *was);
+            held.record_hidden(of_package.into_iter().zip(states), hidden);
         }
         self.rebuild(touched);
         #[cfg(not(target_arch = "wasm32"))]
@@ -137,12 +141,15 @@ impl HiddenOps for Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn write_hidden(
         &mut self,
-        slides: &BTreeSet<usize>,
+        slides: &[SlideId],
         hidden: bool,
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
         match self.followed_place() {
             Some(FollowedPlace::Folder { root }) => {
                 Ok((Some(WriteLock::acquire(root, &PRESENTATION_FOLDER)?), false))
+            }
+            Some(FollowedPlace::Package { .. }) if slides.is_empty() => {
+                Err(SlidesError::NoPackage.into())
             }
             Some(FollowedPlace::Package { file, limits, own }) => {
                 let (stamp, signature_dropped) = write_package(file, limits, slides, hidden)?;
@@ -161,7 +168,7 @@ impl HiddenOps for Session {
 fn write_package(
     file: &Path,
     limits: &ReadLimits,
-    slides: &BTreeSet<usize>,
+    slides: &[SlideId],
     hidden: bool,
 ) -> Result<(Stamp, bool), SessionError> {
     let io = |error| SessionError::Io {
@@ -169,8 +176,8 @@ fn write_package(
         error,
     };
     let bytes = std::fs::read(file).map_err(io)?;
-    let written =
-        set_slides_hidden(&bytes, slides, hidden, limits).map_err(SlidesError::Package)?;
+    let written = set_slides_hidden(&bytes, &slides.iter().copied().collect(), hidden, limits)
+        .map_err(SlidesError::Package)?;
     if written.bytes != bytes {
         write_by_rename(file, &written.bytes).map_err(io)?;
     }

@@ -82,6 +82,9 @@ pub enum SlidesError {
     Ink(InkEditError),
     /// The PPTX file could not take the slide's ink.
     InkPackage(InkError),
+    /// The package's slide list gives the slide at this place of the deck no identifier of its
+    /// own, so its part is not known and the package takes no change of it.
+    Unidentified(usize),
     /// The session holds no PPTX package read from memory to write its changes into
     /// ([`Session::export_package`]).
     NoPackage,
@@ -97,6 +100,11 @@ impl fmt::Display for SlidesError {
             SlidesError::Package(e) => write!(f, "{e}"),
             SlidesError::Ink(e) => write!(f, "{e}"),
             SlidesError::InkPackage(e) => write!(f, "{e}"),
+            SlidesError::Unidentified(at) => write!(
+                f,
+                "the package's slide list gives slide {} no identifier of its own",
+                at + 1
+            ),
             SlidesError::NoPackage => f.write_str("the session holds no PPTX package from memory"),
             SlidesError::Unverified => f.write_str(
                 "the package was opened though its integrity check failed, so it is not sealed again",

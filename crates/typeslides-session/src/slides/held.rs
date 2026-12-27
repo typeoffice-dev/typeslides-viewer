@@ -34,8 +34,8 @@ use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageBytes;
 use typeslides_pptx::{
-    InkPartEdit, PptxError, Written, encrypt, is_encrypted, part_names, repair_zip, set_slide_ink,
-    set_slides_hidden, unlock,
+    InkPartEdit, PptxError, SlideId, Written, encrypt, is_encrypted, part_names, repair_zip,
+    set_slide_ink, set_slides_hidden, unlock,
 };
 
 use crate::SlidesError;
@@ -58,27 +58,27 @@ pub(crate) struct Held {
     /// The part names the package holds once the ink edits recorded are written, read at the
     /// first ink edit.
     names: Option<BTreeSet<String>>,
-    /// The composed edits of each slide's ink, by slide index.
-    ink: BTreeMap<usize, Vec<InkPartEdit>>,
+    /// The composed edits of each slide's ink, by the slide's identifier in the package.
+    ink: BTreeMap<SlideId, Vec<InkPartEdit>>,
     /// The hidden state each slide was last given.
-    hidden: BTreeMap<usize, bool>,
+    hidden: BTreeMap<SlideId, bool>,
     /// The hidden state each slide had when it was first given one: what the opened package
     /// says.
-    opened_hidden: BTreeMap<usize, bool>,
+    opened_hidden: BTreeMap<SlideId, bool>,
     /// What the last export wrote (nothing, before the first): the composed ink edits and the
     /// hidden states that differ from the opened package's.
     saved: Saved,
     /// The slides whose composed ink edits differ from `saved`.
-    ink_differs: BTreeSet<usize>,
+    ink_differs: BTreeSet<SlideId>,
     /// The slides whose hidden state differs from `saved`.
-    hidden_differs: BTreeSet<usize>,
+    hidden_differs: BTreeSet<SlideId>,
 }
 
 /// The changes an export wrote into the package.
 #[derive(Default)]
 struct Saved {
-    ink: BTreeMap<usize, Vec<InkPartEdit>>,
-    hidden: BTreeMap<usize, bool>,
+    ink: BTreeMap<SlideId, Vec<InkPartEdit>>,
+    hidden: BTreeMap<SlideId, bool>,
 }
 
 impl Held {
@@ -110,7 +110,7 @@ impl Held {
     }
 
     /// The hidden states that differ from the opened package's.
-    fn net_hidden(&self) -> BTreeMap<usize, bool> {
+    fn net_hidden(&self) -> BTreeMap<SlideId, bool> {
         self.hidden
             .iter()
             .filter(|(slide, now)| self.opened_hidden.get(slide) != Some(now))
@@ -167,9 +167,9 @@ impl Held {
         self.plain.as_deref().unwrap_or(self.bytes.as_ref())
     }
 
-    /// Records the package edits of one ink edit of the slide at `slide`, and the part names
+    /// Records the package edits of one ink edit of `slide`, and the part names
     /// they leave.
-    pub(super) fn record_ink(&mut self, slide: usize, edits: &[InkPartEdit]) {
+    pub(super) fn record_ink(&mut self, slide: SlideId, edits: &[InkPartEdit]) {
         if edits.is_empty() {
             return;
         }
@@ -192,14 +192,18 @@ impl Held {
 
     /// Records that the slides in `before`, each with the state it had, are hidden from the show
     /// (`hidden`) or shown in it.
-    pub(super) fn record_hidden(&mut self, before: &[(usize, bool)], hidden: bool) {
+    pub(super) fn record_hidden(
+        &mut self,
+        before: impl Iterator<Item = (SlideId, bool)>,
+        hidden: bool,
+    ) {
         for (slide, was) in before {
-            self.opened_hidden.entry(*slide).or_insert(*was);
-            self.hidden.insert(*slide, hidden);
-            let net = self.net_hidden().get(slide).copied();
-            match net != self.saved.hidden.get(slide).copied() {
-                true => self.hidden_differs.insert(*slide),
-                false => self.hidden_differs.remove(slide),
+            self.opened_hidden.entry(slide).or_insert(was);
+            self.hidden.insert(slide, hidden);
+            let net = self.net_hidden().get(&slide).copied();
+            match net != self.saved.hidden.get(&slide).copied() {
+                true => self.hidden_differs.insert(slide),
+                false => self.hidden_differs.remove(&slide),
             };
         }
     }
@@ -239,7 +243,7 @@ impl Held {
             warnings.extend(written.warnings);
         }
         for hidden in [true, false] {
-            let slides: BTreeSet<usize> = hidden_slides
+            let slides: BTreeSet<SlideId> = hidden_slides
                 .iter()
                 .filter(|(_, h)| **h == hidden)
                 .map(|(s, _)| *s)
@@ -465,9 +469,9 @@ mod tests {
             Unlocking::default(),
         );
         held.names = Some(BTreeSet::from(["x".to_string()]));
-        held.record_ink(0, &[add("a", "1", 1), remove("x")]);
+        held.record_ink(SlideId(256), &[add("a", "1", 1), remove("x")]);
         assert_eq!(held.names(), &BTreeSet::from(["a".to_string()]));
-        held.record_ink(0, &[remove("a")]);
+        held.record_ink(SlideId(256), &[remove("a")]);
         assert!(held.names().is_empty());
     }
 }
