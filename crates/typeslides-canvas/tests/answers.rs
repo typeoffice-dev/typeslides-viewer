@@ -535,7 +535,7 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
     let corners = e.cell_corners(&e.cells[2]).map(|p| t.to_screen(p.x, p.y));
     assert_eq!(overlay.editing, Some(corners));
 
-    // Enter on the table selected enters its first cell, at the end of its words.
+    // Enter on the table selected enters its first cell, its words selected.
     let mut s = EditState {
         selected: vec![table.clone()],
         ..EditState::default()
@@ -555,7 +555,10 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
         })))
     );
     let w = s.editing.unwrap();
-    assert_eq!((w.cell, w.cursor.pos), (Some((0, 0)), TextPos::new(0, 6)));
+    assert_eq!(
+        (w.cell, w.anchor, w.cursor.pos),
+        (Some((0, 0)), TextPos::new(0, 0), TextPos::new(0, 6))
+    );
 }
 
 /// The screen point at the middle of the character `offset` of the cell `cell`'s words.

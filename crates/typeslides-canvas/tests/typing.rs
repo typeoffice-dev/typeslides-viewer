@@ -2,14 +2,16 @@
 //! shape's words and is written after their last character as one replace, the only intent the
 //! owner is handed; an input method is asked for while the shape is selected, its composition
 //! asks for nothing until it is committed, and the commit is one replace with its steps. With
-//! several elements selected, or a shape its owner names locked, typing writes nothing.
+//! several elements selected, or a shape its owner names locked, typing writes nothing. Enter
+//! enters the shape's words with all of them selected, so what is typed or composed next stands
+//! in their place.
 
 use crate::harness;
 
-use egui::{Event, ImeEvent, Modifiers};
+use egui::{Event, ImeEvent, Key, Modifiers};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, off_words, state_of};
-use typecore_canvas::{Intent, Mode};
+use typecore_canvas::{Editing, Intent, Mode};
 use typecore_draw::NodeKey;
 use typecore_text::editing::{TextPos, TextSpan};
 
@@ -41,6 +43,11 @@ fn with_selected(keys: &[NodeKey]) -> Harness<'static, State> {
     assert!(h.state().canvas.edit.editing.is_none());
     h.state_mut().intents.clear();
     h
+}
+
+/// All of 「Hello」.
+fn hello() -> TextSpan {
+    TextSpan::between(TextPos::new(0, 0), TextPos::new(0, 5))
 }
 
 fn type_text(h: &mut Harness<'static, State>, text: &str) {
@@ -125,6 +132,76 @@ fn a_letter_typed_over_a_shape_with_words_follows_its_last_character() {
         }]
     );
     assert_eq!(caret(&h), TextPos::new(0, 6));
+}
+
+/// The shape with words selected and Enter pressed: its words are entered, all of them selected,
+/// and the owner is told that alone.
+fn entered() -> Harness<'static, State> {
+    let mut h = with_selected(&[worded()]);
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(
+        h.state().intents,
+        [Intent::Text(Some(Editing {
+            key: worded(),
+            cell: None
+        }))]
+    );
+    let words = h.state().canvas.edit.editing.as_ref().unwrap();
+    assert_eq!(words.selection(), hello());
+    h.state_mut().intents.clear();
+    h
+}
+
+#[test]
+fn a_letter_typed_after_enter_stands_in_place_of_the_words() {
+    let mut h = entered();
+    type_text(&mut h, "b");
+    assert_eq!(
+        h.state().intents,
+        [Intent::Replace {
+            key: worded(),
+            cell: None,
+            range: hello(),
+            text: "b".into(),
+            steps: None,
+        }]
+    );
+    assert_eq!(caret(&h), TextPos::new(0, 1));
+}
+
+#[test]
+fn a_syllable_composed_after_enter_stands_in_place_of_the_words_and_escape_keeps_it() {
+    let mut h = entered();
+    preedit(&mut h, "ㅎ");
+    preedit(&mut h, "한");
+    assert!(h.state().intents.is_empty(), "{:?}", h.state().intents);
+    // The input method commits the syllable and hands Escape on, as macOS does.
+    h.event(Event::Ime(ImeEvent::Commit("한".into())));
+    h.key_press(Key::Escape);
+    h.run();
+    let [
+        Intent::Replace {
+            key, range, text, ..
+        },
+        Intent::Text(None),
+    ] = h.state().intents.as_slice()
+    else {
+        panic!("{:?}", h.state().intents);
+    };
+    assert_eq!((key, *range, text.as_str()), (&worded(), hello(), "한"));
+    assert_eq!(h.state().canvas.edit.selected, [worded()]);
+}
+
+#[test]
+fn an_arrow_after_enter_goes_to_the_end_of_the_words_it_points_to() {
+    for (key, offset) in [(Key::ArrowRight, 5), (Key::ArrowLeft, 0)] {
+        let mut h = entered();
+        h.key_press(key);
+        h.run();
+        let words = h.state().canvas.edit.editing.as_ref().unwrap();
+        assert_eq!(words.selection(), at(offset), "{key:?}");
+    }
 }
 
 #[test]
