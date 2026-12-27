@@ -1,7 +1,8 @@
 //! The decks the unit tests build: a master with one blank layout `l` and the slides a test
-//! lists, built from TSX as an opened deck is.
+//! lists, built from TSX as an opened deck is, and the least time a run takes.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use typecore_doc::Files;
 use typeslides_doc::{DeckModel, ENTRY, build};
@@ -75,4 +76,16 @@ export default (
     let deck = Arc::clone(&DeckModel::of(&built).deck);
     drop(built);
     Arc::unwrap_or_clone(deck)
+}
+
+/// The least time of `rounds` runs of `run`.
+pub(crate) fn least(rounds: usize, mut run: impl FnMut()) -> Duration {
+    (0..rounds)
+        .map(|_| {
+            let from = Instant::now();
+            run();
+            from.elapsed()
+        })
+        .min()
+        .unwrap_or_default()
 }

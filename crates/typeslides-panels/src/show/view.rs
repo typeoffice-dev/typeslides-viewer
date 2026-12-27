@@ -1399,7 +1399,8 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let held = ui.input(|i| i.pointer.primary_down());
         if main
             && let Drawn::Step { timeline, at, .. } = &drawn
-            && let Some(sound) = self.show.as_ref().and_then(|s| s.playback.sound())
+            && let Some(show) = self.show.as_mut()
+            && let Some(sound) = show.playback.sound()
             && let Some(p) = match held {
                 true => ui.ctx().pointer_interact_pos(),
                 false => ui.ctx().pointer_hover_pos(),
@@ -1416,12 +1417,16 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     Some((timeline.targets().get(spid)?.key.as_str(), spid.as_str()))
                 })
                 .collect();
-            if !lit.is_empty()
-                && let Some(key) = Ground::of(&rest, timeline, at, t.scale)
-                    .topmost(lit.keys().copied(), t.to_page(p))
-                && let Some(rect) = shape_rect(timeline, &t, lit[key])
-            {
-                ui.add(ClickHighlight::new(rect));
+            if !lit.is_empty() {
+                show.links.on(&rest);
+                let ground = Ground::of(&rest, timeline, at, t.scale);
+                if let Some(key) = show
+                    .links
+                    .topmost(&ground, lit.keys().copied(), t.to_page(p))
+                    && let Some(rect) = shape_rect(timeline, &t, lit[key])
+                {
+                    ui.add(ClickHighlight::new(rect));
+                }
             }
         }
         // A link under the pointer on the slide shown (not the presenter view's next slide): a
