@@ -34,7 +34,56 @@ async function phases(web, ms = 2500) {
   return [...seen].sort().join(" ");
 }
 
+/// Tab while a syllable composes, in the order Chrome 151 on macOS 26 fires it with the system's
+/// Korean 2-set input method: keydown Tab with key code 229 while composing, compositionend,
+/// keyup Tab, keydown Tab with key code 9, keyup Tab. The syllable stays in its field once and
+/// the focus goes where a Tab after the same letter inserted whole takes it, forwards and, with
+/// Shift, backwards; it stays in the app.
+async function tabAfter(ctx, composed, shift) {
+  let shown;
+  await usingPage(await opened(ctx), async (web) => {
+    const page = web.page;
+    const cdp = await web.context.newCDPSession(page);
+    const tab = (type, code) =>
+      cdp.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: code, modifiers: shift ? 8 : 0 });
+    const focused = () => page.evaluate(() => document.activeElement?.tagName);
+    const base = await digest(web);
+    await web.press(chord(ctx, "find"));
+    await changedFrom(web, base, "opening the find field");
+    if (composed) {
+      await cdp.send("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+    } else {
+      await cdp.send("Input.insertText", { text: "한" });
+    }
+    await sleep(300);
+    if ((await focused()) !== "INPUT") throw new Error("the find field does not have the keyboard");
+    const typed = await digest(web);
+    if (composed) {
+      await tab("rawKeyDown", 229);
+      await cdp.send("Input.insertText", { text: "한" });
+      await tab("keyUp", 9);
+    }
+    await tab("rawKeyDown", 9);
+    await tab("keyUp", 9);
+    shown = await changedFrom(web, typed, "Tab from the find field");
+    const now = await focused();
+    if (now !== "CANVAS") throw new Error(`after Tab the focus is on ${now}, not in the app`);
+  });
+  return shown;
+}
+
 export const imeHangulScenarios = [
+  {
+    id: "web/ime-tab",
+    async run(ctx) {
+      for (const shift of [false, true]) {
+        const name = shift ? "Shift+Tab" : "Tab";
+        if ((await tabAfter(ctx, true, shift)) !== (await tabAfter(ctx, false, shift))) {
+          throw new Error(`${name} during a composition leaves another picture than ${name} after the letter inserted whole`);
+        }
+      }
+    },
+  },
   {
     id: "web/ime-hangul",
     async run(ctx) {

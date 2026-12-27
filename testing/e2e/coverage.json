@@ -1268,6 +1268,9 @@
     },
     "web/ime-hangul": {
       "covers": []
+    },
+    "web/ime-tab": {
+      "covers": []
     }
   },
   "waiting": {},
