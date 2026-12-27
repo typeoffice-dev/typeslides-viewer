@@ -13,6 +13,8 @@
 //! slides holding them; the outline is one box, released when its time passes.
 
 use std::any::Any;
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::{Context, Rect as Rect2, Theme, Ui};
@@ -63,6 +65,33 @@ pub struct DeckComments<'d> {
     /// stands ([`SlidesShownOf::slide_keys`]).
     pub keys: &'d Arc<SlideKeys>,
     pub zone: &'d TimeZone,
+    authors: Authors<'d>,
+}
+
+/// The deck's comment authors by their ids, of authors with one id the first, each list read at
+/// the first comment that names one.
+#[derive(Default)]
+struct Authors<'d> {
+    modern: OnceCell<BTreeMap<&'d str, &'d p188::Author>>,
+    legacy: OnceCell<BTreeMap<i64, &'d p::CommentAuthor>>,
+}
+
+impl<'d> Authors<'d> {
+    fn modern(&self, deck: &'d Deck, id: &str) -> Option<&'d p188::Author> {
+        let read = || {
+            let by_id = |a: &'d p188::Author| Some((a.id.as_deref()?, a));
+            deck.authors.iter().rev().filter_map(by_id).collect()
+        };
+        self.modern.get_or_init(read).get(id).copied()
+    }
+
+    fn legacy(&self, deck: &'d Deck, id: i64) -> Option<&'d p::CommentAuthor> {
+        let read = || {
+            let by_id = |a: &'d p::CommentAuthor| Some((a.id?, a));
+            deck.legacy_authors.iter().rev().filter_map(by_id).collect()
+        };
+        self.legacy.get_or_init(read).get(&id).copied()
+    }
 }
 
 impl<'d> DeckComments<'d> {
@@ -73,6 +102,7 @@ impl<'d> DeckComments<'d> {
             deck: &shown.built()?.deck,
             keys: shown.slide_keys(),
             zone: &zone.0,
+            authors: Authors::default(),
         })
     }
 }
@@ -98,23 +128,28 @@ impl CommentSource for DeckComments<'_> {
     }
 
     fn threads_of(&self, page: usize) -> Vec<Thread> {
-        slide_threads(self.deck, self.zone, page)
+        slide_threads(self.deck, &self.authors, self.zone, page)
     }
 }
 
 /// The comment threads of the slide at `index`, its modern comments before its legacy ones.
-fn slide_threads(deck: &Deck, zone: &TimeZone, index: usize) -> Vec<Thread> {
+fn slide_threads<'d>(
+    deck: &'d Deck,
+    authors: &Authors<'d>,
+    zone: &TimeZone,
+    index: usize,
+) -> Vec<Thread> {
     let Some(slide) = deck.slides.get(index) else {
         return Vec::new();
     };
     let modern = slide
         .comments
         .iter()
-        .map(|c| modern_thread(deck, zone, index, c));
+        .map(|c| modern_thread(deck, authors, zone, index, c));
     let legacy = slide
         .legacy_comments
         .iter()
-        .map(|c| legacy_thread(deck, index, c));
+        .map(|c| legacy_thread(deck, authors, index, c));
     modern.chain(legacy).collect()
 }
 
@@ -127,10 +162,15 @@ pub fn has_comments(deck: &Deck) -> bool {
 }
 
 /// A modern comment's thread.
-fn modern_thread(deck: &Deck, zone: &TimeZone, slide: usize, c: &p188::Comment) -> Thread {
+fn modern_thread<'d>(
+    deck: &'d Deck,
+    authors: &Authors<'d>,
+    zone: &TimeZone,
+    slide: usize,
+    c: &p188::Comment,
+) -> Thread {
     let note = |author_id: Option<&String>, created: Option<&String>, body: Option<&_>| {
-        let author =
-            author_id.and_then(|id| deck.authors.iter().find(|a| a.id.as_ref() == Some(id)));
+        let author = author_id.and_then(|id| authors.modern(deck, id));
         Note {
             author: author.and_then(|a| a.name.clone()),
             initials: author.and_then(|a| a.initials.clone()),
@@ -187,10 +227,13 @@ fn shown_date_time(utc: &str, zone: &TimeZone) -> Option<DateTime> {
 }
 
 /// A legacy comment's thread: no replies, never resolved, pointing at a place, not an element.
-fn legacy_thread(deck: &Deck, slide: usize, c: &p::Comment) -> Thread {
-    let author = c
-        .author_id
-        .and_then(|id| deck.legacy_authors.iter().find(|a| a.id == Some(id)));
+fn legacy_thread<'d>(
+    deck: &'d Deck,
+    authors: &Authors<'d>,
+    slide: usize,
+    c: &p::Comment,
+) -> Thread {
+    let author = c.author_id.and_then(|id| authors.legacy(deck, id));
     Thread {
         page: slide,
         key: deck.slides[slide].key.clone(),
@@ -577,8 +620,71 @@ impl DeckView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_decks::{deck, least};
     use typecore_model::schema::a;
     use typecore_ooxml::Emu;
+
+    /// A deck whose slide holds a modern and a legacy comment of each of `count` authors, the
+    /// last author's first; each id has a second author, and one comment names none there is.
+    fn commented(count: i64) -> Deck {
+        let mut deck = deck(r#"    <Slide layout="l" key="a" />"#);
+        for name in ["first", "second"] {
+            deck.authors.extend((0..count).map(|id| p188::Author {
+                id: Some(format!("{{{id}}}")),
+                name: Some(format!("{name} {id}")),
+                ..Default::default()
+            }));
+            let legacy = (0..count).map(|id| p::CommentAuthor {
+                id: Some(id),
+                name: Some(format!("{name} {id}")),
+                ..Default::default()
+            });
+            deck.legacy_authors.extend(legacy);
+        }
+        let slide = Arc::make_mut(&mut deck.slides[0]);
+        slide.comments = (0..=count)
+            .rev()
+            .map(|id| p188::Comment {
+                author_id: Some(format!("{{{id}}}")),
+                ..Default::default()
+            })
+            .collect();
+        slide.legacy_comments = (0..=count)
+            .rev()
+            .map(|id| p::Comment {
+                author_id: Some(id),
+                ..Default::default()
+            })
+            .collect();
+        deck
+    }
+
+    #[test]
+    fn a_comment_names_the_first_author_of_its_id() {
+        let deck = commented(12);
+        let threads = slide_threads(&deck, &Authors::default(), &TimeZone::UTC, 0);
+        let named: Vec<Option<String>> = threads.into_iter().map(|t| t.comment.author).collect();
+        let each = [None]
+            .into_iter()
+            .chain((0..12).rev().map(|id| Some(format!("first {id}"))));
+        assert_eq!(named, each.clone().chain(each).collect::<Vec<_>>());
+    }
+
+    /// The times of a slide's threads read, for 1, 4 and 16 times as many comments and authors:
+    /// the last takes 16 times the first where each comment costs the same, and 256 times where
+    /// each looks at every author.
+    #[test]
+    fn the_threads_of_a_slide_cost_in_proportion_to_its_comments() {
+        let times = [250, 1_000, 4_000].map(|count| {
+            let deck = commented(count);
+            least(5, || {
+                let threads = slide_threads(&deck, &Authors::default(), &TimeZone::UTC, 0);
+                assert!(threads.len() > 500);
+            })
+        });
+        let grown = times[2].as_secs_f64() / times[0].as_secs_f64();
+        assert!(grown < 64.0, "{grown:.0} times, {times:?}");
+    }
 
     #[test]
     fn a_modern_comments_time_in_utc_is_shown_in_the_zone() {
