@@ -564,7 +564,7 @@ impl Worker {
             );
             return open_in_system(&path);
         }
-        let (length, front) = started(&quicktime(&start_script(&path, how))?);
+        let (length, front) = started(&play_in_player(&path, how)?);
         if let Some(seconds) = length {
             self.lengths
                 .lock()
@@ -982,11 +982,83 @@ struct Playing {
     over: Option<Rect>,
 }
 
+/// How often the player is given a file it does not open. With the 10 seconds [`arrives`] waits each
+/// time, the show hears that the media does not play before it stops waiting for it.
+const GIVEN: usize = 2;
+
+/// What [`start_script`] answers when the player does not have the file.
+const ABSENT: &str = "absent";
+
+/// Plays `file` in QuickTime Player as `how` says; what [`start_script`] answered. A player that does
+/// not have the file after a while is given it again, which changes nothing in one that opens it
+/// meanwhile: a file is one document there.
+fn play_in_player(file: &Path, how: &Playing) -> io::Result<String> {
+    let script = start_script(file, how);
+    for _ in 0..GIVEN {
+        give(file)?;
+        let answer = quicktime(&script)?;
+        if answer.trim() != ABSENT {
+            return Ok(answer);
+        }
+        log::warn!("media: the player did not open {}", file.display());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "the player did not open the file",
+    ))
+}
+
+/// Gives `file` to QuickTime Player, which the system starts with it if it does not run: a player
+/// started without a file shows its open panel, and may leave a file it is asked for right after
+/// unopened. The player stays behind the app in front until its video fills the display.
+fn give(file: &Path) -> io::Result<()> {
+    let out = Command::new("/usr/bin/open")
+        .args(GIVE)
+        .arg(file)
+        .output()?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(io::Error::other(
+        String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+    ))
+}
+
+/// What the system's opener is told beside the file: the player, in the background.
+const GIVE: [&str; 3] = ["-g", "-b", PLAYER];
+
+/// The lines that wait for the player to have `file` open in a window, as the document `d`, for 10
+/// seconds: a player that answers is asked ten times a second, and one that does not answer has two
+/// seconds each time. They answer [`ABSENT`] after that, and stop with an error when the person quits
+/// the player, which is not opened again.
+fn arrives(file: &Path) -> String {
+    [
+        "set tries to 100".into(),
+        "repeat while tries > 0".into(),
+        "if it is not running then error \"the player was quit\"".into(),
+        "try".into(),
+        "with timeout of 2 seconds".into(),
+        format!("set d to {}", document(file)),
+        format!(
+            "get first window whose name is {}",
+            quoted(&document_name(file))
+        ),
+        "end timeout".into(),
+        "exit repeat".into(),
+        "on error number why".into(),
+        "if why is -1712 then set tries to tries - 20".into(),
+        "end try".into(),
+        "set tries to tries - 1".into(),
+        "delay 0.1".into(),
+        "end repeat".into(),
+        format!("if tries < 1 then return {}", quoted(ABSENT)),
+    ]
+    .join("\n")
+}
+
+/// The script that plays `file`, which the player was given, as `how` says.
 fn start_script(file: &Path, how: &Playing) -> String {
-    let mut lines = vec![format!(
-        "set d to open POSIX file {}",
-        quoted(&file.to_string_lossy())
-    )];
+    let mut lines = vec![arrives(file)];
     // The player fills the display its window stands on, and opens the window on the one the
     // person works at: the window goes to the audience's before anything else. A window that
     // cannot be moved leaves the video playing where it opened.
@@ -1386,7 +1458,9 @@ mod tests {
             .expect("the window is moved");
         let fills = s.find("set presenting of d to true").expect("fills");
         assert!(moved < fills, "{s}");
-        let opened = s.find("set d to open").expect("opens");
+        let opened = s
+            .find("set d to (first document whose name is \"1.mp4\")")
+            .expect("opens");
         let point = s.find("set current time").expect("the point");
         assert!(opened < moved && moved < point, "{s}");
         let alone = start_script(file, &playing(MediaKind::Video));
@@ -1439,6 +1513,32 @@ mod tests {
             bounds(Rect::from_min_max(pos2(10.4, 20.6), pos2(110.0, 220.0))),
             "{10, 21, 110, 220}"
         );
+    }
+
+    /// The player is started with the file, never without one and then asked for it: the script finds
+    /// the document and its window, for a bounded time also in a player that does not answer, and
+    /// neither opens the file nor a player the person quit.
+    #[test]
+    fn a_player_is_given_its_file_and_the_script_waits_for_it() {
+        assert_eq!(GIVE, ["-g", "-b", "com.apple.QuickTimePlayerX"]);
+        for kind in [MediaKind::Audio, MediaKind::Video] {
+            let s = start_script(Path::new("/tmp/1.media"), &playing(kind));
+            assert!(!s.contains("POSIX file"), "{s}");
+            let steps = [
+                "repeat while tries > 0",
+                "if it is not running then error",
+                "with timeout of 2 seconds",
+                "set d to (first document whose name is \"1.media\")",
+                "get first window whose name is \"1.media\"",
+                "end timeout\nexit repeat",
+                "if why is -1712 then set tries to tries - 20",
+                "set tries to tries - 1",
+                "if tries < 1 then return \"absent\"",
+                "set current time of d to 0.000",
+            ];
+            let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
+            assert!(places.is_sorted(), "{s}");
+        }
     }
 
     /// QuickTime Player says that it plays while the point still stands, up to half a second for a
