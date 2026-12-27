@@ -1154,7 +1154,9 @@
       "covers": []
     },
     "web/show-waits": {
-      "covers": []
+      "covers": [
+        "frame:뷰어 · 쇼가 슬라이드를 기다리는 중"
+      ]
     },
     "web/show-waits-refused": {
       "covers": []
