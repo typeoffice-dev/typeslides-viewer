@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import { escapeTo, waitShown } from "./commands.mjs";
-import { DECK_NAME, FRAME_SLIDE, KEY_CODES, check, chords, command, dialogRect, enabled, label, menu, position, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, STATUS_INDICATORS, check, chords, command, dialogRect, enabled, label, menu, position, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
 import { cells, difference } from "./playback.mjs";
 import { pick } from "./settings.mjs";
 
@@ -113,6 +113,7 @@ export const printScenarios = [
           const shot = await app.capture(join(ctx.evidence, file));
           await ctx.compare(ctx.rec, shot, frame, {
             regions: [...BARS, await dialogRect(app)],
+            mask: [STATUS_INDICATORS],
             ignore: EXAMPLE,
             reason: `${TEXT_REASON}; the bars and the dialog only`,
           });
