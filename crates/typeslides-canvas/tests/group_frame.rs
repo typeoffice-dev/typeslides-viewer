@@ -2,7 +2,7 @@
 //! by the same distance on the screen at every zoom, stays with its own handles while members of
 //! the group are selected, and a press on it selects the group and drags it.
 
-use egui::{Modifiers, Pos2, vec2};
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Vec2, vec2};
 use egui_kittest::Harness;
 use typecore_canvas::{
     Answers, FrameHold, GROUP_GAP, GroupFrame, Handle, Intent, Mode, Side, Zoom,
@@ -165,4 +165,46 @@ fn a_shift_press_outside_a_group_puts_the_group_in_the_place_of_its_members() {
     let at = off_words(h.state(), &alpha);
     click(&mut h, at, Modifiers::SHIFT);
     assert_eq!(h.state().canvas.edit.selected, [outer, alpha]);
+}
+
+/// A rectangle drawn from `from` by `by`, ⇧ held from the press to the release.
+fn drawn_with_shift(h: &mut Harness<'static, State>, from: Pos2, by: Vec2) {
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::SHIFT,
+    };
+    h.hover_at(from);
+    h.run();
+    h.event_modifiers(button(from, true), Modifiers::SHIFT);
+    h.run();
+    h.hover_at(from + by);
+    h.run();
+    h.event_modifiers(button(from + by, false), Modifiers::SHIFT);
+    h.run();
+}
+
+#[test]
+fn a_rectangle_drawn_with_shift_puts_the_group_in_the_place_of_its_members() {
+    let (mut h, [alpha, outer, outer1, ..]) = nested();
+    let t = h.state().transform.unwrap();
+    let held = t.rect_to_screen(frame_of(h.state(), &alpha));
+    let around = |held: Rect| (held.min - vec2(6.0, 6.0), held.size() + vec2(12.0, 12.0));
+
+    shown(&mut h, &[&outer1]);
+    let (from, by) = around(held);
+    drawn_with_shift(&mut h, from, by);
+    assert_eq!(
+        h.state().canvas.edit.selected,
+        [outer.clone(), alpha.clone()]
+    );
+
+    // A rectangle around the whole group takes the group for its member as well.
+    let t = h.state().transform.unwrap();
+    let held = t.rect_to_screen(frame_of(h.state(), &outer));
+    shown(&mut h, &[&alpha]);
+    let (from, by) = around(held);
+    drawn_with_shift(&mut h, from, by);
+    assert_eq!(h.state().canvas.edit.selected, [alpha, outer]);
 }
