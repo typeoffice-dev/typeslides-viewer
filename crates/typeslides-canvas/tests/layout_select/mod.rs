@@ -244,6 +244,46 @@ fn the_layouts_around_what_is_selected_and_under_the_pointer_are_framed() {
     assert_eq!(standing(&bare, "row"), Some((LayoutStanding::Inner, None)));
 }
 
+/// With every layout shown each has its frame and its tag with the gap, no tag on another; the one selected and
+/// the one that holds the pointer are marked as they are without it.
+#[test]
+fn every_layout_of_the_slide_is_framed_and_named_where_all_are_shown() {
+    let mut h = named(0);
+    hover(&mut h, (10.0, 16.0));
+    assert!(h.state().overlay.layouts.is_empty());
+    h.state_mut().canvas.every_layout = true;
+    h.run();
+    let all = h.state().layout.layouts().len();
+    let marks = h.state().overlay.layouts.clone();
+    assert_eq!(marks.len(), all);
+    let outer = |m: &LayoutMark| m.standing == LayoutStanding::Outer && m.gaps.is_empty();
+    assert!(marks.iter().all(outer), "{marks:?}");
+    let tags = Vec::from_iter(marks.iter().map(|m| m.tag.clone().unwrap().rect));
+    for (i, tag) in tags.iter().enumerate() {
+        assert!(!tags[..i].iter().any(|other| other.intersects(*tag)));
+    }
+    let row = mark(&h, "row").unwrap().tag.unwrap();
+    let press = row.rect.center();
+    h.hover_at(press);
+    h.run();
+    h.drag_at(press);
+    h.run();
+    h.drop_at(press);
+    h.run();
+    assert_eq!(last(&h), Intent::Select(vec![layout_key(h.state(), "row")]));
+    click(&mut h, (22.5, 5.0));
+    hover(&mut h, (10.0, 16.0));
+    for (key, how, form) in [
+        ("inner", LayoutStanding::Inner, "Row · gap "),
+        ("column", LayoutStanding::Outer, "Column · gap "),
+    ] {
+        let (standing, words) = standing(&h, key).unwrap();
+        assert_eq!(standing, how, "{key}");
+        assert!(words.unwrap().starts_with(form), "{key}");
+    }
+    assert_eq!(h.state().overlay.layouts.len(), all);
+}
+
 /// The tag stands outside the layout's frame: the pointer on its way there keeps the layout
 /// framed, and a press on it selects the layout.
 #[test]
