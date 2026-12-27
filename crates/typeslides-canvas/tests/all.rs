@@ -18,6 +18,7 @@ mod composed_retouch;
 mod composing;
 mod deletion;
 mod drawn;
+mod group_frame;
 mod hits;
 mod host_pixels;
 mod installed_memo;
