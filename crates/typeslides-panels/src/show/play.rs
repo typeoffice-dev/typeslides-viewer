@@ -847,7 +847,7 @@ impl Playback {
     /// times while the show plays the recorded times (playback.md 「녹음한 잉크」).
     fn timeline(&mut self, deck: &Deck, slide: usize) -> Result<Arc<SlideTimeline>, PlaybackError> {
         self.timelines.set_recorded(self.plan.uses_timings());
-        self.timelines.get(deck, slide)
+        self.timelines.planned(deck, &self.plan, slide)
     }
 
     /// What the presenter view shows as coming next: the step after the one shown at its end,
