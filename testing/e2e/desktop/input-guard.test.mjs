@@ -96,8 +96,26 @@ test("a Dock overlay over the point is waited out, posting nothing meanwhile, th
     assert.ok(answers[0].waited >= 0.9 && answers[0].waited < 2.5, `waited ${answers[0].waited}`);
     const lines = stderr.trim().split("\n");
     // The wait is written before anything is posted, with its length.
-    assert.match(lines[0], /^waited [12]\.\d s for the Dock's overlay at 400\.0,300\.0$/);
+    assert.match(lines[0], /^waited [12]\.\d s for Dock's window at 400\.0,300\.0$/);
     assert.ok(lines.slice(1).every((l) => l.startsWith("would post")), stderr);
+  } finally {
+    absent.kill();
+  }
+});
+
+test("a notification over the point is waited out as the Dock's overlay is; another app's window is refused at once", async () => {
+  const absent = spawn("/bin/sleep", ["60"]);
+  try {
+    const press = [{ op: "pointer", x: 400, y: 300, click: true }];
+    const over = (owner) => ({ TYPESLIDES_E2E_DRY_FRONT: "1000", TYPESLIDES_E2E_DRY_OVERLAY: "3", TYPESLIDES_E2E_DRY_OVERLAY_OWNER: owner });
+    const notified = await ask(absent.pid, press, over("Notification Center"));
+    assert.equal(notified.answers[0].ok, true, notified.answers[0].error);
+    assert.match(notified.stderr, /^waited [12]\.\d s for Notification Center's window at 400\.0,300\.0$/m);
+    // An alert of the system asks the person something: it stays, and nothing is pressed under it.
+    const asked = await ask(absent.pid, press, over("UserNotificationCenter"));
+    assert.equal(asked.answers[0].ok, false);
+    assert.match(asked.answers[0].error ?? "", /is UserNotificationCenter's \[UserNotificationCenter pid 0 layer 23 /);
+    assert.doesNotMatch(asked.stderr, /waited|would post/, asked.stderr);
   } finally {
     absent.kill();
   }
@@ -112,9 +130,9 @@ test("a Dock overlay still over the point after 30 s refuses the event, posts no
       { TYPESLIDES_E2E_DRY_FRONT: "1000", TYPESLIDES_E2E_DRY_OVERLAY: "1000" },
     );
     assert.equal(answers[0].ok, false);
-    assert.match(answers[0].error ?? "", /is Dock's, not the app under test's/);
+    assert.match(answers[0].error ?? "", /is Dock's \[Dock pid 0 layer 20 -100000,-100000 200000x200000\], not the app under test's/);
     assert.ok(answers[0].waited >= 30 && answers[0].waited < 32, `waited ${answers[0].waited}`);
-    assert.match(stderr, /^waited 3\d\.\d s for the Dock's overlay at 400\.0,300\.0, still there: refused$/m);
+    assert.match(stderr, /^waited 3\d\.\d s for Dock's window at 400\.0,300\.0, still there: refused$/m);
     // Past 10 s the windows on screen, from the front back, and the secure input state are
     // written once.
     const screens = stderr.split("\n").filter((l) => l.startsWith("overlay "));

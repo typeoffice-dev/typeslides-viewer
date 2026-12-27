@@ -8,13 +8,13 @@
 // A pointer or scroll event goes to the session and reaches the window under the point, whatever
 // app owns it: before each one (and before a scroll warps the pointer) `refusal` checks that the
 // app under test is frontmost and that the window on top at the point is its own, and the request
-// fails, posting nothing more but the release of a button its own press still holds. A window the
-// Dock lays over the screen for a moment (owner Dock, layer 20) is waited out first: the list is
-// read again every 0.2 s for up to 30 s, nothing is posted meanwhile, and each wait is written
-// to standard error with its length ("waited ..."). A wait past 10 s also writes, once, every
-// window on screen (owner, layer, bounds) and the system's secure input lines ("overlay ...").
-// With
-// TYPESLIDES_E2E_DRY set nothing is posted at all: each event that would go out is written to
+// fails, posting nothing more but the release of a button its own press still holds. A window that
+// goes by itself, the Dock's over the screen (owner Dock, layer 20) or a notification of macOS
+// (Notification Center's), is waited out first: the list is read again every 0.2 s for up to 30 s,
+// nothing is posted meanwhile, and each wait is written to standard error with its length
+// ("waited ..."). A wait past 10 s also writes, once, every window on screen (owner, layer, bounds)
+// and the system's secure input lines ("overlay ...").
+// With TYPESLIDES_E2E_DRY set nothing is posted at all: each event that would go out is written to
 // standard error as "would post ...".
 //
 // Requests ({"op": ..., ...}):
@@ -263,21 +263,23 @@ func dryLine(_ what: String, at: CGPoint) {
 }
 
 /// In dry mode, TYPESLIDES_E2E_DRY_OVERLAY=<n> stands a window list in for the system's: the
-/// first `n` reads find the Dock's overlay (owner Dock, layer 20) over the whole screen, the later
-/// ones the app's own window under every point. The front checks are TYPESLIDES_E2E_DRY_FRONT's.
+/// first `n` reads find an overlay over the whole screen, the later ones the app's own window under
+/// every point. The overlay is the Dock's (layer 20), or on layer 23 the window of the owner
+/// TYPESLIDES_E2E_DRY_OVERLAY_OWNER names. The front checks are TYPESLIDES_E2E_DRY_FRONT's.
 var dryOverlayReads = dryRun ? Int(ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY_OVERLAY"] ?? "") : nil
+let dryOverlayOwner = ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY_OVERLAY_OWNER"] ?? "Dock"
 
-/// How long a Dock overlay over a point is waited for, how often the window list is read again
+/// How long an overlay over a point is waited for, how often the window list is read again
 /// meanwhile, and how long a wait runs before the screen it waits on is written out.
 let overlayLimit: TimeInterval = 30
 let overlayPoll: useconds_t = 200_000
 let overlayReport: TimeInterval = 10
 
-/// How long the points must stay clear after a Dock overlay went before the event is posted: an
+/// How long the points must stay clear after an overlay went before the event is posted: an
 /// overlay that has just left the window list still takes a press posted at once.
 let overlaySettle: useconds_t = 400_000
 
-/// The seconds the request waited for Dock overlays, which its answer gives as `waited`.
+/// The seconds the request waited for overlays, which its answer gives as `waited`.
 var overlayWaited: TimeInterval = 0
 
 /// The on-screen windows from the front back: the system's list, or the dry run's stand-in.
@@ -289,50 +291,70 @@ func onScreenWindows() -> [[String: Any]] {
             kCGWindowOwnerPID as String: pid, kCGWindowOwnerName as String: "app under test",
             kCGWindowLayer as String: 0, kCGWindowBounds as String: whole,
         ]
-        let dock: [String: Any] = [
-            kCGWindowOwnerPID as String: Int32(0), kCGWindowOwnerName as String: "Dock",
-            kCGWindowLayer as String: 20, kCGWindowBounds as String: whole,
+        let over: [String: Any] = [
+            kCGWindowOwnerPID as String: Int32(0), kCGWindowOwnerName as String: dryOverlayOwner,
+            kCGWindowLayer as String: dryOverlayOwner == "Dock" ? 20 : 23, kCGWindowBounds as String: whole,
         ]
-        return left > 0 ? [dock, own] : [own]
+        return left > 0 ? [over, own] : [own]
     }
     return CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 }
 
-/// What the check of the points found: nothing against an event, a reason to refuse it, or the
-/// Dock's overlay over a point, which goes by itself.
+/// What the check of the points found: nothing against an event, a reason to refuse it, or an
+/// overlay over a point, which goes by itself, with its owner's name.
 enum Check {
     case clear
     case refused(String)
-    case overlay(String)
+    case overlay(owner: String, why: String)
+}
+
+/// The owner, process, layer and place of a window of the list, as the driver writes them.
+func described(_ w: [String: Any]) -> String {
+    let name = w[kCGWindowOwnerName as String] as? String ?? "?"
+    let owner = w[kCGWindowOwnerPID as String] as? Int32 ?? -1
+    let layer = w[kCGWindowLayer as String] as? Int ?? -1
+    let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+    let n = { (k: String) in Int((b[k] as? Double ?? 0).rounded()) }
+    return "\(name) pid \(owner) layer \(layer) \(n("X")),\(n("Y")) \(n("Width"))x\(n("Height"))"
+}
+
+/// Whether the window `w` goes by itself: what the Dock lays over the screen, or a notification.
+/// The system names Notification Center in its own language, so the app is known by its bundle.
+func goesByItself(_ w: [String: Any]) -> Bool {
+    let name = w[kCGWindowOwnerName as String] as? String
+    if name == "Dock" { return (w[kCGWindowLayer as String] as? Int) == 20 }
+    if name == "Notification Center" { return true }
+    guard let owner = w[kCGWindowOwnerPID as String] as? Int32 else { return false }
+    return NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.notificationcenterui"
 }
 
 /// Why a session event at the points `points` may not be posted now: the app under test is not
 /// frontmost (nor a front the request allows), or the window on top at a point is not the app's.
-/// A Dock overlay over a point is waited for first (`overlayLimit`), posting nothing; one still
+/// An overlay over a point is waited for first (`overlayLimit`), posting nothing; one still
 /// there after it is a reason. None when the event may be posted.
 func refusal(at points: [CGPoint]) -> String? {
     let started = Date()
     var result: String?
-    var waitedHere = false
+    var waitedFor: String?
     var settled = false
     var reported = false
     while true {
         let found = check(points)
-        if case .overlay(let why) = found {
+        if case .overlay(let owner, let why) = found {
             let elapsed = Date().timeIntervalSince(started)
             if elapsed >= overlayReport && !reported {
                 reported = true
                 FileHandle.standardError.write(overlayScreen(after: elapsed).data(using: .utf8)!)
             }
             if elapsed < overlayLimit {
-                waitedHere = true
+                waitedFor = owner
                 usleep(overlayPoll)
                 continue
             }
             result = why
         } else if case .refused(let why) = found {
             result = why
-        } else if waitedHere && !settled {
+        } else if waitedFor != nil && !settled {
             // Clear once after an overlay: read again after the settle before posting.
             settled = true
             usleep(overlaySettle)
@@ -340,31 +362,24 @@ func refusal(at points: [CGPoint]) -> String? {
         }
         break
     }
-    if waitedHere {
+    if let owner = waitedFor {
         let seconds = Date().timeIntervalSince(started)
         overlayWaited += seconds
         let at = points.first ?? .zero
         let line = String(
-            format: "waited %.1f s for the Dock's overlay at %.1f,%.1f%@\n",
-            seconds, at.x, at.y, result == nil ? "" : ", still there: refused")
+            format: "waited %.1f s for %@'s window at %.1f,%.1f%@\n",
+            seconds, owner, at.x, at.y, result == nil ? "" : ", still there: refused")
         FileHandle.standardError.write(line.data(using: .utf8)!)
-        logEvent("waited \(String(format: "%.1f", seconds)) s for the Dock's overlay", to: pid)
+        logEvent("waited \(String(format: "%.1f", seconds)) s for \(owner)'s window", to: pid)
     }
     return result
 }
 
-/// The screen a long Dock overlay stands on, as one line: every on-screen window from the front
+/// The screen a long overlay stands on, as one line: every on-screen window from the front
 /// back (owner, pid, layer, bounds) and the system's secure input lines (`ioreg -l -w 0`, the
 /// lines naming SecureInput: the pid holding secure input, when one does).
 func overlayScreen(after seconds: TimeInterval) -> String {
-    let windows = onScreenWindows().map { w -> String in
-        let name = w[kCGWindowOwnerName as String] as? String ?? "?"
-        let owner = w[kCGWindowOwnerPID as String] as? Int32 ?? -1
-        let layer = w[kCGWindowLayer as String] as? Int ?? -1
-        let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
-        let n = { (k: String) in Int((b[k] as? Double ?? 0).rounded()) }
-        return "\(name) pid \(owner) layer \(layer) \(n("X")),\(n("Y")) \(n("Width"))x\(n("Height"))"
-    }
+    let windows = onScreenWindows().map(described)
     return String(format: "overlay %.1f s: windows [", seconds) + windows.joined(separator: "; ")
         + "]; secure input: " + secureInput() + "\n"
 }
@@ -425,9 +440,9 @@ func check(_ points: [CGPoint]) -> Check {
         let owner = top?[kCGWindowOwnerPID as String] as? Int32
         if owner != pid {
             let name = top?[kCGWindowOwnerName as String] as? String ?? "no window"
-            let why = "the window at \(at.x),\(at.y) is \(name)'s, not the app under test's (pid \(pid))"
-            let overlay = name == "Dock" && (top?[kCGWindowLayer as String] as? Int) == 20
-            return overlay ? .overlay(why) : .refused(why)
+            let which = top.map { " [\(described($0))]" } ?? ""
+            let why = "the window at \(at.x),\(at.y) is \(name)'s\(which), not the app under test's (pid \(pid))"
+            return top.map(goesByItself) == true ? .overlay(owner: name, why: why) : .refused(why)
         }
     }
     return .clear
