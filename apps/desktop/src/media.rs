@@ -982,25 +982,20 @@ struct Playing {
     over: Option<Rect>,
 }
 
-/// How often the player is given a file it does not open. With the 10 seconds [`arrives`] waits each
-/// time, the show hears that the media does not play before it stops waiting for it.
+/// How often the player is given a file it does not open. With the 10 seconds [`arrives_script`] waits
+/// each time, the show hears that the media does not play before it stops waiting for it.
 const GIVEN: usize = 2;
 
-/// What [`start_script`] answers when the player does not have the file.
-const ABSENT: &str = "absent";
-
 /// Plays `file` in QuickTime Player as `how` says; what [`start_script`] answered. A player that does
-/// not have the file after a while is given it again, which changes nothing in one that opens it
-/// meanwhile: a file is one document there.
+/// not have the file after a while is given it again, and one the person quits meanwhile is not.
 fn play_in_player(file: &Path, how: &Playing) -> io::Result<String> {
-    let script = start_script(file, how);
     for _ in 0..GIVEN {
         give(file)?;
-        let answer = quicktime(&script)?;
-        if answer.trim() != ABSENT {
-            return Ok(answer);
+        match javascript(&arrives_script(file))?.trim() {
+            HERE => return quicktime(&start_script(file, how)),
+            ABSENT => log::warn!("media: the player did not open {}", file.display()),
+            _ => return Err(io::Error::other("the player was quit")),
         }
-        log::warn!("media: the player did not open {}", file.display());
     }
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
@@ -1027,38 +1022,46 @@ fn give(file: &Path) -> io::Result<()> {
 /// What the system's opener is told beside the file: the player, in the background.
 const GIVE: [&str; 3] = ["-g", "-b", PLAYER];
 
-/// The lines that wait for the player to have `file` open in a window, as the document `d`, for 10
-/// seconds: a player that answers is asked ten times a second, and one that does not answer has two
-/// seconds each time. They answer [`ABSENT`] after that, and stop with an error when the person quits
-/// the player, which is not opened again.
-fn arrives(file: &Path) -> String {
-    [
-        "set tries to 100".into(),
-        "repeat while tries > 0".into(),
-        "if it is not running then error \"the player was quit\"".into(),
-        "try".into(),
-        "with timeout of 2 seconds".into(),
-        format!("set d to {}", document(file)),
-        format!(
-            "get first window whose name is {}",
-            quoted(&document_name(file))
-        ),
-        "end timeout".into(),
-        "exit repeat".into(),
-        "on error number why".into(),
-        "if why is -1712 then set tries to tries - 20".into(),
-        "end try".into(),
-        "set tries to tries - 1".into(),
-        "delay 0.1".into(),
-        "end repeat".into(),
-        format!("if tries < 1 then return {}", quoted(ABSENT)),
-    ]
-    .join("\n")
+/// What [`arrives_script`] answers when the player has the file open.
+const HERE: &str = "here";
+
+/// What it answers when the player does not have the file in time.
+const ABSENT: &str = "absent";
+
+/// Waits for the player to have `file` open in a window, for 10 seconds: a player that answers is asked
+/// ten times a second, and one that does not has two seconds for each answer. It answers [`HERE`],
+/// [`ABSENT`], or `gone` when the person quits the player. A player the system is starting may not be
+/// listed, or not take events yet: it has three seconds to be listed, and is gone only once it no longer
+/// is.
+fn arrives_script(file: &Path) -> String {
+    let listed = format!(
+        "for (let n = 0; n < 30 && Number($.NSRunningApplication\
+         .runningApplicationsWithBundleIdentifier('{PLAYER}').count) === 0; n++) delay(0.1);"
+    );
+    let wait = format!(
+        "waitSeconds = 2;\n\
+         let tries = 100;\n\
+         while (tries > 0) {{\n\
+         try {{\n\
+         if (d.exists() && w.exists()) return '{HERE}';\n\
+         }} catch (e) {{\n\
+         if (gone()) throw e;\n\
+         if (e.late) tries -= 20;\n\
+         }}\n\
+         tries -= 1;\n\
+         delay(0.1);\n\
+         }}\n\
+         return '{ABSENT}';"
+    );
+    format!("{listed}\n{}", to_player(file, &[wait], "gone"))
 }
 
-/// The script that plays `file`, which the player was given, as `how` says.
+/// The script that plays `file`, which the player has open, as `how` says.
 fn start_script(file: &Path, how: &Playing) -> String {
-    let mut lines = vec![arrives(file)];
+    let mut lines = vec![
+        "if it is not running then error \"the player was quit\"".into(),
+        format!("set d to {}", document(file)),
+    ];
     // The player fills the display its window stands on, and opens the window on the one the
     // person works at: the window goes to the audience's before anything else. A window that
     // cannot be moved leaves the video playing where it opened.
@@ -1137,7 +1140,8 @@ fn if_running(script: &str) -> String {
 /// What sends the events of [`to_player`]'s scripts to the player's process.
 const PLAYER_EVENTS: &str = include_str!("player.js");
 
-/// `lines` of JavaScript for the player `p` and its document `d` playing `file`, over [`PLAYER_EVENTS`].
+/// `lines` of JavaScript for the player `p`, its document `d` playing `file` and that one's window `w`, over
+/// [`PLAYER_EVENTS`].
 /// The player is found among the system's running apps and spoken to by its process, so that one the
 /// person quits meanwhile is not opened again by the events on their way to it; `absent` is the answer
 /// when it does not run, or ends before it answers.
@@ -1148,7 +1152,7 @@ fn to_player(file: &Path, lines: &[String], absent: &str) -> String {
          const gone = () => Number(players().count) === 0;\n\
          if (gone()) return '{absent}';\n\
          try {{\n\
-         const {{ p, d }} = playerOf(players().objectAtIndex(0).processIdentifier, {name});\n\
+         const {{ p, d, w }} = playerOf(players().objectAtIndex(0).processIdentifier, {name});\n\
          {lines}\n\
          }} catch (e) {{\n\
          if (e.gone || gone()) return '{absent}';\n\
@@ -1515,30 +1519,49 @@ mod tests {
         );
     }
 
-    /// The player is started with the file, never without one and then asked for it: the script finds
-    /// the document and its window, for a bounded time also in a player that does not answer, and
-    /// neither opens the file nor a player the person quit.
+    /// The player is started with the file, never without one and then asked for it.
     #[test]
-    fn a_player_is_given_its_file_and_the_script_waits_for_it() {
+    fn a_player_is_given_its_file_and_not_asked_to_open_it() {
         assert_eq!(GIVE, ["-g", "-b", "com.apple.QuickTimePlayerX"]);
         for kind in [MediaKind::Audio, MediaKind::Video] {
             let s = start_script(Path::new("/tmp/1.media"), &playing(kind));
+            assert!(
+                s.starts_with(
+                    "if it is not running then error \"the player was quit\"\n\
+                     set d to (first document whose name is \"1.media\")\n"
+                ),
+                "{s}"
+            );
             assert!(!s.contains("POSIX file"), "{s}");
-            let steps = [
-                "repeat while tries > 0",
-                "if it is not running then error",
-                "with timeout of 2 seconds",
-                "set d to (first document whose name is \"1.media\")",
-                "get first window whose name is \"1.media\"",
-                "end timeout\nexit repeat",
-                "if why is -1712 then set tries to tries - 20",
-                "set tries to tries - 1",
-                "if tries < 1 then return \"absent\"",
-                "set current time of d to 0.000",
-            ];
-            let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
-            assert!(places.is_sorted(), "{s}");
         }
+    }
+
+    /// The document and its window are waited for with events to the player's process, for a bounded time
+    /// also in a player that does not answer. A player that is being started is not taken for one the
+    /// person quit, and one the person quits meanwhile is not opened again.
+    #[test]
+    fn a_file_the_player_was_given_is_waited_for_in_its_process() {
+        let s = arrives_script(Path::new("/tmp/1.mp4"));
+        let steps = [
+            "for (let n = 0; n < 30 && ",
+            "if (gone()) return 'gone';",
+            "const { p, d, w } = playerOf(",
+            "waitSeconds = 2;",
+            "while (tries > 0) {",
+            "if (d.exists() && w.exists()) return 'here';",
+            "if (gone()) throw e;",
+            "if (e.late) tries -= 20;",
+            "tries -= 1;",
+            "return 'absent';",
+            "if (e.gone || gone()) return 'gone';",
+        ];
+        let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
+        assert!(places.is_sorted(), "{s}");
+        assert!(PLAYER_EVENTS.contains("let waitSeconds = "));
+        assert!(
+            !s.contains("Application(") && !s.contains("tell application"),
+            "{s}"
+        );
     }
 
     /// QuickTime Player says that it plays while the point still stands, up to half a second for a

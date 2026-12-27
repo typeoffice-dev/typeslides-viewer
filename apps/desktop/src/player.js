@@ -7,10 +7,13 @@ const Descriptor = $.NSAppleEventDescriptor;
 
 // An event waits for its answer, as the system's own scripts do, and may show nothing of the player's.
 const WAIT = 0x03 | 0x10;
-const WAIT_SECONDS = 60;
+let waitSeconds = 60;
 
 // The errors of an event whose process does not run, or ended before it answered.
 const GONE = [-600, -609];
+
+// The error of an event that got no answer in `waitSeconds`.
+const LATE = -1712;
 
 const code = (four) => [...four].reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
 const type = (four) => Descriptor.descriptorWithTypeCode(code(four));
@@ -31,10 +34,10 @@ const send = (pid, name, direct, parameters = {}) => {
   event.setParamDescriptorForKeyword(direct, code('----'));
   for (const [key, value] of Object.entries(parameters)) event.setParamDescriptorForKeyword(value, code(key));
   const why = $();
-  const answer = event.sendEventWithOptionsTimeoutError(WAIT, WAIT_SECONDS, why);
+  const answer = event.sendEventWithOptionsTimeoutError(WAIT, waitSeconds, why);
   if (answer.isNil()) {
     const number = Number(why.code);
-    throw Object.assign(new Error(`${why.localizedDescription.js} (${number})`), { gone: GONE.includes(number) });
+    throw Object.assign(new Error(`${why.localizedDescription.js} (${number})`), { gone: GONE.includes(number), late: number === LATE });
   }
   const failed = answer.paramDescriptorForKeyword(code('errn'));
   if (!failed.isNil() && Number(failed.int32Value) !== 0) {
@@ -44,18 +47,21 @@ const send = (pid, name, direct, parameters = {}) => {
   return answer.paramDescriptorForKeyword(code('----'));
 };
 
-// The player that runs as `pid`, as `p`, and its first document of the name `name`, as `d`.
+// The player that runs as `pid`, as `p`, and its first document and window of the name `name`, as `d` and `w`.
 const playerOf = (pid, name) => {
   const app = Descriptor.nullDescriptor;
   const each = Descriptor.descriptorWithDescriptorTypeData(code('exmn'), $.NSData.data);
   const named = record('cmpd', { obj1: property(each, 'pnam'), relo: constant('=   '), obj2: Descriptor.descriptorWithString(name) });
-  const document = object('docu', 'indx', Descriptor.descriptorWithInt32(1), object('docu', 'test', named, app));
+  const first = (kind) => object(kind, 'indx', Descriptor.descriptorWithInt32(1), object(kind, 'test', named, app));
+  const document = first('docu');
+  const exists = (of) => Boolean(send(pid, 'coredoex', of).booleanValue);
   const yes = (of, which) => Boolean(send(pid, 'coregetd', property(of, which)).booleanValue);
   const real = (of, which) => Number(send(pid, 'coregetd', property(of, which)).doubleValue);
   return {
     p: { frontmost: () => yes(app, 'pisf') },
+    w: { exists: () => exists(first('cwin')) },
     d: {
-      exists: () => Boolean(send(pid, 'coredoex', document).booleanValue),
+      exists: () => exists(document),
       playing: () => yes(document, 'play'),
       presenting: () => yes(document, 'pres'),
       currentTime: () => real(document, 'time'),
