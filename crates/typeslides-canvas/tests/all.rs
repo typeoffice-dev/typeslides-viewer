@@ -31,6 +31,7 @@ mod outline;
 mod overlay_reference;
 mod overlay_style;
 mod page_master;
+mod played_morph;
 mod played_parts;
 mod read;
 mod stand_in;
