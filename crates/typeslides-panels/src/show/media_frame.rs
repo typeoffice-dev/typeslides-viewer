@@ -158,10 +158,11 @@ pub trait MediaHost: Send + Sync {
         false
     }
 
-    /// The players the show waits for no longer since the last call: a started one plays
-    /// ([`HostCommand::Start`]), a video plays on over another display ([`HostCommand::Display`]), or
-    /// one starts only once the person acts, for which the show goes on. One that failed is
-    /// [`MediaHost::closed`].
+    /// The players the show waits for no longer since the last call, one word for each command that
+    /// plays one: a started one plays ([`HostCommand::Start`]), a video plays on over another display
+    /// ([`HostCommand::Display`]), one plays on after a pause ([`HostCommand::Resume`]) or from another
+    /// point ([`HostCommand::Seek`]), or one starts only once the person acts, for which the show goes
+    /// on. One that failed to start is [`MediaHost::closed`].
     fn began(&self) -> Vec<PlayerId> {
         Vec::new()
     }
@@ -240,6 +241,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let mut unplayable = None;
         let display = show.presenting.screens.map(|s| s.audience);
         let commands = show.playback.media_commands();
+        let moved = show.playback.media_moved();
         if show.media_display != display {
             show.media_display = display;
             // What starts in this frame is told its display as it starts.
@@ -315,8 +317,18 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                     }
                 },
                 PlayerCommand::Pause { id, at } => HostCommand::Pause { id, at },
-                PlayerCommand::Resume { id, from } => HostCommand::Resume { id, from },
-                PlayerCommand::Seek { id, to } => HostCommand::Seek { id, to },
+                PlayerCommand::Resume { id, from } => {
+                    if host.tells_begin() {
+                        show.playback.media_opens(&id, now);
+                    }
+                    HostCommand::Resume { id, from }
+                }
+                PlayerCommand::Seek { id, to } => {
+                    if host.tells_begin() && moved.contains(&id) {
+                        show.playback.media_opens(&id, now);
+                    }
+                    HostCommand::Seek { id, to }
+                }
                 PlayerCommand::Gain { id, gain } => HostCommand::Gain { id, gain },
                 PlayerCommand::Stop { id } => {
                     show.media_placed.remove(&id);

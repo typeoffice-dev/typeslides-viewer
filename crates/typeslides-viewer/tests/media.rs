@@ -310,6 +310,58 @@ fn a_media_is_over_its_length_after_its_player_plays() {
     assert!(stops(&recorder), "it is over");
 }
 
+/// A player takes a moment to play on after a pause and from another point too: the media's length
+/// counts from then on.
+#[test]
+fn a_media_counts_from_when_its_player_plays_on_after_a_pause_or_a_move() {
+    let tells = Recorder {
+        tells: true,
+        ..Recorder::default()
+    };
+    let (mut h, recorder) = show_on("media-slow-resume", None, tells);
+    let pass = |h: &mut Harness<'static, Framed>, seconds: f64| {
+        h.input_mut().time = Some(h.ctx.input(|i| i.time) + seconds);
+        h.run_steps(2);
+        h.state().viewer.show_media()[0].at
+    };
+    // The player's word comes a while after the command, and the media stands until then.
+    let plays_on = |h: &mut Harness<'static, Framed>, id: &PlayerId, what: &str| {
+        let stands = pass(h, 0.0);
+        assert_eq!(pass(h, 0.3), stands, "{what}: the player does not play yet");
+        recorder.begin(id.clone());
+        h.run_steps(2);
+        let plays = pass(h, 0.3);
+        assert!(plays >= stands + 300.0, "{what}: {plays} after {stands}");
+        plays
+    };
+    press(&mut h, centre(CLIP));
+    let id = starts(&recorder.take())[0].0.clone();
+    let played = plays_on(&mut h, &id, "the start");
+
+    let pause = Command::Product(ViewerCommand::MediaPlayPause);
+    assert!(run(&mut h, pause));
+    let paused = pass(&mut h, 0.3);
+    assert_eq!(pass(&mut h, 0.3), paused, "it is paused");
+    assert!(run(&mut h, pause));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Resume { .. })),
+        "{commands:?}"
+    );
+    let played = plays_on(&mut h, &id, "the end of the pause").max(played);
+
+    assert!(run(&mut h, Command::Product(ViewerCommand::MediaSeekBack)));
+    let commands = recorder.take();
+    let to = commands.iter().find_map(|c| match c {
+        HostCommand::Seek { to, .. } => Some(*to),
+        _ => None,
+    });
+    assert!(to.is_some_and(|to| to < played), "{commands:?}");
+    plays_on(&mut h, &id, "the move");
+}
+
 /// Whether the app's logic, run at `now`, gives the show's window a frame while it is hidden.
 fn gives_hidden_frame(h: &Harness<'static, Framed>, now: Instant) -> bool {
     h.ctx

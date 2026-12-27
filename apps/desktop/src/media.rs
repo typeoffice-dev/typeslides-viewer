@@ -501,7 +501,9 @@ impl Worker {
             }
             HostCommand::Resume { id, from } => {
                 self.mark(&id, false);
-                self.on(&id, |f| resume_script(f, from))
+                let played = self.on(&id, |f| resume_script(f, from));
+                self.plays_on(id);
+                played
             }
             HostCommand::Seek { id, to } => {
                 // A player not paused plays on from the point, also after it stopped at its
@@ -510,7 +512,11 @@ impl Worker {
                 if let Some(p) = self.players.get_mut(&id) {
                     p.ended = false;
                 }
-                self.on(&id, |f| seek_script(f, to, !paused))
+                let moved = self.on(&id, |f| seek_script(f, to, !paused));
+                if !paused {
+                    self.plays_on(id);
+                }
+                moved
             }
             HostCommand::Gain { id, gain } => self.on(&id, |f| gain_script(f, gain)),
             HostCommand::Stop { id } => {
@@ -617,6 +623,12 @@ impl Worker {
         }
         fs::remove_file(&from)?;
         moved.map(drop)
+    }
+
+    /// Tells the show that `id` plays on after a pause or from another point. One that could not is
+    /// not waited for either: the next question to the player finds whether it is still there.
+    fn plays_on(&self, id: PlayerId) {
+        self.tell(id, &Ok(()));
     }
 
     /// Tells the show that `id` plays, or that it does not and is over.
@@ -922,28 +934,25 @@ fn onto(file: &Path, display: Rect) -> String {
     )
 }
 
-/// The lines that play the document `d` of a script, whose point is set, with `beside` right after,
+/// The lines that play the document `d`, a reference whose point is set, with `beside` right after,
 /// and wait until the point has moved: it stands for a while in a player that says it plays. The point
 /// is compared with the one the player has, which may round what it was given, for any difference,
 /// since a media that repeats may start again meanwhile. Nothing is waited for with the point at the
 /// end of the file, in a file whose length the player does not know, or in a player that stopped; a
 /// point that never moves is waited for two seconds.
-fn moves(beside: &[&str]) -> String {
-    [
-        &["set stood to current time of d", "play d"],
-        beside,
-        &[
-            "if stood < (duration of d) then",
-            "repeat 100 times",
-            "if current time of d is not stood then exit repeat",
-            "delay 0.02",
-            "if not (playing of d) then exit repeat",
-            "end repeat",
-            "end if",
-        ],
-    ]
-    .concat()
-    .join("\n")
+fn moves(d: &str, beside: &str) -> String {
+    format!(
+        "set stood to current time of {d}\n\
+         play {d}\n\
+         {beside}\
+         if stood < (duration of {d}) then\n\
+         repeat 100 times\n\
+         if current time of {d} is not stood then exit repeat\n\
+         delay 0.02\n\
+         if not (playing of {d}) then exit repeat\n\
+         end repeat\n\
+         end if"
+    )
 }
 
 /// Closes the video of `from` on the display it fills and opens the same video, named `to`, over
@@ -964,7 +973,7 @@ fn display_script(from: &Path, to: &Path, display: Rect) -> String {
         "set looping of d to again".into(),
         "set presenting of d to true".into(),
         "if played then".into(),
-        moves(&[]),
+        moves("d", ""),
         "end if".into(),
         "end if".into(),
     ]
@@ -1087,12 +1096,11 @@ fn start_script(file: &Path, how: &Playing) -> String {
     lines.push(match how.kind {
         // A sound shows no picture: its window stays out of the way. QuickTime Player finds a
         // document's window by its name; a window it cannot fold leaves the sound playing.
-        MediaKind::Audio => moves(&[
-            "try",
-            "set miniaturized of (first window whose name is (name of d)) to true",
-            "end try",
-        ]),
-        MediaKind::Video => moves(&[]),
+        MediaKind::Audio => moves(
+            "d",
+            "try\nset miniaturized of (first window whose name is (name of d)) to true\nend try\n",
+        ),
+        MediaKind::Video => moves("d", ""),
     });
     // The file's length, in seconds, for the show's clock.
     lines.push("return {duration of d, frontmost}".into());
@@ -1114,14 +1122,18 @@ fn pause_script(file: &Path, at: f64) -> String {
 
 fn resume_script(file: &Path, from: f64) -> String {
     let d = document(file);
-    format!("set current time of {d} to {}\nplay {d}", seconds(from))
+    format!(
+        "set current time of {d} to {}\n{}",
+        seconds(from),
+        moves(&d, "")
+    )
 }
 
 fn seek_script(file: &Path, to: f64, play: bool) -> String {
     let d = document(file);
     let moved = format!("set current time of {d} to {}", seconds(to));
     match play {
-        true => format!("{moved}\nplay {d}"),
+        true => format!("{moved}\n{}", moves(&d, "")),
         false => moved,
     }
 }
@@ -1837,10 +1849,29 @@ mod tests {
         let file = Path::new("/tmp/1.mp4");
         assert!(
             seek_script(file, 250.0, true)
-                .ends_with("play (first document whose name is \"1.mp4\")"),
+                .contains("\nplay (first document whose name is \"1.mp4\")\n"),
             "{}",
             seek_script(file, 250.0, true)
         );
         assert!(!seek_script(file, 250.0, false).contains("play"));
+    }
+
+    /// The show's clock stands for a media that plays on after a pause or from another point as it
+    /// does for one that starts: the scripts end once the point has moved from there.
+    #[test]
+    fn a_resume_and_a_move_answer_once_the_players_point_has_moved() {
+        let file = Path::new("/tmp/1.wav");
+        for s in [resume_script(file, 250.0), seek_script(file, 250.0, true)] {
+            let steps = [
+                "set current time of (first document whose name is \"1.wav\") to 0.250",
+                "set stood to current time of (first document whose name is \"1.wav\")",
+                "play (first document whose name is \"1.wav\")",
+                "repeat 100 times",
+                "if current time of (first document whose name is \"1.wav\") is not stood then exit repeat",
+                "end repeat\nend if",
+            ];
+            let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
+            assert!(places.is_sorted(), "{s}");
+        }
     }
 }

@@ -248,6 +248,22 @@ fn a_narration_and_its_slide_end_together_however_long_the_slide_took_to_draw() 
     assert_eq!(show.slide(), Some(1), "the narration is over");
 }
 
+/// The controls' move of a media that plays is one its player has to follow; a move of a paused one
+/// plays nothing, and the show has nothing to wait for.
+#[test]
+fn a_move_by_the_controls_is_told_for_a_media_that_plays() {
+    let d = played_by(&[click(10, &sound(20))]);
+    let mut show = begun(&d);
+    let id = started(&mut show, &d, 0.0);
+    assert!(show.media_moved().is_empty(), "it was started, not moved");
+    show.media_seek(&id, 500.0);
+    assert_eq!(show.media_moved(), std::slice::from_ref(&id));
+    assert!(show.media_moved().is_empty(), "told once");
+    show.media_paused(&id, true);
+    show.media_seek(&id, 250.0);
+    assert!(show.media_moved().is_empty(), "it is paused");
+}
+
 #[test]
 fn a_show_waits_no_longer_for_a_player_that_does_not_come_or_that_it_stopped() {
     let d = played_by(&[click(10, &sound(20))]);

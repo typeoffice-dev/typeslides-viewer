@@ -22,8 +22,9 @@
 //!
 //! The browser starts a sound a moment after `play`, the first one of a page up to a second later,
 //! and its `playing` event comes before the sound is heard. A media has begun once its element's
-//! point has moved from where it was to start ([`MediaHost::began`]); an online video's frame tells
-//! nothing, so the show does not wait for it, nor for a play the browser refuses.
+//! point has moved from where it was to start ([`MediaHost::began`]), be it the start of the media,
+//! the end of a pause or a move by the controls; an online video's frame tells nothing, so the show
+//! does not wait for it, nor for a play the browser refuses.
 //!
 //! Bound: one element a media playing, one a camera feed shown, and at most [`POOL_AUDIO`] and
 //! [`POOL_VIDEO`] primed elements kept; all removed when the host is dropped.
@@ -258,7 +259,10 @@ impl WebMedia {
     pub fn take_blocked(&self) -> Vec<PlayerId> {
         self.with(|state| {
             let blocked = std::mem::take(&mut *state.reports.blocked.borrow_mut());
-            state.refused.extend(blocked.iter().cloned());
+            for id in &blocked {
+                state.starting.remove(id);
+                state.refused.insert(id.clone());
+            }
             blocked
         })
     }
@@ -386,13 +390,8 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
             };
             match start(state, document, &id, (&file, kind), &how, &captions) {
                 Some(player) => {
-                    match file {
-                        MediaFile::Bytes { .. } => {
-                            state.starting.insert(id.clone(), from / 1000.0);
-                        }
-                        MediaFile::Web(_) => state.reports.began.borrow_mut().push(id.clone()),
-                    }
-                    state.players.insert(id, player);
+                    state.players.insert(id.clone(), player);
+                    awaited(state, id, from);
                 }
                 None => state.reports.closed.borrow_mut().push(id),
             }
@@ -402,6 +401,7 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
                 player.paused = true;
             }
             state.refused.remove(&id);
+            state.starting.remove(&id);
             if let Some(media) = media_of(state, &id) {
                 let _ = media.pause();
                 media.set_current_time(at / 1000.0);
@@ -415,19 +415,20 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
                 media.set_current_time(from / 1000.0);
                 play(&media, &id, &state.reports);
             }
+            awaited(state, id, from);
         }
         HostCommand::Seek { id, to } => {
             // A player not paused plays on from the point, also after it stopped at its file's
             // end (a repeat of its span).
             let paused = state.players.get(&id).is_some_and(|p| p.paused);
-            if let Some(from) = state.starting.get_mut(&id) {
-                *from = to / 1000.0;
-            }
             if let Some(media) = media_of(state, &id) {
                 media.set_current_time(to / 1000.0);
                 if !paused {
                     play(&media, &id, &state.reports);
                 }
+            }
+            if !paused {
+                awaited(state, id, to);
             }
         }
         // A web page's show has no display of its own.
@@ -446,6 +447,16 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
         HostCommand::Camera {
             slide, spid, rect, ..
         } => camera(state, document, (slide, spid), rect),
+    }
+}
+
+/// The player `id` plays from `from` ms: the show hears of it once its point has moved from there, and
+/// at once of an online video's, whose point is not known. A command before this one that still waits
+/// is answered now, so each has its word ([`MediaHost::began`]).
+fn awaited(state: &mut State, id: PlayerId, from: f64) {
+    if media_of(state, &id).is_none() || state.starting.insert(id.clone(), from / 1000.0).is_some()
+    {
+        state.reports.began.borrow_mut().push(id);
     }
 }
 

@@ -99,6 +99,8 @@ pub struct Playback {
     /// The media whose players open their files ([`Playback::media_opens`]), each with egui's input
     /// time from which the show waits for it no longer.
     opening: Vec<(PlayerId, f64)>,
+    /// The media playing that the controls moved since [`Playback::media_moved`] was asked last.
+    moved: Vec<PlayerId>,
     /// The seed the show's `rand` draws for ([`Timelines::seeded`]), kept for the timelines an
     /// edit reads again.
     seed: u64,
@@ -181,6 +183,7 @@ impl Playback {
             started: None,
             paused: None,
             opening: Vec::new(),
+            moved: Vec::new(),
             seed,
         };
         playback.hold(deck);
@@ -621,9 +624,10 @@ impl Playback {
         self.media.lengths(lengths);
     }
 
-    /// The media host opens the file of `id` from egui's input time `now` on and says when it plays:
-    /// the show's clock stands until then ([`Playback::media_began`]), so the media plays its whole
-    /// length, and the effects and timings after it come when it is over.
+    /// The media host starts the player of `id` from egui's input time `now` on (it opens the file,
+    /// plays on after a pause, or plays from another point) and says when it plays: the show's clock
+    /// stands until then ([`Playback::media_began`]), so the media plays its whole length, and the
+    /// effects and timings after it come when it is over.
     pub fn media_opens(&mut self, id: &PlayerId, now: f64) {
         if matches!(id, PlayerId::Media { .. }) {
             self.opening.push((id.clone(), now + OPENS_AT_MOST));
@@ -655,6 +659,21 @@ impl Playback {
     pub fn media_seek(&mut self, id: &PlayerId, to: f64) {
         let now = self.show_ms();
         self.media.seek(id, to, now);
+        if self
+            .media
+            .states(now)
+            .iter()
+            .any(|s| s.id == *id && !s.paused)
+        {
+            self.moved.push(id.clone());
+        }
+    }
+
+    /// The media playing that the controls moved since the last call, which play on from another
+    /// point: the show waits for them as for one that starts ([`Playback::media_opens`]). A span
+    /// that repeats is moved by its clock alone and holds nothing up.
+    pub fn media_moved(&mut self) -> Vec<PlayerId> {
+        std::mem::take(&mut self.moved)
     }
 
     /// The media controls stop `id`.
