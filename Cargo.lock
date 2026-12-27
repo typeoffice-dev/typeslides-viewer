@@ -6813,6 +6813,7 @@ dependencies = [
  "typecore-font",
  "typecore-l10n",
  "typecore-look",
+ "typeslides-panels",
  "typeslides-session",
  "typeslides-viewer",
  "windows",

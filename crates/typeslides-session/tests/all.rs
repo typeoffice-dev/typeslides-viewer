@@ -17,6 +17,7 @@ mod effects;
 mod export;
 mod folder;
 mod follow;
+mod font_set;
 mod hidden;
 mod history;
 mod ink;

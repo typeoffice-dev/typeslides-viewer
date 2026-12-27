@@ -4,10 +4,12 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+
 use typecore_doc::Built;
 use typecore_doc::Files;
+use typecore_font::AppFonts;
 use typeslides_doc::ENTRY;
 use typeslides_session::SlidesSession;
 
@@ -48,10 +50,15 @@ pub fn same(a: Option<&Built>, b: Option<&Built>) -> bool {
     a == b
 }
 
-/// Whether the session's state is what the full path builds from its files; the step and the
-/// mismatch when it is not.
+/// Whether the state of a session without fonts is what the full path builds from its files; the
+/// step and the mismatch when it is not.
 pub fn compare(session: &Session) -> Result<(), String> {
-    match build(session.files(), ENTRY, None) {
+    compare_with(session, None)
+}
+
+/// [`compare`] for a session that measures with `fonts`.
+pub fn compare_with(session: &Session, fonts: Option<&Arc<AppFonts>>) -> Result<(), String> {
+    match build(session.files(), ENTRY, fonts) {
         Ok(full) => {
             if let Some(problem) = session.problem() {
                 return Err(format!(
