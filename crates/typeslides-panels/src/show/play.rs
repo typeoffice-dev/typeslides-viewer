@@ -1368,6 +1368,38 @@ mod tests {
         d
     }
 
+    /// The slide of [`recorded_trigger`], the effect its trigger plays lasting `ms` or until the
+    /// show's next click.
+    fn until_the_next_click(ms: u32) -> Deck {
+        let plays =
+            r#"<p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst>"#;
+        let waits = format!(
+            r#"{}<p:endCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:endCondLst>"#,
+            plays.replace(r#"dur="1""#, &format!(r#"dur="{ms}""#))
+        );
+        assert!(RECORDED_TRIGGER.contains(plays));
+        let mut d = four();
+        let slide = read_fragment::<p::Slide>(RECORDED_TRIGGER.replace(plays, &waits).as_bytes());
+        Arc::make_mut(&mut d.slides[0]).slide = slide.expect("the slide reads");
+        d
+    }
+
+    /// The plan is asked for the timing it has read, not the deck for another reading of it: given
+    /// a deck whose slide plays longer than the one the show was made from, the timeline keeps the
+    /// time of the show's.
+    #[test]
+    fn a_slide_is_drawn_from_the_reading_the_show_plays_it_by() {
+        let shown = until_the_next_click(1000);
+        let longer = until_the_next_click(3000);
+        let read = |deck: &Deck| SlideTimeline::read(deck, 0).expect("the slide reads");
+        assert_ne!(read(&shown), read(&longer));
+        let mut show = Playback::new(&shown, 0, true, false, 0);
+        // The show holds what it opened with; it is asked for the slide anew.
+        show.timelines.invalidate(&shown.slides[0].key);
+        let drawn = show.timeline(&longer, 0).expect("the slide reads");
+        assert_eq!(*drawn, read(&shown));
+    }
+
     #[test]
     fn a_recorded_click_on_a_trigger_shape_plays_its_sequence_at_its_time() {
         let d = recorded_trigger();
