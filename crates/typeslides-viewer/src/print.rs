@@ -63,6 +63,7 @@ impl Viewer {
             self.app.hosts_mut().dialogs.close();
             return;
         };
+        form.follow(&deck);
         let current = self.slides.deck_view.slide;
         let chosen = form.chosen(&deck, current);
         let ready = chosen.as_ref().is_some_and(|slides| !slides.is_empty());
