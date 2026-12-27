@@ -504,6 +504,52 @@ fn use_slide_show_shows_the_slides_on_both_displays_until_the_presenter_view_is_
     );
 }
 
+/// Three presses at once with the slide show on both displays: the slide the second one brought
+/// is left before the audience's display has it, so the app's own window draws none of it, and
+/// draws the last one after the audience's display has its own.
+#[test]
+fn a_slide_left_before_the_audience_has_it_is_not_drawn_for_the_apps_own_window() {
+    let mut w = Windows::open("turn-use-thrice", "");
+    w.size = SMALL;
+    w.v.set_view(View::Presenter);
+    w.settle();
+    let ctx = w.ctx.clone();
+    let command = Command::Product(ViewerCommand::UseSlideShow);
+    assert!(w.v.run(&ctx, command), "the command runs");
+    w.settle();
+    // The pictures of the slide `n` at the size of each window.
+    let audience = |w: &Windows, n: usize| w.named.contains(&format!("page p{n} 5120x2880"));
+    let own = |w: &Windows, n: usize| w.named.contains(&format!("page p{n} 3456x1944"));
+    assert!(
+        own(&w, 0),
+        "the first slide in the app's window: {:?}",
+        w.named
+    );
+    w.press_next();
+    for _ in 0..2 {
+        assert!(
+            !audience(&w, 2),
+            "the presses come before the slide is drawn"
+        );
+        w.press_on();
+    }
+    let end = Instant::now() + Duration::from_secs(120);
+    while !audience(&w, 3) {
+        assert!(Instant::now() < end, "never drawn: {:?}", w.named);
+        assert!(!own(&w, 3), "the audience's display goes first");
+        sleep(Duration::from_millis(2));
+        w.frame(Vec::new());
+    }
+    w.settle();
+    assert_eq!(w.seen.last(), Some(&sharp(3)), "the audience's display");
+    assert_eq!(w.own.last(), Some(&sharp(3)), "the app's window");
+    assert!(
+        own(&w, 3) && !own(&w, 2),
+        "the slide left is not drawn: {:?}",
+        w.named
+    );
+}
+
 /// The wheel over the ruler on the audience's display turns the ruler and no slide, as in the app's
 /// window: the slide stands in another place and size in each.
 #[test]
