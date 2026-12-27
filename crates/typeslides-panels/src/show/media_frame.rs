@@ -272,7 +272,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
                 && !host.is_some_and(|h| h.plays_online(&address))
             {
                 show.playback.media_stop(&deck, id);
-                let link = Link::Url(address.as_str().to_owned());
+                let link = Link::Url(address.as_str().into());
                 self.answers.push(ShowAnswer::Link(link));
                 continue;
             }

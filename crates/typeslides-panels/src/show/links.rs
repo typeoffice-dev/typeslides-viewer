@@ -398,16 +398,22 @@ pub fn follow(link: &Link) -> Follow {
                 // An address that fails the check is not followed, and is no file either.
                 WebAddress::parse_link(url).map_or(Follow::Refused, Follow::Web)
             } else {
-                Follow::Ask(LinkRequest::File { file: url.clone() })
+                Follow::Ask(LinkRequest::File {
+                    file: url.as_str().to_owned(),
+                })
             }
         }
-        Link::File(file) => Follow::Ask(LinkRequest::File { file: file.clone() }),
+        Link::File(file) => Follow::Ask(LinkRequest::File {
+            file: file.as_str().to_owned(),
+        }),
         Link::Document { path, part } => Follow::Ask(LinkRequest::Presentation {
-            file: path.clone(),
+            file: path.as_str().to_owned(),
             slide: part.map(|s| s.get()),
         }),
-        Link::Run(Run::Program(program)) => Follow::Ask(LinkRequest::Program(program.clone())),
-        Link::Run(Run::Macro(name)) => Follow::Ask(LinkRequest::Macro(name.clone())),
+        Link::Run(Run::Program(program)) => {
+            Follow::Ask(LinkRequest::Program(program.as_str().to_owned()))
+        }
+        Link::Run(Run::Macro(name)) => Follow::Ask(LinkRequest::Macro(name.to_string())),
         Link::Run(Run::OleVerb(_)) => Follow::Ask(LinkRequest::Verb),
     }
 }

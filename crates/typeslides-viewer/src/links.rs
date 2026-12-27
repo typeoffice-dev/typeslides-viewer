@@ -322,39 +322,33 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            told(&mut viewer, Link::Url("HTTPS://Example.COM/A".to_owned())),
+            told(&mut viewer, Link::Url("HTTPS://Example.COM/A".into())),
             vec![("url", "https://example.com/A".to_owned(), None)]
         );
         assert_eq!(
-            told(&mut viewer, Link::Url("mailto:a@example.com".to_owned())),
+            told(&mut viewer, Link::Url("mailto:a@example.com".into())),
             vec![("mail", "mailto:a@example.com".to_owned(), None)]
         );
         assert_eq!(
-            told(&mut viewer, Link::File("budget.xlsx".to_owned())),
+            told(&mut viewer, Link::File("budget.xlsx".into())),
             vec![("file", "budget.xlsx".to_owned(), None)]
         );
         assert_eq!(
             told(
                 &mut viewer,
                 Link::Document {
-                    path: "other.pptx".to_owned(),
+                    path: "other.pptx".into(),
                     part: NonZeroU32::new(3),
                 }
             ),
             vec![("presentation", "other.pptx".to_owned(), Some(3))]
         );
         assert_eq!(
-            told(&mut viewer, Link::Run(Run::Macro("Module1.Go".to_owned()))),
+            told(&mut viewer, Link::Run(Run::Macro("Module1.Go".into()))),
             vec![("macro", "Module1.Go".to_owned(), None)]
         );
-        assert!(told(&mut viewer, Link::Url("javascript:alert(1)".to_owned())).is_empty());
-        assert!(
-            told(
-                &mut viewer,
-                Link::Url("https://a.com@evil.example/".to_owned())
-            )
-            .is_empty()
-        );
+        assert!(told(&mut viewer, Link::Url("javascript:alert(1)".into())).is_empty());
+        assert!(told(&mut viewer, Link::Url("https://a.com@evil.example/".into())).is_empty());
     }
 
     /// The addresses the platform is asked to open when `link` is pressed in a frameless show.
@@ -433,16 +427,19 @@ mod tests {
             "HTTPS://Example.COM/A".to_owned(),
             "mailto:a@example.com?subject=Hi".to_owned(),
         ]) {
-            assert!(opened(&Link::Url(url.clone()), false).is_empty(), "{url:?}");
+            assert!(
+                opened(&Link::Url(url.as_str().into()), false).is_empty(),
+                "{url:?}"
+            );
         }
         for link in [
-            Link::File("budget.xlsx".to_owned()),
+            Link::File("budget.xlsx".into()),
             Link::Document {
-                path: "other.pptx".to_owned(),
+                path: "other.pptx".into(),
                 part: None,
             },
-            Link::Run(Run::Program("cmd.exe".to_owned())),
-            Link::Run(Run::Macro("Module1.Go".to_owned())),
+            Link::Run(Run::Program("cmd.exe".into())),
+            Link::Run(Run::Macro("Module1.Go".into())),
             Link::Run(Run::OleVerb(0)),
         ] {
             assert!(opened(&link, false).is_empty(), "{link:?}");
@@ -454,7 +451,7 @@ mod tests {
     /// program, a macro and an object's action are never opened.
     #[test]
     fn with_links_opened_only_a_checked_web_or_mail_address_is_opened() {
-        let opens = |url: &str| opened(&Link::Url(url.to_owned()), true);
+        let opens = |url: &str| opened(&Link::Url(url.into()), true);
         assert_eq!(
             opens("HtTpS://Example.COM/A"),
             vec!["https://example.com/A".to_owned()]
@@ -471,14 +468,14 @@ mod tests {
             assert!(opens(&url).is_empty(), "{url:?}");
         }
         for link in [
-            Link::File("budget.xlsx".to_owned()),
-            Link::Url("budget.xlsx".to_owned()),
+            Link::File("budget.xlsx".into()),
+            Link::Url("budget.xlsx".into()),
             Link::Document {
-                path: "other.pptx".to_owned(),
+                path: "other.pptx".into(),
                 part: None,
             },
-            Link::Run(Run::Program("cmd.exe".to_owned())),
-            Link::Run(Run::Macro("Module1.Go".to_owned())),
+            Link::Run(Run::Program("cmd.exe".into())),
+            Link::Run(Run::Macro("Module1.Go".into())),
             Link::Run(Run::OleVerb(0)),
         ] {
             assert!(opened(&link, true).is_empty(), "{link:?}");
@@ -489,7 +486,7 @@ mod tests {
     /// again; one that fails the check is not followed and is not taken for a file.
     #[test]
     fn a_web_link_is_followed_only_as_a_checked_address() {
-        let followed = |url: &str| match follow(&Link::Url(url.to_owned())) {
+        let followed = |url: &str| match follow(&Link::Url(url.into())) {
             Follow::Web(a) => a.as_str().to_owned(),
             other => panic!("{url:?} is {other:?}"),
         };
@@ -520,14 +517,10 @@ mod tests {
             "mailto:a@b.com\nbcc:x@y.com",
             "mailto:\u{202e}a@b.com",
         ] {
-            assert_eq!(
-                follow(&Link::Url(url.to_owned())),
-                Follow::Refused,
-                "{url:?}"
-            );
+            assert_eq!(follow(&Link::Url(url.into())), Follow::Refused, "{url:?}");
         }
         let long = format!("https://a.com/{}", "a".repeat(3000));
-        assert_eq!(follow(&Link::Url(long)), Follow::Refused);
+        assert_eq!(follow(&Link::Url(long.into())), Follow::Refused);
         // `file:` and `data:` are no web scheme: they are never handed to the browser.
         for url in [
             "file:///etc/passwd",
@@ -535,7 +528,7 @@ mod tests {
             "ms-msdt:/id",
         ] {
             assert!(
-                !matches!(follow(&Link::Url(url.to_owned())), Follow::Web(_)),
+                !matches!(follow(&Link::Url(url.into())), Follow::Web(_)),
                 "{url}"
             );
         }
@@ -545,30 +538,30 @@ mod tests {
     fn a_link_is_followed_by_its_kind() {
         let next = Link::Internal(Jump::Next);
         assert_eq!(follow(&next), Follow::Jump(Jump::Next));
-        assert_eq!(follow(&Link::Anchor("results".to_owned())), Follow::Refused);
+        assert_eq!(follow(&Link::Anchor("results".into())), Follow::Refused);
         let web = |url: &str| Follow::Web(WebAddress::parse_link(url).expect("an address"));
         assert_eq!(
-            follow(&Link::Url("https://example.com".to_owned())),
+            follow(&Link::Url("https://example.com".into())),
             web("https://example.com")
         );
         assert_eq!(
-            follow(&Link::Url("MAILTO:a@example.com".to_owned())),
+            follow(&Link::Url("MAILTO:a@example.com".into())),
             web("mailto:a@example.com")
         );
         // A hyperlink to a document on the disk is a file: it is checked and asked about.
         assert_eq!(
-            follow(&Link::Url("report.docx".to_owned())),
+            follow(&Link::Url("report.docx".into())),
             Follow::Ask(LinkRequest::File {
                 file: "report.docx".to_owned()
             })
         );
         assert_eq!(
-            follow(&Link::Url("javascript:alert(1)".to_owned())),
+            follow(&Link::Url("javascript:alert(1)".into())),
             Follow::Refused
         );
         assert_eq!(
             follow(&Link::Document {
-                path: "other.pptx".to_owned(),
+                path: "other.pptx".into(),
                 part: NonZeroU32::new(2)
             }),
             Follow::Ask(LinkRequest::Presentation {
@@ -577,11 +570,11 @@ mod tests {
             })
         );
         assert_eq!(
-            follow(&Link::Run(Run::Program("/bin/sh".to_owned()))),
+            follow(&Link::Run(Run::Program("/bin/sh".into()))),
             Follow::Ask(LinkRequest::Program("/bin/sh".to_owned()))
         );
         assert_eq!(
-            follow(&Link::Run(Run::Macro("M".to_owned()))),
+            follow(&Link::Run(Run::Macro("M".into()))),
             Follow::Ask(LinkRequest::Macro("M".to_owned()))
         );
         assert_eq!(
