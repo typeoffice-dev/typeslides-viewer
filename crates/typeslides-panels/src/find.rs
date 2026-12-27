@@ -178,7 +178,7 @@ impl DeckView {
     fn search_slide(
         &mut self,
         shown: &Shown,
-        deck: &Deck,
+        deck: &Arc<Deck>,
         slide: usize,
         places: &[HitPlace],
         failures: &mut Vec<SearchFailure>,
@@ -226,7 +226,7 @@ impl DeckView {
     /// Adds the hits of the query in the notes of the slide at `slide`, set at the pane's width.
     fn search_notes(
         &mut self,
-        deck: &Deck,
+        deck: &Arc<Deck>,
         slide: usize,
         key: &PartId,
         options: &RenderOptions<'_>,
