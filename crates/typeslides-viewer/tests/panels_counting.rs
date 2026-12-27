@@ -650,10 +650,14 @@ fn without_drawing_threads_what_comes_on_is_drawn_in_one_frame_that_takes_no_tim
         let (at, begun) = frame(0.1, true);
         assert_eq!(into_the_second(&at), Some(0), "the press begins the fade");
         assert!(begun >= 2, "both slides are drawn: {begun}");
-        for (time, passed) in [(3.1, 16..=17), (3.6, 516..=517), (4.0, 916..=917)] {
+        for i in 0..=9_u32 {
+            let time = 3.1 + 0.1 * f64::from(i);
             let (at, drawn) = frame(time, false);
             let t = into_the_second(&at).expect("the fade goes on");
-            assert!(passed.contains(&t), "{t} ms of the fade at {time} s");
+            assert!(
+                t.abs_diff(17 + 100 * i) <= 1,
+                "{t} ms of the fade at {time} s"
+            );
             assert_eq!(drawn, begun, "a slide drawn in the fade's course, {t} ms");
         }
         assert_eq!(stands_on(&frame(4.2, false).0), Some(1), "the fade is over");
@@ -675,12 +679,12 @@ fn without_drawing_threads_a_change_draws_a_slide_it_shows_later_in_its_first_fr
         let (at, begun) = frame(0.1, true);
         assert_eq!(into_the_second(&at), Some(0), "the press begins the fade");
         assert!(begun >= before + 2, "{before} layers, then {begun}");
-        for i in 1..=10_u32 {
+        for i in 1..=11_u32 {
             let (at, drawn) = frame(0.1 + 0.09 * f64::from(i), false);
             let t = into_the_second(&at).expect("the fade goes on");
             assert_eq!(drawn, begun, "a slide drawn {t} ms into the fade");
         }
-        assert_eq!(stands_on(&frame(1.3, false).0), Some(1), "the fade is over");
+        assert_eq!(stands_on(&frame(1.2, false).0), Some(1), "the fade is over");
     });
 }
 
@@ -808,10 +812,14 @@ fn without_drawing_threads_what_is_fitted_to_another_size_is_drawn_in_one_frame_
             anew >= begun + 2,
             "both slides are drawn anew: {begun}, then {anew}"
         );
-        for (time, passed) in [(3.3, 132..=134), (3.8, 632..=634), (4.1, 932..=934)] {
+        for i in 0..=8_u32 {
+            let time = 3.3 + 0.1 * f64::from(i);
             let (at, drawn) = frame(large, time, false);
             let t = into_the_second(&at).expect("the fade goes on");
-            assert!(passed.contains(&t), "{t} ms of the fade at {time} s");
+            assert!(
+                t.abs_diff(133 + 100 * i) <= 1,
+                "{t} ms of the fade at {time} s"
+            );
             assert_eq!(drawn, anew, "a slide drawn again {t} ms into the fade");
         }
         assert_eq!(

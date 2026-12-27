@@ -56,12 +56,17 @@ fn played_by(clicks: &[String]) -> Deck {
 
 /// [`played_by`], the first slide of the `transition` given.
 fn played_for(transition: &str, clicks: &[String]) -> Deck {
+    played_across(1, transition, clicks)
+}
+
+/// [`played_for`], the sound heard across `slides` slides.
+fn played_across(slides: u32, transition: &str, clicks: &[String]) -> Deck {
     let mut deck = deck(
         r#"    <Slide layout="l" key="a" />
     <Slide layout="l" key="b" />"#,
     );
     let xml = format!(
-        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{SOUND}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
+        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{SOUND}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000" numSld="{slides}"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
         shape(2, 1_016_000),
         shape(3, 7_620_000),
         clicks.concat()
@@ -262,6 +267,50 @@ fn a_move_by_the_controls_is_told_for_a_media_that_plays() {
     show.media_paused(&id, true);
     show.media_seek(&id, 250.0);
     assert!(show.media_moved().is_empty(), "it is paused");
+}
+
+/// A sound that plays on into the next slide is kept step with: a pause inside the transition counts
+/// whole, as it does for the sound.
+#[test]
+fn a_pause_inside_a_transition_counts_whole_while_a_sound_plays() {
+    let mut d = played_across(2, "", &[click(10, &sound(20))]);
+    let fade = format!(
+        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:transition spd="fast"><p:fade/></p:transition></p:sld>"#
+    );
+    let fade = read_fragment::<p::Slide>(fade.as_bytes()).expect("the slide reads");
+    Arc::make_mut(&mut d.slides[1]).slide.transition = fade.transition;
+    let mut show = begun(&d);
+    started(&mut show, &d, 0.0);
+    show.tick(&d, 1.0);
+    show.input(&d, Input::Click, Some(1.0));
+    show.change_drawn();
+    show.tick(&d, 1.2);
+    assert!(
+        matches!(
+            show.position(),
+            Position::Transition {
+                slide: 1,
+                t: 200,
+                ..
+            }
+        ),
+        "{:?}",
+        show.position()
+    );
+    show.tick(&d, 1.6);
+    assert!(
+        matches!(
+            show.position(),
+            Position::Step {
+                slide: 1,
+                t: 100,
+                ..
+            }
+        ),
+        "{:?}",
+        show.position()
+    );
+    assert_eq!(show.media_states()[0].at, 1600.0, "the sound goes on");
 }
 
 #[test]

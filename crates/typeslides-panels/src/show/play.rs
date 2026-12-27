@@ -114,6 +114,11 @@ const MEDIA_ROUNDS: usize = 8;
 /// of a screen of 60 Hz.
 const FIRST_FRAME: f64 = 1.0 / 60.0;
 
+/// The most of the show's time one frame inside a transition takes while nothing of the show plays,
+/// in seconds: a machine or a page that stood still for longer goes on with the transition from
+/// where it stood, rather than past what nobody saw of it.
+const IN_TRANSITION_AT_MOST: f64 = 0.1;
+
 /// How long the show's clock stands at most for a player that opens a file, in seconds: a player
 /// that never comes does not hold the show.
 const OPENS_AT_MOST: f64 = 30.0;
@@ -391,6 +396,8 @@ impl Playback {
     /// Moves the show to egui's input time `now`: the time passed since the last frame, in
     /// whole ms, goes to the plan, which plays the steps and the transitions and advances by
     /// the deck's timings; a kiosk show left without input for its restart time starts again.
+    /// Inside a transition a frame counts at most [`IN_TRANSITION_AT_MOST`], unless a sound, a
+    /// video or a camera feed plays, which the show keeps step with.
     pub fn tick(&mut self, deck: &Deck, now: f64) {
         // The frame before this one, not an earlier pass of this one, drew what it shows anew.
         let drew = self.clock != Some(now) && mem::take(&mut self.drawn_anew);
@@ -402,6 +409,8 @@ impl Playback {
         if self.waits_for_player(now) {
             return;
         }
+        // As of the last frame: what played then went on through the time to this one.
+        let bounded = matches!(self.position, Position::Transition { .. }) && !self.media_plays();
         let Some(last) = self.clock.replace(now) else {
             self.input_at.get_or_insert(now);
             self.started = Some(now);
@@ -432,6 +441,10 @@ impl Playback {
         if drew && since > FIRST_FRAME {
             self.rest(since - FIRST_FRAME);
             since = FIRST_FRAME;
+        }
+        if bounded && since > IN_TRANSITION_AT_MOST {
+            self.rest(since - IN_TRANSITION_AT_MOST);
+            since = IN_TRANSITION_AT_MOST;
         }
         // To the nearest ms, so a frame time that is a whole number of ms in seconds counts as
         // that many; what rounding left over goes to the next frame.
@@ -1335,6 +1348,41 @@ mod tests {
         show.tick(&d, 3.1);
         assert_eq!(at(&show), Some(117), "then as time passes");
         assert_eq!(show.show_ms(), 117);
+    }
+
+    /// A machine or a page that stands still inside a transition skips none of it: the frame after
+    /// 400 ms shows the middle of a transition of 500 ms, and the time the slide stands for begins
+    /// when the transition is over.
+    #[test]
+    fn a_pause_inside_a_transition_skips_none_of_it() {
+        let d = deck(
+            r#"    <Slide layout="l" key="a" />
+    <Slide layout="l" key="b" transition={{ fade: true, spd: "fast", advTm: "1000" }} />
+    <Slide layout="l" key="c" />"#,
+        );
+        let mut show = Playback::new(&d, 0, false, false, 0);
+        show.tick(&d, 0.0);
+        show.input(&d, Input::Click, Some(0.0));
+        show.change_drawn();
+        let at = |show: &Playback| match show.position() {
+            Position::Transition { t, .. } => Some(*t),
+            _ => None,
+        };
+        show.tick(&d, 0.1);
+        show.tick(&d, 0.2);
+        assert_eq!(at(&show), Some(200));
+        show.tick(&d, 0.6);
+        assert_eq!(at(&show), Some(300), "after a pause of 400 ms");
+        assert_eq!(show.show_ms(), 300, "the pause is no time of the show");
+        show.tick(&d, 0.7);
+        assert_eq!(at(&show), Some(400), "then as time passes");
+        show.tick(&d, 0.8);
+        assert_eq!((at(&show), show.slide()), (None, Some(1)), "it is over");
+        // A pause while the slide stands counts whole.
+        show.tick(&d, 1.7);
+        assert_eq!(show.slide(), Some(1), "seen for 0.9 s");
+        show.tick(&d, 1.9);
+        assert_eq!(show.slide(), Some(2), "seen for its second");
     }
 
     /// A slide the show moves on from after a time set for it stands that long on the screen,

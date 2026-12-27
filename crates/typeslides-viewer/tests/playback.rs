@@ -104,6 +104,18 @@ fn frame_at(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullO
     output
 }
 
+/// Frames from `from` to `to` ms, as far apart as a frame inside a transition counts at most.
+fn frames_to(ctx: &Context, v: &mut Viewer, from: u32, to: u32) -> FullOutput {
+    let mut ms = from;
+    loop {
+        ms = to.min(ms + 100);
+        let output = frame_at(ctx, v, ms, Vec::new());
+        if ms == to {
+            return output;
+        }
+    }
+}
+
 /// Frames at `ms` until what the drawing threads draw for `v` has landed.
 fn drawn_by_threads(ctx: &Context, v: &mut Viewer, ms: u32) {
     let drawing = Instant::now() + Duration::from_secs(60);
@@ -363,8 +375,7 @@ fn the_change_out_of_a_slide_that_cannot_be_drawn_names_no_error_on_the_slide_it
         v.canvas().played().work().played > played,
         "the fade is drawn through the playback, from black"
     );
-    ms += FADE_MS;
-    frame_at(&ctx, &mut v, ms, Vec::new());
+    frames_to(&ctx, &mut v, ms, ms + FADE_MS);
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
     assert_eq!(v.slide_problem().cloned(), first);
 }
@@ -560,14 +571,14 @@ fn the_show_starts_with_the_first_slides_transition_from_black() {
         "the show opens with slide 1's fade"
     );
     assert_eq!(asked(&out), Some(Duration::ZERO), "the fade moves");
-    frame_at(&ctx, &mut v, FADE_MS / 2, Vec::new());
+    frames_to(&ctx, &mut v, 0, FADE_MS / 2);
     assert_eq!(in_transition(&v), Some((0, FADE_MS / 2)));
     assert_eq!(
         v.canvas().played().work().played,
-        2,
+        4,
         "each frame of the fade drawn through the playback, from black"
     );
-    frame_at(&ctx, &mut v, FADE_MS + 20, Vec::new());
+    frames_to(&ctx, &mut v, FADE_MS / 2, FADE_MS + 20);
     assert_eq!(
         step(&v).map(|(s, k, _)| (s, k)),
         Some((0, 0)),
@@ -1077,7 +1088,7 @@ fn a_looping_show_goes_from_its_last_slide_to_its_first_and_a_kiosk_restarts_alo
     frame_at(&ctx, &mut v, 10, key(Key::Space));
     assert_eq!(v.showing(), Some(2), "a kiosk show takes no click");
     // The show starts with slide 3's push, then its time runs.
-    frame_at(&ctx, &mut v, FADE_MS + ADVANCE_MS + 50, Vec::new());
+    frames_to(&ctx, &mut v, 10, FADE_MS + ADVANCE_MS + 50);
     assert_eq!(v.showing(), Some(3), "it moves on by its timings");
     let out = frame_at(&ctx, &mut v, FADE_MS + ADVANCE_MS + 100, Vec::new());
     let due = asked(&out).expect("the restart is due");
@@ -1190,8 +1201,8 @@ fn the_presenter_previews_the_next_step_at_its_end_then_the_next_slide_at_its_st
     // The show starts with slide 2's fade.
     ms += 10;
     frame_at(&ctx, &mut v, ms, Vec::new());
+    frames_to(&ctx, &mut v, ms, ms + FADE_MS + 20);
     ms += FADE_MS + 20;
-    frame_at(&ctx, &mut v, ms, Vec::new());
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
     assert_eq!(
         v.show_preview(),
@@ -1952,7 +1963,8 @@ fn a_morph_by_word_and_by_letter_draws_both_slides_with_their_units_apart() {
     for (from, into) in [(1, 2), (2, 3)] {
         let before = v.canvas().played().work().played;
         frame_at(&ctx, &mut v, at, key(Key::Space));
-        frame_at(&ctx, &mut v, at + MORPH_MS / 2, Vec::new());
+        at += MORPH_MS / 2;
+        frames_to(&ctx, &mut v, at - MORPH_MS / 2, at);
         assert_eq!(
             in_transition(&v).map(|(s, _)| s),
             Some(into),
@@ -1970,8 +1982,7 @@ fn a_morph_by_word_and_by_letter_draws_both_slides_with_their_units_apart() {
             units(&v, into),
             "the incoming slide {into} is drawn with its units apart"
         );
-        at += MORPH_MS + 100;
-        frame_at(&ctx, &mut v, at, Vec::new());
-        at += 10;
+        frames_to(&ctx, &mut v, at, at + MORPH_MS / 2 + 100);
+        at += MORPH_MS / 2 + 110;
     }
 }
