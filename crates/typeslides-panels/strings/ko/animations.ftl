@@ -9,6 +9,7 @@ viewer-animations-shape = 도형 { $number }
 # The name of an order tag: the click step its effect belongs to and the shape's name.
 viewer-animations-tag = 애니메이션 { $number }단계 · { $name }
 viewer-animations-tag-auto = 애니메이션 자동 시작 · { $name }
+viewer-animations-tag-trigger = 트리거로 시작하는 애니메이션 · { $name }
 
 # A row of the pane: its place in the order, how it starts, its class and the shape's name.
 viewer-animations-row = { $number }번째 효과 · { $code ->
@@ -23,6 +24,11 @@ viewer-animations-row = { $number }번째 효과 · { $code ->
         [media] 미디어
        *[other] 효과
     } · { $name }
+
+# The heading above the effects a click on a shape starts, with the shape's name.
+viewer-animations-triggered = 시작 옵션: { $name }
+# The heading above the effects a bookmark of a media starts: the media and the bookmark.
+viewer-animations-triggered-bookmark = 시작 옵션: { $name } - { $bookmark }
 
 # The edit controls: the buttons at the header and the folded sections of the selected effect.
 viewer-animations-delete = 삭제
@@ -52,8 +58,18 @@ viewer-animations-target = 대상
     .description = 효과를 재생하는 도형입니다.
 viewer-animations-trigger = 트리거
     .description = 클릭하면 효과를 시작하는 도형, 또는 소리나 비디오에서 그 시각을 재생하면 효과를 시작하는 책갈피입니다.
+# What starts the effects selected: their turn in the slide's order, a click on a shape, or a
+# media reaching a bookmark, each with the list of the slide's own.
+viewer-animations-trigger-starts = 효과 시작
+viewer-animations-trigger-own = 마우스 클릭 시
+viewer-animations-trigger-click = 클릭할 때
+viewer-animations-trigger-play = 재생될 때
+viewer-animations-trigger-shape = { $name }
+viewer-animations-trigger-bookmark = { $name } - { $bookmark }
 viewer-animations-repeat = 반복
     .description = 효과를 재생하는 횟수나 반복을 마치는 시점입니다.
+viewer-animations-repeat-none = (없음)
+viewer-animations-repeat-times = { $times }
 viewer-animations-repeat-next-click = 다음 클릭할 때까지
 viewer-animations-repeat-slide-end = 슬라이드가 끝날 때까지
 viewer-animations-auto-reverse = 거꾸로 이어 재생

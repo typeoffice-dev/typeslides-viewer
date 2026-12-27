@@ -24,7 +24,26 @@ fn row(info: &EffectInfo) -> JsValue {
     );
     set(&o, "name", info.name.as_str());
     set(&o, "step", f64::from(info.step));
-    set(&o, "tag", f64::from(info.tag));
+    set(
+        &o,
+        "tag",
+        info.tag
+            .map_or(JsValue::NULL, |n| JsValue::from(f64::from(n))),
+    );
+    set(
+        &o,
+        "trigger",
+        info.trigger
+            .as_deref()
+            .map_or(JsValue::NULL, JsValue::from_str),
+    );
+    set(
+        &o,
+        "bookmark",
+        info.bookmark
+            .as_deref()
+            .map_or(JsValue::NULL, JsValue::from_str),
+    );
     set(&o, "start", info.start);
     set(&o, "class", info.class);
     set(&o, "playable", info.playable);

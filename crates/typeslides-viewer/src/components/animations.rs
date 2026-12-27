@@ -11,8 +11,9 @@ use typecore_look::widgets::{Button, ContextRow, ToolbarButton, context_menu};
 use typecore_look::{Icon, Look};
 use typeslides_model::effects::EffectStart;
 use typeslides_panels::widgets::{
-    EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectItem, EffectItemRow,
-    EffectSettings, EffectTool, EffectTools,
+    EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectGroupHead, EffectItem,
+    EffectItemRow, EffectRepeat, EffectSettings, EffectStarter, EffectTool, EffectTools,
+    EffectTriggers,
 };
 
 /// What the pane's user pressed.
@@ -43,6 +44,11 @@ pub enum PaneEdit {
     Delay(usize, f64),
     /// The duration in seconds; none writes the effect's own default.
     Duration(usize, Option<f64>),
+    Repeat(usize, EffectRepeat),
+    /// Whether the effect's shape goes back to its state before it.
+    Rewind(usize, bool),
+    /// What starts the effect, by its place in [`EditPane::triggers`].
+    Trigger(usize, EffectStarter),
 }
 
 /// The edit controls of the pane: what its header adds, and the sections of the selected
@@ -56,6 +62,8 @@ pub struct EditPane {
     pub can_add: bool,
     /// The selected effect's values, when one is selected.
     pub detail: Option<EffectDetail>,
+    /// What can start the selected effect, when one is selected.
+    pub triggers: Option<EffectTriggers>,
     /// Whether the selected effect takes a side.
     pub directional: bool,
 }
@@ -76,7 +84,7 @@ pub struct AnimationNames {
 
 /// The animation pane's content: its header with 「모두 재생」 and the close button, and a row
 /// for each effect in order, each with its click step, how it starts, its class icon and its
-/// shape's name.
+/// shape's name, the effects a click on a shape starts under a heading that names the shape.
 #[derive(Debug)]
 pub struct AnimationList<'a> {
     look: &'a Look,
@@ -142,13 +150,14 @@ impl<'a> AnimationList<'a> {
                 if let Some(edit) = &self.edit {
                     let selected = self.items.iter().position(|i| i.selected);
                     let at = selected.filter(|_| !self.names.playing);
-                    let last = self.items.len().saturating_sub(1);
+                    // An effect stays in its sequence: a heading above a row starts another.
+                    let goes_on = |i: usize| self.items.get(i).is_some_and(|e| e.head.is_none());
                     let tools = EffectTools::new(
                         self.look,
                         &edit.names,
                         at.is_some(),
-                        at.is_some_and(|i| i > 0),
-                        at.is_some_and(|i| i < last),
+                        at.is_some_and(|i| i > 0 && goes_on(i)),
+                        at.is_some_and(|i| goes_on(i + 1)),
                     );
                     if let (Some(tool), Some(i)) = (tools.show(ui), at) {
                         answer = Some(AnimationsAnswer::Edit(match tool {
@@ -180,6 +189,9 @@ impl<'a> AnimationList<'a> {
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for (i, item) in self.items.iter().enumerate() {
+                        if let Some(head) = &item.head {
+                            ui.add(EffectGroupHead::new(head));
+                        }
                         let response =
                             ui.add(EffectItemRow::new(self.look, item).hint(&self.names.left_out));
                         if response.clicked() {
@@ -219,18 +231,23 @@ impl<'a> AnimationList<'a> {
         answer
     }
 
-    /// The folded sections of the selected effect: 「효과 옵션」 (the side) and 「타이밍」
-    /// (start, delay and duration).
+    /// The folded sections of the selected effect: 「효과 옵션」 (the side), 「타이밍」 (start,
+    /// delay and duration) and 「트리거」 (what starts it).
     fn sections(&self, ui: &mut Ui, edit: &EditPane) -> Option<AnimationsAnswer> {
         let detail = edit.detail.as_ref()?;
         let enabled = detail.editable && !self.names.playing;
-        let change = EffectSettings::new(self.look, &edit.names, detail, enabled).show(ui)?;
+        let change = EffectSettings::new(self.look, &edit.names, detail, enabled)
+            .triggers(edit.triggers.as_ref())
+            .show(ui)?;
         let index = detail.index;
         Some(AnimationsAnswer::Edit(match change {
             EffectChange::Start(start) => PaneEdit::Start(index, start),
             EffectChange::Side(side) => PaneEdit::From(index, side),
             EffectChange::Delay(seconds) => PaneEdit::Delay(index, seconds),
             EffectChange::Duration(seconds) => PaneEdit::Duration(index, seconds),
+            EffectChange::Repeat(repeat) => PaneEdit::Repeat(index, repeat),
+            EffectChange::Rewind(on) => PaneEdit::Rewind(index, on),
+            EffectChange::Trigger(starter) => PaneEdit::Trigger(index, starter),
         }))
     }
 }

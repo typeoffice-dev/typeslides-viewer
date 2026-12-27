@@ -64,11 +64,11 @@ fn fill(variable: &str) -> Option<Fill> {
     Some(match variable {
         "number" | "count" | "index" | "percent" | "size" | "kinds" | "received" | "total"
         | "more" | "done" | "meridiem" | "hour" | "month" | "day" | "year" | "saturation"
-        | "brightness" => Fill::Number,
+        | "brightness" | "times" => Fill::Number,
         "minute" => Fill::Text("05"),
         // A length of time in minutes and seconds.
         "time" => Fill::Text("00:05"),
-        "name" | "author" => Fill::Text(NAME),
+        "name" | "author" | "bookmark" => Fill::Text(NAME),
         "file" | "files" => Fill::Text(FILE),
         "folder" => Fill::Text(FOLDER),
         "replacement" | "family" => Fill::Text(FONT),

@@ -21,9 +21,10 @@ use typecore_look::{Look, tokens};
 use typeslides_model::effects::{EffectClass, EffectStart};
 
 use super::{
-    AnimationTag, BlankScreen, CATALOGUE, EffectAddList, EffectDetail, EffectDragGhost, EffectItem,
-    EffectItemRow, EffectSettings, EffectTools, GridSlide, InkLayer, NotesView, NumberPlace,
-    PendingSlide, SecondsField, ShowGrid, ShowMenuRow, SlideTile, show_menu, test_app_fonts,
+    AnimationTag, BlankScreen, CATALOGUE, EffectAddList, EffectDetail, EffectDragGhost,
+    EffectGroupHead, EffectItem, EffectItemRow, EffectRepeat, EffectSettings, EffectStarter,
+    EffectTools, EffectTriggers, GridSlide, InkLayer, NotesView, NumberPlace, PendingSlide,
+    SecondsField, ShowGrid, ShowMenuRow, SlideTile, TagMark, show_menu, test_app_fonts,
     test_resources,
 };
 use crate::effect_edit_names;
@@ -66,6 +67,7 @@ const GALLERY: &[(&str, &[&str])] = &[
         "viewer_animation_parts",
         &[
             "AnimationTag",
+            "EffectGroupHead",
             "EffectItemRow",
             "EffectTools",
             "EffectAddList",
@@ -222,7 +224,7 @@ fn notes_view_snapshot() {
 #[test]
 fn animation_parts_snapshot() {
     let mut h = harness(640.0, 420.0, |ui, s| {
-        let names = effect_edit_names(&s.l10n);
+        let names = effect_edit_names(&s.l10n, None);
         let text = |key: &'static str| s.l10n.text(Key::message(key));
         let item = |step, start, class, shape: &str, selected, lowered| EffectItem {
             step,
@@ -233,8 +235,9 @@ fn animation_parts_snapshot() {
             selected,
             lowered,
             preserved: None,
+            head: None,
         };
-        let items = [
+        let mut items = [
             item(
                 1,
                 EffectStart::Click,
@@ -279,6 +282,12 @@ fn animation_parts_snapshot() {
                 )
             },
         ];
+        // The last row stands under the heading of a shape whose click starts it.
+        let by = Args::new().text("name", "직사각형 3: 신규 계약");
+        items[4].head = Some(
+            s.l10n
+                .text_with(Key::message("viewer-animations-triggered"), &by),
+        );
         let hint = text("viewer-animations-row-left-out");
         let presets = [
             text("viewer-animations-effect-fade"),
@@ -289,8 +298,20 @@ fn animation_parts_snapshot() {
             start: EffectStart::With,
             delay: 0.5,
             duration: Some(1.0),
+            repeat: Some(EffectRepeat::UntilNextClick),
+            rewind: Some(true),
             side: Some(1),
             editable: true,
+        };
+        let named = |name: &str| {
+            let args = Args::new().text("name", name);
+            s.l10n
+                .text_with(Key::message("viewer-animations-trigger-shape"), &args)
+        };
+        let triggers = EffectTriggers {
+            shapes: vec![named("제목 1: 분기 실적"), named("직사각형 3: 신규 계약")],
+            bookmarks: Vec::new(),
+            now: Some(EffectStarter::Shape(Some(1))),
         };
         Frame::new()
             .fill(Surface::Pane.fill(colors(ui)))
@@ -300,11 +321,25 @@ fn animation_parts_snapshot() {
                     ui.vertical(|ui| {
                         ui.set_width(300.0);
                         ui.horizontal(|ui| {
-                            ui.add(AnimationTag::new(0, text("viewer-animations-delete")));
+                            ui.add(AnimationTag::new(
+                                TagMark::Step(0),
+                                text("viewer-animations-delete"),
+                            ));
                             ui.add(
-                                AnimationTag::new(1, text("viewer-animations-delete")).lit(true),
+                                AnimationTag::new(
+                                    TagMark::Step(1),
+                                    text("viewer-animations-delete"),
+                                )
+                                .lit(true),
                             );
-                            ui.add(AnimationTag::new(12, text("viewer-animations-delete")));
+                            ui.add(AnimationTag::new(
+                                TagMark::Step(12),
+                                text("viewer-animations-delete"),
+                            ));
+                            ui.add(AnimationTag::new(
+                                TagMark::Trigger,
+                                text("viewer-animations-delete"),
+                            ));
                         });
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
@@ -319,6 +354,9 @@ fn animation_parts_snapshot() {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         let top = ui.cursor().top();
                         for item in &items {
+                            if let Some(head) = &item.head {
+                                ui.add(EffectGroupHead::new(head));
+                            }
                             ui.add(EffectItemRow::new(&s.look, item).hint(&hint));
                         }
                         // A drag carrying the first row, held over the rows' middle.
@@ -330,7 +368,9 @@ fn animation_parts_snapshot() {
                     });
                     ui.vertical(|ui| {
                         ui.set_width(300.0);
-                        EffectSettings::new(&s.look, &names, &detail, true).show(ui);
+                        EffectSettings::new(&s.look, &names, &detail, true)
+                            .triggers(Some(&triggers))
+                            .show(ui);
                         ui.add_space(8.0);
                         let id = ui.scope_id().with("lone");
                         SecondsField::new(&s.look, id, &names.delay, Some(0.0)).show(ui);
@@ -356,6 +396,7 @@ fn a_preserved_effect_row_describes_its_mark() {
             selected: false,
             lowered: false,
             preserved,
+            head: None,
         };
         ui.spacing_mut().item_spacing.y = 0.0;
         let kept = row(

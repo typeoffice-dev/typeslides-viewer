@@ -546,7 +546,8 @@ pub mod animations {
     /// A tag's fill and its edge, as PowerPoint draws them over a slide.
     pub const TAG_FILL: Color32 = Color32::from_rgb(0xF7, 0xF7, 0xF7);
     pub const TAG_EDGE: Color32 = Color32::from_rgb(0x8B, 0x8B, 0x8B);
-    /// A tag's number.
+    /// A tag's number, or the bolt of an effect a click on a shape starts, this big.
+    pub const TAG_BOLT: [f32; 2] = [7.0, 11.0];
     pub const TAG_INK: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
     /// A pane row's height, the width of its step column, the icons in it and the space
     /// between its parts.
@@ -556,12 +557,23 @@ pub mod animations {
     pub const ROW_GAP: f32 = 6.0;
     /// The pane's row text.
     pub const ROW_TEXT: f32 = 12.5;
+    /// The heading above the effects a click on a shape starts: the space above it, its height,
+    /// its left inset and its text size.
+    pub const HEAD_ABOVE: f32 = 8.0;
+    pub const HEAD_HEIGHT: f32 = 28.0;
+    pub const HEAD_INSET: f32 = 6.0;
+    pub const HEAD_TEXT: f32 = 12.0;
     /// A field of the pane's sections and the space above and below its label (mockup
     /// `.vae-field`: 28 high, corners 4; `.vae-body label`: 4 above, 2 below).
     pub const FIELD_HEIGHT: f32 = 28.0;
     pub const FIELD_RADIUS: u8 = 4;
     pub const LABEL_ABOVE: f32 = 4.0;
     pub const LABEL_BELOW: f32 = 2.0;
+    /// The space above a section's checkbox (mockup `.vae-check`).
+    pub const CHECK_ABOVE: f32 = 6.0;
+    /// The space above a list under its radio item, and above the next item, so that two items
+    /// with nothing between them stand 24 apart (mockup `.vae-body .radio`).
+    pub const STARTER_GAP: f32 = 6.0;
     /// The space above each folded section, and the space between a section's body and the
     /// pane's sides when the sections stand across the pane's whole width (mockup `.vae-fold`:
     /// 8 above; `.vae-body`: 14 at the sides).

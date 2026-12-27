@@ -28,6 +28,7 @@ mod animations;
 mod build_errors;
 mod comments;
 mod effect_names;
+mod effects_play;
 mod find;
 mod fonts;
 mod list;
@@ -43,6 +44,7 @@ mod status;
 #[cfg(test)]
 mod test_decks;
 pub mod tokens;
+mod triggers;
 pub mod unlocking;
 mod view;
 pub mod widgets;
@@ -54,7 +56,8 @@ mod l10n {
 pub use ahead::{STILL_AFTER, shown_source};
 pub use animations::{
     EffectTarget, PlacedTag, SlideEffect, animation_tags, effect_codes, effect_edit_names,
-    effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,
+    effect_items, effect_presets_named, effect_target, repeat_value, shape_selected, slide_effects,
+    written_repeat, written_rewind,
 };
 pub use build_errors::{SlidePlaces, build_errors, diagnostic_sentence};
 pub use comments::{
@@ -62,6 +65,7 @@ pub use comments::{
     element_found, element_key, has_comments,
 };
 pub use effect_names::{EffectPropText, effect_prop_text, effect_value_text};
+pub use effects_play::EffectsPlay;
 pub use find::{
     Find, FindPage, Hit, HitPlace, SearchFailure, TemplateFind, find_results, template_part,
     template_text,
@@ -80,4 +84,5 @@ pub use shown::{ShownBuilt, SlidesShown, SlidesShownOf};
 pub use sorter::{SorterAnswer, SorterKey, SorterOptions, slide_sorter, sorter_key, sorter_step};
 pub use start::{recent_texts, start_texts};
 pub use status::{error_count, status_bar};
+pub use triggers::{OfferedTrigger, SlideTriggers, media_bookmark, written_trigger};
 pub use view::{DeckView, Panel, Rebuilt};

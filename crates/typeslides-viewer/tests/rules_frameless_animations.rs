@@ -4,6 +4,8 @@
 //! so the rows are held against the framed viewer's pane.
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::fs;
+
 use crate::support;
 
 use egui::{Key, Rect};
@@ -122,7 +124,7 @@ fn the_rows_are_the_effects_of_the_slide_in_order() {
             (
                 r.index,
                 r.step,
-                r.tag,
+                r.tag.expect("a tag with a number"),
                 r.start,
                 r.class,
                 r.name.as_str(),
@@ -194,6 +196,165 @@ fn the_rows_equal_the_framed_viewers_pane_rows() {
         .collect();
     assert_eq!(expected.len(), 4);
     assert_eq!(labels, expected);
+}
+
+/// The frame deck with two more effects, which clicks on the key figures start.
+fn open_triggered_deck(name: &str, frameless: bool) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let root = support::animated_frame_deck(&dir);
+    let file = root.join("slides/slide3.tsx");
+    let source = fs::read_to_string(&file).unwrap().replace(
+        "      </Animate>",
+        "        <Wipe target=\"설명\" trigger=\"핵심 지표\" />\n        <Wipe target=\"제목\" trigger=\"핵심 지표\" />\n      </Animate>",
+    );
+    fs::write(&file, source).unwrap();
+    let mut v = viewer_in(&dir);
+    v.set_frameless(frameless);
+    v.open_path(&root);
+    support::opened(&mut v);
+    v.go_to(ANIMATED);
+    let mut h = framed(v, Language::Korean, WINDOW);
+    settle(&mut h, |s| &s.viewer);
+    h
+}
+
+/// The effects a click on a shape starts stand after the slide's own, each click on the shape a
+/// step, under a heading that names the shape; their tags show a bolt.
+#[test]
+fn the_effects_a_click_on_a_shape_starts_stand_under_a_heading_of_their_own() {
+    let h = open_triggered_deck("fa-triggered", true);
+    let all = rows(&h, ANIMATED);
+    let key_figures = all[1].shape.as_str();
+    let shown: Vec<_> = all
+        .iter()
+        .map(|r| (r.step, r.tag, r.trigger.as_deref(), r.name.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (1, Some(1), None, "분기 핵심 지표"),
+            (1, Some(1), None, "매출 412억"),
+            (2, Some(2), None, "1분기 2분기 3분기"),
+            (2, Some(2), None, "신규 계약 34건"),
+            (1, None, Some(key_figures), "신규 계약 34건"),
+            (2, None, Some(key_figures), "분기 핵심 지표"),
+        ]
+    );
+
+    let mut h = open_triggered_deck("fa-triggered-pane", false);
+    let ctx = h.ctx.clone();
+    let shown = Command::Product(ViewerCommand::Animations);
+    assert!(h.state_mut().viewer.run(&ctx, shown));
+    after(&mut h);
+    let heads: Vec<_> = h.query_all_by_label_contains("시작 옵션: ").collect();
+    assert_eq!(heads.len(), 1, "one heading for the two effects");
+    let head = heads[0].accesskit_node().value().unwrap_or_default();
+    assert!(head.ends_with("매출 412억"), "{head}");
+    let tops: Vec<f32> = h
+        .query_all_by_label_contains("번째 효과 · ")
+        .map(|row| row.rect().top())
+        .collect();
+    assert_eq!(tops.len(), 6);
+    assert!(tops[3] < heads[0].rect().top() && heads[0].rect().bottom() <= tops[4]);
+    let bolts = h.query_all_by_label_contains("트리거로 시작하는 애니메이션");
+    assert_eq!(bolts.count(), 2);
+}
+
+/// The effects a bookmark of a sound starts stand under a heading that names the sound and the
+/// bookmark, apart from those a click on the sound starts, and a play from one plays its
+/// sequence and not the one before it.
+#[test]
+fn the_effects_a_bookmark_starts_stand_under_the_sound_and_the_bookmark() {
+    let dir = scratch("fa-bookmark");
+    let root = support::animated_frame_deck(&dir);
+    let file = root.join("slides/slide3.tsx");
+    let source = fs::read_to_string(&file).unwrap();
+    let source = source
+        .replace("import { Animate,", "import { Sound, Animate,")
+        .replace(
+            "      <Animate>",
+            "      <Sound key=\"종소리\" src=\"media/tone.mp3\" bookmarks={[{ name: \"둘째\", at: 0.4 }]} />\n      <Animate>",
+        )
+        .replace(
+            "      </Animate>",
+            "        <Wipe target=\"설명\" trigger=\"종소리\" />\n        <Wipe target=\"제목\" trigger={{ media: \"종소리\", bookmark: \"둘째\" }} />\n      </Animate>",
+        );
+    fs::write(&file, source).unwrap();
+    fs::create_dir_all(root.join("media/sound")).unwrap();
+    fs::write(root.join("media/tone.mp3"), b"ID3\x04\0\0\0\0\0\0tone").unwrap();
+    RgbaImage::new(16, 16)
+        .save(root.join("media/sound/icon.png"))
+        .unwrap();
+    let mut v = viewer_in(&dir);
+    v.open_path(&root);
+    support::opened(&mut v);
+    v.go_to(ANIMATED);
+    let mut h = framed(v, Language::Korean, WINDOW);
+    settle(&mut h, |s| &s.viewer);
+
+    let all = rows(&h, ANIMATED);
+    let started: Vec<_> = all.iter().filter(|r| r.trigger.is_some()).collect();
+    let by = |name: &str| {
+        let of = started.iter().filter(|r| r.name == name);
+        of.map(|r| (r.tag, r.bookmark.as_deref()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(by("신규 계약 34건"), [(None, None)]);
+    assert_eq!(by("분기 핵심 지표"), [(None, Some("둘째"))]);
+    assert!(
+        started
+            .windows(2)
+            .all(|two| two[0].trigger == two[1].trigger)
+    );
+    let from = all
+        .iter()
+        .position(|r| r.bookmark.is_some())
+        .expect("the effect the bookmark starts");
+
+    let ctx = h.ctx.clone();
+    let shown = Command::Product(ViewerCommand::Animations);
+    assert!(h.state_mut().viewer.run(&ctx, shown));
+    after(&mut h);
+    let heads: Vec<String> = h
+        .query_all_by_label_contains("시작 옵션: ")
+        .map(|head| head.accesskit_node().value().unwrap_or_default())
+        .collect();
+    assert_eq!(heads.len(), 2, "{heads:?}");
+    let marked: Vec<_> = heads.iter().filter(|h| h.ends_with(" - 둘째")).collect();
+    assert_eq!(marked.len(), 1, "{heads:?}");
+
+    events(&mut h);
+    h.state_mut().viewer.play_effects(Some(from)).unwrap();
+    h.step();
+    h.step();
+    assert!(playing(&h));
+    for _ in 0..200 {
+        if !playing(&h) {
+            break;
+        }
+        h.step();
+    }
+    assert_eq!(ends(&events(&mut h)), [EffectsEnd::Settled]);
+}
+
+/// A play from an effect a click on a shape starts plays the clicks from it on and ends.
+#[test]
+fn a_play_from_a_triggered_effect_plays_its_clicks_and_ends() {
+    let mut h = open_triggered_deck("fa-triggered-play", true);
+    let before = image(&mut h);
+    events(&mut h);
+    h.state_mut().viewer.play_effects(Some(4)).unwrap();
+    h.step();
+    h.step();
+    assert!(playing(&h));
+    assert!(differing(&before, &image(&mut h)) > 0, "the note wipes in");
+    for _ in 0..200 {
+        if !playing(&h) {
+            break;
+        }
+        h.step();
+    }
+    assert_eq!(ends(&events(&mut h)), [EffectsEnd::Settled]);
 }
 
 #[test]

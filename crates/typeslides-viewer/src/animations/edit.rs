@@ -10,8 +10,11 @@
 use typecore_l10n::ScreenText;
 use typeslides_author::edit::{EffectEdit, EffectValue};
 use typeslides_model::effects::EffectStart;
-use typeslides_panels::widgets::{EffectDetail, SIDES};
-use typeslides_panels::{EffectTarget, effect_edit_names, effect_presets_named, effect_target};
+use typeslides_panels::widgets::{EffectDetail, EffectStarter, SIDES};
+use typeslides_panels::{
+    EffectTarget, SlideTriggers, effect_edit_names, effect_presets_named, effect_target,
+    repeat_value, written_trigger,
+};
 
 use crate::components::EditPane;
 use crate::components::PaneEdit;
@@ -55,7 +58,6 @@ impl Viewer {
         if !self.slides.animations.editing || self.slides.view != View::Normal {
             return None;
         }
-        let names = effect_edit_names(self.app.l10n());
         let presets: Vec<ScreenText> = effect_presets_named(self.app.l10n())
             .into_iter()
             .map(|(_, text)| text)
@@ -68,13 +70,47 @@ impl Viewer {
                 .then(|| all.get(i).cloned())
                 .flatten()
         });
+        let held = detail.as_ref().and_then(|d| d.repeat);
+        let names = effect_edit_names(self.app.l10n(), held);
+        let triggers = detail.as_ref().and_then(|d| {
+            let offered = self.slide_triggers()?;
+            let effects = self.slide_effects();
+            let by = effects.get(d.index)?.row.trigger.clone();
+            Some(offered.section(by.as_ref(), d.editable))
+        });
         let directional = detail.as_ref().is_some_and(|d| d.side.is_some());
         Some(EditPane {
             names,
             presets,
             can_add: self.selected_shape().is_some(),
             detail,
+            triggers,
             directional,
+        })
+    }
+
+    /// What of the slide shown can start an effect.
+    fn slide_triggers(&self) -> Option<SlideTriggers> {
+        let shown = self.app.shown()?;
+        let slide = self.slides.deck_view.slide;
+        Some(SlideTriggers::of(shown, slide, self.app.l10n()))
+    }
+
+    /// The change that has `starter`, a place in what the pane offers, start effect `index`;
+    /// none for a place that holds nothing.
+    fn trigger_edit(&self, index: usize, starter: EffectStarter) -> Option<EffectEdit> {
+        let offered = self.slide_triggers()?;
+        let Some(by) = offered.trigger(starter)? else {
+            return Some(EffectEdit::Set {
+                index,
+                name: "trigger".to_string(),
+                value: None,
+            });
+        };
+        let shown = self.app.shown()?;
+        Some(EffectEdit::Trigger {
+            indices: vec![index],
+            by: written_trigger(shown, self.slides.deck_view.slide, by)?,
         })
     }
 
@@ -122,6 +158,14 @@ impl Viewer {
             PaneEdit::Duration(index, seconds) => {
                 set(index, "duration", seconds.map(EffectValue::Number))
             }
+            PaneEdit::Repeat(index, repeat) => set(index, "repeat", repeat_value(repeat)),
+            PaneEdit::Rewind(index, on) => {
+                set(index, "rewind", on.then_some(EffectValue::Flag(true)))
+            }
+            PaneEdit::Trigger(index, starter) => match self.trigger_edit(index, starter) {
+                Some(edit) => edit,
+                None => return,
+            },
             PaneEdit::Add(preset) => {
                 let Some(component) = effect_presets_named(self.app.l10n())
                     .get(preset)

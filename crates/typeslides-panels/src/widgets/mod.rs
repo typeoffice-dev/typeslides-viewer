@@ -7,9 +7,10 @@
 //!   [`DropMark`] is the line between two tiles of the sorter where slides dragged drop.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
-//! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`], [`EffectDragGhost`],
-//!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
-//!   controls, which the viewer's pane and the editor's pane each compose.
+//! - [`AnimationTag`], [`EffectGroupHead`], [`EffectItemRow`], [`EffectTools`],
+//!   [`EffectAddList`], [`EffectDragGhost`], [`EffectSettings`], [`SecondsField`]: the animation
+//!   pane's order tag, the heading above the effects a click on a shape starts, effect row and
+//!   edit controls, which the viewer's pane and the editor's pane each compose.
 //! - [`CommentMarker`]: the mark a comment thread puts on the slide while 검토 › 「메모 표시」's
 //!   markers are shown, which a press makes the active thread.
 //! - The show's bars and layers (viewer.md 「쇼와 발표자 보기」): [`ShowBar`], [`BarGrip`],
@@ -59,8 +60,9 @@ use typecore_l10n::{ResourceFile, Resources};
 
 pub use animation_parts::{
     AnimationTag, EffectAddList, EffectChange, EffectDetail, EffectDragGhost, EffectEditNames,
-    EffectItem, EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField,
-    class_color, class_icon, tag_places,
+    EffectGroupHead, EffectItem, EffectItemRow, EffectRepeat, EffectSettings, EffectStarter,
+    EffectTool, EffectTools, EffectTriggers, SIDES, SecondsField, TagMark, class_color, class_icon,
+    tag_places,
 };
 pub use comment_marker::CommentMarker;
 pub use media_bar::{
@@ -109,13 +111,18 @@ pub const CATALOGUE: &[PanelWidget] = &[
     },
     PanelWidget {
         widget: "AnimationTag",
-        parts: &[],
+        parts: &["TagMark"],
         mockup: "vaTags (79-viewer-animations.js)",
     },
     PanelWidget {
         widget: "CommentMarker",
         parts: &[],
         mockup: "cmMarks (90-review-comment-marks.js)",
+    },
+    PanelWidget {
+        widget: "EffectGroupHead",
+        parts: &[],
+        mockup: "vaHead (79-viewer-animations.js)",
     },
     PanelWidget {
         widget: "EffectItemRow",
@@ -139,8 +146,14 @@ pub const CATALOGUE: &[PanelWidget] = &[
     },
     PanelWidget {
         widget: "EffectSettings",
-        parts: &["EffectDetail", "EffectChange"],
-        mockup: "vaeFold and vaeField (79-viewer-animations-edit.js)",
+        parts: &[
+            "EffectDetail",
+            "EffectChange",
+            "EffectRepeat",
+            "EffectStarter",
+            "EffectTriggers",
+        ],
+        mockup: "vaeFold, vaeField and vaeTrigger (79-viewer-animations-edit.js)",
     },
     PanelWidget {
         widget: "SecondsField",

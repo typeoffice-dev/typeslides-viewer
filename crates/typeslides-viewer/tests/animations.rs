@@ -223,6 +223,40 @@ fn the_animation_display_snapshot() {
     h.snapshot("animations_display");
 }
 
+/// The effects a click on the chart starts, under the heading that names it; the heading's words
+/// are the deck's own shape's, so they are left out.
+#[test]
+fn the_animation_display_of_effects_a_click_starts_is_the_mockups_frame() {
+    let frame = "뷰어 · 애니메이션 표시 · 도형을 클릭하면 시작하는 효과";
+    let dir = scratch("animations-frame-triggered");
+    let root = support::animated_frame_deck(&dir);
+    let file = root.join("slides/slide3.tsx");
+    let source = std::fs::read_to_string(&file).expect("the slide reads");
+    let started = "        <Wipe target=\"설명\" trigger=\"분기 막대\" />\n        <Wipe target=\"핵심 지표\" trigger=\"분기 막대\" />\n      </Animate>";
+    let source = source.replace("      </Animate>", started);
+    std::fs::write(&file, source).expect("the slide is written");
+    let mut v = support::viewer_in(&dir);
+    v.open_path(&root);
+    support::opened(&mut v);
+    v.draw_title_bar(typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v.go_to(2);
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Product(ViewerCommand::Animations)));
+    h.get_by_label_contains("시작 옵션: ");
+    support::board::hold(
+        &mut h,
+        frame,
+        &support::board::Options::new().ignore(&[
+            "0",
+            "1",
+            "2",
+            "3",
+            "시작 옵션: 차트 5: 1분기 2분기 3분기",
+        ]),
+    );
+}
+
 #[test]
 fn the_animation_display_of_a_slide_without_animations_snapshot() {
     let frame = "뷰어 · 애니메이션 표시 · 애니메이션 없음";

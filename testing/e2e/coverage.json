@@ -195,7 +195,8 @@
     },
     "desktop/show-trigger": {
       "covers": [
-        "command:play-trigger@desktop"
+        "command:play-trigger@desktop",
+        "frame:뷰어 · 애니메이션 표시 · 도형을 클릭하면 시작하는 효과"
       ]
     },
     "desktop/show-pointer-triggers": {
@@ -1278,6 +1279,7 @@
   "host_only": [
     "frame:뷰어 · 애니메이션 편집",
     "frame:뷰어 · 애니메이션 편집 · 첫 효과",
+    "frame:뷰어 · 애니메이션 편집 · 트리거",
     "frame:뷰어 · 애니메이션 편집 · 줄 메뉴",
     "frame:뷰어 · 애니메이션 편집 · 효과 없음",
     "state:인쇄 · PDF 앱에서 인쇄",

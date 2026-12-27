@@ -26,6 +26,7 @@ import { BUILD_CASES, buildDeck, buildFaults, inkOf } from "../lib/builds.mjs";
 import { readPng } from "../lib/png.mjs";
 import { StepError, mainNumber } from "./app.mjs";
 import { RAW_FORMAT, SCREENCAPTURE } from "./capture.mjs";
+import { entries } from "./commands.mjs";
 import { DECK_NAME, KEY_CODES, attempts, check, settle, start, using } from "./helpers.mjs";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
@@ -726,7 +727,8 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
     // A shape trigger (plan V19): the playback VRT's slide-show deck (cases/playback-show), whose
     // first slide has one main click step (box 2 fades in) and a trigger sequence on the shape
     // 「trigger」 (box 4 turns by a quarter). The trigger is pressed through its button in the
-    // accessibility tree after the main step: box 4 turns and the show stays on slide 1.
+    // accessibility tree after the main step: box 4 turns and the show stays on slide 1. The
+    // animation pane names the shape over the effect it starts.
     id: "desktop/show-trigger",
     async run(ctx) {
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
@@ -737,6 +739,15 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       mkdirSync(evidence, { recursive: true });
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await settle(1500);
+        // The animation pane lists the trigger's effect under a heading that names its shape.
+        const pane = { name: ctx.t("viewer-animations-close") };
+        const [display] = entries(ctx, "animations");
+        await display.give(app);
+        await app.waitFor(pane, "the animation pane");
+        await app.waitFor({ contains: "시작 옵션: trigger" }, "the heading of the trigger's effect");
+        await app.capture(join(evidence, "trigger-pane.png"));
+        await display.give(app);
+        await app.waitGone(pane, "the animation pane closed");
         await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
         await app.until("the show on the whole screen", async () => {
           const w = await app.window();

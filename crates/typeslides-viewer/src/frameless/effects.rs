@@ -2,10 +2,11 @@
 //! effect rows of a slide, the effect selected, and the play of the slide's timeline. The rows
 //! are read from the slide's own `p:timing` per call; nothing is kept.
 
-/// One effect of a slide's main sequence, as the animation pane of the viewer lists it.
+/// One effect of a slide, as the animation pane of the viewer lists it: those of the slide's own
+/// sequence first, then those a click on a shape starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectInfo {
-    /// The effect's place in the sequence, from 0; the pane numbers its rows from 1.
+    /// The effect's place in the list, from 0; the pane numbers its rows from 1.
     pub index: usize,
     /// The `p:cNvPr` id of the shape the effect targets, as the file has it.
     pub shape: String,
@@ -19,8 +20,15 @@ pub struct EffectInfo {
     /// so on; an effect started with or after another carries the step of the click before it.
     pub step: u32,
     /// The number the effect's order tag shows, which is its click step (0 is the tag of an
-    /// effect that starts by itself).
-    pub tag: u32,
+    /// effect that starts by itself); none for a tag that shows a bolt, that of an effect a trigger
+    /// starts.
+    pub tag: Option<u32>,
+    /// The `p:cNvPr` id of the shape a click on which starts the effect, whose clicks `step`
+    /// then counts, or of the media whose [`bookmark`](Self::bookmark) starts it; none for an
+    /// effect of the slide's own sequence.
+    pub trigger: Option<String>,
+    /// The bookmark of the media `trigger` that starts the effect; none for one a click starts.
+    pub bookmark: Option<String>,
     /// How the effect starts: `"click"`, `"with"` or `"after"`.
     pub start: &'static str,
     /// What the effect does: `"entrance"`, `"emphasis"`, `"exit"`, `"path"`, `"media"` or

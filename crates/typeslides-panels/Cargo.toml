@@ -24,6 +24,7 @@ typecore-l10n = { workspace = true, features = ["egui"] }
 typecore-model.workspace = true
 typeslides-model.workspace = true
 typeslides-doc.workspace = true
+typeslides-author.workspace = true
 typecore-doc.workspace = true
 typecore-package.workspace = true
 typeslides-pptx.workspace = true

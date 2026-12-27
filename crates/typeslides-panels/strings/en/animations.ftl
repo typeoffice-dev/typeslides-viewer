@@ -9,6 +9,7 @@ viewer-animations-shape = Shape { $number }
 # The name of an order tag: the click step its effect belongs to and the shape's name.
 viewer-animations-tag = Animation step { $number } · { $name }
 viewer-animations-tag-auto = Animation starts automatically · { $name }
+viewer-animations-tag-trigger = Animation started by a trigger · { $name }
 
 # A row of the pane: its place in the order, how it starts, its class and the shape's name.
 viewer-animations-row = Effect { $number } · { $code ->
@@ -23,6 +24,11 @@ viewer-animations-row = Effect { $number } · { $code ->
         [media] Media
        *[other] Effect
     } · { $name }
+
+# The heading above the effects a click on a shape starts, with the shape's name.
+viewer-animations-triggered = Trigger: { $name }
+# The heading above the effects a bookmark of a media starts: the media and the bookmark.
+viewer-animations-triggered-bookmark = Trigger: { $name } - { $bookmark }
 
 # The edit controls: the buttons at the header and the folded sections of the selected effect.
 viewer-animations-delete = Remove
@@ -52,8 +58,18 @@ viewer-animations-target = Target
     .description = The shape the effect plays on.
 viewer-animations-trigger = Trigger
     .description = The shape whose click starts the effect, or the bookmark of a sound or a video that starts it.
+# What starts the effects selected: their turn in the slide's order, a click on a shape, or a
+# media reaching a bookmark, each with the list of the slide's own.
+viewer-animations-trigger-starts = Start Effect
+viewer-animations-trigger-own = On Mouse Click
+viewer-animations-trigger-click = On Click of
+viewer-animations-trigger-play = On Play of
+viewer-animations-trigger-shape = { $name }
+viewer-animations-trigger-bookmark = { $name } - { $bookmark }
 viewer-animations-repeat = Repeat
     .description = How many times the effect plays, or when it stops repeating.
+viewer-animations-repeat-none = (None)
+viewer-animations-repeat-times = { $times }
 viewer-animations-repeat-next-click = Until Next Click
 viewer-animations-repeat-slide-end = Until End of Slide
 viewer-animations-auto-reverse = Auto-Reverse

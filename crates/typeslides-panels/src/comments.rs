@@ -25,6 +25,7 @@ use typecore_draw::{NodeKey, Rect};
 use typecore_l10n::{Args, DateTime, parse_date_time};
 use typecore_look::tokens::window::COMMENTS_WIDTH;
 use typecore_look::widgets::{Edge, Surface, WindowLayout};
+use typecore_model::schema::a::NonVisualDrawingProps;
 use typecore_render::units::EMU_PER_PX;
 use typeslides_canvas::DrawnSlide;
 use typeslides_doc::{SlideKeys, body_text};
@@ -312,37 +313,10 @@ fn find_element(
     id: i64,
 ) -> Option<(String, Option<String>, Option<String>)> {
     for (index, child) in group.choice.iter().enumerate() {
-        let props = match child {
-            p::GroupShapeChoiceChoice::Sp(s) => {
-                s.nv_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
-            }
-            p::GroupShapeChoiceChoice::GrpSp(g) => {
-                g.nv_grp_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
-            }
-            p::GroupShapeChoiceChoice::GraphicFrame(f) => f
-                .nv_graphic_frame_pr
-                .as_deref()
-                .and_then(|n| n.c_nv_pr.as_deref()),
-            p::GroupShapeChoiceChoice::CxnSp(c) => {
-                c.nv_cxn_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
-            }
-            p::GroupShapeChoiceChoice::Pic(pic) => {
-                pic.nv_pic_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
-            }
-            p::GroupShapeChoiceChoice::ContentPart(_)
-            | p::GroupShapeChoiceChoice::ContentPart14(_) => None,
-        };
+        let props = drawing_props(child);
         if props.is_some_and(|p| p.id == Some(id)) {
-            let text = match child {
-                p::GroupShapeChoiceChoice::Sp(s) => s
-                    .tx_body
-                    .as_deref()
-                    .map(body_text)
-                    .and_then(|t| t.lines().next().map(str::to_owned))
-                    .filter(|t| !t.is_empty()),
-                _ => None,
-            };
-            return Some((index.to_string(), props.and_then(|p| p.name.clone()), text));
+            let name = props.and_then(|p| p.name.clone());
+            return Some((index.to_string(), name, first_words(child)));
         }
         if let p::GroupShapeChoiceChoice::GrpSp(g) = child
             && let Some((path, name, text)) = find_element(g, id)
@@ -351,6 +325,32 @@ fn find_element(
         }
     }
     None
+}
+
+/// The number and the name of `child` (`p:cNvPr`); none for an element that has none.
+pub(crate) fn drawing_props(child: &p::GroupShapeChoiceChoice) -> Option<&NonVisualDrawingProps> {
+    match child {
+        p::GroupShapeChoiceChoice::Sp(s) => s.nv_sp_pr.as_deref()?.c_nv_pr.as_deref(),
+        p::GroupShapeChoiceChoice::GrpSp(g) => g.nv_grp_sp_pr.as_deref()?.c_nv_pr.as_deref(),
+        p::GroupShapeChoiceChoice::GraphicFrame(f) => {
+            f.nv_graphic_frame_pr.as_deref()?.c_nv_pr.as_deref()
+        }
+        p::GroupShapeChoiceChoice::CxnSp(c) => c.nv_cxn_sp_pr.as_deref()?.c_nv_pr.as_deref(),
+        p::GroupShapeChoiceChoice::Pic(pic) => pic.nv_pic_pr.as_deref()?.c_nv_pr.as_deref(),
+        p::GroupShapeChoiceChoice::ContentPart(_) | p::GroupShapeChoiceChoice::ContentPart14(_) => {
+            None
+        }
+    }
+}
+
+/// The first line of the words of `child`, when it has any.
+pub(crate) fn first_words(child: &p::GroupShapeChoiceChoice) -> Option<String> {
+    let p::GroupShapeChoiceChoice::Sp(shape) = child else {
+        return None;
+    };
+    let words = body_text(shape.tx_body.as_deref()?);
+    let first = words.lines().next().filter(|line| !line.is_empty());
+    first.map(str::to_owned)
 }
 
 /// A comment marker placed over the slide: the thread a press makes active, its screen box, and

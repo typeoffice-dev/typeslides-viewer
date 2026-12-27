@@ -5,7 +5,9 @@
 //! Cost: a call reads one slide's timing tree (and, for the rows' playable flags, its timeline);
 //! nothing grows with the deck and nothing is kept between calls.
 
+use typeslides_model::effects::Trigger;
 use typeslides_panels::effect_codes;
+use typeslides_panels::widgets::TagMark;
 use typeslides_playback::SlideTimeline;
 
 use crate::frameless::{EffectInfo, EffectsError};
@@ -57,7 +59,15 @@ impl Viewer {
                     key: e.key.as_ref().map(|k| k.as_str().to_owned()),
                     name: e.name.clone(),
                     step: e.row.step,
-                    tag: e.row.step,
+                    tag: match e.mark() {
+                        TagMark::Step(step) => Some(step),
+                        TagMark::Trigger => None,
+                    },
+                    trigger: e.row.trigger.as_ref().map(|by| by.spid().to_owned()),
+                    bookmark: match &e.row.trigger {
+                        Some(Trigger::Bookmark { name, .. }) => Some(name.clone()),
+                        Some(Trigger::Click(_)) | None => None,
+                    },
                     start,
                     class,
                     playable: !lowered.contains(&e.row.spid),
@@ -108,8 +118,8 @@ impl Viewer {
         Ok(())
     }
 
-    /// Plays the slide shown from its start, or from the click step of effect `from`, in place
-    /// of a play that runs (「모두 재생」, 「선택한 항목 재생」).
+    /// Plays the slide shown from its start, or from the click that starts effect `from`, in
+    /// place of a play that runs (「모두 재생」, 「선택한 항목 재생」).
     ///
     /// # Errors
     ///
@@ -123,11 +133,11 @@ impl Viewer {
         if effects.is_empty() {
             return Err(EffectsError::NoEffects);
         }
-        let step = match from {
-            None => 0,
-            Some(i) => effects.get(i).ok_or(EffectsError::BadIndex(i))?.row.step as usize,
+        let from = match from {
+            None => None,
+            Some(i) => Some(&effects.get(i).ok_or(EffectsError::BadIndex(i))?.row),
         };
-        self.start_preview(step)
+        self.start_preview(from)
     }
 
     /// Stops the play of the slide's effects, if one runs.

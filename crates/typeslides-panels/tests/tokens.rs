@@ -76,6 +76,11 @@ fn the_presentation_size_tokens_are_viewer_mds() {
                 format!("둥근 모서리 {}", animations::TAG_RADIUS),
                 format!("끝에서 {}", number(animations::TAG_OFFSET)),
                 format!("상자 사이 {}", number(animations::TAG_GAP)),
+                format!(
+                    "번개 {} × {}",
+                    number(animations::TAG_BOLT[0]),
+                    number(animations::TAG_BOLT[1])
+                ),
                 hex(animations::TAG_FILL),
                 hex(animations::TAG_EDGE),
             ],
@@ -93,6 +98,15 @@ fn the_presentation_size_tokens_are_viewer_mds() {
                 hex(animations::EXIT),
                 hex(animations::PATH),
                 hex(animations::OTHER),
+            ],
+        ),
+        (
+            &["창", "애니메이션 창 도형 머리글"],
+            vec![
+                format!("위 {}", number(animations::HEAD_ABOVE)),
+                format!("높이 {}", number(animations::HEAD_HEIGHT)),
+                format!("좌우 여백 {}", number(animations::HEAD_INSET)),
+                format!("글자 {}", number(animations::HEAD_TEXT)),
             ],
         ),
         (
@@ -558,6 +572,11 @@ fn the_animation_tokens_are_the_mockups() {
         px(animations::LABEL_BELOW)
     )) {
         failures.push("a section label's space is not the tokens'".to_owned());
+    }
+    if !rule(".vae-fold .vae-check")
+        .contains(&format!("margin-top: {}", px(animations::CHECK_ABOVE)))
+    {
+        failures.push("the space above a section's checkbox is not the token's".to_owned());
     }
     if !rule(".va-row svg").contains(&format!("width: {}", px(animations::ROW_ICON))) {
         failures.push("the row icon is not the token's".to_owned());

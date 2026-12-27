@@ -1,18 +1,21 @@
 //! The animation pane's shared widgets (viewer.md 「애니메이션 창」): the order tag a shape with
-//! an animation carries on the slide, an effect's row, the class icon and colour, and the edit
+//! an animation carries on the slide, an effect's row, the heading above the effects a click on a
+//! shape starts, the class icon and colour, and the edit
 //! controls (remove, earlier and later buttons, the add list, the start and direction lists, the
 //! delay and duration fields). The viewer's pane and the editor's pane each compose their own pane
 //! from these (mockup `vaTags`, `vaRow`, `vaeBar`, `vaeAdd`, `vaeField`, `vaeFold`).
 
 use crate::tokens::animations as a;
+use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
-    Response, RichText, Role, Sense, Stroke, Ui, UiBuilder, Widget, WidgetInfo, pos2, vec2,
+    Response, RichText, Role, Sense, Shape, Stroke, Ui, UiBuilder, Widget, WidgetInfo, pos2, vec2,
 };
 use typecore_l10n::ScreenText;
+use typecore_look::fonts::bold;
 use typecore_look::palette::colors;
-use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, dropdown};
-use typecore_look::widgets::{Dropdown, FoldSection, TextField, ToolbarButton};
+use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, dropdown, radio};
+use typecore_look::widgets::{Checkbox, Dropdown, FoldSection, Radio, TextField, ToolbarButton};
 use typecore_look::{Icon, IconSize, Look};
 use typeslides_model::effects::{EffectClass, EffectStart};
 
@@ -42,21 +45,42 @@ pub fn class_color(class: EffectClass) -> Color32 {
     }
 }
 
-/// The small boxed number a shape with an animation carries at its top left: the click step its
-/// effect belongs to, 0 for an effect that starts with the slide.
+/// What an order tag shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TagMark {
+    /// The click step the effect belongs to, 0 for one that starts with the slide.
+    Step(u32),
+    /// A bolt: a trigger starts the effect, a click on a shape or a bookmark of a media.
+    Trigger,
+}
+
+impl TagMark {
+    /// The width a tag showing it takes.
+    #[must_use]
+    pub fn width(self) -> f32 {
+        let digits = match self {
+            TagMark::Step(step) => step.to_string().len() as f32,
+            TagMark::Trigger => 1.0,
+        };
+        a::TAG_MIN_WIDTH + (digits - 1.0) * a::TAG_DIGIT
+    }
+}
+
+/// The small box a shape with an animation carries at its top left, with the number of its
+/// effect's click step or a bolt in it.
 #[derive(Debug)]
 pub struct AnimationTag {
-    step: u32,
+    mark: TagMark,
     name: ScreenText,
     lit: bool,
 }
 
 impl AnimationTag {
-    /// The tag of click step `step`, named `name` to a screen reader.
+    /// The tag showing `mark`, named `name` to a screen reader.
     #[must_use]
-    pub fn new(step: u32, name: ScreenText) -> Self {
+    pub fn new(mark: TagMark, name: ScreenText) -> Self {
         AnimationTag {
-            step,
+            mark,
             name,
             lit: false,
         }
@@ -68,19 +92,12 @@ impl AnimationTag {
         self.lit = lit;
         self
     }
-
-    /// The width a tag of click step `step` takes.
-    #[must_use]
-    pub fn width(step: u32) -> f32 {
-        let digits = step.to_string().len() as f32;
-        a::TAG_MIN_WIDTH + (digits - 1.0) * a::TAG_DIGIT
-    }
 }
 
 impl Widget for AnimationTag {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = colors(ui);
-        let size = vec2(Self::width(self.step), a::TAG_HEIGHT);
+        let size = vec2(self.mark.width(), a::TAG_HEIGHT);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let edge = match self.lit {
             true => p.accent,
@@ -94,29 +111,49 @@ impl Widget for AnimationTag {
             Stroke::new(LINE_WIDTH, edge),
             egui::StrokeKind::Inside,
         );
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            self.step.to_string(),
-            FontId::new(a::TAG_TEXT, FontFamily::Proportional),
-            a::TAG_INK,
-        );
+        match self.mark {
+            TagMark::Step(step) => {
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    step.to_string(),
+                    FontId::new(a::TAG_TEXT, FontFamily::Proportional),
+                    a::TAG_INK,
+                );
+            }
+            TagMark::Trigger => {
+                for half in bolt(rect.center()) {
+                    painter.add(Shape::convex_polygon(half, a::TAG_INK, Stroke::NONE));
+                }
+            }
+        }
         let name = self.name.as_str().to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));
         response
     }
 }
 
+/// The two triangles of a bolt standing on `center`: one hangs from its top, the other rises
+/// from its foot, and they overlap in the middle.
+fn bolt(center: Pos2) -> [Vec<Pos2>; 2] {
+    let [w, h] = a::TAG_BOLT;
+    let at = |x: f32, y: f32| pos2(center.x + (x - 0.5) * w, center.y + (y - 0.5) * h);
+    [
+        vec![at(0.7, 0.0), at(0.6, 0.58), at(0.0, 0.58)],
+        vec![at(0.3, 1.0), at(0.4, 0.42), at(1.0, 0.42)],
+    ]
+}
+
 /// The places of the tags of one shape whose top left is `corner`: they stand one under another,
 /// right-aligned `TAG_OFFSET` left of the shape, the first at its top.
 #[must_use]
-pub fn tag_places(corner: Pos2, steps: &[u32]) -> Vec<Rect> {
+pub fn tag_places(corner: Pos2, marks: &[TagMark]) -> Vec<Rect> {
     let right = corner.x - a::TAG_OFFSET;
-    steps
+    marks
         .iter()
         .enumerate()
-        .map(|(i, step)| {
-            let w = AnimationTag::width(*step);
+        .map(|(i, mark)| {
+            let w = mark.width();
             let top = corner.y + i as f32 * (a::TAG_HEIGHT + a::TAG_GAP);
             Rect::from_min_size(pos2(right - w, top), vec2(w, a::TAG_HEIGHT))
         })
@@ -142,6 +179,48 @@ pub struct EffectItem {
     /// For an effect kept as the file wrote it, which no command changes: the mark that says so.
     /// Its row draws the class icon in the secondary ink and the mark after the shape's name.
     pub preserved: Option<ScreenText>,
+    /// The heading above the row, for the first of the effects a click on a shape starts.
+    pub head: Option<ScreenText>,
+}
+
+/// The heading above the effects a click on a shape starts, which names the shape (mockup
+/// `vaHead`).
+#[derive(Debug)]
+pub struct EffectGroupHead<'a> {
+    text: &'a ScreenText,
+}
+
+impl<'a> EffectGroupHead<'a> {
+    #[must_use]
+    pub fn new(text: &'a ScreenText) -> Self {
+        EffectGroupHead { text }
+    }
+}
+
+impl Widget for EffectGroupHead<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let ink = colors(ui).ink_2;
+        ui.add_space(a::HEAD_ABOVE);
+        let size = vec2(ui.available_width(), a::HEAD_HEIGHT);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+        let font = FontId::new(a::HEAD_TEXT, bold());
+        let width = rect.width() - 2.0 * a::HEAD_INSET;
+        let mut words = LayoutJob::simple_singleline(self.text.as_str().to_owned(), font, ink);
+        words.wrap = TextWrapping::truncate_at_width(width);
+        let galley = ui.painter().layout_job(words);
+        let at = pos2(
+            rect.left() + a::HEAD_INSET,
+            rect.center().y - galley.size().y / 2.0,
+        );
+        let cut = galley.elided;
+        ui.painter().galley(at, galley, ink);
+        let name = self.text.as_str().to_owned();
+        response.widget_info(move || WidgetInfo::labeled(Role::Label, true, &name));
+        match cut {
+            true => response.on_hover_text(self.text.as_str()),
+            false => response,
+        }
+    }
 }
 
 /// An effect's row: its click step, a cursor or a clock for how it starts, its class icon and
@@ -374,6 +453,37 @@ impl<'a> EffectDragGhost<'a> {
 /// The sides an effect that takes a `from` offers, in the order the direction list shows them.
 pub const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 
+/// How often an effect plays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EffectRepeat {
+    /// So many times, once for an effect that repeats nothing.
+    Times(f64),
+    UntilNextClick,
+    UntilSlideEnd,
+}
+
+/// What starts an effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectStarter {
+    /// Its turn in the slide's own sequence.
+    Own,
+    /// A click on the shape at this place of [`EffectTriggers::shapes`]; none for a shape the
+    /// list does not hold.
+    Shape(Option<usize>),
+    /// A media reaching the bookmark at this place of [`EffectTriggers::bookmarks`]; none for one
+    /// the list does not hold.
+    Bookmark(Option<usize>),
+}
+
+/// What can start the effect selected, and what starts it now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectTriggers {
+    pub shapes: Vec<ScreenText>,
+    pub bookmarks: Vec<ScreenText>,
+    /// None for a trigger the slide's source computes.
+    pub now: Option<EffectStarter>,
+}
+
 /// The texts of the edit controls.
 #[derive(Clone, Debug)]
 pub struct EffectEditNames {
@@ -387,8 +497,17 @@ pub struct EffectEditNames {
     pub starts: [ScreenText; 3],
     pub delay: ScreenText,
     pub duration: ScreenText,
+    pub repeat: ScreenText,
+    /// The repeats the list offers, in its order.
+    pub repeats: Vec<(EffectRepeat, ScreenText)>,
+    pub rewind: ScreenText,
     pub from: ScreenText,
     pub sides: [ScreenText; 4],
+    /// The section of what starts the effect, the name of its items, and the items: its turn in
+    /// the slide's own order, a click on a shape, a media reaching a bookmark.
+    pub trigger: ScreenText,
+    pub starts_by: ScreenText,
+    pub starters: [ScreenText; 3],
     /// The mark of a preserved effect's row ([`EffectItem::preserved`]).
     pub preserved: ScreenText,
 }
@@ -403,6 +522,11 @@ pub struct EffectDetail {
     pub delay: f64,
     /// The duration in seconds as written, none for the effect's own default.
     pub duration: Option<f64>,
+    /// How often it plays; none for a repeat no single value states.
+    pub repeat: Option<EffectRepeat>,
+    /// Whether its shape goes back to its state before the effect; none for one no single value
+    /// states.
+    pub rewind: Option<bool>,
     /// The place of the side in [`SIDES`] for an effect that takes one.
     pub side: Option<usize>,
     /// Whether the effect is written where it can be edited.
@@ -557,17 +681,24 @@ pub enum EffectChange {
     Delay(f64),
     /// The duration in seconds; none writes the effect's own default.
     Duration(Option<f64>),
+    Repeat(EffectRepeat),
+    /// Whether the shape goes back to its state before the effect once it has played.
+    Rewind(bool),
+    /// What starts it.
+    Trigger(EffectStarter),
 }
 
 /// The folded sections of a selected effect (mockup `vaeFold`, `vaeField`): 「효과 옵션」 with
-/// the direction list for an effect that takes a side, and 「타이밍」 with the start list and the
-/// delay and duration fields. Each section stands [`a::SECTION_GAP`] below what is above it; a
-/// header's chevron stands the fold's padding in from the space the sections are given.
+/// the direction list for an effect that takes a side, and 「타이밍」 with the start list, the
+/// delay and duration fields, the repeat list and the rewind checkbox, and 「트리거」 with what
+/// starts the effect. Each section stands [`a::SECTION_GAP`] below what is above it; a header's
+/// chevron stands the fold's padding in from the space the sections are given.
 #[derive(Debug)]
 pub struct EffectSettings<'a> {
     look: &'a Look,
     names: &'a EffectEditNames,
     detail: &'a EffectDetail,
+    triggers: Option<&'a EffectTriggers>,
     enabled: bool,
     /// The space between a section's body and the sides of the space the sections are given.
     body_inset: i8,
@@ -586,9 +717,17 @@ impl<'a> EffectSettings<'a> {
             look,
             names,
             detail,
+            triggers: None,
             enabled,
             body_inset: 0,
         }
+    }
+
+    /// The section of what starts the effect, offering `triggers`; none for no section.
+    #[must_use]
+    pub fn triggers(mut self, triggers: Option<&'a EffectTriggers>) -> Self {
+        self.triggers = triggers;
+        self
     }
 
     /// The sections given the pane's whole width, as the editor's pane places them (mockup
@@ -685,11 +824,149 @@ impl<'a> EffectSettings<'a> {
                         if let Some(v) = duration.show(ui) {
                             answer = Some(EffectChange::Duration(v));
                         }
+                        field_label(ui, &n.repeat);
+                        let chosen = detail
+                            .repeat
+                            .and_then(|held| n.repeats.iter().position(|(r, _)| *r == held));
+                        let repeat = Dropdown::new(
+                            self.look,
+                            n.repeat.clone(),
+                            n.repeats.clone(),
+                            chosen.unwrap_or(0),
+                            ui.available_width(),
+                        )
+                        .size(a::FIELD_HEIGHT, a::FIELD_RADIUS)
+                        .enabled(enabled && chosen.is_some());
+                        if let Some(repeat) = repeat.show(ui) {
+                            answer = Some(EffectChange::Repeat(repeat));
+                        }
+                        ui.add_space(a::CHECK_ABOVE);
+                        let mut rewind = detail.rewind.unwrap_or(false);
+                        let check = Checkbox::new(self.look, &mut rewind, n.rewind.clone())
+                            .enabled(enabled && detail.rewind.is_some());
+                        if ui.add(check).changed() {
+                            answer = Some(EffectChange::Rewind(rewind));
+                        }
                     });
                 });
             });
+        if let Some(triggers) = self.triggers {
+            ui.add_space(a::SECTION_GAP);
+            FoldSection::new(
+                self.look,
+                ui.scope_id().with("fx trigger"),
+                n.trigger.clone(),
+            )
+            .show(ui, |ui| {
+                Frame::new().inner_margin(inset).show(ui, |ui| {
+                    if let Some(starter) = self.starters(ui, triggers) {
+                        answer = Some(EffectChange::Trigger(starter));
+                    }
+                });
+            });
+        }
         answer
     }
+
+    /// The items of 「트리거」, the list of the slide's shapes under the one a click on a shape
+    /// starts and the list of its bookmarks under the one a media starts, as PowerPoint 16.114's
+    /// pane offers them: a list can be opened while its item is the one chosen, and an item with
+    /// nothing in its list cannot be chosen. An item chosen takes what its list shows.
+    fn starters(&self, ui: &mut Ui, triggers: &EffectTriggers) -> Option<EffectStarter> {
+        let n = self.names;
+        let enabled = self.enabled && triggers.now.is_some();
+        let mut answer = None;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        field_label(ui, &n.starts_by);
+        let width = ui.available_width();
+        let group = ui.vertical(|ui| {
+            let own = triggers.now == Some(EffectStarter::Own);
+            let item = Radio::new(&n.starters[0], own, width).enabled(enabled);
+            if ui.add(item).clicked() && !own {
+                answer = Some(EffectStarter::Own);
+            }
+            let shape = match triggers.now {
+                Some(EffectStarter::Shape(place)) => Some(place),
+                _ => None,
+            };
+            let mark = match triggers.now {
+                Some(EffectStarter::Bookmark(place)) => Some(place),
+                _ => None,
+            };
+            let listed = [
+                ListedStarter {
+                    name: &n.starters[1],
+                    offered: &triggers.shapes,
+                    now: shape,
+                    starter: EffectStarter::Shape,
+                },
+                ListedStarter {
+                    name: &n.starters[2],
+                    offered: &triggers.bookmarks,
+                    now: mark,
+                    starter: EffectStarter::Bookmark,
+                },
+            ];
+            for ListedStarter {
+                name,
+                offered,
+                now,
+                starter,
+            } in listed
+            {
+                ui.add_space(a::STARTER_GAP);
+                let on = now.is_some();
+                let item = Radio::new(name, on, width).enabled(enabled && !offered.is_empty());
+                if ui.add(item).clicked() && !on {
+                    answer = Some(starter(Some(0)));
+                }
+                ui.add_space(a::STARTER_GAP);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.add_space(radio::DOT + radio::GAP);
+                    let options: Vec<(usize, ScreenText)> =
+                        offered.iter().cloned().enumerate().collect();
+                    let place = now.flatten();
+                    let list = Dropdown::new(
+                        self.look,
+                        name.clone(),
+                        options,
+                        place.unwrap_or(0),
+                        ui.available_width(),
+                    )
+                    .size(a::FIELD_HEIGHT, a::FIELD_RADIUS)
+                    .cut()
+                    .enabled(enabled && on && !offered.is_empty());
+                    // A trigger the list does not hold has its name in the list of effects, over
+                    // the effect; here none of the names is chosen.
+                    let list = match on && place.is_none() {
+                        true => list.unchosen(name.clone()),
+                        false => list,
+                    };
+                    if let Some(place) = list.show(ui) {
+                        answer = Some(starter(Some(place)));
+                    }
+                });
+            }
+        });
+        let name = n.starts_by.as_str().to_owned();
+        group
+            .response
+            .widget_info(move || WidgetInfo::labeled(Role::RadioGroup, true, name.clone()));
+        answer
+    }
+}
+
+/// An item of 「트리거」 with a list under it.
+struct ListedStarter<'a> {
+    name: &'a ScreenText,
+    /// The names its list holds.
+    offered: &'a [ScreenText],
+    /// Where in the list what starts the effect now stands, `Some(None)` for one the list does not
+    /// hold; `None` while another item is the one chosen.
+    now: Option<Option<usize>>,
+    /// The starter at a place of the list.
+    starter: fn(Option<usize>) -> EffectStarter,
 }
 
 /// A section field's label: 4 below what stands above it and 2 above its field (mockup

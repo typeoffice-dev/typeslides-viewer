@@ -82,7 +82,7 @@ try {
     "how each effect starts",
   );
   check(JSON.stringify(rows.map((r) => r.step)) === JSON.stringify([1, 1, 1, 2, 2, 3, 3, 4, 5, 6]), "the click steps");
-  check(rows.every((r) => r.tag === r.step), "a tag shows its click step");
+  check(rows.every((r) => r.tag === r.step && r.trigger === null), "a tag shows its click step, no click on a shape starts one");
   check(rows.slice(0, 9).every((r) => r.class === "entrance") && rows[9].class === "exit", "nine entrances and the last effect exits");
   check(
     rows[0].shape === rows[7].shape && rows[0].shape === rows[9].shape && rows[1].shape === rows[5].shape && rows[2].shape === rows[6].shape && new Set(rows.map((r) => r.shape)).size === 5,

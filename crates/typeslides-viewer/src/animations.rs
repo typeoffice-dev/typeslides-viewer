@@ -2,7 +2,7 @@
 //! on every shape of the slide shown that carries an animation, and the animation pane at the
 //! right of the window listing the slide's effects in order.
 //!
-//! Both are read from the slide's own `p:timing` (`typeslides_model::effects::effect_rows`) every
+//! Both are read from the slide's own `p:timing` (`typeslides_model::effects::slide_rows`) every
 //! frame they are drawn, so an edit of the timing shows in them with the slide's next build; the
 //! viewer keeps no list of effects. A press on a row, or on a tag, selects the shape on the
 //! canvas, and a shape selected on the canvas lights its rows and its tags: one selection
@@ -20,11 +20,13 @@ use typecore_draw::NodeKey;
 use typecore_look::pace::ask_next_frame;
 use typecore_look::widgets::{Edge, Sheet, Surface, WindowLayout};
 use typeslides_author::edit::EffectEdit;
-use typeslides_model::effects::effect_rows;
+use typeslides_model::effects::{EffectRow, slide_rows};
 use typeslides_panels::tokens::window::ANIMATIONS_WIDTH;
 use typeslides_panels::widgets::{EffectDetail, EffectItem};
-use typeslides_panels::{SlideEffect, animation_tags, effect_items, shape_selected, slide_effects};
-use typeslides_playback::{At, NextChange, Skipped, SlideTimeline};
+use typeslides_panels::{
+    EffectsPlay, SlideEffect, animation_tags, effect_items, shape_selected, slide_effects,
+};
+use typeslides_playback::{At, Skipped, SlideTimeline};
 
 use crate::Viewer;
 use crate::components::AnimationList;
@@ -57,19 +59,6 @@ pub(crate) struct AnimationDisplay {
     requests: Vec<(usize, EffectEdit)>,
 }
 
-/// The slide's animations played from its start, each click step after the one before it has
-/// settled (PowerPoint's 「모두 재생」): the position is the step and the ms into it of the
-/// slide's own timeline, which draws it; nothing of the deck changes.
-#[derive(Debug)]
-struct Preview {
-    slide: usize,
-    timeline: Arc<SlideTimeline>,
-    step: usize,
-    t: u32,
-    last: Option<f64>,
-    carry: f64,
-}
-
 impl AnimationDisplay {
     /// A new build: the play stops, and the timeline and what a play left out are read again.
     /// Answers whether a play was running.
@@ -82,32 +71,11 @@ impl AnimationDisplay {
     }
 }
 
-impl Preview {
-    fn at(&self) -> At {
-        At::step(self.step, self.t)
-    }
-
-    /// Moves to egui's input time `now`; false once the last step has settled.
-    fn tick(&mut self, now: f64) -> bool {
-        let Some(last) = self.last.replace(now) else {
-            return true;
-        };
-        let passed = (now - last).max(0.0) * 1000.0 + self.carry;
-        let ms = passed.round().min(f64::from(u32::MAX));
-        self.carry = passed - ms;
-        self.t = self.t.saturating_add(ms as u32);
-        for _ in 0..=self.timeline.steps() {
-            if self.timeline.next_change(&self.at()) != NextChange::Settled {
-                return true;
-            }
-            if self.step + 1 >= self.timeline.steps() {
-                return false;
-            }
-            self.step += 1;
-            self.t = 0;
-        }
-        true
-    }
+/// The effects of slide `slide` playing on the canvas; nothing of the deck changes.
+#[derive(Debug)]
+struct Preview {
+    slide: usize,
+    play: EffectsPlay,
 }
 
 mod api;
@@ -120,8 +88,8 @@ impl Viewer {
         self.slides.animations.preview.is_some()
     }
 
-    /// Starts 「모두 재생」, or stops it when it plays.
-    fn toggle_preview(&mut self, from: usize) {
+    /// Starts 「모두 재생」, from the effect `from` on when one is given, or stops it when it plays.
+    fn toggle_preview(&mut self, from: Option<&EffectRow>) {
         if self.slides.animations.preview.is_some() {
             self.end_preview(EffectsEnd::Api);
             return;
@@ -130,23 +98,19 @@ impl Viewer {
         let _ = self.start_preview(from);
     }
 
-    /// Plays the slide shown from click step `from` of its own timeline, in place of a play
-    /// that runs.
+    /// Plays the slide shown from the click that starts `from`, or from its start, in place of a
+    /// play that runs.
     ///
     /// # Errors
     ///
     /// [`EffectsError`] when no slide is shown or its timeline cannot be read.
-    pub(crate) fn start_preview(&mut self, from: usize) -> Result<(), EffectsError> {
+    pub(crate) fn start_preview(&mut self, from: Option<&EffectRow>) -> Result<(), EffectsError> {
         let deck = self.deck().ok_or(EffectsError::NoDeck)?;
-        let timeline = SlideTimeline::read(deck, self.slides.deck_view.slide)
+        let play = EffectsPlay::read(deck, self.slides.deck_view.slide, from)
             .map_err(|e| EffectsError::CannotPlay(e.to_string()))?;
         self.slides.animations.preview = Some(Preview {
             slide: self.slides.deck_view.slide,
-            timeline: Arc::new(timeline),
-            step: from,
-            t: 0,
-            last: None,
-            carry: 0.0,
+            play,
         });
         Ok(())
     }
@@ -169,7 +133,7 @@ impl Viewer {
         let ended = match (stopped, preview.slide != self.slides.deck_view.slide) {
             (true, _) => Some(EffectsEnd::Escape),
             (false, true) => Some(EffectsEnd::Slide),
-            (false, false) => (!preview.tick(now)).then_some(EffectsEnd::Settled),
+            (false, false) => (!preview.play.tick(now)).then_some(EffectsEnd::Settled),
         };
         match ended {
             Some(reason) => {
@@ -202,7 +166,7 @@ impl Viewer {
     /// The slide's timeline and where the play stands, for the canvas to draw.
     pub(crate) fn preview_drawn(&self) -> Option<(Arc<SlideTimeline>, At)> {
         let p = self.slides.animations.preview.as_ref()?;
-        Some((Arc::clone(&p.timeline), p.at()))
+        Some(p.play.drawn())
     }
 
     /// The `p:cNvPr` ids of the shapes the slide shown has an effect for that the playback reads
@@ -285,7 +249,7 @@ impl Viewer {
         self.deck()
             .and_then(|d| d.slides.get(self.slides.deck_view.slide))
             .and_then(|s| s.slide.timing.as_deref())
-            .is_some_and(|t| !effect_rows(t).is_empty())
+            .is_some_and(|t| !slide_rows(t).is_empty())
     }
 
     /// The effects of the slide shown, in order, each with its shape.
@@ -359,16 +323,15 @@ impl Viewer {
             }
             Some(AnimationsAnswer::PlayAll) => {
                 // With an effect selected the button plays from it, as PowerPoint's does.
-                let step = effects
+                let from = effects
                     .iter()
                     .find(|e| e.key.as_ref().is_some_and(|k| self.shape_selected(k)))
-                    .map(|e| e.row.step);
-                self.toggle_preview(step.map_or(0, |s| s as usize));
+                    .map(|e| &e.row);
+                self.toggle_preview(from);
             }
             Some(AnimationsAnswer::Edit(edit)) => self.request_pane_edit(edit),
             Some(AnimationsAnswer::PlayFrom(i)) => {
-                let step = effects.get(i).map_or(0, |e| e.row.step as usize);
-                self.toggle_preview(step);
+                self.toggle_preview(effects.get(i).map(|e| &e.row));
             }
             None => {}
         }

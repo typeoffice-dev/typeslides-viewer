@@ -6,6 +6,8 @@
 use crate::support;
 use typecore_look::fit as pseudo;
 
+use egui::Role;
+use egui::accesskit::Toggled;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use support::motion::MotionDeck;
@@ -15,14 +17,16 @@ use typecore_app::dispatch::DispatchCore;
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
-use typeslides_author::edit::EffectEdit;
+use typeslides_author::edit::{EffectEdit, EffectValue, WrittenTrigger};
 use typeslides_doc::ENTRY;
+use typeslides_model::effects::EffectStart;
 use typeslides_panels::keys::{
     VIEWER_ANIMATIONS_ADD, VIEWER_ANIMATIONS_DELAY, VIEWER_ANIMATIONS_DELETE,
     VIEWER_ANIMATIONS_DURATION, VIEWER_ANIMATIONS_EARLIER, VIEWER_ANIMATIONS_EFFECT_FLYIN,
     VIEWER_ANIMATIONS_LATER, VIEWER_ANIMATIONS_OPTIONS, VIEWER_ANIMATIONS_START,
     VIEWER_ANIMATIONS_TIMING,
 };
+use typeslides_panels::widgets::EffectRepeat;
 use typeslides_session::SlidesSession;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
@@ -127,9 +131,11 @@ fn the_timing_section_shows_the_values_the_host_gave() {
     assert!(h.query_all_by_label("타이밍").next().is_none());
     let detail = |index| EffectDetail {
         index,
-        start: typeslides_model::effects::EffectStart::Click,
+        start: EffectStart::Click,
         delay: 0.0,
         duration: None,
+        repeat: Some(EffectRepeat::Times(1.0)),
+        rewind: Some(false),
         side: None,
         editable: true,
     };
@@ -146,6 +152,55 @@ fn the_timing_section_shows_the_values_the_host_gave() {
     h.state_mut().viewer.set_effect_details(Vec::new());
     pump(&mut h);
     assert!(h.query_all_by_label("타이밍").next().is_none());
+}
+
+/// The section 「트리거」 offers the slide's shapes and none of its bookmarks, for it has no media:
+/// the item 「클릭할 때」 asks for its list's first shape, and 「마우스 클릭 시」 is the one chosen.
+#[test]
+fn the_trigger_section_asks_for_a_click_on_a_shape() {
+    let mut h = viewer_on("anim-edit-trigger", true);
+    select(&mut h, 1);
+    let detail = |index| EffectDetail {
+        index,
+        start: EffectStart::Click,
+        delay: 0.0,
+        duration: None,
+        repeat: Some(EffectRepeat::Times(1.0)),
+        rewind: Some(false),
+        side: None,
+        editable: true,
+    };
+    h.state_mut()
+        .viewer
+        .set_effect_details(vec![detail(0), detail(1)]);
+    pump(&mut h);
+    h.get_by_label("트리거").click();
+    pump(&mut h);
+    let radio = |h: &Harness<'static, Framed>, name: &str| {
+        let node = h.get_by_role_and_label(Role::RadioButton, name);
+        let node = node.accesskit_node();
+        (node.toggled(), node.is_disabled())
+    };
+    let (on, off) = (Some(Toggled::True), Some(Toggled::False));
+    assert_eq!(radio(&h, "마우스 클릭 시"), (on, false));
+    assert_eq!(radio(&h, "클릭할 때"), (off, false));
+    assert_eq!(radio(&h, "재생될 때"), (off, true));
+    h.get_by_role_and_label(Role::RadioButton, "클릭할 때")
+        .click();
+    pump(&mut h);
+    let edits = h.state_mut().viewer.take_effect_edits();
+    let [(1, edit)] = edits.as_slice() else {
+        panic!("one edit of the slide shown: {edits:?}");
+    };
+    let EffectEdit::Trigger { indices, by } = edit else {
+        panic!("{edit:?}");
+    };
+    assert_eq!(indices, &[0]);
+    let a_shape = match by {
+        WrittenTrigger::Value(value) => matches!(value, EffectValue::Text(_)),
+        WrittenTrigger::ByShape { bookmark, .. } => bookmark.is_none(),
+    };
+    assert!(a_shape, "{by:?}");
 }
 
 #[test]
@@ -195,9 +250,11 @@ fn the_edit_pane_fits_in_every_language() {
         h.state_mut().viewer.select_effect(Some(&shape)).unwrap();
         let detail = |index| EffectDetail {
             index,
-            start: typeslides_model::effects::EffectStart::With,
+            start: EffectStart::With,
             delay: 0.5,
             duration: Some(2.0),
+            repeat: Some(EffectRepeat::Times(1.0)),
+            rewind: Some(false),
             side: Some(3),
             editable: true,
         };
@@ -250,12 +307,13 @@ fn held_edit(h: &mut Harness<'static, Framed>, frame: &str) {
 /// The details the host hands the pane for a slide of four effects: the second starts with the
 /// first, the others on a click, each 0.5 s long.
 fn four_details(h: &mut Harness<'static, Framed>) {
-    use typeslides_model::effects::EffectStart;
     let detail = |index, start| EffectDetail {
         index,
         start,
         delay: 0.0,
         duration: Some(0.5),
+        repeat: Some(EffectRepeat::Times(1.0)),
+        rewind: Some(false),
         // The mockup's effects all fly in, so each has its folded 「효과 옵션」 of a side.
         side: Some(0),
         editable: true,
@@ -285,6 +343,29 @@ fn the_pane_with_the_first_effect_chosen_is_the_mockups_frame() {
     four_details(&mut h);
     select(&mut h, 1);
     held_edit(&mut h, frame);
+}
+
+/// The section opened: the shape its first list shows is the deck's own, so its text is left out.
+#[test]
+fn the_pane_with_the_trigger_section_open_is_the_mockups_frame() {
+    let frame = "뷰어 · 애니메이션 편집 · 트리거";
+    let mut h = edit_frame(frame, 2);
+    four_details(&mut h);
+    select(&mut h, 2);
+    h.get_by_label("트리거").click();
+    pump(&mut h);
+    support::board::hold(
+        &mut h,
+        frame,
+        &support::board::Options::new().ignore(&[
+            "0",
+            "1",
+            "2",
+            "3",
+            "0.5",
+            "제목 1: 분기 핵심 지표",
+        ]),
+    );
 }
 
 #[test]
