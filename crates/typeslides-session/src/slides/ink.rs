@@ -24,6 +24,7 @@
 //! past it waits for the writes before it is made.
 
 use crate::product::SlidesOf;
+use crate::slides::PackageSlides;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -36,7 +37,7 @@ use typecore_model::assets::{DocumentFiles, FileBytes};
 use typecore_package::ReadLimits;
 use typeslides_doc::{AssetError, InkChange, InkEdit, ink_part, slide_ink_edit};
 #[cfg(not(target_arch = "wasm32"))]
-use typeslides_pptx::{InkPartEdit, set_slide_ink};
+use typeslides_pptx::{InkPartEdit, SlideId, set_slide_ink};
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::writer::{Outcome, PackageWriter, Pending};
@@ -145,7 +146,7 @@ pub(crate) trait InkOps: Sized {
     #[cfg(not(target_arch = "wasm32"))]
     fn queue_ink_write(
         &mut self,
-        slide: usize,
+        slide: SlideId,
         package: Vec<InkPartEdit>,
         back: Entry,
         touched: BTreeSet<String>,
@@ -162,7 +163,7 @@ pub(crate) trait InkOps: Sized {
     #[cfg(not(target_arch = "wasm32"))]
     fn write_ink(
         &mut self,
-        slide: usize,
+        slide: Option<SlideId>,
         edits: &[InkPartEdit],
     ) -> Result<(Option<WriteLock>, bool), SessionError>;
 }
@@ -192,8 +193,9 @@ impl InkOps for Session {
             self.edit_changes(&changes)?;
             return Ok(saved);
         }
+        let of_package = self.package_slides([slide])?.pop();
         #[cfg(not(target_arch = "wasm32"))]
-        if self.writes_ink_later() {
+        if let Some(of_package) = of_package.filter(|_| self.writes_ink_later()) {
             self.start_ink_writer()?;
             let entry = Entry {
                 origin: Origin::Edit,
@@ -204,12 +206,12 @@ impl InkOps for Session {
             let back = self.apply_unrecorded(&entry)?;
             let touched = entry.files();
             self.note_package_names(&change.package);
-            saved.ticket = self.queue_ink_write(slide, change.package, back, touched.clone());
+            saved.ticket = self.queue_ink_write(of_package, change.package, back, touched.clone());
             self.rebuild(touched);
             return Ok(saved);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let (_lock, signature_dropped) = self.write_ink(slide, &change.package)?;
+        let (_lock, signature_dropped) = self.write_ink(of_package, &change.package)?;
         #[cfg(not(target_arch = "wasm32"))]
         self.note_package_names(&change.package);
         let entry = Entry {
@@ -224,8 +226,8 @@ impl InkOps for Session {
             self.apply_unrecorded(&back)?;
             return Err(e);
         }
-        if let Some(held) = &mut self.slides_mut().held {
-            held.record_ink(slide, &change.package);
+        if let (Some(held), Some(of_package)) = (&mut self.slides_mut().held, of_package) {
+            held.record_ink(of_package, &change.package);
         }
         self.rebuild(touched);
         #[cfg(not(target_arch = "wasm32"))]
@@ -437,7 +439,7 @@ impl InkOps for Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn queue_ink_write(
         &mut self,
-        slide: usize,
+        slide: SlideId,
         package: Vec<InkPartEdit>,
         back: Entry,
         touched: BTreeSet<String>,
@@ -543,7 +545,7 @@ impl InkOps for Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn write_ink(
         &mut self,
-        slide: usize,
+        slide: Option<SlideId>,
         edits: &[InkPartEdit],
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
         match self.followed_place() {
@@ -551,6 +553,7 @@ impl InkOps for Session {
                 Ok((Some(WriteLock::acquire(root, &PRESENTATION_FOLDER)?), false))
             }
             Some(FollowedPlace::Package { file, limits, own }) => {
+                let slide = slide.ok_or(SlidesError::NoPackage)?;
                 let (stamp, signature_dropped) = write_package(file, limits, slide, edits)?;
                 own.set(stamp);
                 Ok((None, signature_dropped))
@@ -567,7 +570,7 @@ impl InkOps for Session {
 fn write_package(
     file: &Path,
     limits: &ReadLimits,
-    slide: usize,
+    slide: SlideId,
     edits: &[InkPartEdit],
 ) -> Result<(Stamp, bool), SessionError> {
     let io = |error| SessionError::Io {

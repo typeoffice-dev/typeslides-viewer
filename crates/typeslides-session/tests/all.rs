@@ -21,6 +21,7 @@ mod hidden;
 mod history;
 mod ink;
 mod outside;
+mod package_slides;
 mod pptx;
 mod preview_build;
 mod progress;
