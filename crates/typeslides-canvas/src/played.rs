@@ -23,10 +23,10 @@
 //! presenter view, and the presenter's preview), the
 //! one used longest ago released first; at most [`MAX_LAYERS`] layers a place, past which the
 //! elements that did not move this frame are drawn together; and the budget's bytes of pixels
-//! in all, past which a place is drawn as one layer: [`PLAYED_BUDGET`], or [`SHOW_LAYERS`]
-//! whole slides at the size a show draws them, at most an eighth of the memory free
-//! ([`PlayedCache::fit_budget`]). The slides' pictures at rest
-//! ([`Frame`]) are held for at most [`PLAYED_SLOTS`] + 1 slides and released when a build
+//! in all, past which a change is drawn from smaller layers and a slide's steps as one layer:
+//! [`PLAYED_BUDGET`], or [`SHOW_LAYERS`] whole slides at the size a show draws them, at most an
+//! eighth of the memory free but [`CHANGE_LAYERS`] of them however little is
+//! ([`PlayedCache::fit_budget`]). The slides' pictures at rest ([`Frame`]) are held for at most [`PLAYED_SLOTS`] + 1 slides and released when a build
 //! redraws their slide ([`PlayedCache::invalidate`]).
 //!
 //! Drawn ahead where drawing threads run, a scene's layers are rasterised on them
@@ -55,6 +55,7 @@ use egui::{Color32, ColorImage, Context, Id, Painter, Rect, Shape, TextureHandle
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use typecore_color::{ResolvedColor, Rgb};
 use typecore_draw::{DisplayList, Fill, FillRule, ImageFormat, Item, Paint, Path, PathItem};
+use typecore_units::float::det_powi;
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
     Animated, At, Frame, PlaybackError, Skipped, SlidePicture, SlideRedraw, SlideTimeline,
@@ -106,6 +107,20 @@ pub const PLAYED_BUDGET: usize = 128 << 20;
 /// it, two slides each, and the two the slide shown or the presenter's preview hold.
 pub const SHOW_LAYERS: usize = 6;
 
+/// The layers of a whole slide at the size a show draws it that the budget holds however little
+/// memory is free ([`PlayedCache::fit_budget`]): the two of the change that plays in each of the
+/// show's two windows, on displays of one size, and the raster target of the last of them. With
+/// fewer the windows take each other's layers, and each draws its slides again in every frame.
+pub const CHANGE_LAYERS: usize = 5;
+
+/// How often the sides of the layers of a change are halved at most: [`MAX_LAYERS`] whole slides at a
+/// sixteenth of their sides take less than one at its size.
+const HALVED_AT_MOST: i32 = 4;
+
+/// How many places drawn ago the last frame of a place on the screen is at most: each window draws
+/// its places once a frame, and draws as many scenes ahead.
+const DRAWN_LATELY: u64 = 2 * (PLAYED_SLOTS + PREPARED) as u64;
+
 /// The scenes refused for want of room that the cache remembers, so a scene too big for the
 /// budget is not drawn again every frame; the oldest is forgotten past it.
 const REFUSED_KEPT: usize = 64;
@@ -114,8 +129,15 @@ const REFUSED_KEPT: usize = 64;
 #[cfg(not(target_arch = "wasm32"))]
 const MEMORY_SHARE: usize = 8;
 
-/// The most bytes the budget may grow to: an eighth of the memory free when first asked,
-/// read once. Without a reading (wasm32), [`PLAYED_BUDGET`].
+/// The budget of a show whose whole slide takes `layer` bytes, where the memory free lets it
+/// take `cap`: [`SHOW_LAYERS`] slides within the cap, and [`CHANGE_LAYERS`] whatever the cap.
+fn budget_for(layer: usize, cap: usize) -> usize {
+    let whole = layer.saturating_mul(SHOW_LAYERS);
+    whole.min(cap).max(layer.saturating_mul(CHANGE_LAYERS))
+}
+
+/// The most bytes the budget may grow to past [`CHANGE_LAYERS`]: an eighth of the memory free
+/// when first asked, read once. Without a reading (wasm32), [`PLAYED_BUDGET`].
 fn budget_cap() -> usize {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -302,6 +324,8 @@ struct Slot {
     /// Whether the scene's layers did not fit in the budget: it is drawn as one layer
     /// from then on.
     over: bool,
+    /// How often the sides of the layers of a change were halved to fit them in the budget.
+    halved: i32,
     layers: Vec<Layer>,
     /// Whether layers of the place are drawn by the drawing threads and not yet landed.
     waiting: bool,
@@ -322,6 +346,7 @@ impl Slot {
             last: BTreeMap::new(),
             moved: BTreeSet::new(),
             over: false,
+            halved: 0,
             layers: Vec::new(),
             waiting: false,
             rastered: BTreeMap::new(),
@@ -333,6 +358,15 @@ impl Slot {
         self.layers.iter().map(|l| l.bytes).sum()
     }
 
+    /// Draws the change from layers whose sides are halved so often: the ones held are of another
+    /// size then.
+    fn halve(&mut self, halved: i32) {
+        if self.halved != halved {
+            self.halved = halved;
+            self.layers.clear();
+        }
+    }
+
     /// Keeps `layer` for the scene's frames, unless a layer draws the same already.
     fn hold(&mut self, layer: Layer) {
         if self.layers.iter().all(|l| l.items != layer.items) {
@@ -342,9 +376,10 @@ impl Slot {
 
     /// The picture of the whole slide `key`, whose items at rest are `rest`, that the change into it
     /// drew here at `size`; `None` for a place that shows no such change, or one that drew the slide
-    /// otherwise than it rests.
+    /// otherwise than it rests or smaller.
     fn ends_on(&self, key: &str, size: [u32; 2], rest: &[Item]) -> Option<&(TextureHandle, Rect)> {
-        if self.size != size || !matches!(&self.scene, Scene::Transition(_, into) if into == key) {
+        let came = matches!(&self.scene, Scene::Transition(_, into) if into == key);
+        if self.size != size || self.halved > 0 || !came {
             return None;
         }
         let whole = self.layers.iter().find(|l| shows_whole(l, rest));
@@ -516,14 +551,11 @@ impl PlayedCache {
 
     /// Grows the budget for a show whose whole slide takes `layer` bytes at the size it is
     /// drawn: to [`SHOW_LAYERS`] of them, at most an eighth of the memory free when first
-    /// asked. It does not shrink for a smaller place (the presenter's preview) until every
+    /// asked, and to [`CHANGE_LAYERS`] at least. It does not shrink for a smaller place (the presenter's preview) until every
     /// slide is dropped ([`PlayedCache::invalidate`]); a scene refused before is tried again
     /// when it grows.
     pub fn fit_budget(&mut self, layer: usize) {
-        let budget = layer
-            .saturating_mul(SHOW_LAYERS)
-            .min(budget_cap())
-            .max(self.budget);
+        let budget = budget_for(layer, budget_cap());
         if budget > self.budget {
             self.refused.clear();
             self.budget = budget;
@@ -819,7 +851,7 @@ impl PlayedCache {
         let slot = self.slots.iter().position(|s| {
             let came = matches!(&s.scene, Scene::Transition(_, into) if into == from);
             let here = id.is_none_or(|id| s.id == id) && !s.prepared;
-            here && s.size == size && s.scene != played.scene && came
+            here && s.size == size && s.halved == 0 && s.scene != played.scene && came
         })?;
         let rest = &leaves.list.items;
         let page = played.frame.list.bounds();
@@ -887,34 +919,64 @@ impl PlayedCache {
         if !self.slots.iter().any(|s| s.id == id && s.scene == scene) {
             self.refused.clear();
         }
-        let at = self.slot(id, &scene, size);
+        let mut at = self.slot(id, &scene, size);
         if let Some(layer) = carried {
             self.slots[at].hold(layer);
         }
         let items = &frame.list.items;
-        let (idents, fits) = self.update(
-            ctx,
-            at,
-            frame,
-            rest.as_deref(),
-            moving,
-            scale,
-            None,
-            None,
-            None,
-        )?;
+        let rest = rest.as_deref();
+        // The screen stretches layers drawn smaller to where they stand.
+        let drawn_at = |halved: i32| scale * det_powi(0.5, halved);
+        let small = drawn_at(self.slots[at].halved);
+        let (idents, fits) = self.update(ctx, at, frame, rest, moving, small, None, None, None)?;
         if !fits {
-            // Past the budget the places prepared go first, then the other places, then this
-            // one is drawn as one layer; one that does not fit even so is not drawn played.
-            self.slots.retain(|s| s.id == id && !s.prepared);
-            let Some(at) = self.slots.iter().position(|s| s.id == id) else {
-                return Ok(false);
+            // Past the budget the places prepared go, the ones no window draws any more, and of
+            // the others the layers their last frame did not draw. A change that does not fit
+            // beside what they draw then is drawn from smaller layers, so its frames still only
+            // compose them: with the layers of the other window gone, that one would draw them
+            // again in its next frame, and this one its own after it.
+            let since = self.clock.saturating_sub(DRAWN_LATELY);
+            (self.slots).retain(|s| s.id == id || (!s.prepared && s.used >= since));
+            for other in self.slots.iter_mut().filter(|s| s.id != id) {
+                other.layers.retain(|l| !l.idle);
+            }
+            // Past that too, and for the steps of a slide, the place has the budget alone.
+            let (halves, tries): (i32, &[bool]) = match scene {
+                Scene::Transition(..) => (HALVED_AT_MOST, &[false, true]),
+                _ => (0, &[true]),
             };
-            self.slots[at].over = true;
-            let all = one_layer(items.len());
-            if !self.layers(ctx, at, frame, &idents, all, scale, size, None, None, None)? {
-                self.slots.clear();
-                return Ok(false);
+            let mut fits = false;
+            for alone in tries {
+                if *alone {
+                    self.slots.retain(|s| s.id == id);
+                }
+                let Some(mine) = self.slots.iter().position(|s| s.id == id) else {
+                    return Ok(false);
+                };
+                at = mine;
+                for halved in self.slots[at].halved..=halves {
+                    self.slots[at].halve(halved);
+                    let small = drawn_at(halved);
+                    fits = self
+                        .update(ctx, at, frame, rest, moving, small, None, None, None)?
+                        .1;
+                    if fits {
+                        break;
+                    }
+                }
+                if fits {
+                    break;
+                }
+                self.slots[at].halve(0);
+            }
+            if !fits {
+                // The steps of a slide are drawn as one layer then.
+                self.slots[at].over = true;
+                let all = one_layer(items.len());
+                if !self.layers(ctx, at, frame, &idents, all, scale, size, None, None, None)? {
+                    self.slots.clear();
+                    return Ok(false);
+                }
             }
         }
         while self.slots.iter().filter(|s| !s.prepared).count() > PLAYED_SLOTS {
@@ -1187,6 +1249,7 @@ impl PlayedCache {
             slot.last.clear();
             slot.moved.clear();
             slot.over = false;
+            slot.halved = 0;
             slot.rastered.clear();
             slot.split.clear();
             slot.segments.clear();
@@ -1262,14 +1325,44 @@ impl PlayedCache {
         slot.waiting = false;
         // The old layers no run takes are let go before anything is drawn, but for a change
         // between slides and a scene drawn ahead: what one frame does not draw another does (a
-        // slide faded in from nothing at the change's start), so it is kept for the scene.
-        let keeps = slot.prepared || matches!(slot.scene, Scene::Transition(..));
+        // slide faded in from nothing at the change's start), so it is kept for the scene. A place
+        // drawn as one layer keeps none: the layer of the frame before is of no other frame, and
+        // beside it the next one may not fit.
+        let keeps = !slot.over && (slot.prepared || matches!(slot.scene, Scene::Transition(..)));
         let mut old: Vec<Option<Layer>> = std::mem::take(&mut slot.layers)
             .into_iter()
             .filter(|l| keeps || wanted.iter().any(|(_, _, c)| l.items == *c || folds(l, c)))
             .map(Some)
             .collect();
         let mut live = others + old.iter().flatten().map(|l| l.bytes).sum::<usize>();
+        // The ones this frame does not draw, in the order they were drawn last, the latest first.
+        let spare: Vec<bool> = (old.iter().flatten())
+            .map(|l| (wanted.iter()).all(|(_, _, c)| l.items != *c && !folds(l, c)))
+            .collect();
+        // Whether a change fits is known before any of its slides is drawn: with one drawn and
+        // thrown away for the smaller ones its first frame would come later by as much.
+        if change.is_some() && count.is_none() && pool.is_none() {
+            let held = |c: &[Item]| old.iter().flatten().any(|l| l.items == c || folds(l, c));
+            let mut all = others;
+            for (layer, spare) in old.iter().flatten().zip(&spare) {
+                all += if *spare { 0 } else { layer.bytes };
+            }
+            for (at, (_, wrap, content)) in wanted.iter().enumerate() {
+                let same = |w: &(_, Option<Wrap>, Vec<Item>)| w.1.is_some() && w.2 == *content;
+                if held(content) || (wrap.is_some() && wanted[..at].iter().any(same)) {
+                    continue;
+                }
+                let Some(target) = reach(content, scale, size) else {
+                    continue;
+                };
+                let kept = if foldable && wrap.is_none() { 2 } else { 1 };
+                if all + box_bytes(target) * (kept + 1) > budget {
+                    slot.layers = old.into_iter().flatten().collect();
+                    return Ok(false);
+                }
+                all += box_bytes(target) * kept;
+            }
+        }
         let mut layers = Vec::with_capacity(wanted.len());
         let mut drawn = 0;
         for (run, wrap, content) in wanted {
@@ -1468,9 +1561,17 @@ impl PlayedCache {
                 None => (None, None, 0),
                 Some(target) => {
                     let need = box_bytes(target) * if keep { 3 } else { 2 };
-                    if live + need > budget {
-                        slot.layers.clear();
-                        return Ok(false);
+                    // What the scene drew longest ago goes first: the next frame draws what this
+                    // one does, and seldom that.
+                    while live + need > budget {
+                        let oldest = (0..old.len())
+                            .rev()
+                            .find(|i| spare[*i] && old[*i].is_some());
+                        let Some(gone) = oldest.and_then(|i| old[i].take()) else {
+                            slot.layers.clear();
+                            return Ok(false);
+                        };
+                        live -= gone.bytes;
                     }
                     match draw(&frame.list, &frame.faces, &content, scale, target)? {
                         None => (None, None, 0),
@@ -2001,8 +2102,10 @@ impl<'d> CanvasScene<SlideDrawer<'d>, SlideCache> for PlayedScene<'_> {
 
 #[cfg(test)]
 mod tests {
-    use egui::RawInput;
-    use typecore_draw::Rect as PageRect;
+    use egui::{FullOutput, RawInput, TextureId};
+    use typecore_draw::{Group, Opacity, Rect as PageRect};
+    use typeslides_model::schema::{p, p15};
+    use typeslides_playback::transition;
 
     use super::*;
 
@@ -2110,6 +2213,297 @@ mod tests {
             "the next change fits beside the one held"
         );
         assert!(sized.held().2 <= sized.budget());
+    }
+
+    /// The change from the slide `from` into the slide `into`, each of one colour, `k` of the way
+    /// through its fade.
+    fn fade(w: f64, h: f64, from: u8, into: u8, k: f64) -> Played {
+        let mut frame = filled(w, h, (from, 0, 0));
+        let mut faded = Group::new(filled(w, h, (into, 0, 0)).list.items);
+        faded.opacity = Opacity::new(k).unwrap();
+        frame.list.items.push(Item::Group(faded));
+        Played {
+            scene: Scene::Transition(from.to_string(), into.to_string()),
+            frame,
+            skipped: Vec::new(),
+            rest: None,
+            leaves: None,
+        }
+    }
+
+    /// The pictures a frame painted.
+    #[allow(
+        clippy::disallowed_types,
+        reason = "counts the pictures a frame painted; it draws nothing"
+    )]
+    fn painted(out: &FullOutput) -> usize {
+        let holds = |s: &Shape| match s {
+            Shape::Rect(r) => r.brush.is_some(),
+            Shape::Mesh(m) => m.texture_id != TextureId::default(),
+            _ => false,
+        };
+        out.shapes.iter().filter(|s| holds(&s.shape)).count()
+    }
+
+    /// Two changes, one after the other, on a slide of `w` by `h` px in the audience's window and
+    /// at `own` of its size in the app's, under `budget` bytes. Answers what each frame painted in
+    /// each window and how many layers were rasterised.
+    fn two_changes(budget: usize, own: Option<f64>) -> (Vec<usize>, u64) {
+        const FRAMES: u8 = 12;
+        let (w, h) = (640.0, 360.0);
+        let ctx = Context::default();
+        let mut cache = PlayedCache {
+            budget,
+            ..PlayedCache::default()
+        };
+        let mut frames = Vec::new();
+        for slide in 0..2 {
+            for frame in 1..=FRAMES {
+                let k = f64::from(frame) / f64::from(FRAMES + 1);
+                for (window, scale) in [("audience", Some(1.0)), ("own", own)] {
+                    let Some(scale) = scale else { continue };
+                    let mut out = ctx.run_ui(RawInput::default(), |ui| {
+                        let rect = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(640.0, 360.0));
+                        let change = fade(w, h, slide, slide + 1, k);
+                        let none = |_: &Frame| BTreeSet::new();
+                        let (ctx, painter) = (ui.ctx().clone(), ui.painter().clone());
+                        let id = Id::unique(window);
+                        let drew = cache
+                            .paint(&ctx, &painter, id, change, &none, scale, rect)
+                            .unwrap();
+                        assert!(drew, "{window}, slide {slide}, {k} of the way");
+                    });
+                    frames.push(painted(&out));
+                    out.textures_delta.clear();
+                    assert!(cache.held().2 <= budget);
+                }
+            }
+        }
+        (frames, cache.work().layers)
+    }
+
+    #[test]
+    fn a_change_draws_each_of_its_slides_once_however_little_memory_is_free() {
+        let layer = 640 * 360 * 4;
+        assert_eq!(budget_for(layer, usize::MAX), SHOW_LAYERS * layer);
+        let cap = 11 * layer / 2;
+        assert_eq!(budget_for(layer, cap), cap);
+        let least = budget_for(layer, 0);
+        // Both slides of both changes, in one window and in two.
+        for (own, windows) in [(None, 1), (Some(0.675), 2), (Some(1.0), 2)] {
+            let (frames, layers) = two_changes(least, own);
+            assert!(frames.iter().all(|n| *n == 2), "{own:?}: {frames:?}");
+            assert_eq!(layers, 2 * 2 * windows, "{own:?}");
+        }
+    }
+
+    /// Every kind of change a slide may state, but `p:random`, which is one of the others, and the
+    /// morph, whose layers are the elements of its slides.
+    fn kinds() -> Vec<TransitionKind> {
+        use p::SlideTransitionChoiceChoice as C;
+        // A kind the schema gains does not compile until it stands here.
+        let listed = |c: &C| match c {
+            C::Random(_) | C::Morph(_) => false,
+            C::Blinds(_) | C::Checker(_) | C::Circle(_) | C::Dissolve(_) | C::Comb(_) => true,
+            C::Cover(_) | C::Cut(_) | C::Diamond(_) | C::Fade(_) | C::Newsflash(_) => true,
+            C::Plus(_) | C::Pull(_) | C::Push(_) | C::RandomBar(_) | C::Split(_) => true,
+            C::Strips(_) | C::Wedge(_) | C::Wheel(_) | C::Wipe(_) | C::Zoom(_) => true,
+            C::Flash(_) | C::Vortex(_) | C::Switch(_) | C::Flip(_) | C::Ripple(_) => true,
+            C::Glitter(_) | C::Honeycomb(_) | C::Prism(_) | C::Doors(_) | C::Window(_) => true,
+            C::Shred(_) | C::Ferris(_) | C::Flythrough(_) | C::Warp(_) | C::Gallery(_) => true,
+            C::Conveyor(_) | C::Pan(_) | C::Reveal(_) | C::WheelReverse(_) => true,
+            C::PrstTrans(_) => true,
+        };
+        let mut all = vec![
+            C::Blinds(Box::default()),
+            C::Checker(Box::default()),
+            C::Circle(Box::default()),
+            C::Dissolve(Box::default()),
+            C::Comb(Box::default()),
+            C::Cover(Box::default()),
+            C::Cut(Box::default()),
+            C::Diamond(Box::default()),
+            C::Fade(Box::default()),
+            C::Newsflash(Box::default()),
+            C::Plus(Box::default()),
+            C::Pull(Box::default()),
+            C::Push(Box::default()),
+            C::RandomBar(Box::default()),
+            C::Split(Box::default()),
+            C::Strips(Box::default()),
+            C::Wedge(Box::default()),
+            C::Wheel(Box::default()),
+            C::Wipe(Box::default()),
+            C::Zoom(Box::default()),
+            C::Flash(Box::default()),
+            C::Vortex(Box::default()),
+            C::Switch(Box::default()),
+            C::Flip(Box::default()),
+            C::Ripple(Box::default()),
+            C::Glitter(Box::default()),
+            C::Honeycomb(Box::default()),
+            C::Prism(Box::default()),
+            C::Doors(Box::default()),
+            C::Window(Box::default()),
+            C::Shred(Box::default()),
+            C::Ferris(Box::default()),
+            C::Flythrough(Box::default()),
+            C::Warp(Box::default()),
+            C::Gallery(Box::default()),
+            C::Conveyor(Box::default()),
+            C::Pan(Box::default()),
+            C::Reveal(Box::default()),
+            C::WheelReverse(Box::default()),
+        ];
+        for name in [
+            "fallOver",
+            "drape",
+            "peelOff",
+            "pageCurlDouble",
+            "pageCurlSingle",
+            "airplane",
+            "curtains",
+            "prestige",
+            "wind",
+            "crush",
+            "fracture",
+            "origami",
+        ] {
+            all.push(C::PrstTrans(Box::new(p15::PresetTransition {
+                prst: Some(name.to_owned()),
+                ..p15::PresetTransition::default()
+            })));
+        }
+        assert!(all.iter().all(listed));
+        all.into_iter()
+            .map(|choice| {
+                let stated = p::SlideTransition {
+                    choice: Some(choice),
+                    ..p::SlideTransition::default()
+                };
+                Transition::of(Some(&stated), "a").unwrap().kind
+            })
+            .collect()
+    }
+
+    /// The change `kind` in the audience's window and, at `own` of its size, in the app's, under
+    /// `budget` bytes: how many pictures each frame painted and how many layers it rasterised.
+    fn played_whole(kind: TransitionKind, budget: usize, own: Option<f64>) -> Vec<(usize, u64)> {
+        let (w, h) = (320.0, 180.0);
+        let (from, into) = (filled(w, h, (0, 0, 255)), filled(w, h, (255, 0, 0)));
+        let change = Transition {
+            kind,
+            duration: 1000,
+            random: false,
+        };
+        let ctx = Context::default();
+        let mut cache = PlayedCache {
+            budget,
+            ..PlayedCache::default()
+        };
+        let mut frames = Vec::new();
+        let windows = [("audience", Some(1.0)), ("own", own)];
+        let windows = windows.iter().filter_map(|(id, s)| s.map(|s| (*id, s)));
+        for (t, (window, scale)) in (0..1000)
+            .step_by(60)
+            .flat_map(|t| windows.clone().map(move |w| (t, w)))
+        {
+            let before = cache.work().layers;
+            let mut out = ctx.run_ui(RawInput::default(), |ui| {
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(320.0, 180.0));
+                let played = Played {
+                    scene: Scene::Transition("a".to_owned(), "b".to_owned()),
+                    frame: transition(&from, &into, &change, t).unwrap().frame,
+                    skipped: Vec::new(),
+                    rest: None,
+                    leaves: None,
+                };
+                let none = |_: &Frame| BTreeSet::new();
+                let (ctx, painter) = (ui.ctx().clone(), ui.painter().clone());
+                let id = Id::unique(window);
+                let drew = cache.paint(&ctx, &painter, id, played, &none, scale, rect);
+                assert!(drew.unwrap(), "{kind:?} at {t} ms");
+            });
+            frames.push((painted(&out), cache.work().layers - before));
+            out.textures_delta.clear();
+            assert!(cache.held().2 <= budget, "{kind:?} at {t} ms");
+        }
+        frames
+    }
+
+    /// However little memory is free, every kind of change paints in each frame what it paints
+    /// with room for all it draws, and draws no layer more than twice for it, where one drawn anew
+    /// in every frame would be drawn as often as there are frames: in one window, beside the
+    /// presenter view's slide, and in two windows of one size.
+    #[test]
+    fn no_kind_of_change_has_an_empty_frame_however_little_memory_is_free() {
+        let least = budget_for(320 * 180 * 4, 0);
+        let mut wrong = Vec::new();
+        for (kind, own) in kinds()
+            .into_iter()
+            .flat_map(|kind| [None, Some(0.4), Some(1.0)].map(|own| (kind, own)))
+        {
+            let all = played_whole(kind, usize::MAX / 2, own);
+            let few = played_whole(kind, least, own);
+            let pictures = few.iter().map(|f| f.0).eq(all.iter().map(|f| f.0));
+            let drawn = [&few, &all].map(|frames| frames.iter().map(|f| f.1).sum::<u64>());
+            if !pictures || drawn[0] > 2 * drawn[1] {
+                wrong.push(format!("{kind:?}, {own:?}: {few:?} for {all:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// A change of more whole layers than the budget holds, as a morph of large pictures, is
+    /// composed from smaller ones: each drawn once at the size that fits, and none in the frames
+    /// after it.
+    #[test]
+    fn a_change_too_large_for_the_budget_is_composed_from_smaller_pictures() {
+        const PICTURES: usize = 12;
+        let (w, h) = (320.0, 180.0);
+        let whole = 320 * 180 * 4;
+        let mut cache = PlayedCache {
+            budget: budget_for(whole, 0),
+            ..PlayedCache::default()
+        };
+        let ctx = Context::default();
+        let mut first = None;
+        for frame in 1..=10 {
+            let mut out = ctx.run_ui(RawInput::default(), |ui| {
+                let mut change = filled(w, h, (0, 0, 0));
+                change.list.items.clear();
+                for n in 0..PICTURES {
+                    let mut faded = Group::new(filled(w, h, (n as u8, 0, 0)).list.items);
+                    faded.opacity = Opacity::new(f64::from(frame) / 11.0).unwrap();
+                    change.list.items.push(Item::Group(faded));
+                }
+                let played = Played {
+                    scene: Scene::Transition("a".to_owned(), "b".to_owned()),
+                    frame: change,
+                    skipped: Vec::new(),
+                    rest: None,
+                    leaves: None,
+                };
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(320.0, 180.0));
+                let none = |_: &Frame| BTreeSet::new();
+                let (ctx, painter) = (ui.ctx().clone(), ui.painter().clone());
+                let id = Id::unique("show");
+                assert!(
+                    cache
+                        .paint(&ctx, &painter, id, played, &none, 1.0, rect)
+                        .unwrap()
+                );
+            });
+            assert_eq!(painted(&out), PICTURES, "frame {frame}");
+            out.textures_delta.clear();
+            let layers = *first.get_or_insert(cache.work().layers);
+            assert_eq!(cache.work().layers, layers, "drawn again in frame {frame}");
+            assert!(cache.held().2 <= cache.budget());
+        }
+        // The slide after it is drawn at its own size, not from a smaller picture.
+        assert_eq!(cache.slots[0].halved, 1);
+        let rest = filled(w, h, (11, 0, 0)).list.items;
+        assert!(cache.slots[0].ends_on("b", [320, 180], &rest).is_none());
     }
 
     #[test]
