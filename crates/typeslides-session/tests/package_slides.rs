@@ -113,25 +113,39 @@ fn sectioned(package: &[u8], order: &[usize], sections: &[&[usize]]) -> Vec<u8> 
     })
 }
 
+/// A deck by its slide list and its sections, all by the slides' numbers.
+struct Case {
+    name: &'static str,
+    order: [usize; SLIDES],
+    sections: &'static [&'static [usize]],
+}
+
+fn case(name: &'static str, order: [usize; SLIDES], sections: &'static [&'static [usize]]) -> Case {
+    Case {
+        name,
+        order,
+        sections,
+    }
+}
+
 /// Slides in no section at the start, in the middle and at the end, sections in another order
 /// than their slides, sections that take slides from each other, and a slide in two sections.
 fn decks() -> Vec<(&'static str, Vec<u8>)> {
     let package = package();
     let in_order = [1, 2, 3, 4, 5, 6];
-    let cases: [(&str, [usize; SLIDES], &[&[usize]]); 8] = [
-        ("first in none", in_order, &[&[2, 3], &[4, 5, 6]]),
-        ("middle in none", in_order, &[&[1, 2], &[4, 5, 6]]),
-        ("last in none", in_order, &[&[1, 2, 3], &[4, 5]]),
-        ("sections turned", in_order, &[&[4, 5, 6], &[1, 2, 3]]),
-        ("slides turned", in_order, &[&[3, 1, 2], &[6, 5, 4]]),
-        ("sections mixed", in_order, &[&[1, 3, 5], &[2, 4, 6]]),
-        ("list turned", [5, 1, 2, 6, 3, 4], &[&[1, 2, 3], &[5, 6]]),
-        ("one in two", in_order, &[&[1, 2, 3], &[3, 5, 6]]),
-    ];
-    cases
-        .into_iter()
-        .map(|(name, order, sections)| (name, sectioned(&package, &order, sections)))
-        .collect()
+    [
+        case("first in none", in_order, &[&[2, 3], &[4, 5, 6]]),
+        case("middle in none", in_order, &[&[1, 2], &[4, 5, 6]]),
+        case("last in none", in_order, &[&[1, 2, 3], &[4, 5]]),
+        case("sections turned", in_order, &[&[4, 5, 6], &[1, 2, 3]]),
+        case("slides turned", in_order, &[&[3, 1, 2], &[6, 5, 4]]),
+        case("sections mixed", in_order, &[&[1, 3, 5], &[2, 4, 6]]),
+        case("list turned", [5, 1, 2, 6, 3, 4], &[&[1, 2, 3], &[5, 6]]),
+        case("one in two", in_order, &[&[1, 2, 3], &[3, 5, 6]]),
+    ]
+    .into_iter()
+    .map(|c| (c.name, sectioned(&package, &c.order, c.sections)))
+    .collect()
 }
 
 /// The number in the title of each slide shown, in the order shown.
