@@ -608,17 +608,23 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
     return true
 }
 
+/// The time the window is given to draw a frame after a pointer move, in microseconds.
+let POINTER_FRAME_PAUSE: useconds_t = 600_000
+
+/// Whether the events were posted, and the time between the press and the release among them.
+struct Posted {
+    var ok: Bool
+    var pressMs: Double? = nil
+}
+
 /// The pointer as a person moves it: a mouse-moved event to the session at a screen point, which
 /// moves the pointer there and reaches the window under it, or a left press and release at the
 /// point where the pointer already stands (AppKit gives a mouse event only to the window under
 /// the session's pointer). Unlike `scroll` it leaves the pointer where it put it: its place is
 /// what the scenario tests.
-/// The time the window is given to draw a frame after a pointer move, in microseconds.
-let POINTER_FRAME_PAUSE: useconds_t = 600_000
-
-func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] = []) -> Bool {
+func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] = []) -> Posted {
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
-    guard let source = CGEventSource(stateID: .hidSystemState), !gestureRefused([at]) else { return false }
+    guard let source = CGEventSource(stateID: .hidSystemState), !gestureRefused([at]) else { return Posted(ok: false) }
     let here = CGEvent(source: nil)?.location ?? at
     let press: [CGEventType] = secondary ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
     // A press is preceded by a move to its point, as a person's pointer arrives before the
@@ -626,10 +632,13 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
     // pointer parked there before (a capture of the window or the screen can leave the window
     // without a position for it) would otherwise press with no hover to find a link under it.
     let types: [CGEventType] = click ? [.mouseMoved] + press : [.mouseMoved]
+    // When the press and the release were posted: a loaded machine stretches the pause between
+    // them, and a press held past the app's click time is no click.
+    var posted: [Date] = []
     for type in types {
         let button: CGMouseButton = secondary ? .right : .left
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: button)
-        else { return false }
+        else { return Posted(ok: false) }
         if type == .mouseMoved {
             e.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - here.x))
             e.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - here.y))
@@ -639,7 +648,8 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
             e.setIntegerValueField(.mouseEventClickState, value: 1)
             e.flags = flags
         }
-        guard postSession(e, at: at, what: kind(type)) else { return false }
+        guard postSession(e, at: at, what: kind(type)) else { return Posted(ok: false) }
+        if type != .mouseMoved { posted.append(Date()) }
         // The window draws a frame with the pointer over the point before the button goes down,
         // and another between the press and the release: a press that reaches the frame of the
         // move finds no control under the pointer, and a release in the frame of its press is
@@ -649,7 +659,7 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
     // What the press changed (a selection, a menu) is drawn before the next request reaches the window.
     if click { usleep(150_000) }
     logEvent("pointer \(click ? "click" : "move") at \(at.x),\(at.y) from \(here.x),\(here.y)", to: pid)
-    return true
+    return Posted(ok: true, pressMs: posted.count == 2 ? posted[1].timeIntervalSince(posted[0]) * 1000 : nil)
 }
 
 /// The left button pressed or released at `at`, alone: a press held between the two.
@@ -835,7 +845,8 @@ func act(_ req: [String: Any]) -> [String: Any] {
     case "pointer":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         let mods = req["mods"] as? [String] ?? []
-        return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false, secondary: req["secondary"] as? Bool ?? false, mods: mods)]
+        let sent = pointer(at: at, click: req["click"] as? Bool ?? false, secondary: req["secondary"] as? Bool ?? false, mods: mods)
+        return ["ok": sent.ok, "pressMs": sent.pressMs ?? NSNull()]
     case "clicks":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         return ["ok": clicks(at: at, count: req["count"] as? Int ?? 1)]

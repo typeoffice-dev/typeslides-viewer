@@ -235,6 +235,22 @@ end tell`;
     });
 }
 
+/// Waits until the player's window fills `frame`, the show's whole screen, and has stood there for
+/// two seconds. A document closed while its window is still on its way to the full screen can end
+/// QuickTime Player itself, and the system's alert about it then stands over everything after it.
+async function playerFills(ctx, app, frame) {
+  const fills = async () => {
+    const { windows } = await app.driver.ask({ op: "onscreen" });
+    return windows.some((w) => w.owner === "QuickTime Player" && w.bounds.every((v, i) => Math.abs(v - frame[i]) < 1));
+  };
+  let since = null;
+  await waitPlayer(ctx, app, "the video standing over the whole screen", async () => {
+    if (!(await fills()) || !players().some((p) => p.presenting)) since = null;
+    else since ??= Date.now();
+    return since !== null && Date.now() - since >= 2000;
+  });
+}
+
 /// Closes the documents the viewer opened in QuickTime Player, as the person closing the player's
 /// windows does; QuickTime Player keeps running.
 function closePlayers() {
@@ -350,8 +366,14 @@ export const mediaScenarios = [
         // A press held for the capture is no click (a click is a press and release within 0.8 s);
         // a quick press on the button plays its sound.
         check(players().length === 0, "a press held for the capture played the click's sound");
-        await app.pointer(x, y, true, "a click on the button");
-        await app.until("the click's sound playing", async () => players().some((p) => p.file.endsWith(".wav")));
+        const pressed = await app.pointer(x, y, true, "a click on the button");
+        ctx.rec.notes.push(`the click's press lasted ${Math.round(pressed)} ms`);
+        try {
+          await waitSound(ctx, app, "the click's sound playing", ".wav");
+        } catch (e) {
+          await app.capture(join(evidence, "highlight-no-sound.png"));
+          throw e;
+        }
         closePlayers();
       });
       // The captions of the video, drawn by the show at its lower edge while it plays.
@@ -361,7 +383,7 @@ export const mediaScenarios = [
         const clip = onSlide(w.frame, CLIP);
         await app.pointer(clip[0], clip[1], true, "a press on the video");
         await app.waitFor({ role: "AXStaticText", value: "Quarterly results in one minute" }, "the caption", 10000);
-        await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
+        await playerFills(ctx, app, w.frame);
         closePlayers();
       });
       // Linked media that is not there: nothing plays and the status line says so after the show.
@@ -378,17 +400,23 @@ export const mediaScenarios = [
       await using(await start(ctx, { args: [join(decks, "gif.pptx")] }), async (app) => {
         const w = await showOn(app, 4);
         const [x, y] = onSlide(w.frame, [25, 10, 4, 4]);
+        // Captures are counted, not seconds: one of the whole screen takes from half a second to
+        // ten seconds as the machine is loaded. The rest between two grows, so that they do not
+        // fall on the same frame of the GIF (half a second each) every time.
         const seen = new Set();
-        const end = Date.now() + 12000;
-        while (Date.now() < end && seen.size < 2) {
-          const shot = await app.capture(join(evidence, `gif-${seen.size}.png`));
-          const [r, g, b] = pixel(readPng(shot.file), w, x, y);
+        const judged = [];
+        const began = Date.now();
+        while (judged.length < 20 && seen.size < 2) {
+          const shot = await app.capture(join(evidence, `gif-${judged.length}.png`));
+          const [r, g, b] = pixel(shot.image, w, x, y);
+          judged.push(`${r},${g},${b} at ${Date.now() - began} ms`);
           // The capture is in the display's colour space: pure green reads as (120, 255, 80).
           if (r > 200 && g < 110 && b < 110) seen.add("red");
           if (g > 200 && g - r > 80 && b < 130) seen.add("green");
-          await settle(200);
+          await settle(100 + 70 * judged.length);
         }
-        check(seen.size === 2, `the GIF showed ${[...seen]}`);
+        ctx.rec.notes.push(`the GIF in ${judged.length} captures: ${judged.join("; ")}`);
+        check(seen.size === 2, `the GIF showed ${[...seen]} in ${judged.length} captures: ${judged.join("; ")}`);
       });
     },
   },
@@ -437,6 +465,7 @@ export const mediaScenarios = [
 
         // The person closes the player: the show notices that the video ended, so a press plays
         // it again (a show that took it for playing would pause it).
+        await playerFills(ctx, app, w.frame);
         closePlayers();
         await app.until("the video closed by the person", async () => players().length === 0, 10000);
         await app.until("the show to have the keyboard after its player was closed", async () => (await front()).pid === app.pid, 10000);
@@ -444,6 +473,7 @@ export const mediaScenarios = [
         await settle(1500);
         await app.pointer(clip[0], clip[1], true, "a press on the video after its player was closed");
         await app.until("the video playing again", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
+        await playerFills(ctx, app, w.frame);
         closePlayers();
         await app.until("the show's window drawn again after the second video", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
         await settle(1500);
@@ -673,6 +703,7 @@ export const mediaScenarios = [
           cell: 8,
           reason: `${TEXT_REASON}; the video's poster is the frame's gradient, its label (masked) being the frame's own and the controls under the video outside the compared region`,
         });
+        await playerFills(ctx, app, w.frame);
         closePlayers();
       });
       await using(await start(ctx, { args: [join(decks, "frame-highlight.pptx")] }), async (app) => {

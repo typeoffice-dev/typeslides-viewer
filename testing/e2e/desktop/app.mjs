@@ -397,12 +397,13 @@ export class App {
   }
 
   /// Moves the pointer to the screen point (x, y), or with `click` presses and releases the left
-  /// button where it stands.
+  /// button where it stands and answers how long it was down in milliseconds.
   async pointer(x, y, click = false, step, secondary = false, mods = []) {
     await this.ensureFront(step ?? `pointer at ${x},${y}`);
     const r = await this.driver.ask({ op: "pointer", x, y, click, secondary, mods });
     if (!r.ok) throw new StepError(`${step ?? "pointer"} at ${x},${y}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `pointer at ${x},${y}`);
+    return r.pressMs;
   }
 
   /// Presses the left button `count` times in a row (2: a double click) at the screen point
