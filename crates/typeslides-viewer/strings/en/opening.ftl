@@ -25,3 +25,5 @@ viewer-making-title = Making the presentation
 viewer-making-running = Running the source. Its slides are shown together once they are made.
 viewer-making-slides = Making slides · { $number }/{ $count }. They are shown together once they are made.
 viewer-making-laying-out = Laying out the slides. They are shown together once they are made.
+# A show asked for meanwhile waits: in place of the step's sentence.
+viewer-making-then-show = The slide show starts once the slides are made.

@@ -37,6 +37,7 @@ use typeslides_session::{FOLDER, PPTX};
 use typeslides_viewer::PptxExportError;
 use typeslides_viewer::SLIDES_TEXTS;
 use typeslides_viewer::SlidesRefusal;
+use typeslides_viewer::View;
 use typeslides_viewer::Viewer;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
@@ -225,6 +226,96 @@ fn a_presentation_being_read_is_told_until_it_opens() {
     v.read_progress("사진", FOLDER, 0, 10);
     assert!(!v.open_files("사진", Files::new(), Some(app())));
     assert_eq!(v.being_read(), None, "a refusal ends the reading");
+}
+
+/// A show asked for while the presentation is read or its slides are made waits for it, which the
+/// slide area says, and starts once it is open, from the slide its command starts on; commands that
+/// need slides for anything else stay off.
+#[test]
+fn a_show_asked_for_while_the_slides_are_made_starts_once_they_are() {
+    const NAME: &str = "분기 보고.pptx";
+    let ctx = Context::default();
+    let korean = Localizer::new(Language::Korean, &resources());
+    let waits = korean.text(keys::VIEWER_MAKING_THEN_SHOW).to_string();
+    for (asked, view) in [
+        (ViewerCommand::FromStart, View::Show),
+        (ViewerCommand::FromCurrent, View::Show),
+        (ViewerCommand::Presenter, View::Presenter),
+    ] {
+        let mut v = Viewer::default();
+        let asked = Command::Product(asked);
+        assert!(!v.enabled(asked), "{asked:?}: nothing is being opened");
+        v.read_progress(NAME, PPTX, 1_000_000, 2_000_000);
+        assert!(!status_line(&mut v).contains(&waits), "{asked:?}");
+        assert!(!v.enabled(Command::Product(ViewerCommand::NextSlide)));
+        assert!(v.run(&ctx, asked), "{asked:?}");
+        assert_eq!(v.view(), View::Normal, "{asked:?}: it waits");
+        v.read_all();
+        assert!(status_line(&mut v).contains(&waits), "{asked:?}");
+        assert_eq!(v.view(), View::Normal, "{asked:?}: it waits");
+
+        assert!(v.open_bytes(NAME, pptx(), Some(app())));
+        status_line(&mut v);
+        assert_eq!(v.view(), view, "{asked:?}");
+        assert_eq!(v.showing(), Some(0), "{asked:?}");
+        v.end_show();
+        status_line(&mut v);
+        assert_eq!(v.view(), View::Normal, "{asked:?}: it starts once");
+    }
+}
+
+/// The show that waits goes with the presentation it was asked for: another one chosen meanwhile,
+/// or a refusal, drops it.
+#[test]
+fn a_show_that_waits_is_dropped_with_its_presentation() {
+    let ctx = Context::default();
+    let asked = Command::Product(ViewerCommand::FromStart);
+    let mut v = Viewer::default();
+    v.read_progress("one.pptx", PPTX, 0, 10);
+    assert!(v.run(&ctx, asked));
+    v.read_progress("two.pptx", PPTX, 0, 10);
+    status_line(&mut v);
+    assert!(v.open_bytes("two.pptx", pptx(), Some(app())));
+    status_line(&mut v);
+    assert_eq!(v.view(), View::Normal, "another one was chosen");
+
+    let mut v = Viewer::default();
+    v.read_progress("broken.pptx", PPTX, 0, 10);
+    assert!(v.run(&ctx, asked));
+    assert!(!v.open_bytes("broken.pptx", b"not a package".to_vec(), Some(app())));
+    status_line(&mut v);
+    assert!(v.open_bytes("two.pptx", pptx(), Some(app())));
+    status_line(&mut v);
+    assert_eq!(v.view(), View::Normal, "the first one was refused");
+}
+
+/// A host takes the whole screen while a show waits and drops it when the person leaves that
+/// screen: the presentation then opens in the normal view.
+#[test]
+fn a_show_that_waits_is_told_and_dropped_by_its_host() {
+    let ctx = Context::default();
+    let mut v = Viewer::default();
+    v.read_progress("one.pptx", PPTX, 0, 10);
+    assert!(!v.show_awaits_slides());
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::FromStart)));
+    status_line(&mut v);
+    assert!(v.show_awaits_slides());
+    v.drop_waiting_show();
+    assert!(!v.show_awaits_slides());
+    assert!(v.open_bytes("one.pptx", pptx(), Some(app())));
+    status_line(&mut v);
+    assert_eq!(v.view(), View::Normal);
+}
+
+/// While a presentation shown makes room for another being read, a show plays the one shown.
+#[test]
+fn a_show_plays_the_presentation_shown_while_another_is_read() {
+    let ctx = Context::default();
+    let mut v = Viewer::default();
+    assert!(v.open_bytes("one.pptx", pptx(), Some(app())));
+    v.read_progress("two.pptx", PPTX, 0, 10);
+    assert!(v.run(&ctx, Command::Product(ViewerCommand::FromStart)));
+    assert_eq!(v.view(), View::Show);
 }
 
 /// A PDF exported from a presentation opened from memory is named after the file or folder it

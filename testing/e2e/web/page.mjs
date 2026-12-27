@@ -25,8 +25,9 @@ export class WebPage {
   /// `refuse` makes the server answer 503 for the paths it picks; `slow` holds back the
   /// responses for the paths it picks by `delay` milliseconds; `device` adds Playwright
   /// context options (a user agent, touch, a pixel ratio) for a scenario that is another
-  /// browser; `storage` is written to the page's local storage before it loads.
-  static async open(ctx, { viewport = VIEWPORT, refuse, slow, delay = 8000, locale = "ko-KR", device = {}, storage } = {}) {
+  /// browser; `storage` is written to the page's local storage before it loads; `prepare`, a
+  /// function and its argument, runs in the page before its own scripts.
+  static async open(ctx, { viewport = VIEWPORT, refuse, slow, delay = 8000, locale = "ko-KR", device = {}, storage, prepare } = {}) {
     const server = await serve(ctx.dist, ctx.fonts, { refuse });
     const origin = `http://127.0.0.1:${server.address().port}`;
     const context = await ctx.browser.newContext({
@@ -41,6 +42,7 @@ export class WebPage {
         for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
       }, storage);
     }
+    if (prepare) await context.addInitScript(...prepare);
     const page = await context.newPage();
     if (slow) {
       await page.route(

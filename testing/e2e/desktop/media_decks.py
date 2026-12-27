@@ -18,7 +18,8 @@ leaves a scenario time to act on it:
 - gif: an animated GIF of red and green, half a second each, beside the video;
 - transition: slide 5 comes in with a sound (p:sndAc) that repeats until the next sound event;
 - effect-sound: slide 5 holds a box that appears with the slide and plays a sound as it does (an
-  effect's sound: p:audio aimed at p:sndTgt in the effect's p:subTnLst, as PowerPoint writes it).
+  effect's sound: p:audio aimed at p:sndTgt in the effect's p:subTnLst, as PowerPoint writes it);
+- first-sound: the same, that slide moved to the front, so its sound plays as the show begins.
 
 The frame decks (frame-captions, frame-cameo, frame-highlight, frame-linked) give the media slide the
 content of the mockup's media frames (editor docs/design/mockup/parts/75-viewer-media.js, a 2560 by
@@ -288,6 +289,22 @@ def add_default(types, ext, content):
     )
 
 
+def first(text, n):
+    """The presentation part `text` with its slide `n`, from 1, moved to the front, in its first section."""
+    ids = re.search(r"<p:sldIdLst>(.*?)</p:sldIdLst>", text, re.S)
+    slides = re.findall(r"<p:sldId\b[^>]*?/>", ids.group(1)) if ids else []
+    if len(slides) < n:
+        raise SystemExit(f"the example has {len(slides)} slides, not {n}")
+    moved = [slides[n - 1], *slides[: n - 1], *slides[n:]]
+    text = text[: ids.start(1)] + "".join(moved) + text[ids.end(1) :]
+    # The sections list the slides in their order too.
+    slide = re.search(r'\bid="(\d+)"', slides[n - 1]).group(1)
+    entry = f'<p14:sldId id="{slide}"/>'
+    if text.count(entry) != 1:
+        raise SystemExit(f"slide {n} of the example stands in {text.count(entry)} sections, not one")
+    return text.replace(entry, "").replace("<p14:sldIdLst>", "<p14:sldIdLst>" + entry, 1)
+
+
 def write(source, out, name):
     path = os.path.join(out, f"{name}.pptx")
     frame = name.startswith("frame-")
@@ -361,19 +378,21 @@ def write(source, out, name):
                 text = data.decode()
                 at = text.index("</p:clrMapOvr>") + len("</p:clrMapOvr>") if "</p:clrMapOvr>" in text else text.index("</p:cSld>") + len("</p:cSld>")
                 text = text[:at] + TRANSITION_SOUND + text[at:]
-            elif item.filename == "ppt/slides/slide5.xml" and name == "effect-sound":
+            elif item.filename == "ppt/slides/slide5.xml" and name in ("effect-sound", "first-sound"):
                 text = data.decode()
                 if "<p:timing" in text:
                     raise SystemExit("slide 5 of the example has a timing of its own")
                 text = text.replace("</p:spTree>", EFFECT_BOX, 1)
                 at = text.index("</p:clrMapOvr>") + len("</p:clrMapOvr>") if "</p:clrMapOvr>" in text else text.index("</p:cSld>") + len("</p:cSld>")
                 text = text[:at] + EFFECT_SOUND + text[at:]
-            elif item.filename == "ppt/slides/_rels/slide5.xml.rels" and name == "effect-sound":
+            elif item.filename == "ppt/slides/_rels/slide5.xml.rels" and name in ("effect-sound", "first-sound"):
                 text = add_rel(data.decode(), "rIdEffect", AUDIO, "../media/effect.wav")
                 extra["ppt/media/effect.wav"] = wav(3000, 550)
             elif item.filename == "ppt/slides/_rels/slide5.xml.rels" and name == "transition":
                 text = add_rel(data.decode(), "rIdChime", AUDIO, "../media/chime.wav")
                 extra["ppt/media/chime.wav"] = wav(400, 660)
+            elif item.filename == "ppt/presentation.xml" and name == "first-sound":
+                text = first(data.decode(), 5)
             elif item.filename == "[Content_Types].xml":
                 text = data.decode()
                 for ext, content in (("vtt", "text/vtt"), ("wav", "audio/wav"), ("gif", "image/gif")):
@@ -387,7 +406,7 @@ def write(source, out, name):
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("plain", "once", "captions", "cameo", "highlight", "linked", "online", "bookmarks", "gif", "transition", "effect-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
+    for name in ("plain", "once", "captions", "cameo", "highlight", "linked", "online", "bookmarks", "gif", "transition", "effect-sound", "first-sound", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
         write(source, out, name)
 
 

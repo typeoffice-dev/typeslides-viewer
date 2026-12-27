@@ -104,6 +104,7 @@ mod show_host;
 mod sorter;
 mod stepped;
 mod variants;
+mod waiting_show;
 #[cfg(target_arch = "wasm32")]
 pub mod web_media;
 #[cfg(not(target_arch = "wasm32"))]
@@ -778,6 +779,7 @@ impl AppHooks for Viewer {
     }
 
     fn frame_tick(&mut self, ctx: &Context) {
+        self.follow_waiting_show(ctx);
         // A show moves to this frame's time.
         self.show_tick(ctx);
         self.pump_ink();
@@ -896,6 +898,8 @@ pub(crate) struct SlidesPart {
     /// What a frameless viewer keeps of the presentation.
     pub(crate) frame: frameless::SlidesFrame,
     pub(crate) view: View,
+    /// The show asked for before the presentation is open ([`crate::waiting_show`]).
+    pub(crate) waiting_show: Option<waiting_show::WaitingShow>,
     /// The finger a swipe on the normal view's slide is read from.
     pub(crate) slide_swipes: SwipeReader,
     /// The scrolling over the normal view's slide that turns it.
@@ -1010,6 +1014,7 @@ impl Default for Viewer {
                 frameless: frameless::Frame::default(),
                 frame: frameless::SlidesFrame::default(),
                 view: View::Normal,
+                waiting_show: None,
                 slide_swipes: SwipeReader::default(),
                 slide_wheel: WheelPager::default(),
                 settings: settings::Settings::default(),

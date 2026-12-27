@@ -1153,6 +1153,15 @@
     "web/show-full-screen-webkit": {
       "covers": []
     },
+    "web/show-waits": {
+      "covers": []
+    },
+    "web/show-waits-refused": {
+      "covers": []
+    },
+    "web/show-waits-left": {
+      "covers": []
+    },
     "web/show-full-screen-refused": {
       "covers": [
         "frame:뷰어 웹 · 전체 화면이 없는 쇼"

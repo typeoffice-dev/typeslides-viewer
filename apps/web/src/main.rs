@@ -59,7 +59,7 @@ mod web {
     use typecore_app::web_page::fonts::Fonts;
     use typecore_app::web_page::input::{
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
-        fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
+        fit_canvas, give_keyboard_on_tap, on_press, reduced_motion, track_pen,
     };
     use typecore_app::wheel::WheelEnds;
     use typecore_apphost::app_data::AppData;
@@ -148,8 +148,10 @@ mod web {
         fonts_marked: bool,
         /// Whether the page was told the viewer drew its first frame.
         started: bool,
-        /// Whether the page asked for full screen for the show running.
+        /// Whether the page asked for full screen for the show running or waiting.
         full_screen: bool,
+        /// The elements the show's media play in.
+        media: Arc<WebMedia>,
         /// Whether the frame that says the presentation read is being made was drawn, so the
         /// next one makes it: making it holds the page until it is made.
         told_making: bool,
@@ -346,14 +348,26 @@ mod web {
         /// it when the show ends, and ends the show when the user leaves full screen (Esc, the
         /// browser's own control), as the desktop ends it. A browser that refuses full screen
         /// shows the show filling the page.
+        ///
+        /// A show asked for before its slides are made takes the full screen and the elements its
+        /// sound plays in at once, while it waits: the browser gives both within seconds of the
+        /// press only. Leaving full screen meanwhile drops it.
         fn follow_show(&mut self) {
-            let showing = self.viewer.view() == View::Show;
+            let running = self.viewer.view() == View::Show;
+            let showing = running || self.viewer.show_awaits_slides();
             let left = std::mem::take(&mut self.inbox.borrow_mut().left_full_screen);
             if showing && left && self.full_screen {
                 self.full_screen = false;
+                self.viewer.drop_waiting_show();
                 if let Some(ctx) = self.inbox.borrow().repaint.clone() {
-                    self.viewer
-                        .run(&ctx, Command::Product(ViewerCommand::EndShow));
+                    match running {
+                        true => {
+                            self.viewer
+                                .run(&ctx, Command::Product(ViewerCommand::EndShow));
+                        }
+                        // The slide area says no longer that the show starts next.
+                        false => ctx.request_repaint(),
+                    }
                 }
                 return;
             }
@@ -364,6 +378,7 @@ mod web {
             match (showing, self.full_screen) {
                 (true, false) => {
                     self.full_screen = true;
+                    self.media.prime();
                     request_full_screen();
                     if phone {
                         orientation("lock", Some("landscape"));
@@ -497,6 +512,13 @@ mod web {
                 web_sys::console::error_1(&"typeslides-viewer-web: taps give no keyboard".into());
             }
         }
+        // A sound the browser refused to play starts with the next press.
+        let media = Arc::new(WebMedia::page());
+        let refused = Arc::clone(&media);
+        listeners.extend(on_press(move || {
+            refused.take_blocked();
+            refused.resume();
+        }));
         if follow_full_screen(&inbox).is_none() {
             web_sys::console::error_1(&"typeslides-viewer-web: full screen is not followed".into());
         }
@@ -534,7 +556,7 @@ mod web {
                     pixels: Some(AHEAD_PIXELS),
                 });
                 viewer.set_system_languages(browser_languages());
-                viewer.set_media_host(Arc::new(WebMedia::page()));
+                viewer.set_media_host(media.clone());
                 viewer.set_about(ABOUT);
                 if runs_slowly_here() {
                     viewer.slow_origin();
@@ -564,6 +586,7 @@ mod web {
                     told_making: false,
                     wheel: WheelEnds::default(),
                     full_screen: false,
+                    media,
                     canvas: drawn_in,
                 }))
             });

@@ -691,7 +691,7 @@ impl Viewer {
             #[cfg(target_arch = "wasm32")]
             let editor_offered = false;
             let mut open_in_editor = false;
-            let notice = match (&self.app.shown(), self.reading_notice()) {
+            let notice = match (&self.app.shown(), self.opening_notice()) {
                 (None, Some(reading)) => {
                     let notice = Notice::new(self.app.l10n().message(&reading.title))
                         .icon(self.app.look(), Icon::ArrowSync)

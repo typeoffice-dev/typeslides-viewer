@@ -5,6 +5,7 @@
 //! | Frame | Snapshot |
 //! | --- | --- |
 //! | 「뷰어 · 프레젠테이션을 빌드하는 중」 | `build_building` |
+//! | 「뷰어 · 쇼가 슬라이드를 기다리는 중」 | `build_show_waits` |
 //! | 「뷰어 태블릿 · 프레젠테이션을 만드는 중」 | `touch_building` |
 //! | 「뷰어 태블릿 · 파일을 읽는 중」 | `touch_reading_file` |
 //! | 「뷰어 휴대폰 · 프레젠테이션을 만드는 중」 | `phone_building` |
@@ -16,7 +17,7 @@
 
 use egui::{Theme, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use typecore_l10n::Language;
 use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use typecore_registry::BuildPhase;
@@ -36,10 +37,9 @@ struct State {
     ready: bool,
 }
 
-#[test]
-fn building() {
-    const FRAME: &str = "뷰어 · 프레젠테이션을 빌드하는 중";
-    let (w, h) = board::window(FRAME);
+/// The desktop window of the frame `frame` while three of five slides are made.
+fn window_building(frame: &str) -> Harness<'static, State> {
+    let (w, h) = board::window(frame);
     let mut viewer = Viewer::default();
     viewer.set_language(Language::Korean);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
@@ -55,7 +55,7 @@ fn building() {
             total: 5,
         }),
     });
-    let mut h = Harness::builder()
+    Harness::builder()
         .with_theme(Theme::Light)
         .with_size(vec2(w, h))
         .with_pixels_per_point(1.0)
@@ -75,7 +75,13 @@ fn building() {
                 viewer,
                 ready: false,
             },
-        );
+        )
+}
+
+#[test]
+fn building() {
+    const FRAME: &str = "뷰어 · 프레젠테이션을 빌드하는 중";
+    let mut h = window_building(FRAME);
     h.run();
     h.get_by_label("프레젠테이션을 만드는 중입니다");
     h.get_by_label("슬라이드를 만드는 중 · 3/5");
@@ -86,6 +92,25 @@ fn building() {
     assert_eq!(h.query_all_by_label("6").count(), 0, "no sixth preview");
     board::hold(&mut h, FRAME, &board::Options::new());
     h.snapshot("build_building");
+}
+
+/// 「처음부터」 pressed meanwhile: the show waits, and the notice says that it starts next.
+#[test]
+fn a_show_waits() {
+    const FRAME: &str = "뷰어 · 쇼가 슬라이드를 기다리는 중";
+    let mut h = window_building(FRAME);
+    h.run();
+    h.get_by_label("처음부터").click();
+    h.run();
+    // The notice's sentence describes its title to a screen reader.
+    let notice = h.get_by_label("프레젠테이션을 만드는 중입니다");
+    assert_eq!(
+        notice.accesskit_node().description().as_deref(),
+        Some("슬라이드를 다 만들면 슬라이드 쇼를 시작합니다.")
+    );
+    h.get_by_label("슬라이드를 만드는 중 · 3/5");
+    board::hold(&mut h, FRAME, &board::Options::new());
+    h.snapshot("build_show_waits");
 }
 
 /// The first build or the file being read, in a touch window of `size` (the touch frames' page

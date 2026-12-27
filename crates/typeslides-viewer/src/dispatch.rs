@@ -52,7 +52,7 @@ impl Viewer {
         }
         let needed = match when.needs {
             Need::Nothing => true,
-            Need::Slides => self.slide_count() > 0,
+            Need::Slides => self.slide_count() > 0 || self.show_can_wait(command),
             Need::Hits => !self.slides.deck_view.find.hits().is_empty(),
             Need::Opener => self.app.open_answered(),
             Need::Recent => self.has_recent(),
@@ -226,6 +226,9 @@ impl Viewer {
                     false => self.go_to(if last { usize::MAX } else { 0 }),
                 }
             }
+            Command::Product(
+                ViewerCommand::FromStart | ViewerCommand::FromCurrent | ViewerCommand::Presenter,
+            ) if self.wait_with_show(ctx, command) => {}
             Command::Product(ViewerCommand::FromStart) => {
                 self.go_to(0);
                 self.start_show();

@@ -25,3 +25,5 @@ viewer-making-title = 프레젠테이션을 만드는 중입니다
 viewer-making-running = 원문을 실행하는 중입니다. 다 만들면 슬라이드를 한꺼번에 표시합니다.
 viewer-making-slides = 슬라이드를 만드는 중입니다 · { $number }/{ $count }. 다 만들면 슬라이드를 한꺼번에 표시합니다.
 viewer-making-laying-out = 슬라이드를 배치하는 중입니다. 다 만들면 슬라이드를 한꺼번에 표시합니다.
+# A show asked for meanwhile waits: in place of the step's sentence.
+viewer-making-then-show = 슬라이드를 다 만들면 슬라이드 쇼를 시작합니다.

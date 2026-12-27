@@ -20,8 +20,9 @@ import { showFrameScenarios } from "./show-frames.mjs";
 import { skippedElementScenarios } from "./skipped-element.mjs";
 import { touchDrawScenarios } from "./touch-draw.mjs";
 import { touchScenarios } from "./touch.mjs";
+import { waitingShowScenarios } from "./waiting-show.mjs";
 import { waitingSlideScenarios } from "./waiting-slide.mjs";
 
 export function webList() {
-  return [...webScenarios(), ...normalViewScenarios(), ...selectScenarios, ...hidingScenarios, ...imeHangulScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...slowFadeScenarios, ...buildScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...printWebScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
+  return [...webScenarios(), ...normalViewScenarios(), ...selectScenarios, ...hidingScenarios, ...imeHangulScenarios, ...failedSlideScenarios, ...waitingShowScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...slowFadeScenarios, ...buildScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...printWebScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
 }
