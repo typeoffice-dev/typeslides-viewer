@@ -1033,6 +1033,11 @@ const ABSENT: &str = "absent";
 /// [`ABSENT`], or `gone` when the person quits the player. A player the system is starting may not be
 /// listed, or not take events yet: it has three seconds to be listed, and is gone only once it no longer
 /// is.
+///
+/// The system asks the person whether this app may control the player at the first event but `exists`,
+/// which it lets through (macOS 26.6): the question comes with [`start_script`], whose events wait two
+/// minutes for its answer, and none of the ten seconds pass meanwhile. An event that is refused ends the
+/// wait with an error, and the file is not given again.
 fn arrives_script(file: &Path) -> String {
     let listed = format!(
         "for (let n = 0; n < 30 && Number($.NSRunningApplication\
@@ -1045,7 +1050,7 @@ fn arrives_script(file: &Path) -> String {
          try {{\n\
          if (d.exists() && w.exists()) return '{HERE}';\n\
          }} catch (e) {{\n\
-         if (gone()) throw e;\n\
+         if (e.refused || gone()) throw e;\n\
          if (e.late) tries -= 20;\n\
          }}\n\
          tries -= 1;\n\
@@ -1549,7 +1554,7 @@ mod tests {
             "waitSeconds = 2;",
             "while (tries > 0) {",
             "if (d.exists() && w.exists()) return 'here';",
-            "if (gone()) throw e;",
+            "if (e.refused || gone()) throw e;",
             "if (e.late) tries -= 20;",
             "tries -= 1;",
             "return 'absent';",
@@ -1558,6 +1563,19 @@ mod tests {
         let places = steps.map(|step| s.find(step).unwrap_or_else(|| panic!("{step} in {s}")));
         assert!(places.is_sorted(), "{s}");
         assert!(PLAYER_EVENTS.contains("let waitSeconds = "));
+        assert!(PLAYER_EVENTS.contains("refused: number === REFUSED"));
+        // Whether something exists is all the wait asks: the system's question comes with no other event
+        // than those of the script that starts to play.
+        for other in [
+            "d.playing",
+            "d.presenting",
+            "d.currentTime",
+            "d.duration",
+            "d.close",
+            "p.frontmost",
+        ] {
+            assert!(!s.contains(other), "{other} in {s}");
+        }
         assert!(
             !s.contains("Application(") && !s.contains("tell application"),
             "{s}"
