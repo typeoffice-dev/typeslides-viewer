@@ -50,6 +50,14 @@ pub struct Rebuilt {
     pub failures: Vec<SearchFailure>,
 }
 
+/// The slides picked with ⇧, from the slide the pick began at to the one it was last taken to.
+struct Run {
+    from: usize,
+    to: usize,
+    /// The slides picked by it. Any others picked now were picked otherwise, and the run is over.
+    picked: BTreeSet<usize>,
+}
+
 /// What the panels of one window share while a presentation is open.
 #[derive(Default)]
 pub struct DeckView {
@@ -58,6 +66,8 @@ pub struct DeckView {
     pub slide: usize,
     /// The slides picked in the slide list or in the sorter besides the one shown.
     pub picked: BTreeSet<usize>,
+    /// How ⇧ picked them, while it did.
+    run: Option<Run>,
     /// The names of the deck's sections folded under their headers in the slide list and the
     /// sorter alike.
     pub folded: Vec<String>,
@@ -147,8 +157,9 @@ impl DeckView {
     }
 
     /// A press on the slide `index` of a list, with `modifiers` held: adds it to the picked
-    /// slides or takes it out (⌘), or picks the slides from the one shown to it (⇧); a plain
-    /// press picks it alone, and answers it as the slide to show.
+    /// slides or takes it out (⌘), or adds the slides to it from the one the pick began at, the
+    /// one shown (⇧), and answers the first of those picked as the slide to show; a plain press
+    /// picks it alone, and answers it (PowerPoint 16.114, measured in its slide list).
     pub fn pick(&mut self, index: usize, modifiers: Modifiers) -> Option<usize> {
         if modifiers.command {
             if self.picked.is_empty() {
@@ -162,13 +173,64 @@ impl DeckView {
             }
             None
         } else if modifiers.shift {
-            let (from, to) = (self.slide.min(index), self.slide.max(index));
-            self.picked = (from..=to).collect();
-            None
+            let run = self.run.take().filter(|run| self.holds(run));
+            let (from, mut picked) = match run {
+                Some(run) => (run.from, run.picked),
+                None => (self.slide, BTreeSet::new()),
+            };
+            picked.extend(from.min(index)..=from.max(index));
+            self.pick_run(from, index, picked)
         } else {
             self.picked.clear();
             Some(index)
         }
+    }
+
+    /// Whether the slides picked are those of `run`, the first of them shown.
+    fn holds(&self, run: &Run) -> bool {
+        run.picked == self.picked && run.picked.first() == Some(&self.slide)
+    }
+
+    /// The slide the keys go on from: the one the slides picked with ⇧ were picked from, else
+    /// the one shown.
+    #[must_use]
+    pub fn pick_start(&self) -> usize {
+        match &self.run {
+            Some(run) if self.holds(run) => run.from,
+            _ => self.slide,
+        }
+    }
+
+    /// ⇧ with an arrow key in the slide list of a deck of `count` slides: takes the end of the
+    /// slides picked to the `next` slide or to the one before, over the slide the pick began at
+    /// too, and answers the first of them as the slide to show (PowerPoint 16.114, measured).
+    pub fn step_pick(&mut self, next: bool, count: usize) -> Option<usize> {
+        let (from, to) = match &self.run {
+            Some(run) if self.holds(run) => (run.from, run.to),
+            _ => (self.slide, self.slide),
+        };
+        let to = match next {
+            true => (to + 1).min(count.saturating_sub(1)),
+            false => to.saturating_sub(1),
+        };
+        self.pick_run(from, to, (from.min(to)..=from.max(to)).collect())
+    }
+
+    /// Picks the slides `picked`, those from `from` to `to` among them; the first of them where
+    /// it is not the one shown. One slide alone is shown and not picked.
+    fn pick_run(&mut self, from: usize, to: usize, picked: BTreeSet<usize>) -> Option<usize> {
+        let first = picked.first().copied().unwrap_or(from);
+        match picked.len() {
+            0 | 1 => {
+                self.picked.clear();
+                self.run = None;
+            }
+            _ => {
+                self.picked.clone_from(&picked);
+                self.run = Some(Run { from, to, picked });
+            }
+        }
+        (first != self.slide).then_some(first)
     }
 
     /// Shows a field editing the name of the section `section` (by its place among the deck's
@@ -186,5 +248,85 @@ impl DeckView {
         }
         self.picked.clear();
         Some(slide)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DeckView;
+    use egui::Modifiers;
+
+    /// A deck of five slides with the third shown.
+    const COUNT: usize = 5;
+
+    /// What the acts of one test leave: the slides picked and the one shown.
+    struct Picks(DeckView);
+
+    impl Picks {
+        fn new() -> Self {
+            Picks(DeckView {
+                slide: 2,
+                ..DeckView::default()
+            })
+        }
+
+        fn told(&mut self, show: Option<usize>) -> (Vec<usize>, usize) {
+            if let Some(slide) = show {
+                self.0.slide = slide;
+            }
+            (self.0.picked.iter().copied().collect(), self.0.slide)
+        }
+
+        fn step(&mut self, next: bool) -> (Vec<usize>, usize) {
+            let show = self.0.step_pick(next, COUNT);
+            self.told(show)
+        }
+
+        fn press(&mut self, slide: usize, modifiers: Modifiers) -> (Vec<usize>, usize) {
+            let show = self.0.pick(slide, modifiers);
+            self.told(show)
+        }
+    }
+
+    /// PowerPoint 16.114, measured: from the third of five slides, up, back over it and down.
+    #[test]
+    fn the_steps_with_shift_move_the_end_of_the_slides_picked() {
+        let mut p = Picks::new();
+        assert_eq!(p.step(false), (vec![1, 2], 1));
+        assert_eq!(p.step(false), (vec![0, 1, 2], 0));
+        assert_eq!(p.step(false), (vec![0, 1, 2], 0));
+        assert_eq!(p.0.pick_start(), 2);
+        assert_eq!(p.step(true), (vec![1, 2], 1));
+        assert_eq!(p.step(true), (vec![], 2));
+        assert_eq!(p.step(true), (vec![2, 3], 2));
+        assert_eq!(p.step(true), (vec![2, 3, 4], 2));
+        assert_eq!(p.step(false), (vec![2, 3], 2));
+    }
+
+    /// PowerPoint 16.114, measured: a press with ⇧, Home and End add slides and take none away.
+    #[test]
+    fn a_press_with_shift_adds_the_slides_from_the_start() {
+        let mut p = Picks::new();
+        assert_eq!(p.step(false), (vec![1, 2], 1));
+        assert_eq!(p.press(4, Modifiers::SHIFT), (vec![1, 2, 3, 4], 1));
+        let mut p = Picks::new();
+        assert_eq!(p.press(0, Modifiers::SHIFT), (vec![0, 1, 2], 0));
+        assert_eq!(p.press(4, Modifiers::SHIFT), (vec![0, 1, 2, 3, 4], 0));
+        let mut p = Picks::new();
+        assert_eq!(p.press(0, Modifiers::SHIFT), (vec![0, 1, 2], 0));
+        assert_eq!(p.step(true), (vec![1, 2], 1));
+        assert_eq!(p.press(3, Modifiers::NONE), (vec![], 3));
+        assert_eq!(p.0.pick_start(), 3);
+    }
+
+    /// Slides picked otherwise end the run: ⇧ then picks from the slide shown.
+    #[test]
+    fn slides_picked_otherwise_end_the_run() {
+        let mut p = Picks::new();
+        assert_eq!(p.step(false), (vec![1, 2], 1));
+        assert_eq!(p.press(4, Modifiers::COMMAND), (vec![1, 2, 4], 1));
+        assert_eq!(p.0.pick_start(), 1);
+        assert_eq!(p.press(3, Modifiers::SHIFT), (vec![1, 2, 3], 1));
+        assert_eq!(p.step(true), (vec![1, 2, 3, 4], 1));
     }
 }
