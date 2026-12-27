@@ -8,15 +8,16 @@
 //! One edit: a slide a build changed loses its notes drawing alone (the cache keeps them by
 //! their slide's key, `PageCache::invalidate`); a pane set otherwise (another width or ink) or a
 //! notes master other than the one the notes were drawn under drops every drawing
-//! ([`NotesCache::follow`]), which costs one comparison of each, whatever the deck's length. A
-//! letter typed into the pane draws the notes' body alone with the letter until its build lands,
-//! and the pane is as tall as the body with it (`PageDrawer::compose_page`).
+//! ([`NotesCache::follow`]). The pane options are compared at each drawing, the notes master once
+//! a build, whatever the deck's length. A letter typed into the pane draws the notes' body alone
+//! with the letter until its build lands, and the pane is as tall as the body with it
+//! (`PageDrawer::compose_page`).
 //!
 //! Bound: the picture cache's (`typecore_canvas::drawn::DRAWN_LIMIT` drawings, its picture
 //! budget).
 
 use std::ops::{Deref, DerefMut};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use egui::{Context, TextureId};
 use typecore_canvas::canvas::{Canvas, PageState};
@@ -189,20 +190,28 @@ impl PageDrawer for NotesPaneDrawer<'_> {
 }
 
 /// What the notes pane keeps between frames, in the canvas's picture cache, with the pane
-/// options and the notes master its drawings were made under. It reads as the picture cache
-/// through `Deref`.
+/// options and the notes master its drawings were made under, and the build that master was last
+/// compared with, held weakly. It reads as the picture cache through `Deref`.
 #[derive(Default)]
 pub struct NotesCache {
     pages: PageCache<DrawnSlide>,
     pane: Option<NotesPaneOptions>,
     master: Option<NotesMaster>,
+    followed: Weak<Deck>,
 }
 
 impl NotesCache {
     /// Drops every drawing when the pane is set otherwise than `pane`, or `deck`'s notes master
-    /// is not the one the drawings were made under; the pane calls it before it draws.
-    pub fn follow(&mut self, deck: &Deck, pane: &NotesPaneOptions) {
-        if self.pane.as_ref() != Some(pane) || self.master != deck.notes_master {
+    /// is not the one the drawings were made under; the pane calls it before it draws. The
+    /// masters are compared, each as large as its part, when `deck` is another build than the one
+    /// followed last: a build's deck never changes while it is held, and the weak hold keeps its
+    /// place from a later build.
+    pub fn follow(&mut self, deck: &Arc<Deck>, pane: &NotesPaneOptions) {
+        let built = Arc::downgrade(deck);
+        let other_master =
+            !Weak::ptr_eq(&self.followed, &built) && self.master != deck.notes_master;
+        self.followed = built;
+        if self.pane.as_ref() != Some(pane) || other_master {
             self.pages.invalidate(&PartChanges::everything());
             self.pane = Some(pane.clone());
             self.master.clone_from(&deck.notes_master);
@@ -217,7 +226,7 @@ impl NotesCache {
     /// [`CanvasError`] when the slide is not in the deck or its notes cannot be drawn.
     pub fn drawn(
         &mut self,
-        deck: &Deck,
+        deck: &Arc<Deck>,
         index: usize,
         pane: &NotesPaneOptions,
         options: &RenderOptions<'_>,
@@ -246,7 +255,7 @@ impl NotesCache {
     pub fn picture(
         &mut self,
         ctx: &Context,
-        deck: &Deck,
+        deck: &Arc<Deck>,
         index: usize,
         pane: &NotesPaneOptions,
         options: &RenderOptions<'_>,

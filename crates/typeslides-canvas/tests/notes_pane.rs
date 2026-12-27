@@ -6,6 +6,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::common;
 
@@ -16,6 +17,7 @@ use typecore_canvas::hit::Answers;
 use typecore_canvas::page::{PageDrawer, PageDrawing};
 use typecore_canvas::{Intent, Mode, PageTransform, Zoom};
 use typecore_draw::{NodeKey, Rect};
+use typecore_model::relationship::{RelKind, RelTarget, Relationship};
 use typecore_render::element_style::Composing;
 use typecore_render::text::Composed;
 use typecore_session::{Session, SourcePatch};
@@ -115,6 +117,76 @@ fn notes_are_drawn_once_and_again_only_for_the_slide_an_edit_changed_or_a_new_pa
         6,
         "a pane set otherwise draws every slide's notes again"
     );
+}
+
+/// The deck of `s` with `count` relationships of its notes master, as a build of its own.
+fn mastered(s: &Session, count: usize) -> Arc<Deck> {
+    let mut deck = Arc::unwrap_or_clone(deck(s));
+    let master = deck.notes_master.get_or_insert_default();
+    master.rels = (0..count)
+        .map(|i| Relationship {
+            id: format!("rId{i}"),
+            kind: RelKind::Image,
+            target: RelTarget::Asset(format!("ppt/media/picture{i}.png")),
+        })
+        .collect();
+    Arc::new(deck)
+}
+
+/// The notes are drawn again under another notes master alone, whichever build brings it: also
+/// one that takes the place in memory of the build before it.
+#[test]
+fn notes_are_drawn_again_when_a_build_brings_another_notes_master() {
+    let s = session();
+    let mut cache = NotesCache::default();
+    let mut draw = |deck: &Arc<Deck>| {
+        cache
+            .drawn(deck, 0, &pane(600.0), &RenderOptions::default())
+            .unwrap();
+        cache.work()
+    };
+    let one = mastered(&s, 1);
+    assert_eq!(draw(&one), 1);
+    assert_eq!(draw(&one), 1, "the same build");
+    assert_eq!(draw(&mastered(&s, 1)), 1, "a build with the same master");
+    assert_eq!(draw(&mastered(&s, 2)), 2, "another master");
+    assert_eq!(draw(&one), 3, "the first again");
+    for i in 0..20 {
+        let build = mastered(&s, 3 + i % 2);
+        assert_eq!(draw(&build), 4 + i as u64, "build {i}");
+        drop(build);
+    }
+}
+
+/// The times of notes drawn already, asked for again in the same build, under a notes master of
+/// 1, 4 and 16 times the size: the master is no part of a frame.
+#[test]
+fn notes_kept_cost_the_same_under_a_notes_master_of_any_size() {
+    let s = session();
+    let times = [2_000, 8_000, 32_000].map(|count| {
+        let deck = mastered(&s, count);
+        let mut cache = NotesCache::default();
+        let mut asked = || {
+            for _ in 0..20 {
+                cache
+                    .drawn(&deck, 0, &pane(600.0), &RenderOptions::default())
+                    .unwrap();
+            }
+        };
+        asked();
+        let least = (0..9)
+            .map(|_| {
+                let from = Instant::now();
+                asked();
+                from.elapsed()
+            })
+            .min()
+            .unwrap_or_default();
+        assert_eq!(cache.work(), 1);
+        least
+    });
+    let grown = times[2].as_secs_f64() / times[0].as_secs_f64();
+    assert!(grown < 4.0, "{grown:.1} times, {times:?}");
 }
 
 #[test]

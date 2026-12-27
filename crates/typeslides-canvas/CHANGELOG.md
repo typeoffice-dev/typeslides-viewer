@@ -28,6 +28,8 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed (breaking)
 
+- `NotesCache::follow`, `NotesCache::drawn` and `NotesCache::picture` take the build's deck as
+  `&Arc<Deck>`: the notes master is compared once a build.
 - `CanvasState::notes_page` is the notes page view's own `PageState` (`NotesPageState`): the view
   draws on the shared canvas (`NotesPageCanvas`, over `NotesPageDrawer` and the `NotesPageCache`),
   so edit mode's caret, selection and input method work over the page's body placeholder.
