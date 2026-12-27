@@ -369,7 +369,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use typecore_color::{ResolvedColor, Rgb};
-    use typecore_draw::{DisplayList, FillRule, Path, PathEl, PathItem, Warp, WarpCell};
+    use typecore_draw::{Compose, DisplayList, FillRule, Path, PathEl, PathItem, Warp, WarpCell};
     use typeslides_playback::transition::{Toward, Transition, transition};
     use typeslides_playback::{Frame, TransitionKind};
 
@@ -578,9 +578,18 @@ mod tests {
                 let [Item::Group(unit)] = mask.items.as_mut_slice() else {
                     panic!("the parts stand in the unit square");
                 };
-                let mut by = Group::new(vec![unit.items[n].clone()]);
-                by.transform = Affine::translate(1.0 / SCREEN.0 as f64, 1.0 / SCREEN.1 as f64);
-                unit.items[n] = Item::Group(by);
+                let by = Affine::translate(1.0 / SCREEN.0 as f64, 1.0 / SCREEN.1 as f64);
+                unit.items[n] = match unit.items[n].clone() {
+                    Item::Group(mut part) => {
+                        part.transform = by.then(part.transform);
+                        Item::Group(part)
+                    }
+                    part => {
+                        let mut part = Group::new(vec![part]);
+                        part.transform = by;
+                        Item::Group(part)
+                    }
+                };
                 return moved;
             }
             inner = &mut g.items[0];
@@ -711,6 +720,12 @@ mod tests {
                 let found = compared(&list, incoming, incoming, levels, step);
                 println!("{kind:?} at {t} ms: {found:?}");
                 assert_eq!(found.wrong, 0, "{kind:?} at {t} ms: {found:?}");
+                // Only sectors laid over one another have steps the backend smooths: parts side by
+                // side show in a pixel they share what the mask does there.
+                assert!(
+                    levels.1 > levels.0 || found.smoothed == 0,
+                    "{kind:?} at {t} ms: a line where two parts meet: {found:?}"
+                );
             }
         }
     }
@@ -720,7 +735,7 @@ mod tests {
         let told = |kind: TransitionKind, levels: (f32, f32), step: usize, part: usize| {
             let list = change_at(kind, 500);
             let incoming = &list.items[1];
-            let found = compared(&list, incoming, &part_moved(incoming, part), levels, step);
+            let found = compared(&list, &part_moved(incoming, part), incoming, levels, step);
             println!("{kind:?}, part {part} moved: {found:?}");
             assert!(found.wrong > 0, "{kind:?}, part {part} moved: {found:?}");
         };
@@ -932,6 +947,30 @@ mod tests {
                     },
                 ))],
             }
+        };
+        assert!(Cover::of_mask(&mask(10.0)).is_some(), "side by side");
+        assert!(
+            Cover::of_mask(&mask(5.0)).is_none(),
+            "half over one another"
+        );
+    }
+
+    #[test]
+    fn parts_added_to_one_another_are_composed_only_side_by_side() {
+        let part = |x: f64| {
+            let mut part = Group::new(vec![Item::Path(PathItem::filled(
+                Path::rect(PageRect::new(x, 0.0, 10.0, 10.0)).unwrap(),
+                Fill {
+                    paint: Paint::Solid(ResolvedColor::new(Rgb::new(255, 255, 255), 0.5)),
+                    rule: FillRule::NonZero,
+                },
+            ))]);
+            part.compose = Compose::Plus;
+            Item::Group(part)
+        };
+        let mask = |second: f64| Mask {
+            kind: MaskKind::Alpha,
+            items: vec![Item::Group(Group::new(vec![part(0.0), part(second)]))],
         };
         assert!(Cover::of_mask(&mask(10.0)).is_some(), "side by side");
         assert!(

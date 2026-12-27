@@ -12,11 +12,12 @@
 //! Triangles drawn one after another give an opaque picture the alpha the mask's own items, drawn
 //! over one another, add up to: seen through `a` and then through `b` it covers `a + b - ab`. So
 //! items may lie over one another, as a wheel's nested sectors do; the parts of one item may not
-//! ([`apart`]).
+//! ([`apart`]), and neither may parts added to one another (the eighths of a plus), which then show
+//! what they do drawn one after another.
 
 use typecore_draw::{
-    Affine, EdgeMode, GradientStop, Item, LinearGradient, Mask, MaskKind, Opacity, Paint, Path,
-    PathEl, Point, RadialGradient, Rect as PageRect, Spread, Warp,
+    Affine, Compose, EdgeMode, GradientStop, Group, Item, LinearGradient, Mask, MaskKind, Opacity,
+    Paint, Path, PathEl, Point, RadialGradient, Rect as PageRect, Spread, Warp,
 };
 
 /// The straight pieces a circle of a radial gradient is drawn in: at 2,000 pixels across the
@@ -156,14 +157,14 @@ impl Cover {
         }
         let path = match item {
             Item::Group(g) => {
-                let bare = g.clip.is_none()
-                    && g.mask.is_none()
-                    && g.filter.is_none()
-                    && g.opacity == Opacity::OPAQUE;
-                if !bare {
+                if !bare(g) || g.compose != Compose::Over {
                     return None;
                 }
                 let at = at.then(g.transform);
+                if g.adds() {
+                    let parts = added_parts(g)?;
+                    return parts.iter().try_for_each(|p| self.add(p, at, edges));
+                }
                 return g.items.iter().try_for_each(|i| self.add(i, at, edges));
             }
             Item::Path(path) if path.stroke.is_none() => path,
@@ -441,6 +442,53 @@ fn sweep(part: &[Point]) -> Option<(f64, f64)> {
     } else {
         (start, total)
     })
+}
+
+/// Whether `group` only holds its items: it does not cut, mask, filter or fade them.
+fn bare(group: &Group) -> bool {
+    group.clip.is_none()
+        && group.mask.is_none()
+        && group.filter.is_none()
+        && group.opacity == Opacity::OPAQUE
+}
+
+/// What the groups in `group` that are added to one another draw; `None` unless each draws one
+/// convex outline in the group's own space and no two of the outlines lie over one another.
+fn added_parts(group: &Group) -> Option<Vec<&Item>> {
+    let mut outlines: Vec<Vec<Point>> = Vec::new();
+    let mut parts = Vec::new();
+    for item in &group.items {
+        let Item::Group(part) = item else {
+            return None;
+        };
+        let [drawn @ Item::Path(path)] = part.items.as_slice() else {
+            return None;
+        };
+        if !bare(part) || part.compose != Compose::Plus || part.transform != Affine::IDENTITY {
+            return None;
+        }
+        let [outline] = <[Vec<Point>; 1]>::try_from(parts_of(&path.path)?).ok()?;
+        if !convex(&outline) || outlines.iter().any(|o| !beside(o, &outline)) {
+            return None;
+        }
+        outlines.push(outline);
+        parts.push(drawn);
+    }
+    Some(parts)
+}
+
+/// Whether the convex outlines `a` and `b` share no more than an edge: one of them has a side the
+/// other lies past.
+fn beside(a: &[Point], b: &[Point]) -> bool {
+    let past = |of: &[Point], other: &[Point]| {
+        let sides = || of.iter().zip(of.iter().cycle().skip(1));
+        // On which side of a line from `p` to `q` a point lies, and on which the outline does.
+        let side =
+            |p: &Point, q: &Point, r: &Point| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+        let round: f64 = sides().map(|(p, q)| p.x * q.y - p.y * q.x).sum();
+        sides().any(|(p, q)| other.iter().all(|r| side(p, q, r) * round.signum() <= NEAR))
+    };
+    past(a, b) || past(b, a)
 }
 
 /// Whether the outlines `parts` of one path do not lie over one another, as far as is told: one
