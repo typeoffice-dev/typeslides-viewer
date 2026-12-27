@@ -17,9 +17,9 @@
 //! second later where it folds a window meanwhile, so the show is told that a media began once its
 //! point has moved ([`moves`]) and gives it its whole length from then on. The keyboard is taken back
 //! from the player alone: an app the person went to while a video plays stays in front when the video
-//! is over. When the person quits the player, the system may put this app in front with the show's
-//! full-screen space out of sight; the window then asks for the keyboard as well, which brings its
-//! space there.
+//! is over. When the person quits the player, the system puts this app in front with the show's
+//! full-screen space out of sight, a moment after the player is gone; its key window is then brought to
+//! the front, which brings its space there ([`Behind`]).
 //! A cameo's live feed is a new movie recording whose window
 //! is put over the cameo's place, for a show in a window. On Windows and Linux the file opens in the
 //! app the system gives its kind, and the show's later commands do not reach that app.
@@ -107,7 +107,7 @@ pub struct Media {
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
     began: Arc<Mutex<Vec<PlayerId>>>,
     focus: Arc<AtomicBool>,
-    closed_behind: Arc<AtomicBool>,
+    closed_behind: Arc<Mutex<Behind>>,
     /// How many players the thread is yet to close.
     closing: Arc<AtomicUsize>,
 }
@@ -122,7 +122,7 @@ impl Media {
         let lengths = Arc::new(Mutex::new(Vec::new()));
         let began = Arc::new(Mutex::new(Vec::new()));
         let focus = Arc::new(AtomicBool::new(false));
-        let closed_behind = Arc::new(AtomicBool::new(false));
+        let closed_behind = Arc::new(Mutex::new(Behind::default()));
         let closing = Arc::new(AtomicUsize::new(0));
         let worker = Worker {
             folder: None,
@@ -225,15 +225,59 @@ impl MediaHost for Media {
     }
 
     fn wants_focus(&self) -> bool {
-        let closed_behind = self.closed_behind.swap(false, Ordering::Relaxed);
-        self.focus.swap(false, Ordering::Relaxed) || (closed_behind && app_in_front())
+        let front = app_in_front();
+        let mut behind = self
+            .closed_behind
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let behind = behind.asks(front, Instant::now());
+        // The window's own request does nothing for a window that is key already, as one in a space out
+        // of sight may be.
+        (self.focus.swap(false, Ordering::Relaxed) || behind) && !(front && bring_key_window())
     }
 
     fn closing(&self) -> bool {
         // The thread says what the window does about the keyboard before it counts the player as closed.
         self.closing.load(Ordering::Acquire) > 0
             || self.focus.load(Ordering::Relaxed)
-            || self.closed_behind.load(Ordering::Relaxed)
+            || self
+                .closed_behind
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .waits()
+    }
+}
+
+/// How long the window waits for this app to come to the front once a video was closed with the player
+/// not there: the system puts it there a moment after a player that the person quit is gone. An app the
+/// person went to stays in front.
+const COMES_FRONT: Duration = Duration::from_secs(3);
+
+/// A video closed with the player not in front: until when the window is brought in sight as soon as
+/// this app is in front.
+#[derive(Default)]
+struct Behind {
+    until: Option<Instant>,
+}
+
+impl Behind {
+    fn closed(&mut self, now: Instant) {
+        self.until = Some(now + COMES_FRONT);
+    }
+
+    fn waits(&self) -> bool {
+        self.until.is_some()
+    }
+
+    /// Whether the window is to be brought in sight at `now`, this app in `front` or not: once.
+    fn asks(&mut self, front: bool, now: Instant) -> bool {
+        let Some(until) = self.until else {
+            return false;
+        };
+        if front || now >= until {
+            self.until = None;
+        }
+        front
     }
 }
 
@@ -247,6 +291,23 @@ fn app_in_front() -> bool {
 /// The player is another app only on macOS: the window has nothing to take back elsewhere.
 #[cfg(not(target_os = "macos"))]
 fn app_in_front() -> bool {
+    false
+}
+
+/// Brings this app's key window to the front, and the space it stands in in sight; whether there is one.
+/// Asked on the main thread, as [`app_in_front`] is.
+#[cfg(target_os = "macos")]
+fn bring_key_window() -> bool {
+    let window =
+        MainThreadMarker::new().and_then(|main| NSApplication::sharedApplication(main).keyWindow());
+    if let Some(window) = &window {
+        window.makeKeyAndOrderFront(None);
+    }
+    window.is_some()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn bring_key_window() -> bool {
     false
 }
 
@@ -319,9 +380,9 @@ struct Worker {
     began: Arc<Mutex<Vec<PlayerId>>>,
     /// Set when the window should take the keyboard back from the player.
     focus: Arc<AtomicBool>,
-    /// Set when a video was closed with the player not in front: the window takes the keyboard only if
-    /// this app is in front by then.
-    closed_behind: Arc<AtomicBool>,
+    /// A video closed with the player not in front: the window takes the keyboard only if this app comes
+    /// to the front.
+    closed_behind: Arc<Mutex<Behind>>,
     /// How many players it is yet to close, which [`Media::command`] counts up.
     closing: Arc<AtomicUsize>,
     /// The files written so far, which numbers the next.
@@ -605,12 +666,14 @@ impl Worker {
     /// What the window does about the keyboard once a video is closed: it takes it from the player that
     /// was in front, and otherwise only when the system has put this app there.
     fn video_closed(&self, front: bool) {
-        let flag = if front {
-            &self.focus
+        if front {
+            self.focus.store(true, Ordering::Relaxed);
         } else {
-            &self.closed_behind
-        };
-        flag.store(true, Ordering::Relaxed);
+            self.closed_behind
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .closed(Instant::now());
+        }
     }
 
     /// Lets go of the player of `id`, whose document is closed, and of its file.
@@ -1572,9 +1635,9 @@ mod tests {
         );
     }
 
-    /// A video closed behind another app leaves that app in front: the window is asked once whether its
-    /// own app is there, and the show runs no more frames for it. One closed with the player in front
-    /// gives the window the keyboard.
+    /// A video closed behind another app leaves that app in front: the window waits a moment for its own
+    /// app to come there, and the show then runs no more frames for it. One closed with the player in
+    /// front gives the window the keyboard.
     #[test]
     fn a_video_closed_behind_another_app_leaves_it_in_front() {
         let media = Media::new();
@@ -1586,12 +1649,31 @@ mod tests {
         worker.video_closed(false);
         assert!(media.closing(), "the show is yet to ask");
         assert!(!media.wants_focus(), "the test's process is not in front");
-        assert!(!media.closing());
+        assert!(media.closing(), "it may come there yet");
 
         worker.video_closed(true);
-        assert!(media.closing());
         assert!(media.wants_focus());
-        assert!(!media.closing() && !media.wants_focus(), "asked for once");
+        assert!(!media.wants_focus(), "asked for once");
+    }
+
+    /// The system puts this app in front a moment after the player the person quit is gone: the window is
+    /// brought in sight then, once, and is waited for no longer than [`COMES_FRONT`].
+    #[test]
+    fn the_window_comes_in_sight_once_its_app_is_in_front() {
+        let closed = Instant::now();
+        let after = |ms| closed + Duration::from_millis(ms);
+        let mut behind = Behind::default();
+        assert!(!behind.waits() && !behind.asks(true, closed), "none closed");
+
+        behind.closed(closed);
+        assert!(!behind.asks(false, after(100)) && behind.waits());
+        assert!(behind.asks(true, after(400)), "the app came to the front");
+        assert!(!behind.waits() && !behind.asks(true, after(500)), "once");
+
+        behind.closed(closed);
+        assert!(!behind.asks(false, closed + COMES_FRONT));
+        assert!(!behind.waits(), "another app stays in front");
+        assert!(!behind.asks(true, after(9000)));
     }
 
     #[test]
