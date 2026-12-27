@@ -334,18 +334,20 @@ impl<'a> SlideTile<'a> {
         self.star(ui, pos2(right - half, middle));
     }
 
-    /// The title under the preview, on one line cut to the preview's width.
-    fn paint_title(&self, ui: &Ui, picture: Rect) {
+    /// The title under the preview, on one line cut to the preview's width; whether it was cut.
+    fn paint_title(&self, ui: &Ui, picture: Rect) -> bool {
         let Some(title) = &self.title else {
-            return;
+            return false;
         };
         let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
         let ink = colors(ui).page_label;
         let mut job = LayoutJob::simple_singleline(title.clone(), font, ink);
         job.wrap = TextWrapping::truncate_at_width(picture.width());
         let galley = ui.painter().layout_job(job);
+        let cut = galley.elided;
         let at = picture.left_bottom() + vec2(0.0, slides::NUMBER_GAP / 2.0);
         ui.painter().galley(at, galley, ink);
+        cut
     }
 
     /// The number where the tile's place puts it, struck through for a hidden slide; nothing
@@ -422,6 +424,7 @@ impl Widget for SlideTile<'_> {
             false => Sense::click(),
         };
         let (rect, response) = ui.allocate_exact_size(outer, sense);
+        let mut title_cut = false;
         if ui.is_rect_visible(rect) {
             let picture = SlideTile::picture_in(rect, self.size, self.place);
             let painter = ui.painter();
@@ -455,7 +458,7 @@ impl Widget for SlideTile<'_> {
                 );
             }
             self.paint_number(ui, rect, picture);
-            self.paint_title(ui, picture);
+            title_cut = self.paint_title(ui, picture);
         }
         let mut name = self
             .name
@@ -474,7 +477,10 @@ impl Widget for SlideTile<'_> {
         }
         response
             .widget_info(move || WidgetInfo::selected(Role::ListItem, true, chosen, name.clone()));
-        response
+        match self.title {
+            Some(title) if title_cut => response.on_hover_text(title),
+            _ => response,
+        }
     }
 }
 

@@ -12,4 +12,5 @@ mod viewer_md;
 mod boundary;
 mod show_settings;
 mod show_widgets;
+mod slide_title;
 mod tokens;
