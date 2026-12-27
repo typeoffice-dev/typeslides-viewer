@@ -37,7 +37,7 @@ use typecore_model::assets::{DocumentFiles, FileBytes};
 use typecore_package::ReadLimits;
 use typeslides_doc::{AssetError, InkChange, InkEdit, ink_part, slide_ink_edit};
 #[cfg(not(target_arch = "wasm32"))]
-use typeslides_pptx::{InkPartEdit, SlideId, set_slide_ink};
+use typeslides_pptx::{InkPartEdit, SavedAt, SlideId, set_slide_ink};
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::writer::{Outcome, PackageWriter, Pending};
@@ -421,17 +421,15 @@ impl InkOps for Session {
             return Ok(());
         }
         let done = self.slides().inks.done.clone();
+        let clock = self.slides().clock;
         let (Some(FollowedPlace::Package { file, limits, own }), Some(done)) =
             (self.followed_place(), done)
         else {
             return Ok(());
         };
-        let writer = PackageWriter::start(file.to_path_buf(), *limits, own.clone(), done).map_err(
-            |error| SessionError::Io {
-                path: file.to_path_buf(),
-                error,
-            },
-        )?;
+        let file = file.to_path_buf();
+        let writer = PackageWriter::start(file.clone(), *limits, own.clone(), clock, done)
+            .map_err(|error| SessionError::Io { path: file, error })?;
         self.slides_mut().inks.writer = Some(writer);
         Ok(())
     }
@@ -548,13 +546,14 @@ impl InkOps for Session {
         slide: Option<SlideId>,
         edits: &[InkPartEdit],
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
+        let at = self.slides().saved_at();
         match self.followed_place() {
             Some(FollowedPlace::Folder { root }) => {
                 Ok((Some(WriteLock::acquire(root, &PRESENTATION_FOLDER)?), false))
             }
             Some(FollowedPlace::Package { file, limits, own }) => {
                 let slide = slide.ok_or(SlidesError::NoPackage)?;
-                let (stamp, signature_dropped) = write_package(file, limits, slide, edits)?;
+                let (stamp, signature_dropped) = write_package(file, limits, (slide, edits), at)?;
                 own.set(stamp);
                 Ok((None, signature_dropped))
             }
@@ -564,21 +563,22 @@ impl InkOps for Session {
 }
 
 /// Writes the slide's ink into the PPTX file `file`, read within `limits`, by a file renamed
-/// into its place; returns the file as written and whether writing dropped a digital
-/// signature.
+/// into its place, saved at `at`; returns the file as written and whether writing dropped a
+/// digital signature.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_package(
     file: &Path,
     limits: &ReadLimits,
-    slide: SlideId,
-    edits: &[InkPartEdit],
+    (slide, edits): (SlideId, &[InkPartEdit]),
+    at: Option<SavedAt>,
 ) -> Result<(Stamp, bool), SessionError> {
     let io = |error| SessionError::Io {
         path: file.to_path_buf(),
         error,
     };
     let bytes = std::fs::read(file).map_err(io)?;
-    let written = set_slide_ink(&bytes, slide, edits, limits).map_err(SlidesError::InkPackage)?;
+    let written =
+        set_slide_ink(&bytes, slide, edits, limits, at).map_err(SlidesError::InkPackage)?;
     if written.bytes != bytes {
         write_by_rename(file, &written.bytes).map_err(io)?;
     }

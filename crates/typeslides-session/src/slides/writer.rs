@@ -25,6 +25,7 @@ use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 use typeslides_pptx::{InkPartEdit, SlideId, set_slide_ink};
 
+use super::SaveClock;
 use crate::SlidesError;
 use typecore_session::SessionError;
 use typecore_session::Waker;
@@ -72,6 +73,8 @@ struct Shared {
     file: PathBuf,
     limits: ReadLimits,
     own: Own,
+    /// The app's clock, read as each write is made.
+    clock: Option<SaveClock>,
     /// Called, with no lock held, after each write.
     done: Waker,
 }
@@ -90,11 +93,13 @@ pub(super) struct PackageWriter {
 
 impl PackageWriter {
     /// Starts the thread for `file`, read within `limits`. `own` takes the stamp of the file
-    /// after each write; `done` is called after each write ended.
+    /// after each write; `clock` gives the time a write says the file was saved at; `done` is
+    /// called after each write ended.
     pub(super) fn start(
         file: PathBuf,
         limits: ReadLimits,
         own: Own,
+        clock: Option<SaveClock>,
         done: Waker,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
@@ -110,6 +115,7 @@ impl PackageWriter {
             file,
             limits,
             own,
+            clock,
             done,
         });
         let thread = std::thread::Builder::new()
@@ -225,10 +231,11 @@ fn write(shared: &Shared, batch: &[Pending]) -> Result<bool, SessionError> {
             .or_default()
             .extend(pending.edits.iter().cloned());
     }
+    let at = shared.clock.and_then(|now| now());
     let mut written = bytes.clone();
     let mut signature_dropped = false;
     for (slide, edits) in &by_slide {
-        let next = set_slide_ink(&written, *slide, edits, &shared.limits)
+        let next = set_slide_ink(&written, *slide, edits, &shared.limits, at)
             .map_err(SlidesError::InkPackage)?;
         signature_dropped |= !next.warnings.is_empty();
         written = next.bytes;

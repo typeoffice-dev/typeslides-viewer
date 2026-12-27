@@ -35,7 +35,7 @@ use typeslides_doc::{
     ChangeWork, DeckModel, ImportForm, ImportOptions, SlideKeys, import_pptx_deferred,
 };
 
-use typeslides_pptx::SlideId;
+use typeslides_pptx::{SavedAt, SlideId};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
@@ -47,6 +47,9 @@ use typecore_session::SessionError;
 use typecore_session::WriteLock;
 
 use crate::product::SlideIds;
+
+/// The time now on the app's clock, as a package states it; `None` when the clock states none.
+pub type SaveClock = fn() -> Option<SavedAt>;
 
 /// What the presentation keeps of a session.
 #[derive(Default)]
@@ -60,6 +63,8 @@ pub(crate) struct SlidesState {
     /// The PPTX package the session views from memory, with the changes it holds for it
     /// ([`Session::export_package`]).
     pub(crate) held: Option<held::Held>,
+    /// The clock the app gave ([`Session::date_saves`]).
+    pub(crate) clock: Option<SaveClock>,
     /// The ink edits written into a PPTX file in the background.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) inks: ink::InkWrites,
@@ -72,6 +77,11 @@ pub(crate) struct SlidesState {
 }
 
 impl SlidesState {
+    /// The time a package written now says it was saved at; none without a clock.
+    pub(crate) fn saved_at(&self) -> Option<SavedAt> {
+        self.clock.and_then(|now| now())
+    }
+
     /// Reads the part names of the PPTX file viewed again at the next ink edit.
     pub(crate) fn forget_names(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]

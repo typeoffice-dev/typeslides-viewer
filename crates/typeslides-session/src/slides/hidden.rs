@@ -33,7 +33,7 @@ use typecore_doc::write_by_rename;
 use typecore_package::ReadLimits;
 use typeslides_doc::{DeckModel, slides_hidden_patches};
 #[cfg(not(target_arch = "wasm32"))]
-use typeslides_pptx::{SlideId, set_slides_hidden};
+use typeslides_pptx::{SavedAt, SlideId, set_slides_hidden};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::PRESENTATION_FOLDER;
@@ -144,6 +144,7 @@ impl HiddenOps for Session {
         slides: &[SlideId],
         hidden: bool,
     ) -> Result<(Option<WriteLock>, bool), SessionError> {
+        let at = self.slides().saved_at();
         match self.followed_place() {
             Some(FollowedPlace::Folder { root }) => {
                 Ok((Some(WriteLock::acquire(root, &PRESENTATION_FOLDER)?), false))
@@ -152,7 +153,7 @@ impl HiddenOps for Session {
                 Err(SlidesError::NoPackage.into())
             }
             Some(FollowedPlace::Package { file, limits, own }) => {
-                let (stamp, signature_dropped) = write_package(file, limits, slides, hidden)?;
+                let (stamp, signature_dropped) = write_package(file, limits, (slides, hidden), at)?;
                 own.set(stamp);
                 Ok((None, signature_dropped))
             }
@@ -162,22 +163,23 @@ impl HiddenOps for Session {
 }
 
 /// Writes the slides' hidden state into the PPTX file `file`, read within `limits`, by a file
-/// renamed into its place; returns the file as written and whether writing dropped a digital
-/// signature.
+/// renamed into its place, saved at `at`; returns the file as written and whether writing dropped
+/// a digital signature.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_package(
     file: &Path,
     limits: &ReadLimits,
-    slides: &[SlideId],
-    hidden: bool,
+    (slides, hidden): (&[SlideId], bool),
+    at: Option<SavedAt>,
 ) -> Result<(Stamp, bool), SessionError> {
     let io = |error| SessionError::Io {
         path: file.to_path_buf(),
         error,
     };
     let bytes = std::fs::read(file).map_err(io)?;
-    let written = set_slides_hidden(&bytes, &slides.iter().copied().collect(), hidden, limits)
-        .map_err(SlidesError::Package)?;
+    let slides = slides.iter().copied().collect();
+    let written =
+        set_slides_hidden(&bytes, &slides, hidden, limits, at).map_err(SlidesError::Package)?;
     if written.bytes != bytes {
         write_by_rename(file, &written.bytes).map_err(io)?;
     }

@@ -54,6 +54,10 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `Session::date_saves(clock)` gives the session the app's clock (`SaveClock`), by which every PPTX
+  package it writes says when it was saved: the file followed, as its ink and the slides hidden are
+  written, and the package `Session::export_package` gives. Without one a package keeps the time it
+  states, as before.
 - `Session::poll_bakes` reads the computations of corrected pictures that ended and builds once
   to take them; `Session::set_bake_waker` (desktop) gives the call each one makes when it ends;
   `Session::baking(original, corrections)` and `Session::bakes_idle` say what waits;

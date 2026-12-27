@@ -20,11 +20,12 @@ use typeslides_pptx::Written;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::InkLost;
+use crate::product::SlidesOf;
 use crate::slides::SlidesOps;
 use crate::slides::held::HeldOps;
 use crate::slides::hidden::HiddenOps;
 use crate::slides::ink::InkOps;
-use crate::{InkSaved, PackageNames};
+use crate::{InkSaved, PackageNames, SaveClock};
 use typecore_session::Saved;
 
 /// The presentation's part of a session: its constructors, its PPTX package, its slides by key,
@@ -189,6 +190,12 @@ pub trait SlidesSession: Sized {
     /// locator names it: a package read from memory comes with no name of its own.
     fn name_package(&mut self, file: &str);
 
+    /// Has every PPTX package this session writes from now on say when it was saved, by the time
+    /// `clock` gives as it is written: the file followed, at each write of its ink or of the slides
+    /// hidden, and the package [`Session::export_package`] gives. The session reads no clock
+    /// itself; until it is given one, a package keeps the time it states.
+    fn date_saves(&mut self, clock: SaveClock);
+
     /// The slides of the last build that succeeded by key, shared until a build changes the
     /// slide count or the key or slide layout at an index.
     fn slide_keys(&self) -> &Arc<SlideKeys>;
@@ -298,7 +305,8 @@ pub trait SlidesSession: Sized {
 
     /// Writes the changes this session holds in memory only into the PPTX package it was
     /// opened from and returns the package: the ink edits and the slides hidden from the show,
-    /// each written as a file is written ([`typeslides_pptx::set_slide_ink`]), every other
+    /// each written as a file is written ([`typeslides_pptx::set_slide_ink`]), the time it is saved
+    /// when the session has a clock ([`Session::date_saves`]), every other
     /// entry as it was stored. `Written::warnings` names what the write lost: a digital
     /// signature over a part it changed is dropped. A package protected with a password comes
     /// back protected with the same password, its salts and keys filled from `random`; the
@@ -440,6 +448,10 @@ impl SlidesSession for Session {
 
     fn name_package(&mut self, file: &str) {
         SlidesOps::name_package(self, file)
+    }
+
+    fn date_saves(&mut self, clock: SaveClock) {
+        self.slides_mut().clock = Some(clock);
     }
 
     fn slide_keys(&self) -> &Arc<SlideKeys> {

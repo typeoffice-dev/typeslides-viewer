@@ -34,8 +34,8 @@ use typecore_package::ReadLimits;
 use typecore_package::Unlocking;
 use typecore_package::deferred::PackageBytes;
 use typeslides_pptx::{
-    InkPartEdit, PptxError, SlideId, Written, encrypt, is_encrypted, part_names, repair_zip,
-    set_slide_ink, set_slides_hidden, unlock,
+    InkPartEdit, PptxError, SavedAt, SlideId, Written, date_zip, encrypt, is_encrypted, part_names,
+    repair_zip, set_slide_ink, set_slides_hidden, unlock,
 };
 
 use crate::SlidesError;
@@ -208,9 +208,14 @@ impl Held {
         }
     }
 
-    /// The opened package with every change recorded written into it, encrypted again when it
-    /// was protected.
-    fn write(&mut self, random: &mut dyn FnMut(&mut [u8])) -> Result<Written, SessionError> {
+    /// The opened package with every change recorded written into it, saved at `at`, encrypted
+    /// again when it was protected. The package opened comes back as it is when nothing changed;
+    /// one repaired or converted as it was opened is another file, which says when it was saved.
+    fn write(
+        &mut self,
+        random: &mut dyn FnMut(&mut [u8]),
+        at: Option<SavedAt>,
+    ) -> Result<Written, SessionError> {
         let protected = is_encrypted(self.bytes.as_ref());
         let hidden_slides = self.net_hidden();
         let unchanged = self.ink.is_empty() && hidden_slides.is_empty();
@@ -234,11 +239,14 @@ impl Held {
                 warnings: Vec::new(),
             });
         }
+        if let (true, Some(at)) = (unchanged, at) {
+            return Ok(date_zip(self.zip_ref(), &limits, at).map_err(package)?);
+        }
         let mut bytes = self.zip_ref().to_vec();
         let mut warnings: Vec<String> = Vec::new();
         for (slide, edits) in &self.ink {
-            let written =
-                set_slide_ink(&bytes, *slide, edits, &limits).map_err(SlidesError::InkPackage)?;
+            let written = set_slide_ink(&bytes, *slide, edits, &limits, at)
+                .map_err(SlidesError::InkPackage)?;
             bytes = written.bytes;
             warnings.extend(written.warnings);
         }
@@ -251,7 +259,7 @@ impl Held {
             if slides.is_empty() {
                 continue;
             }
-            let written = set_slides_hidden(&bytes, &slides, hidden, &limits)
+            let written = set_slides_hidden(&bytes, &slides, hidden, &limits, at)
                 .map_err(SlidesError::Package)?;
             bytes = written.bytes;
             warnings.extend(written.warnings);
@@ -345,12 +353,13 @@ impl HeldOps for Session {
         &mut self,
         random: &mut dyn FnMut(&mut [u8]),
     ) -> Result<Written, SessionError> {
+        let at = self.slides().saved_at();
         let held = self
             .slides_mut()
             .held
             .as_mut()
             .ok_or(SlidesError::NoPackage)?;
-        let written = held.write(random)?;
+        let written = held.write(random, at)?;
         held.saved = Saved {
             ink: held.ink.clone(),
             hidden: held.net_hidden(),

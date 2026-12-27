@@ -60,7 +60,7 @@ pub use linked_folder::{FolderBuild, FolderRead, LinkedFolder};
 pub use product::SlidesProduct;
 #[cfg(not(target_arch = "wasm32"))]
 pub use slides::{InkLost, UNWRITTEN_LIMIT};
-pub use slides::{InkSaved, PackageNames};
+pub use slides::{InkSaved, PackageNames, SaveClock};
 pub use slides_event::SlidesEvent;
 pub use slides_session::SlidesSession;
 pub use slides_snapshot::{SlidesSnapshot, SlidesSnapshotOf};
