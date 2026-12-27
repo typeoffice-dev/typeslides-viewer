@@ -1446,7 +1446,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("desktop/host.rs", "window.app.run(&ctx, command)"),
         (
             "web/main.rs",
-            "self.viewer.run(ui.ctx(), Command::Core(CoreCommand::Open))",
+            "viewer.run(ui.ctx(), Command::Core(CoreCommand::Open))",
         ),
     ] {
         let source = &sources.iter().find(|(f, _)| *f == file).unwrap().1;
