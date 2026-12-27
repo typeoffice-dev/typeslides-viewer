@@ -14,6 +14,7 @@ use typecore_l10n::{Args, Message};
 use typecore_look::widgets::MessageKind;
 use typecore_session::Session;
 use typecore_session::SessionError;
+use typeslides_panels::show::platform::saved_now;
 use typeslides_pptx::Written;
 use typeslides_session::SlidesError;
 use typeslides_session::SlidesSession;
@@ -130,7 +131,8 @@ impl Viewer {
     }
 
     /// Writes the changes the presentation holds in memory only into the package it was opened
-    /// from and returns the package; `Written::warnings` names what the write lost (a digital
+    /// from and returns the package, saved at the time on the platform's clock; `Written::warnings`
+    /// names what the write lost (a digital
     /// signature over a part it changed).
     ///
     /// # Errors
@@ -143,6 +145,7 @@ impl Viewer {
             .app
             .session_mut()
             .ok_or(PptxExportError::Session(SlidesError::NoPackage.into()))?;
+        session.date_saves(saved_now);
         let mut random_failed = false;
         let written = session
             .export_package(&mut |bytes| random_failed |= !fill_random(bytes))

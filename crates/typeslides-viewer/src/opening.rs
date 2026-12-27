@@ -3,6 +3,7 @@
 use egui::Ui;
 use std::time::SystemTime;
 use typecore_look::widgets::{StartAction, StartPage};
+use typeslides_panels::show::platform::saved_now;
 use typeslides_panels::start_texts;
 // The session crate names what a thread opens `Opening`, as this module names its own state.
 use crate::READ_LIMITS;
@@ -32,6 +33,7 @@ use typeslides_pptx::PptxError;
 use typeslides_session::FOLDER;
 use typeslides_session::Opening as OpenTarget;
 use typeslides_session::PPTX;
+use typeslides_session::SlidesSession;
 
 impl Viewer {
     /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
@@ -87,7 +89,8 @@ pub(crate) fn presentation_target(path: &Path) -> Result<(PathBuf, RecentKind), 
 }
 
 /// What opens the presentation at `path` of `kind` on the session's thread: a folder, a PPTX
-/// file, or one answered with `unlocking`.
+/// file, or one answered with `unlocking`. The ink and the hidden slides a PPTX file takes are
+/// saved in it at the time on the system's clock.
 pub(crate) fn presentation_opener(
     path: PathBuf,
     kind: RecentKind,
@@ -99,7 +102,12 @@ pub(crate) fn presentation_opener(
         (false, Some(unlocking)) => OpenTarget::PptxUnlocked(path, READ_LIMITS, unlocking),
         (false, None) => OpenTarget::Pptx(path, READ_LIMITS),
     };
-    opening.opener(fonts)
+    let open = opening.opener(fonts);
+    Box::new(move |progress| {
+        let mut session = open(progress)?;
+        session.date_saves(saved_now);
+        Ok(session)
+    })
 }
 
 /// What `path` opens, or why it opens nothing. A deck module chosen on its own (the open

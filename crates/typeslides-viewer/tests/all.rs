@@ -113,6 +113,7 @@ mod rules_media;
 mod rules_misc;
 mod rules_pptx_export;
 mod rules_presenter;
+mod rules_saved_at;
 mod rules_settings_pointer;
 mod rules_shell;
 mod rules_show;

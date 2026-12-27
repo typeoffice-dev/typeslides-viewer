@@ -26,6 +26,8 @@ workspace's.
 
 ### Changed
 
+- `view.exportPptx()` states in the package when it was exported (`dcterms:modified`), by the browser's
+  clock. A presentation nothing changed in still comes back as it was opened.
 - A video or a sound at an address on the web plays only when a person presses it: a slide that starts
   one by itself keeps its poster with a play mark, and no frame is made. A press on one whose address
   `options.onlineVideo` does not allow is handled as a press on a hyperlink with that address: a `link`

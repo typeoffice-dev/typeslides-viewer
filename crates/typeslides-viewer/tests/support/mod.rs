@@ -497,7 +497,7 @@ pub fn pptx_with_unused_face(dir: &Path, name: &str) -> PathBuf {
     let fonts = common::app_fonts();
     let built = typeslides_doc::build(&files, ENTRY, Some(&fonts)).unwrap();
     let (exported, _) =
-        typeslides_doc::write_pptx_embedding(&built, &files, Some(&fonts), EmbedFonts::All)
+        typeslides_doc::write_pptx_embedding(&built, &files, Some(&fonts), EmbedFonts::All, None)
             .unwrap();
     let bytes = exported.bytes;
     let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();

@@ -9,10 +9,13 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use jiff::Timestamp;
 #[cfg(not(target_arch = "wasm32"))]
 use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
 
 use typeslides_playback::Cues;
+use typeslides_pptx::SavedAt;
 #[cfg(target_arch = "wasm32")]
 use web_time::{SystemTime, UNIX_EPOCH};
 
@@ -24,6 +27,26 @@ pub fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| (d.as_secs_f64() * 1000.0).floor())
+}
+
+/// The time now in UTC, which a presentation the apps save or export says it was saved at
+/// (model.md 「저장 시각」); `None` for a clock no package can state the time of.
+#[must_use]
+pub fn saved_now() -> Option<SavedAt> {
+    let now = Timestamp::now().to_zoned_datetime(TimeZone::UTC).datetime();
+    let small = |n: i8| u8::try_from(n).ok();
+    SavedAt::new(
+        (
+            u16::try_from(now.year()).ok()?,
+            small(now.month())?,
+            small(now.day())?,
+        ),
+        (
+            small(now.hour())?,
+            small(now.minute())?,
+            small(now.second())?,
+        ),
+    )
 }
 
 /// A seed for a show's `rand`, other in every show: the time now in microseconds since the
