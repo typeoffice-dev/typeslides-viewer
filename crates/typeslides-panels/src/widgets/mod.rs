@@ -96,7 +96,7 @@ use typecore_panels::widgets::PanelWidget;
 pub const CATALOGUE: &[PanelWidget] = &[
     PanelWidget {
         widget: "SlideTile",
-        parts: &["NumberPlace", "DropMark"],
+        parts: &["NumberPlace", "TileDot", "DropMark"],
         mockup: "vwThumbs (.vw-thumbs .th), the sorter's tiles and its drop mark (evSorterGrid)",
     },
     PanelWidget {
