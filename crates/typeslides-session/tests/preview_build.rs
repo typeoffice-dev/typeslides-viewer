@@ -449,20 +449,28 @@ fn otherwise(then: &Files, now: &Files) -> BTreeMap<String, Option<Vec<u8>>> {
 }
 
 /// The deck as a version had it, beside the deck of the session: a slide written otherwise, one
-/// taken out since with its file, a module another slide reads, and a file made since.
+/// taken out since with its file, and a module another slide reads. Those slides alone are built
+/// and laid out; where a picture was made since as well, every slide is laid out again.
 #[test]
 fn a_version_builds_beside_the_session_as_it_does_alone() {
-    for n in [20, 80] {
+    for (n, picture) in [(20, true), (80, true), (20, false), (80, false)] {
         let then = deck(n + 1, &[3]);
         let mut now = deck(n, &[3]);
         let s4 = String::from_utf8(now["slides/s4.tsx"].clone()).unwrap();
         let written = |s4: &str| s4.replace("Slide 4<", "Retitled<").into_bytes();
         now.insert("slides/s4.tsx".into(), written(&s4));
         now.insert(ROW.into(), row("Hanbit"));
-        now.insert("img/new.png".into(), blue_png());
+        if picture {
+            now.insert("img/new.png".into(), blue_png());
+        }
         let files = otherwise(&then, &now);
-        assert_eq!(files.len(), 5, "{:?}", files.keys());
-        assert_eq!(files["img/new.png"], None);
+        assert_eq!(
+            files.len(),
+            if picture { 5 } else { 4 },
+            "{:?}",
+            files.keys()
+        );
+        assert_eq!(files.get("img/new.png"), picture.then_some(&None));
         let expected = build_variant(&then, ENTRY, None, &plain()).expect("the version builds");
 
         let s = Session::from_files(now.clone(), ENTRY, None);
@@ -476,10 +484,11 @@ fn a_version_builds_beside_the_session_as_it_does_alone() {
         block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
         assert!(p.session().built() == Some(&expected), "{n} slides");
         assert_eq!(p.session().files().to_files().unwrap(), then);
+        let laid_out = if picture { n as u64 + 1 } else { 3 };
         assert_eq!(
             slide_work(&Work::default(), &p.work()),
-            (3, 3, 3),
-            "{n} slides: those that differ alone"
+            (3, laid_out, laid_out),
+            "{n} slides, a picture made since: {picture}"
         );
         let drawn = p.snapshot(describe).drawn_changes;
         assert!(
@@ -505,10 +514,11 @@ fn a_version_builds_beside_the_session_as_it_does_alone() {
 
 /// A build of replaced files kept while the session is edited takes the edit and the files given
 /// anew in one build of the slides they reach; a file no longer replaced is the session's again,
-/// one the session has not, one it made since and one it changed under the other among them.
+/// one it changed under the other among them. Where a picture the session has not was replaced
+/// too, every slide is laid out again.
 #[test]
 fn replaced_files_are_given_anew_over_an_edited_session() {
-    for n in [20, 80] {
+    for (n, picture) in [(20, true), (80, true), (20, false), (80, false)] {
         let mut s = Session::from_files(deck(n, &[3]), ENTRY, None);
         let source = |s: &Session, i: usize| {
             let bytes = s
@@ -535,11 +545,10 @@ fn replaced_files_are_given_anew_over_an_edited_session() {
                 assert_eq!(p.session().files().to_files().unwrap(), all, "{n} slides");
             };
 
-        let first = BTreeMap::from([
-            titled(&s, 4, "Offered 4"),
-            titled(&s, 5, "Offered 5"),
-            ("img/offered.png".into(), Some(blue_png())),
-        ]);
+        let mut first = BTreeMap::from([titled(&s, 4, "Offered 4"), titled(&s, 5, "Offered 5")]);
+        if picture {
+            first.insert("img/offered.png".into(), Some(blue_png()));
+        }
         let mut p = s.preview_files(first.clone(), plain());
         block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
         equals_full(&p, &s, &first);
@@ -555,10 +564,11 @@ fn replaced_files_are_given_anew_over_an_edited_session() {
         p.set_files(&s, second.clone());
         block_on(p.build()).unwrap_or_else(|e| panic!("{n} slides: {e}"));
         equals_full(&p, &s, &second);
+        let laid_out = if picture { n as u64 } else { 3 };
         assert_eq!(
             slide_work(&before, &p.work()),
-            (3, 3, 3),
-            "{n} slides: the two edited and the one offered"
+            (3, laid_out, laid_out),
+            "{n} slides, a picture taken away: {picture}"
         );
         assert_eq!(
             slides(&p.snapshot(describe).drawn_changes),
