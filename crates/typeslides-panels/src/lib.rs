@@ -56,7 +56,7 @@ pub use animations::{
     EffectTarget, PlacedTag, SlideEffect, animation_tags, effect_codes, effect_edit_names,
     effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,
 };
-pub use build_errors::{SlidePlaces, build_errors};
+pub use build_errors::{SlidePlaces, build_errors, diagnostic_sentence};
 pub use comments::{
     DeckComments, PlacedMarker, ShownZone, comment_markers, comments_body, comments_pane,
     element_found, element_key, has_comments,

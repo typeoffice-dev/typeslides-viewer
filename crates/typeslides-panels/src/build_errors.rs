@@ -23,7 +23,7 @@ pub struct SlidePlaces;
 
 impl DiagnosticPlaces for SlidePlaces {
     fn sentence(&self, diagnostic: &Diagnostic) -> Message {
-        sentence(diagnostic.code, diagnostic.expected.len())
+        diagnostic_sentence(diagnostic.code, diagnostic.expected.len())
     }
 
     fn place(&self, place: &DiagnosticPlace) -> Option<Message> {
@@ -47,7 +47,8 @@ impl DiagnosticPlaces for SlidePlaces {
 }
 
 /// The sentence of a diagnostic with `code` that names `count` things.
-fn sentence(code: Code, count: usize) -> Message {
+#[must_use]
+pub fn diagnostic_sentence(code: Code, count: usize) -> Message {
     let args = Args::new().text("code", code.as_str());
     Message::new(VIEWER_DIAGNOSTIC, args.number("count", count as f64))
 }
@@ -105,7 +106,7 @@ mod tests {
             };
             let fallback = text(VIEWER_DIAGNOSTIC, "code", "no-such-code");
             for code in Code::ALL {
-                let sentence = l10n.message(&sentence(*code, 1));
+                let sentence = l10n.message(&diagnostic_sentence(*code, 1));
                 assert_ne!(
                     sentence.as_str(),
                     fallback,
