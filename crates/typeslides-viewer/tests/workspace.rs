@@ -84,10 +84,12 @@ const DRAWING: [&str; 3] = [
 /// the look writes its own in its palette and tokens.
 const TOKENS: [&str; 1] = ["crates/typeslides-panels/src/tokens.rs"];
 
-/// Test-only sources under those folders: the widget galleries paint a sample picture.
-const TEST_ONLY: [&str; 2] = [
+/// Test-only sources under those folders: the widget galleries paint a sample picture, and the
+/// tests of a slide's tile the colours they mark it with.
+const TEST_ONLY: [&str; 3] = [
     "crates/typeslides-viewer/src/components/gallery.rs",
     "crates/typeslides-panels/src/widgets/gallery.rs",
+    "crates/typeslides-panels/src/widgets/slide_tile_tests.rs",
 ];
 
 fn sources(path: &Path, out: &mut Vec<PathBuf>) {
