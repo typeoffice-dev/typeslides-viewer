@@ -124,7 +124,7 @@ fn a_frame_after_an_edit_frees_what_it_replaced() {
     assert!(s.held_replaced() > 0, "the edit replaced a slide");
     let ctx = Context::default();
     for _ in 0..100 {
-        free_replaced(&mut s, &ctx);
+        free_replaced(&ctx, |parts| s.free_replaced(parts));
     }
     assert_eq!(s.held_replaced(), 0);
 }
