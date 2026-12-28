@@ -99,10 +99,10 @@ export const drawWebScenarios = [
         await sleep(500);
         const barred = await take("ink-bar");
         await ctx.compare(ctx.rec, { image: barred, scale: barred.width / VIEWPORT.width, file: join(ctx.evidence, "web-draw-ink-bar.png") }, "뷰어 웹 · 그리기", {
-          shift: [0, -31],
+          shift: [0, -32],
           regions: [[0, 78, VIEWPORT.width, 30]],
           tolerance: 0.1,
-          reason: "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui: the toolbar row only, read 31 points higher: the frame draws a browser window and a title bar above the page",
+          reason: "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui: the toolbar row only, read 32 points higher: the frame draws a browser window and a title bar above the page",
         });
         if (Buffer.compare(clean.data, barred.data) === 0) throw new Error("「그리기」 left the ink bar closed");
         const bar = inkBar(area);

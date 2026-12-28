@@ -120,7 +120,7 @@ export const hidingScenarios = [
         if ((await shownSlide()) !== 2) throw new Error("Page Down did not show slide 2");
         await slideMenu(1);
         const memory = await web.shot(join(ctx.evidence, "web-hide-hidden.png"));
-        await ctx.compare(ctx.rec, memory, "뷰어 웹 · 숨긴 슬라이드를 저장하지 않음", { shift: [0, -31], regions: [[0, 78, VIEWPORT.width, 30]], reason: "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui; the toolbar row only, read 31 points higher: the frame draws a browser window and a title bar above the page, and its slide is the example deck's" });
+        await ctx.compare(ctx.rec, memory, "뷰어 웹 · 숨긴 슬라이드를 저장하지 않음", { shift: [0, -32], regions: [[0, 78, VIEWPORT.width, 30]], reason: "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui; the toolbar row only, read 32 points higher: the frame draws a browser window and a title bar above the page, and its slide is the example deck's" });
         const skipped = await afterNext();
         if (skipped !== 3) throw new Error(`with slide 2 hidden the show stood on slide ${skipped} after 「다음」`);
 
