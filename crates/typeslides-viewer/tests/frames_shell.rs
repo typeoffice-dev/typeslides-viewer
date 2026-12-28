@@ -561,7 +561,8 @@ fn a_command_picked_in_more_runs() {
         .find(|n| !bars.iter().any(|b| b.contains(n.rect().center())))
         .expect("「더 보기」 lists 「읽기용 보기」")
         .click();
-    h.run();
+    // The view's slide is drawn by the canvas's threads.
+    support::settle(&mut h, |s| &s.viewer);
     assert_eq!(h.state().viewer.view(), View::Reading);
 }
 
