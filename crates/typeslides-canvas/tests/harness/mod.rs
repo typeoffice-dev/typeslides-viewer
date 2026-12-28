@@ -47,9 +47,10 @@ pub struct State {
 
 /// Edit mode with the elements `keys` selected.
 pub fn selecting<'k>(keys: impl IntoIterator<Item = &'k NodeKey>) -> EditState {
-    let mut s = EditState::default();
-    s.selected = keys.into_iter().cloned().collect();
-    s
+    EditState {
+        selected: keys.into_iter().cloned().collect(),
+        ..EditState::default()
+    }
 }
 
 /// The canvas's test deck opened from its files, writable when `writable`.
