@@ -3,6 +3,7 @@
 //! for one at a time, and that the canvas draws a crop before it is built as the build of it
 //! draws it, with the parts cut off in grey while the mode is on.
 
+use crate::harness::selecting;
 use crate::screen;
 
 use std::sync::Arc;
@@ -90,10 +91,7 @@ fn pictures(slide: &dyn Answers) -> [NodeKey; 2] {
 
 /// Edit mode with the element `key` selected and crop mode on.
 fn cropping(key: &NodeKey) -> EditState {
-    let mut s = EditState {
-        selected: vec![key.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([key]);
     s.start_crop();
     assert!(s.crops());
     s

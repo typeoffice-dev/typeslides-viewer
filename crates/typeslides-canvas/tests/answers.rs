@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use common::app_fonts;
 use egui::{Event, Key, Modifiers, Pos2, pos2};
-use harness::{State, click, harness_of, state_of};
+use harness::{State, click, harness_of, selecting, state_of};
 use typecore_canvas::{Answers, Target};
 use typecore_canvas::{Dragged, EditState, Editing, Intent, Mode, Overlay, Settled};
 use typecore_canvas::{End, Handle, PageTransform, Side};
@@ -78,15 +78,17 @@ fn locks_slide() -> (Arc<DrawnSlide>, [NodeKey; 7]) {
 
 /// The handles drawn for `key` alone selected.
 fn handles_of(slide: &dyn Answers, key: &NodeKey) -> Vec<Handle> {
-    let s = EditState {
-        selected: vec![key.clone()],
-        ..EditState::default()
-    };
-    Overlay::of(&s, slide, &transform(), (1280.0, 720.0), None)
-        .handles
-        .into_iter()
-        .map(|(h, _)| h)
-        .collect()
+    Overlay::of(
+        &selecting([key]),
+        slide,
+        &transform(),
+        (1280.0, 720.0),
+        None,
+    )
+    .handles
+    .into_iter()
+    .map(|(h, _)| h)
+    .collect()
 }
 
 /// `e` holding content kept as written.
@@ -219,10 +221,7 @@ fn a_connector_has_its_ends_and_no_rotation_handle() {
 fn a_corner_of_a_box_keeping_its_proportions_resizes_it_by_the_larger_change() {
     let (d, [_, aspect, ..]) = locks_slide();
     let e = d.element(&aspect).unwrap();
-    let mut s = EditState {
-        selected: vec![aspect.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([&aspect]);
     // The bottom right corner (6 in, 2 in) dragged 1 in right and 0.1 in down: twice as wide
     // stays twice as wide, by the larger change, from the top left left in place.
     let from = (6.0 * 96.0, 2.0 * 96.0);
@@ -299,10 +298,7 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
     );
 
     // Dragged with a free element, the pinned one stays where it is; alone, nothing moves.
-    let mut s = EditState {
-        selected: vec![pinned.clone(), aspect.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([&pinned, &aspect]);
     let at = (8.0 * 96.0, 1.5 * 96.0);
     let target = d.target(at.0, at.1, SCALE);
     s.press(&*d, target, at, None, Modifiers::NONE);
@@ -310,10 +306,7 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
         Some(Intent::Move { keys, .. }) => assert_eq!(keys, slice::from_ref(&aspect)),
         other => panic!("{other:?}"),
     }
-    let mut s = EditState {
-        selected: vec![pinned.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([&pinned]);
     let target = d.target(at.0, at.1, SCALE);
     s.press(&*d, target, at, None, Modifiers::NONE);
     assert_eq!(s.release(&*d, (at.0 + 10.0, at.1), SCALE, false), None);
@@ -339,10 +332,7 @@ fn tab() -> Event {
 
 /// The keys the walk of `from` takes, one press of Tab each, or of ⇧Tab for `back`.
 fn walked(d: &DrawnSlide, from: &[&NodeKey], back: bool, presses: usize) -> Vec<NodeKey> {
-    let mut s = EditState {
-        selected: from.iter().map(|k| (*k).clone()).collect(),
-        ..EditState::default()
-    };
+    let mut s = selecting(from.iter().copied());
     let press = Event::Key {
         key: Key::Tab,
         physical_key: None,
@@ -417,10 +407,7 @@ fn an_adjust_drag_previews_the_outline_its_new_values_draw() {
         .find(|e| e.key == e.top && e.definition.as_ref().is_some_and(|d| d.name == "roundRect"))
         .unwrap();
     let k = key(&round.key);
-    let mut s = EditState {
-        selected: vec![k.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([&k]);
     let from = round.adjust_handles()[0].at;
     // Back to the top left corner along the turned top edge: no rounding at all.
     let [tl, ..] = round.corners();
@@ -536,10 +523,7 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
     assert_eq!(overlay.editing, Some(corners));
 
     // Enter on the table selected enters its first cell, its words selected.
-    let mut s = EditState {
-        selected: vec![table.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([&table]);
     let enter = Event::Key {
         key: Key::Enter,
         physical_key: None,

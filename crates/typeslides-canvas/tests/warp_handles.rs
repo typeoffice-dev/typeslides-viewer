@@ -3,13 +3,15 @@
 //! locks its adjust handles.
 
 use crate::common;
+use crate::harness;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use common::app_fonts;
 use egui::{Modifiers, pos2};
-use typecore_canvas::{Answers, Dragged, EditState, Handle, Intent, Overlay, PageTransform};
+use harness::selecting;
+use typecore_canvas::{Answers, Dragged, Handle, Intent, Overlay, PageTransform};
 use typecore_draw::{NodeKey, Point};
 use typecore_session::Session;
 use typeslides_canvas::{DeckFonts, DrawnSlide, SlideCache};
@@ -70,18 +72,11 @@ fn transform() -> PageTransform {
     }
 }
 
-fn selecting(key: &NodeKey) -> EditState {
-    EditState {
-        selected: vec![key.clone()],
-        ..EditState::default()
-    }
-}
-
 #[test]
 fn a_warps_handle_is_drawn_unless_the_shape_locks_its_adjust_handles() {
     let (slide, [arch, held]) = drawn();
     let handles = |key: &NodeKey| -> Vec<Handle> {
-        Overlay::of(&selecting(key), &*slide, &transform(), PAGE, None)
+        Overlay::of(&selecting([key]), &*slide, &transform(), PAGE, None)
             .handles
             .into_iter()
             .map(|(h, _)| h)
@@ -101,7 +96,7 @@ fn a_warps_handle_dragged_previews_its_paths_and_hands_back_its_values() {
     let values = e.warp_adjust_to(0, Point::new(top.0, top.1)).unwrap();
     assert!((values["adj"] - 16_200_000.0).abs() < 2.0, "{values:?}");
 
-    let mut s = selecting(&arch);
+    let mut s = selecting([&arch]);
     s.press(
         &*slide,
         None,
@@ -140,7 +135,7 @@ fn a_warps_handle_dragged_previews_its_paths_and_hands_back_its_values() {
 fn a_warps_handle_let_go_where_it_was_pressed_asks_for_nothing() {
     let (slide, [arch, _]) = drawn();
     let from = slide.element(&arch).unwrap().warp_handles()[0].at;
-    let mut s = selecting(&arch);
+    let mut s = selecting([&arch]);
     let at = (from.x, from.y);
     s.press(&*slide, None, at, Some(Handle::Warp(0)), Modifiers::NONE);
     assert_eq!(s.release(&*slide, at, SCALE, false), None);

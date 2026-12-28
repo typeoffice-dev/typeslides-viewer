@@ -8,9 +8,11 @@ use std::path::Path;
 use std::slice;
 
 use crate::common;
+use crate::harness;
 
 use common::app_fonts;
 use egui::{Modifiers, pos2};
+use harness::selecting;
 use typecore_canvas::Answers;
 use typecore_canvas::{Attach, Dragged, EditState, Intent, Overlay};
 use typecore_canvas::{End, Handle, PageTransform, Side};
@@ -65,10 +67,7 @@ fn press_from(
     selected: &[NodeKey],
     at: (f64, f64),
 ) -> (Vec<NodeKey>, Option<NodeKey>, EditState) {
-    let mut s = EditState {
-        selected: selected.to_vec(),
-        ..EditState::default()
-    };
+    let mut s = selecting(selected);
     let target = drawn.target(at.0, at.1, SCALE);
     s.press(drawn, target, at, None, Modifiers::NONE);
     s.release(drawn, at, SCALE, false);
@@ -199,11 +198,8 @@ fn a_press_on_a_drawn_character_enters_the_words_with_the_caret_there() {
     assert!(w.selection().is_empty());
     // The caret drawn is the body's caret at that place, carried onto the screen.
     let t = transform();
-    let kept = EditState {
-        selected: vec![textonly.clone()],
-        editing: Some(w.clone()),
-        ..EditState::default()
-    };
+    let mut kept = selecting([&textonly]);
+    kept.editing = Some(w.clone());
     let overlay = Overlay::of(&kept, &*drawn, &t, drawn.size(), None);
     let caret = drawn
         .body(&textonly, None)
@@ -272,10 +268,7 @@ fn drag_handle(
     to: (f64, f64),
     snap: bool,
 ) -> (Handle, Option<Dragged>, Option<Intent>) {
-    let mut s = EditState {
-        selected: vec![key.clone()],
-        ..EditState::default()
-    };
+    let mut s = selecting([key]);
     let t = transform();
     let overlay = Overlay::of(&s, drawn, &t, (1280.0, 720.0), None);
     let handle = overlay

@@ -12,8 +12,8 @@ use egui::{
     Area, Event, Id, Modal, Modifiers, Order, PointerButton, Pos2, Sense, Shape, Vec2, vec2,
 };
 use egui_kittest::Harness;
-use typecore_canvas::Answers;
 use typecore_canvas::PageTransform;
+use typecore_canvas::{Answers, EditState};
 use typecore_canvas::{Intent, Mode, Overlay};
 use typecore_doc::Files;
 use typecore_draw::{NodeKey, Rect};
@@ -43,6 +43,13 @@ pub struct State {
     pub keyboard_when_free: bool,
     /// Whether a modal window without a field stands over the canvas.
     pub asked: bool,
+}
+
+/// Edit mode with the elements `keys` selected.
+pub fn selecting<'k>(keys: impl IntoIterator<Item = &'k NodeKey>) -> EditState {
+    let mut s = EditState::default();
+    s.selected = keys.into_iter().cloned().collect();
+    s
 }
 
 /// The canvas's test deck opened from its files, writable when `writable`.
