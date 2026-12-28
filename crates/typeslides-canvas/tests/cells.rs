@@ -500,9 +500,9 @@ fn over(h: &Harness<'static, State>, at: (usize, usize), past: bool) -> Pos2 {
     pos2(middle(h, at).x, y)
 }
 
-/// A press beside the table chooses the row there, one above or under it the column, with the
-/// merged cells they cut whole, and a drag goes on over the lines it passes. The table need not be
-/// selected before.
+/// A press beside the table chooses the row there, one above or under it the column, and a drag
+/// goes on over the lines it passes. A merged cell in them brings none of the other rows or columns
+/// it covers. The table need not be selected before.
 #[test]
 fn a_press_beside_the_table_chooses_a_row_or_a_column_and_a_drag_more_of_them() {
     let mut h = unselected();
@@ -514,10 +514,10 @@ fn a_press_beside_the_table_chooses_a_row_or_a_column_and_a_drag_more_of_them() 
         told(&mut h),
         [Intent::Select(vec![table()]), Intent::Cells(Some(row))]
     );
-    // Up to the row of 「Four」, which 「Down」 and 「Both」 stand over with the one before it.
+    // Up to the row of 「Four」, which 「Down」 and 「Both」 cover with the one before it.
     let to = beside(&h, FOUR, false);
     drag_to(&mut h, to);
-    assert_eq!(chosen(&h), Some(range((1, 4), (0, 4))));
+    assert_eq!(chosen(&h), Some(range((2, 4), (0, 4))));
     let back = beside(&h, FIVE, false);
     drag_to(&mut h, back);
     assert_eq!(chosen(&h), Some(range((3, 4), (0, 4))));
@@ -535,18 +535,18 @@ fn a_press_beside_the_table_chooses_a_row_or_a_column_and_a_drag_more_of_them() 
     button(&mut h, from, true, Modifiers::NONE);
     assert_eq!(
         chosen(&h),
-        Some(range((0, 4), (0, 2))),
-        "「Across」 stands over the first column too"
+        Some(range((0, 4), (1, 2))),
+        "「Across」 covers the first column too and does not bring it"
     );
     let to = over(&h, SEVEN, true);
     drag_to(&mut h, to);
-    assert_eq!(chosen(&h), Some(range((0, 4), (0, 4))));
+    assert_eq!(chosen(&h), Some(range((0, 4), (1, 3))));
     button(&mut h, to, false, Modifiers::NONE);
 
     let from = over(&h, TWO, false);
     button(&mut h, from, true, Modifiers::NONE);
     button(&mut h, from, false, Modifiers::NONE);
-    assert_eq!(chosen(&h), Some(range((0, 4), (2, 4))));
+    assert_eq!(chosen(&h), Some(range((0, 4), (3, 4))));
 }
 
 /// A press at the start of a cell selects all of its words, whatever was selected before; the

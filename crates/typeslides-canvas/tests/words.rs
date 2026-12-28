@@ -9,7 +9,7 @@ use crate::harness;
 
 use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
-use harness::{State, click, frame, harness_of, state};
+use harness::{State, click, frame, harness_of, harness_stepping, state};
 use typecore_canvas::Answers;
 use typecore_canvas::{Asked, Editing, Ending, Intent, Mode, Settled, Trigger};
 use typecore_draw::NodeKey;
@@ -504,7 +504,8 @@ fn a_whole_drag_of_one_frame_selects_the_words_it_passed() {
 /// third press selects the paragraph.
 #[test]
 fn a_double_press_selects_a_word_and_a_triple_one_the_paragraph() {
-    let mut h = harness_of(state(Mode::Edit, 0, true));
+    // Two presses in a row stand two frames apart, within the delay of a double press.
+    let mut h = harness_stepping(state(Mode::Edit, 0, true), 0.05);
     h.run();
     let at = on_char(h.state(), 7, 0.5);
     let click = |h: &mut Harness<'static, State>| {
