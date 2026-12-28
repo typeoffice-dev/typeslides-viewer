@@ -39,7 +39,6 @@ viewer-pdf-cause-no-slides = There is no slide to export.
 viewer-pdf-cause-not-built = The presentation has not built yet.
 viewer-pdf-cause-fonts = The presentation's fonts cannot be read.
 viewer-pdf-cause-slide = The content of slide { $number } could not be drawn.
-viewer-pdf-cause-picture = A picture on slide { $number } cannot be read.
 viewer-pdf-cause-effect = An effect on slide { $number } could not be drawn.
 viewer-pdf-cause-link = A link on slide { $number } cannot be put in a document.
 viewer-pdf-cause-face = A font on slide { $number } cannot be read.

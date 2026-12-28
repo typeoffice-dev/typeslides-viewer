@@ -221,12 +221,12 @@ fn a_failed_answer_names_the_cause_and_offers_the_same_export_again() {
     answers
         .send(Err(ExportCause::Page {
             number: 3,
-            fault: PageFault::Picture,
+            fault: PageFault::Effect,
         }))
         .unwrap();
     let mut w = window(v);
     w.run();
-    w.get_by_label("PDF를 만들지 못했습니다. 슬라이드 3의 그림을 읽을 수 없습니다.");
+    w.get_by_label("PDF를 만들지 못했습니다. 슬라이드 3의 효과를 그리지 못했습니다.");
     w.get_by_label("다시 시도");
     shot(&mut w, "pdf-failed");
     let Stage::Failed(failed) = &w.state().app.export().stage else {
@@ -343,7 +343,6 @@ fn every_cause_reads_as_a_sentence_in_every_language_and_never_as_a_key_or_an_er
     .chain(
         [
             PageFault::Content,
-            PageFault::Picture,
             PageFault::Effect,
             PageFault::Link,
             PageFault::Face,
@@ -557,7 +556,7 @@ fn the_bars_of_the_export_fit_their_window_in_every_language() {
                     form: form(),
                     cause: ExportCause::Page {
                         number: 3,
-                        fault: PageFault::Picture,
+                        fault: PageFault::Effect,
                     },
                 }),
             ];

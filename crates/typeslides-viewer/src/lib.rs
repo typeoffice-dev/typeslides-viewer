@@ -384,7 +384,6 @@ pub static SLIDES_TEXTS: AppTexts = AppTexts {
     pdf_cause_not_built: keys::VIEWER_PDF_CAUSE_NOT_BUILT,
     pdf_cause_fonts: keys::VIEWER_PDF_CAUSE_FONTS,
     pdf_cause_page: keys::VIEWER_PDF_CAUSE_SLIDE,
-    pdf_cause_picture: keys::VIEWER_PDF_CAUSE_PICTURE,
     pdf_cause_effect: keys::VIEWER_PDF_CAUSE_EFFECT,
     pdf_cause_link: keys::VIEWER_PDF_CAUSE_LINK,
     pdf_cause_face: keys::VIEWER_PDF_CAUSE_FACE,

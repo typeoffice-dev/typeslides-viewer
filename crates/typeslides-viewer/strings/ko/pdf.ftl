@@ -30,7 +30,6 @@ viewer-pdf-cause-no-slides = 내보낼 슬라이드가 없습니다.
 viewer-pdf-cause-not-built = 프레젠테이션을 아직 빌드하지 못했습니다.
 viewer-pdf-cause-fonts = 프레젠테이션의 글꼴을 읽을 수 없습니다.
 viewer-pdf-cause-slide = 슬라이드 { $number }의 내용을 그리지 못했습니다.
-viewer-pdf-cause-picture = 슬라이드 { $number }의 그림을 읽을 수 없습니다.
 viewer-pdf-cause-effect = 슬라이드 { $number }의 효과를 그리지 못했습니다.
 viewer-pdf-cause-link = 슬라이드 { $number }의 링크를 문서에 넣을 수 없습니다.
 viewer-pdf-cause-face = 슬라이드 { $number }의 글꼴을 읽을 수 없습니다.

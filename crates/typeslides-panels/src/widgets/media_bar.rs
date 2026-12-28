@@ -9,7 +9,7 @@ use egui::{
     Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, Order, Pos2,
     Rect, Response, Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use typecore_l10n::ScreenText;
+use typecore_l10n::{SHOWN_PASSAGE, ScreenText, shown};
 
 use crate::tokens::show;
 use typecore_look::palette::colors;
@@ -324,6 +324,7 @@ pub struct CaptionLine {
 impl CaptionLine {
     #[must_use]
     pub fn new(video: Rect, text: String) -> Self {
+        let text = shown(&text, SHOWN_PASSAGE).to_owned();
         CaptionLine { video, text }
     }
 

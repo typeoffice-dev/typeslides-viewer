@@ -11,7 +11,7 @@ use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     Response, RichText, Role, Sense, Shape, Stroke, Ui, UiBuilder, Widget, WidgetInfo, pos2, vec2,
 };
-use typecore_l10n::ScreenText;
+use typecore_l10n::{SHOWN_LINE, ScreenText, shown};
 use typecore_look::fonts::bold;
 use typecore_look::palette::colors;
 use typecore_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, dropdown, radio};
@@ -200,12 +200,13 @@ impl<'a> EffectGroupHead<'a> {
 impl Widget for EffectGroupHead<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let ink = colors(ui).ink_2;
+        let text = shown(self.text, SHOWN_LINE);
         ui.add_space(a::HEAD_ABOVE);
         let size = vec2(ui.available_width(), a::HEAD_HEIGHT);
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
         let font = FontId::new(a::HEAD_TEXT, bold());
         let width = rect.width() - 2.0 * a::HEAD_INSET;
-        let mut words = LayoutJob::simple_singleline(self.text.as_str().to_owned(), font, ink);
+        let mut words = LayoutJob::simple_singleline(text.to_owned(), font, ink);
         words.wrap = TextWrapping::truncate_at_width(width);
         let galley = ui.painter().layout_job(words);
         let at = pos2(
@@ -214,10 +215,10 @@ impl Widget for EffectGroupHead<'_> {
         );
         let cut = galley.elided;
         ui.painter().galley(at, galley, ink);
-        let name = self.text.as_str().to_owned();
+        let name = text.to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Label, true, &name));
         match cut {
-            true => response.on_hover_text(self.text.as_str()),
+            true => response.on_hover_text(text),
             false => response,
         }
     }
@@ -323,7 +324,7 @@ impl Widget for EffectItemRow<'_> {
         );
         x += side + a::ROW_GAP;
         let galley = ui.painter().layout_no_wrap(
-            item.text.clone(),
+            shown(&item.text, SHOWN_LINE).to_owned(),
             FontId::new(a::ROW_TEXT, FontFamily::Proportional),
             fade(p.ink),
         );
@@ -430,7 +431,7 @@ impl<'a> EffectDragGhost<'a> {
             true,
         );
         let galley = ui.painter().layout_no_wrap(
-            self.item.text.clone(),
+            shown(&self.item.text, SHOWN_LINE).to_owned(),
             FontId::new(a::ROW_TEXT, FontFamily::Proportional),
             see(p.ink),
         );
@@ -439,7 +440,7 @@ impl<'a> EffectDragGhost<'a> {
             galley,
             see(p.ink),
         );
-        let name = self.item.text.clone();
+        let name = shown(&self.item.text, SHOWN_LINE).to_owned();
         let response = ui.interact(
             rect,
             Id::unique("typeslides-panels effect drag ghost"),

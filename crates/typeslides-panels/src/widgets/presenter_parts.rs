@@ -8,7 +8,7 @@ use egui::{
     Align, Align2, Color32, CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke,
     StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
-use typecore_l10n::ScreenText;
+use typecore_l10n::{SHOWN_PASSAGE, ScreenText, shown};
 
 use crate::tokens::{presenter as p, show};
 use typecore_look::tokens::{AS_DRAWN, DISABLED_OPACITY, dark};
@@ -221,7 +221,7 @@ pub struct PresenterText {
 impl PresenterText {
     fn new(text: impl Into<String>, size: f32, color: Color32, wrap: bool) -> Self {
         PresenterText {
-            text: text.into(),
+            text: shown(&text.into(), SHOWN_PASSAGE).to_owned(),
             size,
             color,
             wrap,

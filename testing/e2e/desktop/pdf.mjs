@@ -150,7 +150,7 @@ export const pdfScenarios = [
           shot = await app.capture(join(ctx.evidence, "desktop-pdf-failed.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · PDF 내보내기 실패", {
             regions: [...BARS, MESSAGE],
-            // The frame's example cause is a picture; this one is the folder, read above.
+            // The frame's example cause is a slide's effect; this one is the folder, read above.
             ignore: [/^PDF를 만들지 못했습니다/],
             reason: `${TEXT_REASON}; the bars and the message bar only; the bar's sentence is held above, its cause being this run's`,
           });
