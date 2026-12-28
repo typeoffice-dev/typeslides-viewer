@@ -170,6 +170,7 @@ fn a_row_with_words_not_built_yet_is_drawn_as_their_build_draws_it() {
         cell: None,
         edits,
         refit: false,
+        crop: None,
     });
     let typed = OutlineDrawer::new(&before, &options, &outline)
         .compose_page(0, &composing, row.drawn_for())

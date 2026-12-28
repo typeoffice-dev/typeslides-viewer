@@ -256,6 +256,7 @@ fn the_notes_with_words_not_built_yet_are_drawn_as_their_build_draws_them() {
         cell: None,
         edits: &edits,
         refit: false,
+        crop: None,
     }];
     let typed = NotesPaneDrawer::new(&before, &options, &pane)
         .compose_page(0, &composing, notes.drawn.drawn_for())
