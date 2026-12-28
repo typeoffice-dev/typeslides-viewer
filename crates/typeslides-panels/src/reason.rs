@@ -12,7 +12,7 @@ use typecore_canvas::CanvasError;
 use typecore_doc::DocError;
 use typecore_l10n::Message;
 use typeslides_doc::DeckError;
-use typeslides_pptx::{DisassembleError, MergeError, PptxError};
+use typeslides_pptx::{DisassembleError, MergeError, PptxError, ReadFailure};
 // The shared module holds functions of the same names, which these give the presentation's words.
 use typecore_panels::keys::{
     PANELS_REASON_ENCRYPTED, PANELS_REASON_NEEDS_REPAIR, PANELS_REASON_READ_FAILED,
@@ -78,10 +78,19 @@ pub fn doc_error(error: &DocError) -> Message {
 fn disassemble_error(error: &DisassembleError) -> Message {
     match error {
         DisassembleError::NoPresentation => Message::from(keys::VIEWER_REASON_NO_PRESENTATION),
-        DisassembleError::MissingPart(_) | DisassembleError::Relationships { .. } => {
-            Message::from(keys::VIEWER_REASON_NOT_PACKAGE)
-        }
+        DisassembleError::MissingPart(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
+        DisassembleError::UnreadPart { error, .. } => read_failure(error.failure),
+        DisassembleError::Relationships { failure, .. } => read_failure(*failure),
     }
+}
+
+/// Why a part of the presentation could not be read.
+fn read_failure(failure: ReadFailure) -> Message {
+    Message::from(match failure {
+        ReadFailure::Malformed => keys::VIEWER_REASON_PART_DAMAGED,
+        ReadFailure::TooDeep => keys::VIEWER_REASON_PART_TOO_DEEP,
+        ReadFailure::TooLarge => keys::VIEWER_REASON_PART_TOO_MUCH,
+    })
 }
 
 /// Why an edit could not be written into the package the presentation was imported from.

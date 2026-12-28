@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
-use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
+use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in, with_part};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::hosts::BarCommand;
@@ -232,6 +232,50 @@ fn each_import_failure_names_its_kind() {
         );
         assert!(!text.as_str().contains("/secret/path") && !text.as_str().contains("central"));
         assert!(l10n.misses().is_empty(), "{:?}", l10n.misses());
+    }
+}
+
+/// A presentation that holds its slide, but one that cannot be read, is refused with what is
+/// wrong with the slide.
+#[test]
+fn a_slide_that_cannot_be_read_is_told_with_its_reason() {
+    let dir = scratch("unread-slide");
+    let package = std::fs::read(pptx_in(&dir, "whole.pptx")).unwrap();
+    let group = r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#;
+    let deep = format!("{}{}", group.repeat(200), "</p:grpSp>".repeat(200));
+    let declared: String = (0..200)
+        .map(|i| format!(r#" xmlns:n{i}="urn:n{i}""#))
+        .collect();
+    for (name, inside, said) in [
+        (
+            "deep.pptx",
+            deep,
+            "The slide data of the file is nested deeper than can be read.",
+        ),
+        (
+            "large.pptx",
+            format!("<n0:a{declared}/>"),
+            "A part of the file holds more than can be read.",
+        ),
+        (
+            "damaged.pptx",
+            "<none:a/>".to_owned(),
+            "The slide data of the file is damaged and cannot be read.",
+        ),
+    ] {
+        let file = dir.join(name);
+        let edited = with_part(&package, "ppt/slides/slide1.xml", |text| {
+            text.replacen("</p:spTree>", &format!("{inside}</p:spTree>"), 1)
+        });
+        std::fs::write(&file, edited).unwrap();
+        let mut v = viewer_in(&dir);
+        v.open_path(&file);
+        support::opened(&mut v);
+        let refusal = v.open_refusal().expect("the file is refused");
+        assert_eq!(
+            english(refusal),
+            format!("This PPTX file cannot be opened. {said}")
+        );
     }
 }
 

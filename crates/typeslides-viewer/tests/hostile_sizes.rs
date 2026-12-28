@@ -3,35 +3,19 @@
 
 use crate::support;
 
-use std::io::{Cursor, Read, Write};
-
-use support::{framed, pptx_in, scratch, settle, viewer_in};
+use support::{framed, pptx_in, scratch, settle, viewer_in, with_part};
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::Language;
 use typeslides_viewer::View;
-use zip::write::SimpleFileOptions;
-use zip::{ZipArchive, ZipWriter};
 
 /// `package` with its slides `cx` by `cy` EMU.
 fn sized(package: &[u8], cx: i64, cy: i64) -> Vec<u8> {
-    let mut archive = ZipArchive::new(Cursor::new(package)).unwrap();
-    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
-    for i in 0..archive.len() {
-        let mut file = archive.by_index(i).unwrap();
-        let name = file.name().unwrap().to_string();
-        let mut data = Vec::new();
-        file.read_to_end(&mut data).unwrap();
-        if name == "ppt/presentation.xml" {
-            let mut text = String::from_utf8(data).unwrap();
-            let start = text.find("<p:sldSz").expect("a slide size");
-            let end = start + text[start..].find("/>").unwrap() + 2;
-            text.replace_range(start..end, &format!(r#"<p:sldSz cx="{cx}" cy="{cy}"/>"#));
-            data = text.into_bytes();
-        }
-        out.start_file(name, SimpleFileOptions::default()).unwrap();
-        out.write_all(&data).unwrap();
-    }
-    out.finish().unwrap().into_inner()
+    with_part(package, "ppt/presentation.xml", |text| {
+        let start = text.find("<p:sldSz").expect("a slide size");
+        let end = start + text[start..].find("/>").unwrap() + 2;
+        let size = format!(r#"<p:sldSz cx="{cx}" cy="{cy}"/>"#);
+        format!("{}{size}{}", &text[..start], &text[end..])
+    })
 }
 
 #[test]

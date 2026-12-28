@@ -499,28 +499,36 @@ pub fn pptx_with_unused_face(dir: &Path, name: &str) -> PathBuf {
     let (exported, _) =
         typeslides_doc::write_pptx_embedding(&built, &files, Some(&fonts), EmbedFonts::All, None)
             .unwrap();
-    let bytes = exported.bytes;
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let unstated = with_part(&exported.bytes, "ppt/presentation.xml", |xml| {
+        assert!(xml.contains("<p:embeddedFontLst>"), "{xml}");
+        xml.replace(r#" embedTrueTypeFonts="1""#, "")
+    });
+    let path = dir.join(name);
+    std::fs::write(&path, unstated).unwrap();
+    std::fs::canonicalize(&path).unwrap()
+}
+
+/// `package` with its part `name` as `edit` makes it, which has to be another.
+pub fn with_part(package: &[u8], name: &str, edit: impl Fn(&str) -> String) -> Vec<u8> {
+    let mut archive = ZipArchive::new(Cursor::new(package)).unwrap();
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
-    let mut stated = false;
+    let mut edited = false;
     for i in 0..archive.len() {
         let mut part = archive.by_index(i).unwrap();
         let path = part.name().unwrap().into_owned();
         let mut content = Vec::new();
         part.read_to_end(&mut content).unwrap();
-        if path == "ppt/presentation.xml" {
-            let xml = String::from_utf8(content).unwrap();
-            assert!(xml.contains("<p:embeddedFontLst>"), "{xml}");
-            stated = xml.contains(r#" embedTrueTypeFonts="1""#);
-            content = xml.replace(r#" embedTrueTypeFonts="1""#, "").into_bytes();
+        if path == name {
+            let text = String::from_utf8(content).unwrap();
+            let after = edit(&text);
+            edited = after != text;
+            content = after.into_bytes();
         }
         out.start_file(path, SimpleFileOptions::default()).unwrap();
         out.write_all(&content).unwrap();
     }
-    assert!(stated, "the export states embedTrueTypeFonts");
-    let path = dir.join(name);
-    std::fs::write(&path, out.finish().unwrap().into_inner()).unwrap();
-    std::fs::canonicalize(&path).unwrap()
+    assert!(edited, "{name} is as it was");
+    out.finish().unwrap().into_inner()
 }
 
 /// A viewer that opens with the app font set and keeps its recent list in `dir`, its 「열기」
