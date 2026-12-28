@@ -503,7 +503,8 @@ fn question() {
     h.snapshot("fonts_fetch_question");
     // 「그대로 시작」 starts the show, the slide that waits standing as a card on its black.
     h.get_by_label(&korean(APP_FONTS_CONFIRM_START)).click();
-    h.run();
+    h.step();
+    support::settle(&mut h, |s| &s.viewer);
     assert_eq!(h.state().viewer.view(), View::Show);
     // The show starts on the first slide, whose card stands on the show's black.
     let title = Localizer::new(Language::Korean, &resources())
