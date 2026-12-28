@@ -764,8 +764,13 @@ fn a_slide_that_holds_the_most_strokes_refuses_one_more_snapshot() {
         h.query_by_label("이 슬라이드에는 잉크를 더 그릴 수 없습니다.")
             .is_none()
     );
+    // The harness draws the pointer over what is under it: it stands at the end of the refused
+    // stroke in both counts.
+    let refused = line(slide, 0.7, 0.9, 0.5);
+    h.event(Event::PointerMoved(refused[refused.len() - 1]));
+    h.run();
     let base = red_in(&mut h, slide);
-    drag(&mut h, &line(slide, 0.7, 0.9, 0.5));
+    drag(&mut h, &refused);
     support::settle(&mut h, |s| &s.viewer);
     h.get_by_label("이 슬라이드에는 잉크를 더 그릴 수 없습니다.");
     assert_eq!(
@@ -773,8 +778,9 @@ fn a_slide_that_holds_the_most_strokes_refuses_one_more_snapshot() {
         [SLIDE_STROKES],
         "the slide took no more"
     );
-    assert!(
-        red_in(&mut h, slide) <= base + 2,
+    assert_eq!(
+        red_in(&mut h, slide),
+        base,
         "the refused stroke is off the screen"
     );
     assert!(
