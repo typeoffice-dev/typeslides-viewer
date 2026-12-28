@@ -115,6 +115,8 @@ only to the window under the session's pointer, so `scroll` warps the pointer to
 posts the scroll events and warps it back. `desktop/launch.swift` starts the binary wrapped in a scratch app bundle
 (`dev.typeoffice.typeslides.viewer.e2e`) with `HOME` pointed at a scratch folder, so every scenario's app
 data (recent list, settings, language, window places) is its own.
+The folder `--out` names stands outside `/tmp`: macOS offers an app that stands there for no file, and
+`desktop/bundle` checks which files the bundle it makes is offered for.
 
 eframe runs no UI pass while its window is fully covered (it runs only `App::logic`), and
 AccessKit publishes nothing new either: a viewer window behind the person's maximized window
