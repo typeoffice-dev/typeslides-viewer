@@ -59,7 +59,8 @@ fn a_stroke_drawn_in_the_normal_view_is_written_into_the_file_at_its_end() {
         red_in(&mut h, slide) > base + 100,
         "the written stroke is drawn"
     );
-    assert_ne!(std::fs::read(&file).unwrap(), before, "written");
+    // The session writes the file on its own thread.
+    until(&mut h, |_| std::fs::read(&file).unwrap() != before);
     // The strokes written are the presentation's, not pending ink: none is left to draw.
     until(&mut h, |v| v.bar().is_none());
 }
