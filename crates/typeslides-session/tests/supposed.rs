@@ -117,6 +117,18 @@ fn supposed_changes_are_built_and_written_nowhere() {
     assert_eq!(s.work().builds, builds + 2, "and nothing built");
 }
 
+#[test]
+fn a_draft_stays_open_where_nothing_is_supposed_to_forget() {
+    let mut s = session();
+    s.draft(&[Change::Patch(patch(&s, MODULE, ">More<", ">Less<"))])
+        .unwrap();
+    let builds = s.work().builds;
+    assert!(!s.forget_supposed().unwrap());
+    assert!(s.has_draft());
+    assert_eq!(s.work().builds, builds);
+    assert_eq!(s.history().depth(), (0, 0));
+}
+
 /// The first edit made over supposed changes, by the way it reaches the session, and the steps of
 /// the history it makes.
 type FirstEdit = (&'static str, usize, fn(&mut Session));
@@ -356,6 +368,34 @@ fn a_draft_over_them_that_is_dropped_leaves_them_supposed() {
     assert!(s.drop_draft().unwrap());
     assert!(s.supposes());
     assert_eq!(files(&s), supposed);
+    compare(&s).unwrap();
+}
+
+#[test]
+fn a_draft_over_them_is_a_step_before_an_agents_edit_of_another_file() {
+    let mut s = session();
+    let made = files(&s);
+    let changes = a_slide(&s);
+    s.suppose(&changes).unwrap();
+    s.draft(&[Change::Patch(patch(&s, MODULE, ">More<", ">Less<"))])
+        .unwrap();
+    let change = Change::Patch(patch(&s, ONE, "매출 증가", "매출 감소"));
+    let refused = s
+        .agent_changes("Claude", vec![change], Vec::new(), |_| None::<()>)
+        .unwrap();
+    assert!(refused.is_none());
+    assert!(!s.has_draft() && !s.supposes());
+    assert_eq!(
+        s.history().depth(),
+        (2, 0),
+        "the draft's step, then the agent's"
+    );
+    compare(&s).unwrap();
+    s.undo().unwrap();
+    assert!(text(&s, MODULE).contains(">Less<"));
+    assert!(text(&s, ONE).contains("매출 증가"));
+    s.undo().unwrap();
+    assert_eq!(files(&s), made);
     compare(&s).unwrap();
 }
 
