@@ -22,7 +22,7 @@ use typecore_app::hooks::AppHooks;
 use typecore_app::hosts::HostsCore;
 use typecore_app::keys::{APP_REFRESH_DETAILS, APP_REFRESH_FAILED};
 use typecore_app::opening::OpeningCore;
-use typecore_look::widgets::BarOutcome;
+use typecore_look::widgets::{BarOutcome, MessageKind};
 use typecore_session::SessionError;
 use typeslides_viewer::{View, Viewer};
 
@@ -213,6 +213,80 @@ fn a_pptx_file_that_changed_is_imported_again_when_asked() {
         !v.refresh_waiting() && v.refresh_updated()
     });
     assert_eq!(v.presentation().map(|d| d.slides.len()), slides);
+}
+
+/// Whether the header says that the folder or the file is gone.
+fn told_gone(v: &Viewer) -> bool {
+    v.bar().is_some_and(|bar| bar.kind == MessageKind::Error)
+}
+
+/// Opens `document`, takes it away and waits until the header says so; returns where it lies
+/// meanwhile.
+fn taken_away(ctx: &Context, v: &mut Viewer, document: &Path) -> PathBuf {
+    v.open_path(document);
+    frames_until(ctx, v, |v| !v.opening_pending());
+    let away = document.with_file_name("away");
+    std::fs::rename(document, &away).unwrap();
+    frames_until(ctx, v, told_gone);
+    away
+}
+
+/// A PPTX file that is back where it was is imported again at once, though a change of one waits
+/// for 「새로 고침」 (viewer.md 「PPTX 파일이 없어짐」).
+#[test]
+fn a_pptx_file_that_is_back_is_imported_again() {
+    let dir = scratch("following-pptx-back");
+    let file = support::pptx_in(&dir, "deck.pptx");
+    let ctx = Context::default();
+    let mut v = viewer_in(&dir);
+    let away = taken_away(&ctx, &mut v, &file);
+    std::fs::rename(&away, &file).unwrap();
+    frames_until(&ctx, &mut v, |v| v.refresh_updated());
+    assert!(!told_gone(&v) && !v.refresh_waiting());
+    // It is followed again: gone once more, the header says so again.
+    std::fs::rename(&file, &away).unwrap();
+    frames_until(&ctx, &mut v, told_gone);
+}
+
+/// So is a folder with 「파일이 수정되면 자동으로 새로 고침」 off (viewer.md 「폴더가 없어짐」).
+#[test]
+fn a_folder_that_is_back_is_followed_again_with_the_setting_off() {
+    let dir = scratch("following-folder-back");
+    let deck = deck_in(&dir, "quarterly");
+    let ctx = Context::default();
+    let mut v = viewer_in(&dir);
+    v.change_settings(|s| s.auto_apply = false);
+    let away = taken_away(&ctx, &mut v, &deck);
+    let before = first_words(&v);
+    retitle(&away, "Changed while it was away");
+    std::fs::rename(&away, &deck).unwrap();
+    frames_until(&ctx, &mut v, |v| first_words(v) != before);
+    assert!(!told_gone(&v) && !v.refresh_waiting());
+}
+
+/// A file that is back during a slide show waits for the show's end, as a change does.
+#[test]
+fn a_file_that_is_back_during_a_show_is_imported_when_the_show_ends() {
+    let dir = scratch("following-back-in-a-show");
+    let file = support::pptx_in(&dir, "deck.pptx");
+    let ctx = Context::default();
+    let mut v = viewer_in(&dir);
+    let away = taken_away(&ctx, &mut v, &file);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v);
+    std::fs::rename(&away, &file).unwrap();
+    frames_until(&ctx, &mut v, |v| v.refresh_waiting());
+    for _ in 0..40 {
+        frame(&ctx, &mut v);
+        sleep(Duration::from_millis(25));
+    }
+    assert!(
+        v.refresh_waiting() && !v.refresh_updated(),
+        "the show keeps what it shows"
+    );
+    v.set_view(View::Normal);
+    frames_until(&ctx, &mut v, |v| v.refresh_updated());
+    assert!(!told_gone(&v));
 }
 
 /// Files changed so that they no longer build keep the last build shown, and the header says
