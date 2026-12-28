@@ -45,6 +45,18 @@ fn settle(s: &mut Session) {
     while s.wait_for_changes(Duration::from_millis(300)).unwrap() {}
 }
 
+/// Whether the watch holds a report within ten seconds.
+fn reported(s: &Session) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if s.watch_pending().is_some_and(|n| n > 0) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
 fn writer_pid(s: &Session) -> Option<u32> {
     s.state().writer.map(|h| h.pid)
 }
@@ -343,6 +355,49 @@ fn a_viewed_pptx_is_imported_again_when_saved_and_builds_the_changed_slide_alone
         s.wait_for_changes(Duration::from_millis(200)).unwrap();
     }
     assert_eq!(s.work(), before, "an unchanged save builds nothing");
+}
+
+/// What the system reports of a file that stands as it was read is no change from outside: a
+/// save made before the session opened it and reported late, or a mark set on it since.
+#[test]
+fn a_viewed_pptx_reported_as_it_was_read_is_no_outside_change_k_times() {
+    let dir = scratch("follow-pptx-as-read");
+    let file = dir.join("talk.pptx");
+    std::fs::write(&file, package(&deck_files())).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    let work = s.work();
+    let marked = |round: usize| {
+        // The file's mode changes: its bytes and its time stay.
+        let mut mode = std::fs::metadata(&file).unwrap().permissions();
+        mode.set_readonly(round.is_multiple_of(2));
+        std::fs::set_permissions(&file, mode).unwrap();
+    };
+    for round in 0..K {
+        marked(round);
+        assert!(reported(&s), "round {round}: nothing was reported");
+        assert!(!s.outside_change().unwrap(), "round {round}");
+    }
+    assert_eq!(s.work(), work, "nothing was imported again");
+
+    // A save is a change still, and the file imported again is known as it was read then.
+    save(&file, &package(&retitled("Saved")));
+    assert!(reported(&s));
+    assert!(s.outside_change().unwrap());
+    let built = s.built().cloned();
+    assert!(until(&mut s, |s| s.built() != built.as_ref()));
+    settle(&mut s);
+    let work = s.work();
+    for round in 0..K {
+        marked(round);
+        assert!(reported(&s), "round {round}: nothing was reported");
+        assert!(!s.outside_change().unwrap(), "round {round}");
+    }
+    assert_eq!(s.work(), work);
 }
 
 #[test]
