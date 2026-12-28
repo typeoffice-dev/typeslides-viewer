@@ -163,8 +163,8 @@ export const printScenarios = [
     id: "desktop/print-options",
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME, "문서");
-      const t = (key, args) => ctx.t(`viewer-print-${key}`, args);
-      const box = (key) => ({ role: "AXCheckBox", contains: t(key, { count: 0 }).split("(")[0].trim() });
+      const t = (id, args) => ctx.t(id, args);
+      const box = (id) => ({ role: "AXCheckBox", contains: t(id, { count: 0 }).split("(")[0].trim() });
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await toFrameSlide(ctx, app);
         const lists = async (values) => {
@@ -182,11 +182,11 @@ export const printScenarios = [
         const keys = chords(ctx, "print")[0];
         const open = async () => {
           await app.key(keys.code, keys.mods);
-          await app.waitFor({ role: "AXPopUpButton", contains: t("shape") }, "the print dialog");
+          await app.waitFor({ role: "AXPopUpButton", contains: t("viewer-print-shape") }, "the print dialog");
         };
         // Prints what the dialog says, and opens it again.
         const printed = async (name, count, sheets) => {
-          await app.waitFor({ role: "AXStaticText", value: t("note", { count }) }, `the ${count} slides of ${name}`);
+          await app.waitFor({ role: "AXStaticText", value: t("viewer-print-note", { count }) }, `the ${count} slides of ${name}`);
           await app.press(runButton(ctx));
           await cancelPrintWindow(ctx, app, () => keepPrintWindow(ctx, app, name, sheets));
           await open();
@@ -194,33 +194,39 @@ export const printScenarios = [
         await open();
         await printed("the dialog's own values", 4, 4);
 
-        await pick(app, t("paper"), t("paper-a3"));
-        await pick(app, t("turn"), t("turn-upright"));
-        await pick(app, t("colour"), t("colour-grey"));
-        for (const key of ["fit", "frame", "hidden"]) await app.press(box(key));
-        await boxes({ fit: false, frame: true, "slide-numbers": null, hidden: true });
+        await pick(app, t("viewer-print-paper"), t("viewer-print-paper-a3"));
+        await pick(app, t("viewer-print-turn"), t("viewer-print-turn-upright"));
+        await pick(app, t("viewer-print-colour"), t("viewer-print-colour-grey"));
+        for (const id of ["viewer-print-fit", "viewer-print-frame", "viewer-print-hidden"]) await app.press(box(id));
+        await boxes({ "viewer-print-fit": false, "viewer-print-frame": true, "viewer-print-slide-numbers": null, "viewer-print-hidden": true });
         await printed("the slides", 5, 5);
-        await lists({ shape: t("shape-slides"), slides: t("slides-all"), paper: t("paper-a3"), turn: t("turn-upright"), colour: t("colour-grey") });
-        await boxes({ fit: false, frame: true, "slide-numbers": null, hidden: true });
+        await lists({
+          "viewer-print-shape": t("viewer-print-shape-slides"),
+          "viewer-print-slides": t("viewer-print-slides-all"),
+          "viewer-print-paper": t("viewer-print-paper-a3"),
+          "viewer-print-turn": t("viewer-print-turn-upright"),
+          "viewer-print-colour": t("viewer-print-colour-grey"),
+        });
+        await boxes({ "viewer-print-fit": false, "viewer-print-frame": true, "viewer-print-slide-numbers": null, "viewer-print-hidden": true });
 
         // A handout, turned wide and without its slides' numbers.
-        await pick(app, t("shape"), t("shape-handouts", { count: 6 }));
-        await boxes({ frame: true, "slide-numbers": true });
-        await pick(app, t("turn"), t("turn-wide"));
-        await app.press(box("slide-numbers"));
+        await pick(app, t("viewer-print-shape"), t("viewer-print-shape-handouts", { count: 6 }));
+        await boxes({ "viewer-print-frame": true, "viewer-print-slide-numbers": true });
+        await pick(app, t("viewer-print-turn"), t("viewer-print-turn-wide"));
+        await app.press(box("viewer-print-slide-numbers"));
         await printed("the handout", 5, 1);
-        await lists({ shape: t("shape-handouts", { count: 6 }), turn: t("turn-wide") });
-        await boxes({ frame: true, "slide-numbers": false });
+        await lists({ "viewer-print-shape": t("viewer-print-shape-handouts", { count: 6 }), "viewer-print-turn": t("viewer-print-turn-wide") });
+        await boxes({ "viewer-print-frame": true, "viewer-print-slide-numbers": false });
 
         // The notes of the slide shown, then the outline: neither has a slide's frame or number.
-        for (const [shape, slides, count] of [["shape-notes", "slides-current", 1], ["shape-outline", "slides-all", 5]]) {
-          await pick(app, t("shape"), t(shape));
-          await pick(app, t("slides"), t(slides));
-          await boxes({ frame: null, "slide-numbers": null });
+        for (const [shape, slides, count] of [["viewer-print-shape-notes", "viewer-print-slides-current", 1], ["viewer-print-shape-outline", "viewer-print-slides-all", 5]]) {
+          await pick(app, t("viewer-print-shape"), t(shape));
+          await pick(app, t("viewer-print-slides"), t(slides));
+          await boxes({ "viewer-print-frame": null, "viewer-print-slide-numbers": null });
           await printed(t(shape), count, 1);
-          await lists({ shape: t(shape), slides: t(slides), turn: t("turn-upright") });
+          await lists({ "viewer-print-shape": t(shape), "viewer-print-slides": t(slides), "viewer-print-turn": t("viewer-print-turn-upright") });
         }
-        await app.press({ role: "AXButton", name: t("cancel") });
+        await app.press({ role: "AXButton", name: t("viewer-print-cancel") });
       });
     },
   },
