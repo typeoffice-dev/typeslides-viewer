@@ -264,10 +264,20 @@ func dryLine(_ what: String, at: CGPoint) {
 
 /// In dry mode, TYPESLIDES_E2E_DRY_OVERLAY=<n> stands a window list in for the system's: the
 /// first `n` reads find an overlay over the whole screen, the later ones the app's own window under
-/// every point. The overlay is the Dock's (layer 20), or on layer 23 the window of the owner
-/// TYPESLIDES_E2E_DRY_OVERLAY_OWNER names. The front checks are TYPESLIDES_E2E_DRY_FRONT's.
+/// every point. The overlay is the Dock's (layer 20), the pointer's own picture where
+/// TYPESLIDES_E2E_DRY_OVERLAY_OWNER names the Window Server, or on layer 23 the window of the owner
+/// it names. The front checks are TYPESLIDES_E2E_DRY_FRONT's.
 var dryOverlayReads = dryRun ? Int(ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY_OVERLAY"] ?? "") : nil
 let dryOverlayOwner = ProcessInfo.processInfo.environment["TYPESLIDES_E2E_DRY_OVERLAY_OWNER"] ?? "Dock"
+
+/// The level of the stand-in's overlay.
+var dryOverlayLayer: Int {
+    switch dryOverlayOwner {
+    case "Dock": return 20
+    case "Window Server": return pointerLevel
+    default: return 23
+    }
+}
 
 /// How long an overlay over a point is waited for, how often the window list is read again
 /// meanwhile, and how long a wait runs before the screen it waits on is written out.
@@ -282,8 +292,17 @@ let overlaySettle: useconds_t = 400_000
 /// The seconds the request waited for overlays, which its answer gives as `waited`.
 var overlayWaited: TimeInterval = 0
 
-/// The on-screen windows from the front back: the system's list, or the dry run's stand-in.
+/// The level of the window that draws the pointer.
+let pointerLevel = Int(CGWindowLevelForKey(.cursorWindow))
+
+/// The on-screen windows from the front back that take an event: the pointer's own picture, which
+/// the system lists while it draws it as a window, takes none.
 func onScreenWindows() -> [[String: Any]] {
+    listedWindows().filter { ($0[kCGWindowLayer as String] as? Int) != pointerLevel }
+}
+
+/// The on-screen windows from the front back: the system's list, or the dry run's stand-in.
+func listedWindows() -> [[String: Any]] {
     if let left = dryOverlayReads {
         dryOverlayReads = left - 1
         let whole: [String: Any] = ["X": -100_000.0, "Y": -100_000.0, "Width": 200_000.0, "Height": 200_000.0]
@@ -293,7 +312,7 @@ func onScreenWindows() -> [[String: Any]] {
         ]
         let over: [String: Any] = [
             kCGWindowOwnerPID as String: Int32(0), kCGWindowOwnerName as String: dryOverlayOwner,
-            kCGWindowLayer as String: dryOverlayOwner == "Dock" ? 20 : 23, kCGWindowBounds as String: whole,
+            kCGWindowLayer as String: dryOverlayLayer, kCGWindowBounds as String: whole,
         ]
         return left > 0 ? [over, own] : [own]
     }

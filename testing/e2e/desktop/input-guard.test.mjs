@@ -121,6 +121,20 @@ test("a notification over the point is waited out as the Dock's overlay is; anot
   }
 });
 
+test("the pointer's own picture over the point holds back no press", async () => {
+  const absent = spawn("/bin/sleep", ["60"]);
+  try {
+    const { answers, stderr } = await ask(absent.pid, [{ op: "pointer", x: 400, y: 300, click: true }], {
+      TYPESLIDES_E2E_DRY_FRONT: "1000", TYPESLIDES_E2E_DRY_OVERLAY: "1000", TYPESLIDES_E2E_DRY_OVERLAY_OWNER: "Window Server",
+    });
+    assert.equal(answers[0].ok, true, answers[0].error);
+    assert.doesNotMatch(stderr, /waited/, stderr);
+    assert.match(stderr, /would post/);
+  } finally {
+    absent.kill();
+  }
+});
+
 test("a Dock overlay still over the point after 30 s refuses the event, posts nothing and writes the screen once past 10 s", async () => {
   const absent = spawn("/bin/sleep", ["60"]);
   try {
