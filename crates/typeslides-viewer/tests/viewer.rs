@@ -435,6 +435,25 @@ fn the_sorter_draws_every_slide_once_and_its_keys_step_and_open() {
     assert_eq!(v.slide(), 1);
 }
 
+/// Draws `v` with `frame` at the drain's cadence from `now` on until nothing the watch reported
+/// waits, and answers the time of the last frame. The system can report one write in parts, the
+/// later ones after the first was drained; a drain of unchanged content redraws nothing.
+fn drained(
+    v: &mut Viewer,
+    mut now: Instant,
+    mut frame: impl FnMut(&mut Viewer, Instant),
+) -> Instant {
+    let end = Instant::now() + Duration::from_secs(10);
+    frame(v, now);
+    while v.session().unwrap().watch_pending() != Some(0) {
+        assert!(Instant::now() < end, "the watch never came to rest");
+        sleep(Duration::from_millis(10));
+        now += DRAIN_INTERVAL;
+        frame(v, now);
+    }
+    now
+}
+
 /// What one change the writer makes redraws in `view`: (slides drawn, pictures rasterised).
 fn one_edit_in(view: View, name: &str) -> (u64, u64) {
     let root = deck_copy(name);
@@ -448,9 +467,10 @@ fn one_edit_in(view: View, name: &str) -> (u64, u64) {
     let source = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, source.replace("Costs held.", "Costs fell.")).unwrap();
     until_reported(&v);
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
-    assert_eq!(v.session().unwrap().watch_pending(), Some(0));
-    drawn_at(&ctx, &mut v, start + DRAIN_INTERVAL, 0.0);
+    let now = drained(&mut v, start + DRAIN_INTERVAL, |v, now| {
+        frame_at(&ctx, v, now);
+    });
+    drawn_at(&ctx, &mut v, now, 0.0);
     let after = work(&v);
     (after.drawn - before.drawn, after.rastered - before.rastered)
 }
@@ -533,17 +553,9 @@ fn one_edit_on_two_screens(name: &str, file: &str, from: &str, to: &str) -> (u64
     assert!(source.contains(from), "{file} holds {from}");
     std::fs::write(&path, source.replace(from, to)).unwrap();
     until_reported(&v);
-    // The system can report one write in parts, the later ones after the first was drained: the
-    // window drains them at its cadence, and a drain of unchanged content redraws nothing.
-    let mut now = start + DRAIN_INTERVAL;
-    both_screens(&ctx, &mut v, now);
-    let end = Instant::now() + Duration::from_secs(10);
-    while v.session().unwrap().watch_pending() != Some(0) {
-        assert!(Instant::now() < end, "the watch never came to rest");
-        sleep(Duration::from_millis(10));
-        now += DRAIN_INTERVAL;
-        both_screens(&ctx, &mut v, now);
-    }
+    let now = drained(&mut v, start + DRAIN_INTERVAL, |v, now| {
+        both_screens(&ctx, v, now);
+    });
     both_drawn(&ctx, &mut v, now);
     let after = work(&v);
     (after.drawn - before.drawn, after.rastered - before.rastered)
