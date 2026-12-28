@@ -120,7 +120,7 @@ fn supposed_changes_are_built_and_written_nowhere() {
 #[test]
 fn a_draft_stays_open_where_nothing_is_supposed_to_forget() {
     let mut s = session();
-    s.draft(&[Change::Patch(patch(&s, MODULE, ">More<", ">Less<"))])
+    s.draft(&[Change::Patch(patch(&s, ONE, "매출 증가", "매출 감소"))])
         .unwrap();
     let builds = s.work().builds;
     assert!(!s.forget_supposed().unwrap());
