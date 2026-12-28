@@ -7,9 +7,9 @@
 
 use crate::harness;
 
-use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
+use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
-use harness::{State, click, harness_of, state};
+use harness::{State, click, frame, harness_of, state};
 use typecore_canvas::Answers;
 use typecore_canvas::{Asked, Editing, Ending, Intent, Mode, Settled, Trigger};
 use typecore_draw::NodeKey;
@@ -199,6 +199,22 @@ fn enter_words(h: &mut Harness<'static, State>) {
     h.run();
     let at = on_char(h.state(), COSTS.chars().count() - 1, 0.75);
     click(h, at, Modifiers::NONE);
+}
+
+fn primary(at: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// The words selected, from their first place to their last.
+fn selected(h: &Harness<'static, State>) -> (TextPos, TextPos) {
+    let words = h.state().canvas.edit.editing.as_ref().expect("words");
+    let of = words.selection();
+    (of.start, of.end)
 }
 
 fn preedit(h: &mut Harness<'static, State>, text: &str, active: Option<std::ops::Range<usize>>) {
@@ -464,6 +480,54 @@ fn a_drag_over_words_selects_them_and_typing_replaces_the_selection() {
     apply_last(&mut h);
     h.run();
     assert_eq!(editing(&h), TextPos::new(1, 5));
+}
+
+/// A drag over words made while one frame was drawn selects what it passed.
+#[test]
+fn a_whole_drag_of_one_frame_selects_the_words_it_passed() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    h.run();
+    let from = on_char(h.state(), 0, 0.1);
+    let to = on_char(h.state(), 4, 0.9);
+    let events = [
+        Event::PointerMoved(from),
+        primary(from, true),
+        Event::PointerMoved(to),
+        primary(to, false),
+    ];
+    frame(&mut h, events);
+    h.run();
+    assert_eq!(selected(&h), (TextPos::new(1, 0), TextPos::new(1, 5)));
+}
+
+/// A word pressed twice is selected, and stays so while the pointer moves before it is let go; a
+/// third press selects the paragraph.
+#[test]
+fn a_double_press_selects_a_word_and_a_triple_one_the_paragraph() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    h.run();
+    let at = on_char(h.state(), 7, 0.5);
+    let click = |h: &mut Harness<'static, State>| {
+        frame(h, [Event::PointerMoved(at), primary(at, true)]);
+    };
+    click(&mut h);
+    let caret = selected(&h);
+    assert_eq!(caret.0, caret.1, "one press puts the caret");
+    frame(&mut h, [primary(at, false)]);
+    click(&mut h);
+    let held = (TextPos::new(1, 6), TextPos::new(1, 10));
+    assert_eq!(selected(&h), held);
+    let back = on_char(h.state(), 2, 0.5);
+    frame(&mut h, [Event::PointerMoved(back)]);
+    assert_eq!(selected(&h), held);
+    frame(&mut h, [Event::PointerMoved(at), primary(at, false)]);
+    click(&mut h);
+    assert_eq!(
+        selected(&h),
+        (TextPos::new(1, 0), TextPos::new(1, COSTS.chars().count()))
+    );
+    frame(&mut h, [primary(at, false)]);
+    assert!(replaces(&h).is_empty(), "nothing of the words changes");
 }
 
 /// 「텍스트 편집 끝내기」 and 「텍스트 편집」 from a menu ask the canvas, which answers at its next

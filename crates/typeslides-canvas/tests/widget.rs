@@ -136,6 +136,41 @@ fn the_first_press_away_from_a_guide_leaves_it_where_it_is() {
     }
 }
 
+/// Two clicks made while one frame was drawn are its events together: each selects what it
+/// landed on, and nothing moves.
+#[test]
+fn two_clicks_of_one_frame_select_one_element_after_the_other_and_move_none() {
+    let mut h = harness(Mode::Edit);
+    h.run();
+    let found = elements(h.state());
+    let (a, b) = (&found[0].0, &found[1].0);
+    let (on_a, on_b) = (off_words(h.state(), a), off_words(h.state(), b));
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let click = |at| {
+        [
+            egui::Event::PointerMoved(at),
+            button(at, true),
+            button(at, false),
+        ]
+    };
+    frame(&mut h, click(on_a).into_iter().chain(click(on_b)));
+    h.run();
+    let intents = &h.state().intents;
+    assert_eq!(
+        *intents,
+        [
+            Intent::Select(vec![a.clone()]),
+            Intent::Select(vec![b.clone()]),
+        ]
+    );
+    assert_eq!(h.state().canvas.edit.selected, slice::from_ref(b));
+}
+
 #[test]
 fn a_shift_press_adds_an_element_and_a_drag_moves_both_pictures() {
     let mut h = harness(Mode::Edit);

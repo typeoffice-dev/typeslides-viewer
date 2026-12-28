@@ -11,9 +11,9 @@ use typecore_session::SourcePatch;
 use typecore_text::editing::{TextPos, TextSpan};
 use typeslides_canvas::DeckFonts;
 use typeslides_doc::{DeckModel, ENTRY};
-use typeslides_render::boxes::edit::CellRange;
+use typeslides_render::boxes::edit::{CellRange, TableLine};
 
-use crate::harness::{State, edit_drawing, harness_of, state_of};
+use crate::harness::{State, edit_drawing, frame, harness_of, state_of};
 
 /// The table's rows and columns, its cells named by their words: 「Across」 stands over the first
 /// two columns, 「Down」 over the second and third rows, 「Both」 over two of each.
@@ -341,6 +341,31 @@ fn shift_and_an_arrow_key_past_the_words_of_a_cell_choose_cells() {
     assert_eq!(chosen(&h), Some(range((1, 4), (0, 1))));
 }
 
+/// Where the table ends no key with ⇧ chooses a cell: ↑ takes the words to their start, ↓ to
+/// their end, and ← and → go letter by letter and no further; without it ↑ and ↓ leave the caret
+/// in the middle of the words where it is.
+#[test]
+fn an_arrow_key_at_the_ends_of_the_table_stays_in_the_words() {
+    let mut h = selected();
+    let mut twice = |cell, back, key, held, to| {
+        caret_after(&mut h, cell);
+        for _ in 0..back {
+            press_key(&mut h, Key::ArrowLeft, Modifiers::NONE);
+        }
+        for _ in 0..2 {
+            press_key(&mut h, key, held);
+            let now = (edited_at(&h), chosen(&h));
+            assert_eq!(now, (Some((cell, to)), None), "{key:?} {held:?}");
+        }
+    };
+    twice(ACROSS, 2, Key::ArrowUp, Modifiers::NONE, span(4, 4));
+    twice(ACROSS, 2, Key::ArrowUp, Modifiers::SHIFT, span(0, 4));
+    twice(EIGHT, 2, Key::ArrowDown, Modifiers::NONE, span(3, 3));
+    twice(EIGHT, 2, Key::ArrowDown, Modifiers::SHIFT, span(3, 5));
+    twice(ACROSS, 6, Key::ArrowLeft, Modifiers::SHIFT, span(0, 0));
+    twice(EIGHT, 0, Key::ArrowRight, Modifiers::SHIFT, span(5, 5));
+}
+
 /// ⌘A in a cell chooses every cell at once; Escape then selects the table alone, and another one
 /// nothing.
 #[test]
@@ -596,4 +621,210 @@ fn the_pointer_shows_what_a_press_beside_the_words_takes() {
     button(&mut h, from, true, Modifiers::NONE);
     let to = middle(&h, THREE);
     assert_eq!(shape(&mut h, to), CursorIcon::ResizeEast);
+}
+
+/// The shape the pointer has.
+fn shape(h: &Harness<'static, State>) -> CursorIcon {
+    h.output().platform_output.cursor_icon
+}
+
+/// How far the screen point `at` is from the table's left edge and from its top edge, page px.
+fn in_table(h: &Harness<'static, State>, at: Pos2) -> (f64, f64) {
+    let start = point_in(h, ACROSS, (0.0, 0.0));
+    let scale = f64::from(h.state().transform.unwrap().scale);
+    (
+        f64::from(at.x - start.x) / scale,
+        f64::from(at.y - start.y) / scale,
+    )
+}
+
+/// The one line `h` was asked to move, and where to.
+fn moved_line(h: &mut Harness<'static, State>) -> (TableLine, f64) {
+    let asked = told(h);
+    let found = asked.iter().filter_map(|i| match i {
+        Intent::MoveLine {
+            table: of,
+            line,
+            to,
+        } if *of == table() => Some((*line, *to)),
+        _ => None,
+    });
+    let [one] = found.collect::<Vec<_>>()[..] else {
+        panic!("one line moved: {asked:?}");
+    };
+    one
+}
+
+/// A line between two columns or two rows is dragged by a press in front of the one or under the
+/// other: one line through the whole table shows where it stands, the pointer keeps its shape and
+/// the owner is told where the line was let go.
+#[test]
+fn a_line_of_the_grid_is_dragged_through_the_whole_table() {
+    let mut h = unselected();
+    let (left, right) = (
+        point_in(&h, DOWN, (0.0, 0.0)).x,
+        point_in(&h, TWO, (1.0, 0.0)).x,
+    );
+    let (top, bottom) = (
+        point_in(&h, ACROSS, (0.0, 0.0)).y,
+        point_in(&h, FIVE, (0.0, 1.0)).y,
+    );
+    // The line behind 「Six」, taken two points in front of it and moved past itself.
+    let line = point_in(&h, SIX, (1.0, 0.5));
+    let from = line - vec2(2.0, 0.0);
+    h.hover_at(from);
+    h.run();
+    assert_eq!(shape(&h), CursorIcon::ResizeColumn);
+    button(&mut h, from, true, Modifiers::NONE);
+    assert_eq!(h.state().canvas.edit.selected, [table()]);
+    assert_eq!(edited(&h), None, "no word is taken");
+    assert_eq!(told(&mut h), [Intent::Select(vec![table()])]);
+    assert_eq!(h.state().overlay.grid_line, None, "nothing moved yet");
+    let to = line + vec2(24.0, 9.0);
+    drag_to(&mut h, to);
+    assert_eq!(shape(&h), CursorIcon::ResizeColumn);
+    let [a, b] = h.state().overlay.grid_line.expect("the line dragged");
+    for (is, should) in [(a, pos2(to.x, top)), (b, pos2(to.x, bottom))] {
+        assert!(is.distance(should) < 0.01, "{is:?} for {should:?}");
+    }
+    assert_eq!(told(&mut h), [], "nothing is asked for while it moves");
+    button(&mut h, to, false, Modifiers::NONE);
+    let (which, place) = moved_line(&mut h);
+    assert_eq!(which, TableLine::Column { row: 3, line: 2 });
+    assert!((place - in_table(&h, to).0).abs() < 1e-3, "{place}");
+    assert_eq!(h.state().overlay.grid_line, None);
+
+    // The line under the first row, taken two points under it, whatever keys are held.
+    let line = point_in(&h, THREE, (0.5, 0.0));
+    let from = line + vec2(0.0, 2.0);
+    h.hover_at(from);
+    h.run();
+    assert_eq!(shape(&h), CursorIcon::ResizeRow);
+    let held = Modifiers::SHIFT | Modifiers::COMMAND;
+    button(&mut h, from, true, held);
+    let to = line - vec2(3.0, 12.0);
+    drag_to(&mut h, to);
+    let [a, b] = h.state().overlay.grid_line.expect("the line dragged");
+    for (is, should) in [(a, pos2(left, to.y)), (b, pos2(right, to.y))] {
+        assert!(is.distance(should) < 0.01, "{is:?} for {should:?}");
+    }
+    button(&mut h, to, false, held);
+    let (which, place) = moved_line(&mut h);
+    assert_eq!(which, TableLine::Row { line: 1 });
+    assert!((place - in_table(&h, to).1).abs() < 1e-3, "{place}");
+
+    // Let go where it was taken, a line stays: one between columns leaves the table selected,
+    // one between rows puts the caret after the words over it.
+    let between = point_in(&h, SIX, (1.0, 0.5)) - vec2(2.0, 0.0);
+    button(&mut h, between, true, Modifiers::NONE);
+    button(&mut h, between, false, Modifiers::NONE);
+    assert_eq!((told(&mut h), edited(&h)), (vec![], None));
+    button(&mut h, from, true, Modifiers::NONE);
+    button(&mut h, from, false, Modifiers::NONE);
+    let into = edited(&h).expect("the caret in a cell");
+    assert_eq!(told(&mut h), [words(into)]);
+    assert!(into.0 < THREE.0, "{into:?} stands over the line");
+}
+
+/// Just outside the edges of a table that is selected a press takes the table, which a drag then
+/// moves; the rows and the columns are taken from farther out.
+#[test]
+fn the_edges_of_a_selected_table_move_it() {
+    let mut h = selected();
+    let edges = [
+        point_in(&h, FIVE, (0.0, 0.5)) - vec2(2.0, 0.0),
+        point_in(&h, BOTH, (1.0, 0.25)) + vec2(2.0, 0.0),
+        point_in(&h, TWO, (0.5, 0.0)) - vec2(0.0, 2.0),
+        point_in(&h, EIGHT, (0.5, 1.0)) + vec2(0.0, 2.0),
+    ];
+    for at in edges {
+        h.hover_at(at);
+        h.run();
+        assert_eq!(shape(&h), CursorIcon::Move, "{at:?}");
+    }
+    let from = edges[0];
+    button(&mut h, from, true, Modifiers::NONE);
+    let to = from + vec2(40.0, 30.0);
+    drag_to(&mut h, to);
+    button(&mut h, to, false, Modifiers::NONE);
+    let moved = told(&mut h);
+    assert!(
+        matches!(moved.as_slice(), [Intent::Move { keys, .. }] if *keys == [table()]),
+        "{moved:?}"
+    );
+}
+
+/// The caret in a cell stays while a line of the table is moved.
+#[test]
+fn the_caret_stays_in_its_cell_while_a_line_is_dragged() {
+    let mut h = selected();
+    click_in(&mut h, FOUR, Modifiers::NONE);
+    let caret = h.state().canvas.edit.editing.clone().unwrap().cursor.pos;
+    told(&mut h);
+    let from = point_in(&h, SIX, (1.0, 0.5)) - vec2(2.0, 0.0);
+    button(&mut h, from, true, Modifiers::NONE);
+    let to = from + vec2(10.0, 0.0);
+    drag_to(&mut h, to);
+    button(&mut h, to, false, Modifiers::NONE);
+    moved_line(&mut h);
+    let words = h.state().canvas.edit.editing.clone().unwrap();
+    assert_eq!((words.cell, words.cursor.pos), (Some(FOUR), caret));
+}
+
+/// A line of the columns pressed twice asks for the column in front of it to be as wide as the
+/// longest of its words, with the space of their mark and the margins of their cell; one of the
+/// rows asks for nothing, each press on it putting the caret in the cell over it.
+#[test]
+fn a_line_pressed_twice_asks_for_the_width_of_the_words_in_front_of_it() {
+    let mut h = unselected();
+    let twice = |h: &mut Harness<'static, State>, at: Pos2| {
+        let click = |pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        h.hover_at(at);
+        h.run();
+        frame(h, [true, false, true, false].map(click));
+        h.run();
+        told(h)
+    };
+    let line = point_in(&h, SIX, (1.0, 0.5)) - vec2(2.0, 0.0);
+    let asked = twice(&mut h, line);
+    let widths: Vec<f64> = asked
+        .iter()
+        .filter_map(|i| match i {
+            Intent::FitColumn {
+                table: of,
+                column: 1,
+                width,
+            } if *of == table() => Some(*width),
+            _ => None,
+        })
+        .collect();
+    let [width] = widths[..] else {
+        panic!("the width of one column asked for once: {asked:?}");
+    };
+    // The words of 「Six words here」 stand on two lines of the cell now, the space between the
+    // lines beside none of them.
+    let drawn = edit_drawing(h.state());
+    let boxes = drawn.text().char_boxes();
+    let of_six: Vec<_> = boxes
+        .iter()
+        .filter(|c| c.key == table().as_str() && c.cell == Some(SIX))
+        .collect();
+    let letters = of_six.iter().filter(|c| c.char.text != ' ');
+    let letters: f64 = letters.map(|c| c.rect.width).sum();
+    let space = of_six.iter().find(|c| c.char.text == ' ').unwrap();
+    let spaces = 3.0 * space.rect.width;
+    // The margins PowerPoint gives a cell that states none: 0.1 inch on each side, 9.6 px.
+    assert!(
+        (width - (letters + spaces + 2.0 * 9.6)).abs() < 0.5,
+        "{width} px for letters of {letters} px and spaces of {spaces} px"
+    );
+    let under = point_in(&h, THREE, (0.5, 0.0)) + vec2(0.0, 2.0);
+    let asked = twice(&mut h, under);
+    let changes = |i: &&Intent| !matches!(i, Intent::Select(_) | Intent::Text(_));
+    assert_eq!(asked.iter().filter(changes).count(), 0, "{asked:?}");
 }
