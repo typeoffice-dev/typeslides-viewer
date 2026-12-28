@@ -11,7 +11,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
 import { waitShown } from "./commands.mjs";
@@ -38,9 +38,11 @@ async function buttonSide(app, name) {
   return Math.round(node.frame[2]);
 }
 
-/// The file's bytes as a digest, to tell a write.
+/// What the PPTX file `file` holds as a digest, to tell a write: every part but its core
+/// properties, where each save states its time.
 function digest(file) {
-  return createHash("sha256").update(readFileSync(file)).digest("hex");
+  const parts = execFileSync("unzip", ["-p", file, "-x", "docProps/core.xml"], { maxBuffer: 1 << 30 });
+  return createHash("sha256").update(parts).digest("hex");
 }
 
 /// Plays the show from the beginning on the whole screen; answers the window.
