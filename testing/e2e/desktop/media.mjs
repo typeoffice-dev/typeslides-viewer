@@ -690,8 +690,9 @@ export const mediaScenarios = [
         // The player takes the whole screen a moment after the caption shows and the show's window
         // is then in another space, which cannot be captured and publishes no text: the capture is
         // taken at once, and the words are the slide's from before the press and the caption just
-        // found. The media controls under the video are outside the regions compared.
-        await settle(300);
+        // found. A caption is published in the frame that draws it, so a few frames are enough for it
+        // to be on the screen. The media controls under the video are outside the regions compared.
+        await settle(50);
         const [x, y, width, height] = caption.frame;
         const texts = [...before, { text: caption.value, rect: [x - w.frame[0], y - w.frame[1], width, height] }];
         const shot = { ...(await app.capture(join(evidence, "captions.png"))), texts };
