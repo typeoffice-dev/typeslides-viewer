@@ -1,7 +1,7 @@
 //! What the app shortens with an ellipsis (viewer.md 「치수」 · 「위젯」): a deck's name, a file's
-//! name, a location and a slide's title, which a user wrote and whose length nothing knows, and
-//! the status bar's sentence in a narrow window, each with its whole text as its tooltip. The widgets that cut a
-//! text are these and no others.
+//! name, a data column's name, a location and a slide's title, which a user wrote and whose
+//! length nothing knows, and the status bar's sentence in a narrow window, each with its whole
+//! text as its tooltip. The widgets that cut a text are these and no others.
 #![cfg(not(target_arch = "wasm32"))]
 
 use crate::typecore;
@@ -11,7 +11,7 @@ use std::fs::{read_dir, read_to_string};
 use std::path::{Path, PathBuf};
 
 /// The files that cut a text with an ellipsis, with what they cut.
-const CUTTING: [(&str, &str); 11] = [
+const CUTTING: [(&str, &str); 12] = [
     ("typecore-look/src/widgets/title_bar.rs", "a deck's name"),
     (
         "typecore-look/src/widgets/start.rs",
@@ -40,6 +40,10 @@ const CUTTING: [(&str, &str); 11] = [
     (
         "typecore-look/src/widgets/menu.rs",
         "a row held to a width, which names what a document writes",
+    ),
+    (
+        "typecore-look/src/widgets/dropdown.rs",
+        "the name of a file or a column in a dropdown held to its width",
     ),
     (
         "typecore-look/src/widgets/radio.rs",
