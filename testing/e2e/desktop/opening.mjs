@@ -448,8 +448,10 @@ export const openingScenarios = [
         const home = ctx.folder("home-readonly");
         const dir = join(home, "Library", "Application Support", "TypeSlides");
         mkdirSync(dir, { recursive: true });
-        // The settings case picks the frame's 「10」 from a stored 5, so the pick is a change.
-        if (settings) writeFileSync(join(dir, "settings.json"), JSON.stringify({ schema: 1, appearance: "light", recent_count: 5 }));
+        // The settings stand there before the folder is closed: a start writes them where there are
+        // none. The settings case picks the frame's 「10」 from a stored 5, so the pick is a change.
+        const stored = { schema: 1, appearance: "light", ...(settings && { recent_count: 5 }) };
+        writeFileSync(join(dir, "settings.json"), JSON.stringify(stored));
         chmodSync(dir, 0o555);
         try {
           // Opening a presentation would ask to save the recent list first, whose bar comes
