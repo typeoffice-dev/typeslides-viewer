@@ -54,6 +54,8 @@ viewer-media-forward = Move forward 0.25 seconds
 viewer-media-mute = Mute
 viewer-media-unmute = Unmute
 viewer-media-progress = Playback position
+# The status line's note on a slide that plays more media at a time than the show does.
+viewer-media-too-many = Too many sounds or videos play at a time on slide { $number }, so the ones that started first were stopped.
 viewer-slides-failed-title = Slide { $number } could not be drawn
 viewer-slides-shown = Slide { $number }
 viewer-show-at-end = End of Show

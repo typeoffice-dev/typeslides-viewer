@@ -54,6 +54,8 @@ viewer-media-forward = 0.25초 앞으로 이동
 viewer-media-mute = 음소거
 viewer-media-unmute = 음소거 해제
 viewer-media-progress = 재생 위치
+# The status line's note on a slide that plays more media at a time than the show does.
+viewer-media-too-many = 슬라이드 { $number }에서 함께 재생할 수 있는 수를 넘어, 먼저 시작한 소리나 동영상을 멈췄습니다.
 viewer-slides-failed-title = 슬라이드 { $number }{ JOSA($number, "을") } 그리지 못했습니다
 viewer-slides-shown = 슬라이드 { $number }
 viewer-show-at-end = 쇼 끝

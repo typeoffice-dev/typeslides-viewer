@@ -8,108 +8,29 @@
 //! the slide shown.
 
 use std::fmt;
-use std::ops::Range;
 use std::sync::{Arc, Weak};
 
 #[cfg(not(target_arch = "wasm32"))]
 use egui::OpenUrl;
 use egui::{Context, Pos2};
 
-use typecore_draw::{Jump, Link, NodeKey, Point, Run};
+use typecore_draw::{Jump, Link, NodeKey, Run};
 use typeslides_canvas::DrawnSlide;
 use typeslides_playback::{At, DrawnParts, Places, SlideTimeline};
 use typeslides_render::boxes::edit::{ElementGeometry, HitRule};
-use typeslides_render::boxes::links::{LinkArea, link_areas};
+use typeslides_render::boxes::links::{LinkAreas, POINTS_TESTED};
 
 use typecore_panels::web_address::WebAddress;
 
 /// The links of the slide shown, where the pointer was over them and the link pressed this frame.
 ///
-/// Bound: the link areas of one drawing and the order of its elements, released when the next
-/// slide's drawing replaces it; the drawing itself is held weakly, so the canvas's cache still
-/// releases it.
+/// Bound: the link areas of one drawing, released when the next slide's drawing replaces it;
+/// the drawing itself is held weakly, so the canvas's cache still releases it.
 #[derive(Clone, Default)]
 pub struct Links {
-    areas: Option<(Weak<DrawnSlide>, Areas)>,
+    areas: Option<(Weak<DrawnSlide>, LinkAreas)>,
     pointer: Option<Pointer>,
     pressed: Option<Pressed>,
-}
-
-/// The link areas of a drawing with where each finds its elements: read once a drawing, so that a
-/// move of the pointer looks at each area's own elements and not at every element for each area.
-#[derive(Clone, Default)]
-struct Areas {
-    links: Vec<(LinkArea, Parts)>,
-    by_key: ByKey,
-}
-
-/// The elements recorded of a drawing in the order of their keys, those of one key in drawing
-/// order.
-#[derive(Clone, Default)]
-struct ByKey(Vec<usize>);
-
-/// Where in [`ByKey`] the elements of one key stand: the element itself and those drawn in it.
-#[derive(Clone, Default)]
-struct Parts {
-    own: Range<usize>,
-    inside: Range<usize>,
-}
-
-impl Areas {
-    fn of(drawn: &DrawnSlide) -> Self {
-        let rendered = &drawn.rendered;
-        let areas = link_areas(&rendered.list, rendered.faces.as_slice()).unwrap_or_default();
-        let by_key = ByKey::of(&rendered.elements);
-        let links = areas
-            .into_iter()
-            .map(|area| {
-                let key = area.within.last().filter(|_| !area.words);
-                let parts = key.map(|key| by_key.parts(&rendered.elements, key.as_str()));
-                (area, parts.unwrap_or_default())
-            })
-            .collect();
-        Areas { links, by_key }
-    }
-}
-
-impl ByKey {
-    fn of(elements: &[ElementGeometry]) -> Self {
-        let mut order: Vec<usize> = (0..elements.len()).collect();
-        order.sort_by(|a, b| elements[*a].key.cmp(&elements[*b].key));
-        ByKey(order)
-    }
-
-    /// The element `key` and those drawn in it, whose keys go on from its own after a dot.
-    fn parts(&self, elements: &[ElementGeometry], key: &str) -> Parts {
-        let named = |i: &usize| elements.get(*i).map_or("", |e| e.key.as_str());
-        let run = |from: &dyn Fn(&str) -> bool, of: &dyn Fn(&str) -> bool| {
-            let start = self.0.partition_point(|i| from(named(i)));
-            start..start + self.0[start..].partition_point(|i| of(named(i)))
-        };
-        let within = format!("{key}.");
-        Parts {
-            own: run(&|k| k < key, &|k| k == key),
-            inside: run(&|k| k < within.as_str(), &|k| k.starts_with(&within)),
-        }
-    }
-
-    /// Whether the page point `(x, y)` is on one of `parts` under `rule`; `None` when there are
-    /// none (`typeslides_render::boxes::links::on_element`, which searches all elements for them).
-    fn on(
-        &self,
-        parts: &Parts,
-        elements: &[ElementGeometry],
-        (x, y): (f64, f64),
-        rule: &HitRule,
-    ) -> Option<bool> {
-        let mut found = self.0[parts.own.clone()]
-            .iter()
-            .chain(&self.0[parts.inside.clone()])
-            .filter_map(|i| elements.get(*i))
-            .peekable();
-        found.peek()?;
-        Some(found.any(|e| e.hit(Point::new(x, y), rule).is_some()))
-    }
 }
 
 /// A link for a press to follow.
@@ -179,7 +100,7 @@ impl<'a> Ground<'a> {
 impl fmt::Debug for Links {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Links")
-            .field("areas", &self.areas.as_ref().map(|(_, a)| a.links.len()))
+            .field("areas", &self.areas.as_ref().map(|(_, a)| a.areas.len()))
             .field("pointer", &self.pointer)
             .field("pressed", &self.pressed)
             .finish()
@@ -195,62 +116,35 @@ impl Links {
             .as_ref()
             .is_some_and(|(held, _)| Weak::ptr_eq(held, &Arc::downgrade(drawn)));
         if !same {
-            self.areas = Some((Arc::downgrade(drawn), Areas::of(drawn)));
+            let rendered = &drawn.rendered;
+            let faces = rendered.faces.as_slice();
+            let areas = LinkAreas::of(&rendered.list, faces, &rendered.elements);
+            self.areas = Some((Arc::downgrade(drawn), areas.unwrap_or_default()));
         }
         self.areas
             .as_ref()
-            .is_some_and(|(_, a)| !a.links.is_empty())
+            .is_some_and(|(_, a)| !a.areas.is_empty())
     }
 
-    /// Of the elements `keys` the one drawn last that the slide point `at` of `ground` is on, the
-    /// drawing of `ground` being the one [`Self::on`] read last.
+    /// Of the elements `keys` of the drawing given last ([`Self::on`]), in the order of their
+    /// keys, the one drawn last that the slide point `at` of `ground` is on.
     pub fn topmost<'k>(
         &self,
         ground: &Ground<'_>,
         keys: impl Iterator<Item = &'k str>,
         at: (f64, f64),
     ) -> Option<&'k str> {
-        let by_key = &self.areas.as_ref()?.1.by_key;
-        keys.filter_map(|key| {
-            // The groups an element is drawn in are named by the start of its key.
-            let within: Vec<NodeKey> = key
-                .match_indices('.')
-                .map(|(i, _)| &key[..i])
-                .chain([key])
-                .filter_map(|k| NodeKey::new(k).ok())
-                .collect();
-            let at = ground.places.at_rest(&within, at)?;
-            let parts = by_key.parts(ground.elements, key);
-            by_key
-                .on(&parts, ground.elements, at, &ground.rule)?
-                .then(|| (by_key.0[parts.own].first().copied(), key))
-        })
-        .max_by_key(|(drawn, _)| *drawn)
-        .map(|(_, key)| key)
-    }
-
-    /// The areas that answer at the slide point `at` of `ground`, in drawing order with their
-    /// places among the drawing's: words over their box, an element on itself, one the drawing
-    /// has no geometry of over its box ([`LinkArea::answers`]).
-    fn answering<'l>(
-        &'l self,
-        ground: &'l Ground<'_>,
-        at: (f64, f64),
-    ) -> impl Iterator<Item = (usize, &'l LinkArea)> {
-        self.areas
-            .iter()
-            .flat_map(|(_, areas)| {
-                let links = areas.links.iter().enumerate();
-                links.map(move |(i, (area, parts))| (i, area, parts, &areas.by_key))
-            })
-            .filter(move |(_, area, parts, by_key)| {
-                ground.places.at_rest(&area.within, at).is_some_and(|at| {
-                    by_key
-                        .on(parts, ground.elements, at, &ground.rule)
-                        .unwrap_or_else(|| area.holds(at.0, at.1))
+        let elements = &self.areas.as_ref()?.1.elements;
+        let mut way = ground.places.way_from(at);
+        let mut left = POINTS_TESTED;
+        keys.filter(|key| {
+            way.to(key)
+                .and_then(|at| {
+                    elements.on_element(ground.elements, key, at, &ground.rule, &mut left)
                 })
-            })
-            .map(|(i, area, ..)| (i, area))
+                .unwrap_or(false)
+        })
+        .max_by_key(|key| elements.place(ground.elements, key))
     }
 
     /// The links at the slide point `at` of `ground`: of those that answer there the one drawn
@@ -262,34 +156,41 @@ impl Links {
     /// coming onto words with a link for a press alone moves nothing, and a press on words with a
     /// link for the pointer alone goes on to the next step (measured there too).
     pub fn at(&self, ground: &Ground<'_>, at: (f64, f64), finger: bool) -> Found {
-        let mut on: Vec<(usize, &LinkArea)> = self.answering(ground, at).collect();
-        if on.last().is_some_and(|(_, a)| a.words) {
-            on.drain(..on.len() - 1);
-        }
-        let last = |wanted: fn(&LinkArea) -> bool| on.iter().rev().find(|(_, a)| wanted(a));
-        let press = last(|a| a.link.is_some());
-        let hover = last(|a| a.hover.is_some());
-        let own = match (press, hover) {
-            (Some((p, pressed)), Some((h, hovered))) => {
-                p < h && !hovered.within.starts_with(&pressed.within)
+        let Some((_, areas)) = &self.areas else {
+            return Found::default();
+        };
+        let points = areas.points(at, |key, at| ground.places.back(key, at));
+        let (mut press, mut hover) = (None, None);
+        let mut answering = areas.answering(ground.elements, &ground.rule, at, &points);
+        while (press.is_none() || hover.is_none())
+            && let Some((i, area)) = answering.next()
+        {
+            let first = press.is_none() && hover.is_none();
+            press = press.or(area.link.as_ref().map(|link| (i, link)));
+            hover = hover.or(area.hover.as_ref().map(|link| (i, link)));
+            if first && area.words {
+                break;
             }
+        }
+        let own = match (press, hover) {
+            (Some((p, _)), Some((h, _))) => p < h && !areas.is_within(h, p),
             (press, _) => press.is_none(),
         };
         let pressable = |link: &Link| finger || !matches!(follow(link), Follow::Jump(_));
-        let pressed = |area: &LinkArea, link: &Option<Link>| {
-            Some(Pressed {
-                link: link.clone()?,
-                on: area.within.last().filter(|_| !area.words).cloned(),
-            })
+        let pressed = |(i, link): (usize, &Link)| {
+            let area = &areas.areas[i];
+            let on = area.on.filter(|_| !area.words);
+            Pressed {
+                link: link.clone(),
+                on: on.map(|on| areas.holders[on].key.clone()),
+            }
         };
         Found {
             press: match own {
-                true => hover
-                    .and_then(|(_, a)| pressed(a, &a.hover))
-                    .filter(|p| pressable(&p.link)),
-                false => press.and_then(|(_, a)| pressed(a, &a.link)),
+                true => hover.map(pressed).filter(|p| pressable(&p.link)),
+                false => press.map(pressed),
             },
-            hover: hover.and_then(|(i, a)| Some((*i, a.hover.clone()?))),
+            hover: hover.map(|(i, link)| (i, link.clone())),
         }
     }
 

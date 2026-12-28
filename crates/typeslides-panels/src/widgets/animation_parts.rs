@@ -200,7 +200,7 @@ impl<'a> EffectGroupHead<'a> {
 impl Widget for EffectGroupHead<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let ink = colors(ui).ink_2;
-        let text = shown(self.text, SHOWN_LINE);
+        let text = shown(self.text.as_str(), SHOWN_LINE);
         ui.add_space(a::HEAD_ABOVE);
         let size = vec2(ui.available_width(), a::HEAD_HEIGHT);
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());

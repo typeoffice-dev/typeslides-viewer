@@ -41,10 +41,15 @@ fn turn(id: u32) -> String {
     )
 }
 
-/// The sound played from its start.
+/// The sound 4 played from its start.
 fn sound(id: u32) -> String {
+    sound_of(id, 4)
+}
+
+/// The sound `spid` played from its start.
+fn sound_of(id: u32, spid: u32) -> String {
     format!(
-        r#"<p:par><p:cTn id="{id}" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="{}" dur="9000" fill="hold"/><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>"#,
+        r#"<p:par><p:cTn id="{id}" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="{}" dur="9000" fill="hold"/><p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>"#,
         id + 1
     )
 }
@@ -61,12 +66,17 @@ fn played_for(transition: &str, clicks: &[String]) -> Deck {
 
 /// [`played_for`], the sound heard across `slides` slides.
 fn played_across(slides: u32, transition: &str, clicks: &[String]) -> Deck {
+    played_among(SOUND, slides, transition, clicks)
+}
+
+/// [`played_across`], the first slide holding `sounds` in the place of the sound 4.
+fn played_among(sounds: &str, slides: u32, transition: &str, clicks: &[String]) -> Deck {
     let mut deck = deck(
         r#"    <Slide layout="l" key="a" />
     <Slide layout="l" key="b" />"#,
     );
     let xml = format!(
-        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{SOUND}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000" numSld="{slides}"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
+        r#"<p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}{}{sounds}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq><p:audio><p:cMediaNode vol="80000" numSld="{slides}"><p:cTn id="90" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="4"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>"#,
         shape(2, 1_016_000),
         shape(3, 7_620_000),
         clicks.concat()
@@ -334,4 +344,30 @@ fn a_show_waits_no_longer_for_a_player_that_does_not_come_or_that_it_stopped() {
     show.tick(&d, 2.0);
     show.tick(&d, 3.0);
     assert_eq!(show.show_ms(), 1000, "stopped");
+}
+
+#[test]
+fn more_sounds_than_play_at_a_time_are_told_once_each_time_the_slide_is_shown() {
+    let spids = 100..200;
+    let sounds: String = spids
+        .clone()
+        .map(|spid| SOUND.replace(r#"id="4""#, &format!(r#"id="{spid}""#)))
+        .collect();
+    let calls: String = spids
+        .clone()
+        .map(|spid| sound_of(1000 + 2 * spid, spid))
+        .collect();
+    let d = played_among(&sounds, 1, "", &[click(10, &calls)]);
+    let mut show = begun(&d);
+    assert_eq!(show.media_way_given(), None);
+    show.input(&d, Input::Click, Some(0.0));
+    let started = starts_and_stops(&mut show).len();
+    assert!(started < spids.len(), "{started} of them play");
+    assert_eq!(show.media_way_given(), Some(0));
+    show.tick(&d, 1.0);
+    assert_eq!(show.media_way_given(), None, "told once");
+    show.input(&d, Input::Go(1), Some(1.0));
+    show.input(&d, Input::Go(0), Some(1.0));
+    show.input(&d, Input::Click, Some(1.0));
+    assert_eq!(show.media_way_given(), Some(0), "the slide is shown again");
 }

@@ -549,11 +549,7 @@ impl Playback {
                 recorded,
                 now,
             );
-            let mut heard = false;
-            for f in fired {
-                heard |= self.plan.fire(&self.position, &mut self.route, &f) != Heard::No;
-            }
-            if !heard {
+            if !self.plan.hear(&self.position, &mut self.route, &fired) {
                 break;
             }
         }
@@ -568,6 +564,12 @@ impl Playback {
     /// The commands for the media host since the last frame.
     pub fn media_commands(&mut self) -> Vec<PlayerCommand> {
         self.media.take_commands()
+    }
+
+    /// The slide shown, once each time the show enters it, when more sounds or videos played on it
+    /// than may at a time, so the first ones stopped.
+    pub fn media_way_given(&mut self) -> Option<usize> {
+        self.media.take_way_given()
     }
 
     /// The players the media clock stopped since the last frame, its other commands let go: for

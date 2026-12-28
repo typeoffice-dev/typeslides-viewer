@@ -21,9 +21,10 @@ use crate::tokens::show;
 use egui::{Context, Id, Pos2, Rect, ViewportCommand};
 use typecore_canvas::PageTransform;
 use typecore_draw::{Link, Rect as PageRect};
+use typecore_l10n::{Args, Message};
 use typecore_panels::web_address::WebAddress;
 use typeslides_model::deck::Deck;
-use typeslides_playback::{CaptionTrack, Cues, MediaSource, PlayerCommand, SlideTimeline};
+use typeslides_playback::{Cues, MediaSource, PlayerCommand, SlideTimeline};
 pub use typeslides_playback::{MediaKind, MediaState, PlayerId};
 
 use super::answers::{FramelessEvent, ShowAnswer};
@@ -242,6 +243,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let display = show.presenting.screens.map(|s| s.audience);
         let commands = show.playback.media_commands();
         let moved = show.playback.media_moved();
+        let way_given = show.playback.media_way_given();
         if show.media_display != display {
             show.media_display = display;
             // What starts in this frame is told its display as it starts.
@@ -420,6 +422,11 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         }
         if let Some(why) = unplayable {
             self.answers.push(ShowAnswer::Notice(why));
+        }
+        if let Some(slide) = way_given {
+            let number = Args::new().number("number", slide as f64 + 1.0);
+            let told = Message::new(keys::VIEWER_MEDIA_TOO_MANY, number);
+            self.answers.push(ShowAnswer::Notice(told));
         }
         if drawn {
             self.media_marks(ctx, &deck);
@@ -628,21 +635,15 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
         let Some(show) = self.show.as_mut() else {
             return;
         };
-        let tracks: Vec<(String, Option<CaptionTrack>)> = show
-            .playback
-            .sound()
-            .map(|s| {
-                s.media
-                    .values()
-                    .map(|m| (m.spid.clone(), m.captions.first().cloned()))
-                    .collect()
-            })
-            .unwrap_or_default();
         for state in states {
             let PlayerId::Media { spid, .. } = &state.id else {
                 continue;
             };
-            let Some(Some(track)) = tracks.iter().find(|(s, _)| s == spid).map(|(_, t)| t) else {
+            let sound = show.playback.sound();
+            let Some(media) = sound.and_then(|s| s.media.get(spid)).cloned() else {
+                continue;
+            };
+            let Some(track) = media.captions.first() else {
                 continue;
             };
             let MediaSource::Embedded(path) = &track.source else {

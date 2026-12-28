@@ -14,6 +14,8 @@
 //! its slides are over; the commands wait in the outbox until the show's next frame takes
 //! them, the media events until the show next follows its media.
 
+use std::mem;
+
 use typeslides_model::deck::Deck;
 use typeslides_playback::{
     Fired, MediaClock, MediaCue, MediaEvent, MediaObject, MediaState, PlayerCommand, PlayerId,
@@ -34,6 +36,16 @@ pub struct ShowMedia {
     outbox: Vec<PlayerCommand>,
     /// The media events on the slide shown the playback has not taken, in order.
     fired: Vec<Fired>,
+    /// Whether players gave way since the show entered the slide shown, and whether that has
+    /// been told.
+    way_given: Option<Told>,
+}
+
+/// Whether the person was told of something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Told {
+    NotYet,
+    Yes,
 }
 
 impl ShowMedia {
@@ -72,7 +84,17 @@ impl ShowMedia {
 
     /// The commands for the media host since the last call.
     pub fn take_commands(&mut self) -> Vec<PlayerCommand> {
-        std::mem::take(&mut self.outbox)
+        mem::take(&mut self.outbox)
+    }
+
+    /// The slide shown, once each time the show enters it, when more sounds or videos played on it
+    /// than may at a time, so the first ones stopped.
+    pub fn take_way_given(&mut self) -> Option<usize> {
+        let slide = self.slide?;
+        (self.way_given == Some(Told::NotYet)).then(|| {
+            self.way_given = Some(Told::Yes);
+            slide
+        })
     }
 
     /// Tells the clock where the show stands at `now`, a slide entered, and what it did there
@@ -115,6 +137,7 @@ impl ShowMedia {
             self.sound = Some(sound);
             self.slide = Some(slide);
             self.fired.clear();
+            self.way_given = None;
             // A clock begun anew on a slide the show stands on already is told the step it
             // stands in.
             let told =
@@ -128,7 +151,7 @@ impl ShowMedia {
         }
         let events = self.clock.advance(now);
         self.take(events);
-        std::mem::take(&mut self.fired)
+        mem::take(&mut self.fired)
     }
 
     /// Plays the slides' narrations from now on when `narrations` is on, leaves them unplayed
@@ -136,7 +159,7 @@ impl ShowMedia {
     /// show's next reading.
     pub fn set_narrations(&mut self, narrations: bool, now: u64) {
         self.end(now);
-        let outbox = std::mem::take(&mut self.outbox);
+        let outbox = mem::take(&mut self.outbox);
         *self = ShowMedia::new(narrations);
         self.outbox = outbox;
     }
@@ -171,7 +194,7 @@ impl ShowMedia {
         let media = self.sound.as_ref().map(|s| &s.media);
         self.clock
             .waiting()
-            .filter_map(move |spid| media.and_then(|m| m.get(spid)))
+            .filter_map(move |spid| media.and_then(|m| m.get(spid)).map(AsRef::as_ref))
     }
 
     /// A person pressed the shape `spid` of the slide shown and a trigger sequence takes the press:
@@ -288,7 +311,7 @@ impl ShowMedia {
     }
 
     /// The commands of `events` go to the outbox; the media events on the slide shown are kept
-    /// for the playback.
+    /// for the playback, and that players gave way for the person.
     fn take(&mut self, events: Vec<MediaEvent>) {
         for event in events {
             match event {
@@ -297,6 +320,9 @@ impl ShowMedia {
                     self.fired.push(fired);
                 }
                 MediaEvent::Fired { .. } => {}
+                MediaEvent::GaveWay => {
+                    self.way_given.get_or_insert(Told::NotYet);
+                }
             }
         }
     }

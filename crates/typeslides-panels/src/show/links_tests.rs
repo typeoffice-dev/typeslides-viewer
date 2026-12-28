@@ -4,13 +4,12 @@
 
 use std::sync::Arc;
 
-use typecore_draw::NodeKey;
+use typecore_draw::{NodeKey, Point, Rect};
 use typecore_ooxml::read_fragment;
 use typeslides_canvas::{DrawnSlide, SlideCache};
 use typeslides_model::schema::p;
 use typeslides_playback::{At, SlideTimeline};
 use typeslides_render::RenderOptions;
-use typeslides_render::boxes::links::on_element;
 
 use super::{Ground, Links};
 use crate::test_decks::{deck, least};
@@ -92,6 +91,26 @@ fn places() -> impl Iterator<Item = (f64, f64)> {
     (0..80).flat_map(|y| (0..140).map(move |x| (f64::from(x) * 7.0, f64::from(y) * 7.0)))
 }
 
+/// Whether the slide point `at` is on the element `key` or on one drawn in it, looked for among
+/// all the elements of `ground`; `None` where there is none of them.
+fn searched_on(ground: &Ground<'_>, key: &str, at: (f64, f64)) -> Option<bool> {
+    let mut parts = ground
+        .elements
+        .iter()
+        .filter(|e| {
+            let rest = e.key.strip_prefix(key);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+        .peekable();
+    parts.peek()?;
+    Some(parts.any(|e| e.hit(Point::new(at.0, at.1), &ground.rule).is_some()))
+}
+
+/// Whether the box `area` holds the slide point `(x, y)`.
+fn boxed(area: Option<Rect>, (x, y): (f64, f64)) -> bool {
+    area.is_some_and(|r| x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
+}
+
 /// Checks on `slide` that every place answers as a search through all its elements does.
 fn answers_as_searched(slide: DrawnSlide, timeline: &SlideTimeline) {
     let slide = Arc::new(slide);
@@ -99,24 +118,28 @@ fn answers_as_searched(slide: DrawnSlide, timeline: &SlideTimeline) {
     let ground = Ground::of(&slide, timeline, &at, 1.0);
     let mut links = Links::default();
     assert!(links.on(&slide));
+    let (_, areas) = links.areas.as_ref().expect("the slide's links");
     let mut keys: Vec<&str> = slide.boxes.iter().map(|b| b.key.as_str()).collect();
     keys.push("a/none");
     let mut linked = 0;
     for p in places() {
-        let searched: Vec<usize> = links
+        let searched: Vec<usize> = areas
             .areas
             .iter()
-            .flat_map(|(_, areas)| areas.links.iter().map(|(area, _)| area))
             .enumerate()
             .filter(|(_, a)| {
-                ground
-                    .places
-                    .at_rest(&a.within, p)
-                    .is_some_and(|(x, y)| a.answers(ground.elements, x, y, &ground.rule))
+                // Nothing on the slide has moved, so the place is the drawing's own.
+                let key = a.on.map(|on| areas.holders[on].key.as_str());
+                key.filter(|_| !a.words)
+                    .and_then(|key| searched_on(&ground, key, p))
+                    .unwrap_or_else(|| boxed(a.area, p))
             })
             .map(|(i, _)| i)
             .collect();
-        let found: Vec<usize> = links.answering(&ground, p).map(|(i, _)| i).collect();
+        let points = areas.points(p, |key, at| ground.places.back(key, at));
+        let answering = areas.answering(ground.elements, &ground.rule, p, &points);
+        let mut found: Vec<usize> = answering.map(|(i, _)| i).collect();
+        found.reverse();
         assert_eq!(found, searched, "{p:?}");
         linked += found.len();
 
@@ -124,7 +147,7 @@ fn answers_as_searched(slide: DrawnSlide, timeline: &SlideTimeline) {
         let topmost = keys
             .iter()
             .copied()
-            .filter(|key| on_element(ground.elements, key, p.0, p.1, &ground.rule) == Some(true))
+            .filter(|key| searched_on(&ground, key, p) == Some(true))
             .max_by_key(|key| first(key));
         assert_eq!(
             links.topmost(&ground, keys.iter().copied(), p),

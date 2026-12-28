@@ -10,8 +10,8 @@
 //! so that a video stays visible in it. Each [`WebMedia`] has a layer of its own inside that
 //! element, so several canvases of one page play their shows side by side.
 //!
-//! A file of the deck is handed to its element as a blob address, revoked when the element is
-//! removed. The page and its frames share one thread, so the host's elements live in this
+//! A file of the deck is handed to its element as a blob address, which the elements that play the
+//! same file share and which is revoked when the last of them is removed. The page and its frames share one thread, so the host's elements live in this
 //! thread's state and the host itself holds only its number.
 //!
 //! The browser lets a page play sound only after the person has acted on it, and Safari
@@ -75,10 +75,38 @@ pub struct Layout {
     pub container: Option<HtmlElement>,
 }
 
+/// The blob address of a file of the deck, revoked once nothing plays the file: the browser holds a
+/// copy of the file's bytes for it.
+struct BlobAddress {
+    file: MediaFile,
+    url: String,
+}
+
+impl Drop for BlobAddress {
+    fn drop(&mut self) {
+        let _ = Url::revoke_object_url(&self.url);
+    }
+}
+
+/// Where the browser finds a file.
+enum Address {
+    Blob(Rc<BlobAddress>),
+    Web(String),
+}
+
+impl Address {
+    fn url(&self) -> &str {
+        match self {
+            Self::Blob(blob) => &blob.url,
+            Self::Web(url) => url,
+        }
+    }
+}
+
 /// A player's element, the blob addresses it holds and the listeners it reports through.
 struct Player {
     element: HtmlElement,
-    urls: Vec<String>,
+    blobs: Vec<Rc<BlobAddress>>,
     full_screen: bool,
     listeners: Vec<Listener>,
     /// Whether the show paused it: a seek of a paused player stays paused.
@@ -514,9 +542,7 @@ fn stop(state: &mut State, id: &PlayerId) {
             .remove_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
     }
     player.element.remove();
-    for url in player.urls {
-        let _ = Url::revoke_object_url(&url);
-    }
+    drop(player.blobs);
     // A media element a person's action let play stays primed for the next media.
     let Some(media) = media else {
         return;
@@ -555,19 +581,26 @@ fn mime(name: &str) -> &'static str {
     }
 }
 
-/// A blob address of `file`; `None` for a file the browser cannot be handed.
-fn address(file: &MediaFile) -> Option<(String, bool)> {
-    match file {
-        MediaFile::Bytes { name, bytes } => {
-            let array = Uint8Array::from(&bytes[..]);
-            let parts = Array::of1(&array);
-            let options = BlobPropertyBag::new();
-            options.set_type(mime(name));
-            let blob = Blob::new_with_u8_array_sequence_and_options(&parts, &options).ok()?;
-            Some((Url::create_object_url_with_blob(&blob).ok()?, true))
-        }
-        MediaFile::Web(url) => Some((url.as_str().to_owned(), false)),
+/// The address of `file`: the one a player of `state` or one of `held` has of the same file, else a
+/// new one; `None` for a file the browser cannot be handed.
+fn address(state: &State, held: &[Rc<BlobAddress>], file: &MediaFile) -> Option<Address> {
+    let (name, bytes) = match file {
+        MediaFile::Bytes { name, bytes } => (name, bytes),
+        MediaFile::Web(url) => return Some(Address::Web(url.as_str().to_owned())),
+    };
+    let players = state.players.values().flat_map(|player| &player.blobs);
+    if let Some(blob) = held.iter().chain(players).find(|blob| blob.file == *file) {
+        return Some(Address::Blob(Rc::clone(blob)));
     }
+    let array = Uint8Array::from(&bytes[..]);
+    let parts = Array::of1(&array);
+    let options = BlobPropertyBag::new();
+    options.set_type(mime(name));
+    let blob = Blob::new_with_u8_array_sequence_and_options(&parts, &options).ok()?;
+    Some(Address::Blob(Rc::new(BlobAddress {
+        file: file.clone(),
+        url: Url::create_object_url_with_blob(&blob).ok()?,
+    })))
 }
 
 /// The layer of `state`, made inside its container on first use.
@@ -694,10 +727,10 @@ fn start(
         full_screen,
     } = *how;
     let layer = layer_of(state)?;
-    let (src, blob) = address(file)?;
-    let mut urls = Vec::new();
-    if blob {
-        urls.push(src.clone());
+    let source = address(state, &[], file)?;
+    let mut blobs = Vec::new();
+    if let Address::Blob(blob) = &source {
+        blobs.push(Rc::clone(blob));
     }
     // An online video plays in a frame of its address, which takes no command but its place.
     if let MediaFile::Web(address) = file {
@@ -705,7 +738,7 @@ fn start(
             return None;
         }
         let frame = document.create_element("iframe").ok()?;
-        frame.set_attribute("src", &src).ok()?;
+        frame.set_attribute("src", source.url()).ok()?;
         frame.set_attribute("class", FRAME_CLASS).ok()?;
         frame
             .set_attribute("allow", "autoplay; encrypted-media; picture-in-picture")
@@ -718,34 +751,37 @@ fn start(
         layer.append_child(&element).ok()?;
         return Some(Player {
             element,
-            urls,
+            blobs,
             full_screen,
             listeners: Vec::new(),
             paused: false,
         });
     }
     let element = element_for(state, document, kind)?;
-    element.set_src(&src);
+    element.set_src(source.url());
     element.set_loop(looped);
     element.set_volume(gain.clamp(0.0, 1.0));
     element.set_attribute("playsinline", "").ok()?;
     element.set_attribute("aria-hidden", "true").ok()?;
     for (i, caption) in captions.iter().enumerate() {
-        let Some((url, blob)) = address(&caption.file) else {
+        let Some(source) = address(state, &blobs, &caption.file) else {
             continue;
         };
-        if blob {
-            urls.push(url.clone());
-        }
         let track: HtmlTrackElement = document.create_element("track").ok()?.dyn_into().ok()?;
         track.set_kind("captions");
-        track.set_src(&url);
+        track.set_src(source.url());
         track.set_label(&caption.label);
         if let Some(lang) = &caption.lang {
             track.set_srclang(lang);
         }
         track.set_default(i == 0);
         element.append_child(&track).ok()?;
+        // Many tracks of one file hold its address once.
+        if let Address::Blob(blob) = source
+            && !blobs.iter().any(|held| Rc::ptr_eq(held, &blob))
+        {
+            blobs.push(blob);
+        }
     }
     let reports = state.reports.clone();
     let tell = Rc::clone(&reports.ended);
@@ -783,7 +819,7 @@ fn start(
     // The player holds its listeners, and `stop` takes them off before they drop.
     Some(Player {
         element: html,
-        urls,
+        blobs,
         full_screen,
         listeners: vec![
             ("ended", on_end),

@@ -25,20 +25,21 @@
 //! app the system gives its kind, and the show's later commands do not reach that app.
 //!
 //! A file of the deck is written to a folder of this process under the system's temporary
-//! folder, one name each time it is opened, so each player is told apart by its path; the folder is
-//! removed when the host is dropped, or the app ends ([`end_players`]). The folder has a name no one
-//! can guess and is readable by this user alone, each file in it is created new (an existing file or
-//! a symbolic link there is never followed), and a file's extension comes from what its first bytes
-//! say it is, from a fixed list of sound and video formats; bytes that are none of them are not
-//! written, and nothing but a sound or a video is ever handed to the system to open. The commands
-//! run in order on a thread of their own, so a slow player never holds a frame. The thread asks
-//! QuickTime Player every half second which of its players ended. A player the person quits is over
-//! for the show, and nothing starts it again but the next video or sound: the question and the close
-//! are events sent to its process ([`to_player`]), since the system's scripting opens an app that quits
-//! with an event under way, and every other command asks first whether it runs ([`if_running`]).
+//! folder, one name each time it is opened, so each player is told apart by its path; the players of
+//! one file have names of their own for one copy of it. The folder is removed when the host is dropped,
+//! or the app ends ([`end_players`]). It has a name no one can guess and is readable by this user
+//! alone, each file in it is created new (an existing file or a symbolic link there is never
+//! followed), and a file's extension comes from what its first bytes say it is, from a fixed list of
+//! sound and video formats; bytes that are none of them are not written, and nothing but a sound or a
+//! video is ever handed to the system to open. The commands run in order on a thread of their own, so
+//! a slow player never holds a frame. The thread asks QuickTime Player every half second which of its
+//! players ended. A player the person quits is over for the show, and nothing starts it again but the
+//! next video or sound: the question and the close are events sent to its process ([`to_player`]),
+//! since the system's scripting opens an app that quits with an event under way, and every other
+//! command asks first whether it runs ([`if_running`]).
 //!
-//! Bound: one file a media playing, removed when it stops; the players the show started, let go
-//! when they stop, the show ends or the app does.
+//! Bound: one copy of a file playing, removed when the last player of it stops; the players the show
+//! started, let go when they stop, the show ends or the app does.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -315,6 +316,8 @@ fn bring_key_window() -> bool {
 /// it shows a picture.
 struct Player {
     file: PathBuf,
+    /// The file of the deck, or the linked one, it plays.
+    source: MediaFile,
     /// Whether the file is this host's copy, removed when the player stops.
     copy: bool,
     looped: bool,
@@ -416,12 +419,14 @@ impl Worker {
     /// host's copy): a deck file's bytes, or a copy of a linked file, each named for the format
     /// its bytes are; a file that is no sound or video is refused.
     fn write(&mut self, file: &MediaFile) -> io::Result<(PathBuf, bool)> {
+        if let Some(path) = self.another_name(file) {
+            return Ok((path, true));
+        }
         match file {
             MediaFile::Bytes { name, bytes } => {
                 let ext = format_of(bytes).ok_or_else(|| not_media(name))?;
                 let (path, mut out) = self.new_file(ext)?;
-                out.write_all(bytes)?;
-                Ok((path, true))
+                written_whole(path, out.write_all(bytes))
             }
             MediaFile::Path(source) => {
                 // A copy of its own, so this player is told apart from another of the same file.
@@ -431,13 +436,24 @@ impl Worker {
                 let ext =
                     format_of(&head[..read]).ok_or_else(|| not_media(&source.to_string_lossy()))?;
                 let (path, mut out) = self.new_file(ext)?;
-                out.write_all(&head[..read])?;
-                io::copy(&mut input, &mut out)?;
-                Ok((path, true))
+                let written = out
+                    .write_all(&head[..read])
+                    .and_then(|()| io::copy(&mut input, &mut out).map(drop));
+                written_whole(path, written)
             }
             // The show follows an address on the web as the hyperlink with that address.
             MediaFile::Web(address) => Err(not_media(address.as_str())),
         }
+    }
+
+    /// A name of its own for the copy another player has of `file`, so many players of one file
+    /// take the disk once; `None` where none plays it or the folder's disk has no second names.
+    fn another_name(&mut self, file: &MediaFile) -> Option<PathBuf> {
+        let mut players = self.players.values();
+        let copy = players.find(|p| p.copy && p.source == *file)?.file.clone();
+        let path = self.new_name(copy.extension()?.to_str()?).ok()?;
+        fs::hard_link(&copy, &path).ok()?;
+        Some(path)
     }
 
     /// The private folder of this host, made the first time.
@@ -559,6 +575,7 @@ impl Worker {
                 id,
                 Player {
                     file: path.clone(),
+                    source: file.clone(),
                     copy,
                     looped: how.looped,
                     video: how.kind == MediaKind::Video,
@@ -570,7 +587,13 @@ impl Worker {
             );
             return open_in_system(&path);
         }
-        let (length, front) = started(&play_in_player(&path, how)?);
+        let answer = play_in_player(&path, how).inspect_err(|_| {
+            // No player holds the copy, so nothing would remove it.
+            if copy {
+                let _ = fs::remove_file(&path);
+            }
+        })?;
+        let (length, front) = started(&answer);
         if let Some(seconds) = length {
             self.lengths
                 .lock()
@@ -585,6 +608,7 @@ impl Worker {
             id,
             Player {
                 file: path,
+                source: file.clone(),
                 copy,
                 looped: how.looped,
                 video: how.kind == MediaKind::Video,
@@ -883,6 +907,17 @@ fn private_folder() -> io::Result<TempDir> {
         return Err(io::Error::other("the media folder is not a folder"));
     }
     Ok(folder)
+}
+
+/// The copy at `path`, `written` telling whether all of it was; one written in part is removed.
+fn written_whole(path: PathBuf, written: io::Result<()>) -> io::Result<(PathBuf, bool)> {
+    match written {
+        Ok(()) => Ok((path, true)),
+        Err(e) => {
+            let _ = fs::remove_file(&path);
+            Err(e)
+        }
+    }
 }
 
 /// `path` created new and written by this user alone; an existing file or a symbolic link there
@@ -1432,6 +1467,45 @@ mod tests {
             let mode = fs::metadata(folder).expect("folder").permissions().mode() & 0o777;
             assert_eq!(mode, 0o700, "the folder is this user's alone");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn players_of_one_file_have_names_of_their_own_for_one_copy() {
+        use std::os::unix::fs::MetadataExt;
+        let mut worker = Worker::detached();
+        let clip = |last: u8| MediaFile::Bytes {
+            name: "clip.mp4".into(),
+            bytes: Arc::from([&b"\0\0\0\x18ftypisom\0\0\0"[..], &[last]].concat()),
+        };
+        let mut paths = Vec::new();
+        for (n, last) in [(0, 0), (1, 0), (2, 0), (3, 1)] {
+            let source = clip(last);
+            let (file, copy) = worker.write(&source).expect("written");
+            paths.push(file.clone());
+            let player = Player {
+                file,
+                source,
+                copy,
+                looped: false,
+                video: true,
+                paused: false,
+                ended: false,
+                presented: false,
+                keyboard: Keyboard::Player,
+            };
+            worker
+                .players
+                .insert(PlayerId::Transition { slide: n }, player);
+        }
+        let on_disk = |path: &Path| fs::metadata(path).map(|m| (m.ino(), m.nlink()));
+        let first = on_disk(&paths[0]).expect("there");
+        assert_eq!(first.1, 3, "one copy with three names");
+        assert_eq!(on_disk(&paths[1]).expect("there"), first);
+        assert_ne!(on_disk(&paths[3]).expect("there").0, first.0);
+        // The others keep the copy when one player stops.
+        fs::remove_file(&paths[0]).expect("removed");
+        assert_eq!(on_disk(&paths[2]).expect("there"), (first.0, 2));
     }
 
     #[cfg(unix)]
