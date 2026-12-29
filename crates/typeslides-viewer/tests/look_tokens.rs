@@ -703,6 +703,24 @@ fn the_size_tokens_are_viewer_mds() {
         &[format!("너비 {}", number(dialog::QUESTION_WIDTH))],
     );
 
+    let columns = &tables(&doc, "### 대화상자 치수")[0];
+    expect(
+        &mut failures,
+        "「대화상자 치수」 이름과 칸",
+        &row(columns, &["이름과 칸"]),
+        &[
+            format!("이름 열 {} pt", number(dialog::LABEL_WIDTH)),
+            format!("사이 {} pt", number(dialog::COLUMN_GAP)),
+            format!("행 사이 {} pt", number(dialog::ROW_GAP)),
+        ],
+    );
+    expect(
+        &mut failures,
+        "「대화상자 치수」 안내 문장",
+        &row(columns, &["안내 문장"]),
+        &[format!("{} pt", number(dialog::HINT_TEXT))],
+    );
+
     let page = &tables(&doc, "### 정보 쪽")[0];
     let widths: [(&str, f32); 4] = [
         ("내용 열(제목, 목록, 표, 단추 줄)", CONTENT_WIDTH),
@@ -797,7 +815,11 @@ fn the_size_tokens_are_viewer_mds() {
         ),
         (
             "대화상자 글자 칸",
-            vec![format!("높이 {}", number(field::DIALOG_HEIGHT))],
+            vec![
+                format!("높이 {}", number(field::DIALOG_HEIGHT)),
+                format!("아이콘 {}", button::FIELD.icon.points()),
+                format!("화살표 {}", IconSize::S12.points()),
+            ],
         ),
         (
             "드롭다운",

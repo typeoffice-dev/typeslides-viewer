@@ -273,7 +273,7 @@ fn the_pdf_dialog_names_the_slides_laid_out_with_an_installed_font_and_still_exp
     ));
     h.run();
     let tail = format!(
-        " 이 컴퓨터에 설치된 글꼴({used}) 기준으로 배치했습니다. 다른 컴퓨터에서 열면 배치가 다를 수 있습니다."
+        " 이 컴퓨터에 설치된 글꼴({used})로 배치했습니다. 다른 컴퓨터에서 열면 배치가 다를 수 있습니다."
     );
     let node = h.get_by_label_contains(" 이 컴퓨터에 설치된 글꼴(");
     let line = node

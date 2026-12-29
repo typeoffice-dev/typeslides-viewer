@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import { escapeTo, waitShown } from "./commands.mjs";
-import { DECK_NAME, FRAME_SLIDE, KEY_CODES, STATUS_INDICATORS, check, chords, command, dialogRect, enabled, label, menu, position, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
+import { BEHIND_DIALOG, DECK_NAME, FRAME_SLIDE, KEY_CODES, STATUS_INDICATORS, check, chords, command, dialogRect, enabled, label, menu, position, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
 import { cells, difference } from "./playback.mjs";
 import { pick } from "./settings.mjs";
 
@@ -14,9 +14,6 @@ const BARS = [
   [0, 0, 1600, 73],
   [0, 973, 1600, 27],
 ];
-
-/// What the frames' example slide says behind the dialog, which no other presentation says.
-const EXAMPLE = [/^영업이익률$/, /^12\.4%$/, /^▲ 1\.1%p$/];
 
 /// The middle of the window, where the slide is drawn: apart from the bars and the slide list.
 const SLIDE_AREA = [240, 110, 1320, 820];
@@ -114,7 +111,7 @@ export const printScenarios = [
           await ctx.compare(ctx.rec, shot, frame, {
             regions: [...BARS, await dialogRect(app)],
             mask: [STATUS_INDICATORS],
-            ignore: EXAMPLE,
+            ignore: BEHIND_DIALOG,
             reason: `${TEXT_REASON}; the bars and the dialog only`,
           });
         };

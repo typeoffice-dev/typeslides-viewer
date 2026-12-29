@@ -7,7 +7,7 @@ use crate::keys::{
     VIEWER_PDF_LOCATION, VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_REPLACE,
     VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
-use egui::{Context, Ui, Widget};
+use egui::{Context, Grid, Ui, Widget, vec2};
 use typecore_app::export::Form;
 use typecore_app::export::Stage;
 use typecore_app::export_ui::ExportBarAction;
@@ -17,10 +17,11 @@ use typecore_app::hosts::ViewerDialog;
 use typecore_app::variants::combination_name;
 use typecore_l10n::{Args, Localizer, ScreenText};
 use typecore_look::Look;
-use typecore_look::tokens::dialog::EXPORT_WIDTH;
+use typecore_look::icons::Icon;
+use typecore_look::tokens::dialog::{COLUMN_GAP, HINT_TEXT, LABEL_WIDTH, ROW_GAP};
 use typecore_look::widgets::{
     Button, Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, TextField, Tone,
-    WarningLine,
+    WarningLine, describe,
 };
 
 impl Viewer {
@@ -168,8 +169,8 @@ impl Viewer {
     }
 }
 
-/// The body of the export dialog: the file name, the location and the hidden slides; whether
-/// the location button was pressed.
+/// The body of the export dialog: the file name, the folder it is saved in and the hidden slides;
+/// whether the folder was pressed, which asks for another in the system's window.
 fn export_dialog_body(
     ui: &mut Ui,
     look: &Look,
@@ -187,24 +188,26 @@ fn export_dialog_body(
         None => l10n.text(VIEWER_PDF_LOCATION_CHOOSE),
     };
     let mut choose = false;
-    egui::Grid::new("typeslides-viewer-export-fields")
+    Grid::new("typeslides-viewer-export-fields")
         .num_columns(2)
+        .min_col_width(LABEL_WIDTH)
+        .spacing(vec2(COLUMN_GAP, ROW_GAP))
         .show(ui, |ui| {
-            ui.add(Label::new(l10n.text(VIEWER_PDF_FILE_NAME)).tone(Tone::Secondary));
-            TextField::new(
-                look,
-                &mut form.name,
-                l10n.text(VIEWER_PDF_FILE_NAME),
-                FIELD_WIDTH,
-            )
-            .dialog()
-            .ui(ui);
+            ui.add(Label::new(l10n.text(VIEWER_PDF_FILE_NAME)));
+            let width = ui.available_width();
+            TextField::new(look, &mut form.name, l10n.text(VIEWER_PDF_FILE_NAME), width)
+                .dialog()
+                .ui(ui);
             ui.end_row();
-            ui.add(Label::new(l10n.text(VIEWER_PDF_LOCATION)).tone(Tone::Secondary));
-            choose = Button::secondary(look, place).ui(ui).clicked();
+            ui.add(Label::new(l10n.text(VIEWER_PDF_LOCATION)));
+            choose = Button::secondary(look, place)
+                .icon(Icon::Folder)
+                .as_field(l10n.text(VIEWER_PDF_LOCATION), width)
+                .ui(ui)
+                .clicked();
             ui.end_row();
         });
-    Checkbox::new(
+    let check = Checkbox::new(
         look,
         &mut form.hidden,
         l10n.text_with(
@@ -212,15 +215,16 @@ fn export_dialog_body(
             &Args::new().number("count", hidden as f64),
         ),
     )
-    .description(l10n.text_with(VIEWER_PDF_HINT, &Args::new().number("count", pages as f64)))
     .ui(ui);
+    let taken = l10n.text_with(VIEWER_PDF_HINT, &Args::new().number("count", pages as f64));
+    describe(&check, &taken);
+    ui.add(hint(taken));
     // A variant viewed is the one exported (viewer.md 「PDF로 내보내기」).
     if let Some(variant) = variant {
-        ui.add(
-            Label::new(l10n.text_with(VIEWER_PDF_VARIANT, &Args::new().text("names", variant)))
-                .tone(Tone::Secondary)
-                .wrap(),
-        );
+        ui.add(hint(l10n.text_with(
+            VIEWER_PDF_VARIANT,
+            &Args::new().text("names", variant),
+        )));
     }
     // Slides laid out with a font installed on this computer are said, and still exported.
     for line in installed {
@@ -242,16 +246,16 @@ fn export_question_body(ui: &mut Ui, l10n: &Localizer, form: &Form) {
         ))
         .wrap(),
     );
-    ui.add(
-        Label::new(l10n.text(VIEWER_PDF_EXISTS__HINT))
-            .tone(Tone::Secondary)
-            .wrap(),
-    );
+    ui.add(hint(l10n.text(VIEWER_PDF_EXISTS__HINT)));
 }
 
-/// The width of the file name field and the location button: what is left of the export
-/// dialog after the labels' column and the body's margins.
-const FIELD_WIDTH: f32 = EXPORT_WIDTH - 140.0;
+/// A sentence that explains what the dialog asks.
+fn hint(text: ScreenText) -> Label {
+    Label::new(text)
+        .tone(Tone::Secondary)
+        .size(HINT_TEXT)
+        .wrap()
+}
 
 /// The index of the cancel button and of the primary button among a dialog's buttons.
 const CANCEL: usize = 0;

@@ -87,6 +87,14 @@ fn name_field<'a>(w: &'a Harness<'_, Viewer>) -> egui_kittest::Node<'a> {
     w.get_by_role_and_label(Role::TextInput, "파일 이름")
 }
 
+/// The dialog's field of the folder the file is saved in, while it is `folder`.
+fn location<'a>(w: &'a Harness<'_, Viewer>, folder: &Path) -> egui_kittest::Node<'a> {
+    let name = format!("위치: {}", folder_name(folder));
+    w.get_all_by_role(Role::Button)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(name.as_str()))
+        .unwrap_or_else(|| panic!("the dialog has no field 「{name}」"))
+}
+
 fn folder_name(folder: &Path) -> String {
     folder.file_name().unwrap().to_string_lossy().into_owned()
 }
@@ -102,7 +110,7 @@ fn the_dialog_exports_the_shown_slides_to_a_file_named_in_the_bar_by_name_alone(
     let mut w = window(v);
     w.run();
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
-    w.get_by_label(&folder_name(&out));
+    location(&w, &out);
     w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)");
     assert!(
         w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)")
@@ -227,7 +235,7 @@ fn the_save_dialog_sets_the_name_and_the_folder_and_the_next_dialog_starts_there
     v.begin_pdf_export();
     let mut w = window(v);
     w.run();
-    w.get_by_label(&folder_name(&out)).click();
+    location(&w, &out).click();
     w.run();
     // The save dialog is asked of the app, which shows it after the frame; a second press
     // while it is shown asks for nothing more.
@@ -241,7 +249,7 @@ fn the_save_dialog_sets_the_name_and_the_folder_and_the_next_dialog_starts_there
         }),
         "the save dialog opens on the dialog's folder with its name, titled in the UI language"
     );
-    w.get_by_label(&folder_name(&out)).click();
+    location(&w, &out).click();
     w.run();
     assert_eq!(w.state_mut().take_location_request(), None);
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
@@ -250,7 +258,7 @@ fn the_save_dialog_sets_the_name_and_the_folder_and_the_next_dialog_starts_there
         .answer_location(Some(elsewhere.join("renamed.pdf")));
     w.run();
     assert_eq!(name_field(&w).value().as_deref(), Some("renamed.pdf"));
-    w.get_by_label(&folder_name(&elsewhere));
+    location(&w, &elsewhere);
     w.get_by_label("내보내기").click();
     w.step();
     settle(&mut w);
@@ -259,7 +267,7 @@ fn the_save_dialog_sets_the_name_and_the_folder_and_the_next_dialog_starts_there
 
     w.state_mut().begin_pdf_export();
     w.run();
-    w.get_by_label(&folder_name(&elsewhere));
+    location(&w, &elsewhere);
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
 }
 
@@ -272,14 +280,14 @@ fn a_cancelled_save_dialog_leaves_the_form_and_can_be_asked_for_again() {
     v.begin_pdf_export();
     let mut w = window(v);
     w.run();
-    w.get_by_label(&folder_name(&out)).click();
+    location(&w, &out).click();
     w.run();
     assert!(w.state_mut().take_location_request().is_some());
     w.state_mut().answer_location(None);
     w.run();
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
-    w.get_by_label(&folder_name(&out));
-    w.get_by_label(&folder_name(&out)).click();
+    location(&w, &out);
+    location(&w, &out).click();
     w.run();
     assert!(w.state_mut().take_location_request().is_some());
 }

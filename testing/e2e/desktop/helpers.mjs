@@ -39,8 +39,12 @@ export const WINDOW = [1600, 1000];
 
 /// The status bar's indicators after 「한국어」 (「글꼴 대체 n」, 「이 컴퓨터의 글꼴 n」), in frame points:
 /// they follow the fonts the scenario's deck asks for and this machine installs, which the
-/// frame's example deck does not draw, so a frame that shows none masks them.
+/// frame's example deck does not draw, so a frame that shows none, or others, masks them.
 export const STATUS_INDICATORS = [135, 973, 330, 27];
+
+/// What the frames' example slide says where a dialog stands over it, which no other presentation
+/// says.
+export const BEHIND_DIALOG = [/^영업이익률$/, /^12\.4%$/, /^▲ 1\.1%p$/];
 
 /// macOS virtual key codes of the egui keys the command table uses.
 export const KEY_CODES = {

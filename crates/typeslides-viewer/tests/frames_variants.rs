@@ -8,7 +8,8 @@
 //! | 「뷰어 · 문서 변형 보기」 | `variants_open` |
 //! | 「뷰어 · PDF로 내보내기 · 문서 변형」 | `variants_export` |
 //!
-//! The presentation is the canvas's test deck with a size and a language axis in its config.
+//! The presentation is the canvas's test deck, or the frames' own where a frame is held, with a
+//! size and a language axis in its config.
 
 use crate::support;
 use typecore_look::fit as pseudo;
@@ -19,14 +20,16 @@ use std::time::{Duration, Instant};
 use egui::{Context, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use support::board::{self, Options};
 use support::export::RecordingHost;
-use support::{Framed, deck_in, framed, scratch, viewer_in};
+use support::{Framed, deck_in, frame_deck, framed, scratch, viewer_in};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::keys::APP_REFRESH_UPDATED;
 use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
+use typecore_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use typeslides_doc::{Axis, VariantSelection};
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::{Viewer, resources};
@@ -52,17 +55,27 @@ fn opened(name: &str, variants: bool) -> (Viewer, PathBuf) {
     let dir = scratch(name);
     let deck = deck_in(&dir, "분기 보고");
     if variants {
-        std::fs::create_dir_all(deck.join(".typeslides")).unwrap();
-        std::fs::write(deck.join(".typeslides/config.json"), CONFIG).unwrap();
+        offer_variants(&deck);
     }
-    let mut v = viewer_in(&dir);
+    (viewer_of(&dir, &deck), deck)
+}
+
+/// States the variants of [`CONFIG`] in the config of `deck`.
+fn offer_variants(deck: &Path) {
+    std::fs::create_dir_all(deck.join(".typeslides")).unwrap();
+    std::fs::write(deck.join(".typeslides/config.json"), CONFIG).unwrap();
+}
+
+/// A viewer showing `deck`, its app data in `dir`.
+fn viewer_of(dir: &Path, deck: &Path) -> Viewer {
+    let mut v = viewer_in(dir);
     v.set_export_host(RecordingHost::new(
         "분기 보고",
         Some(Path::new("/tmp/문서")),
     ));
-    v.open_path(&deck);
+    v.open_path(deck);
     support::opened(&mut v);
-    (v, deck)
+    v
 }
 
 /// Runs the viewer's logic until `done`, the session's thread answering.
@@ -165,15 +178,27 @@ fn variants_open_snapshot() {
     h.snapshot("variants_open");
 }
 
+/// The frames' presentation, saved in the folder 「문서」 and looked at in English, about to be
+/// exported.
 #[test]
 fn variants_export_snapshot() {
+    let frame = "뷰어 · PDF로 내보내기 · 문서 변형";
     let ctx = Context::default();
-    let (mut v, _) = opened("variants-export-shot", true);
+    let dir = scratch("variants-export-shot");
+    let folder = dir.join("문서");
+    std::fs::create_dir_all(&folder).unwrap();
+    let deck = frame_deck(&folder, "분기 보고");
+    offer_variants(&deck);
+    let mut v = viewer_of(&dir, &deck);
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     v.set_variant(language("en"));
     until(&ctx, &mut v, |v| v.variant() == Some(&language("en")));
+    v.go_to(2);
     assert!(v.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
-    let mut h = harness(v, Language::Korean);
-    h.get_by_label_contains("보는 문서 변형으로 내보냅니다(English).");
+    let mut h = framed(v, Language::Korean, board::window(frame));
+    support::settle(&mut h, |s| &s.viewer);
+    board::hold(&mut h, frame, &Options::new());
+    board::hold_dialog(&h, frame);
     h.snapshot("variants_export");
 }
 

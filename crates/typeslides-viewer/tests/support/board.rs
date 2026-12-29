@@ -14,9 +14,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use egui::{Rect, pos2};
+use egui::{Rect, Role, pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::Value;
 
 /// The space kittest leaves around what a harness draws (`support::KITTEST_MARGIN`).
@@ -418,6 +418,30 @@ pub fn hold<S>(h: &mut Harness<'_, S>, name: &str, options: &Options) {
          known and no longer found: {gone_missing:?} {gone_moved:?}",
         difference.moved,
         difference.considered
+    );
+}
+
+/// Holds every line of the dialog `h` shows to where frame `name` has it, within a point and a
+/// half: a row that is higher or lower than the frame's moves all the lines under it.
+pub fn hold_dialog<S>(h: &Harness<'_, S>, name: &str) {
+    let at = h.get_by_role(Role::Dialog).rect();
+    let options = Options::new().region(
+        at.left() - KITTEST_MARGIN,
+        at.top() - KITTEST_MARGIN,
+        at.width(),
+        at.height(),
+    );
+    let found = compare(name, &published(h), &options, 3.0);
+    assert!(
+        found.considered > 4,
+        "「{name}」: {} texts",
+        found.considered
+    );
+    assert!(
+        found.missing.is_empty() && found.moved.is_empty(),
+        "「{name}」: the screen lacks {:?} and puts elsewhere {:?}",
+        found.missing,
+        found.moved
     );
 }
 

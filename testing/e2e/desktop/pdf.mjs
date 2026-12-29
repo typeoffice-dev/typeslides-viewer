@@ -5,7 +5,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DECK_NAME, check, chords, command, dialogRect, label, menu, settle, start, toFrameSlide, using, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
+import { BEHIND_DIALOG, DECK_NAME, check, chords, command, dialogRect, label, menu, settle, start, toFrameSlide, using, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -72,13 +72,21 @@ export const pdfScenarios = [
         await openDialog(ctx, app, gives[0][1], gives[0][0]);
         const name = await app.find({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") });
         check(name.value === `${DECK_NAME}.pdf`, `the file name starts as ${name.value}`);
-        check(await app.find({ role: "AXButton", name: basename(folder) }), `the location is not the presentation's folder 「${basename(folder)}」`);
+        const location = `${ctx.t("viewer-pdf-location")}: ${basename(folder)}`;
+        check(await app.find({ role: "AXButton", name: location }), `the location is not the presentation's folder 「${location}」`);
         await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-pdf-hidden", { count: 0 }).split("(")[0].trim() });
+        // The second and the third slide name Arial for their bullets, which the app font set
+        // lacks and macOS installs. The sentence is read behind the slides it names.
+        const installed = ctx.t("viewer-pdf-installed", { name: "Arial" }).split("}").at(-1).trim();
+        await app.waitFor({ role: "AXStaticText", contains: installed }, `「${installed}」`, 30000);
         await settle();
         let shot = await app.capture(join(ctx.evidence, "desktop-pdf-dialog.png"));
         const rect = await dialogRect(app);
         await ctx.compare(ctx.rec, shot, "뷰어 · PDF로 내보내기", {
           regions: [...BARS, rect],
+          mask: [STATUS_INDICATORS],
+          // The frame's example names slides and a font of its own.
+          ignore: [...BEHIND_DIALOG, /^슬라이드 1 · 3은 이 컴퓨터에 설치된 글꼴/],
           reason: `${TEXT_REASON}; the bars and the dialog only (the body under it is V10's)`,
         });
         // Export under the name the frames' bars name, typed in as a person would.
@@ -118,6 +126,8 @@ export const pdfScenarios = [
             const q = await dialogRect(app);
             await ctx.compare(ctx.rec, shot, "뷰어 · PDF 덮어쓰기 확인", {
               regions: [...BARS, q],
+              mask: [STATUS_INDICATORS],
+              ignore: BEHIND_DIALOG,
               reason: `${TEXT_REASON}; the bars and the question only`,
             });
           }

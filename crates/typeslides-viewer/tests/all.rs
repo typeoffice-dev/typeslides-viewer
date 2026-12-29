@@ -33,6 +33,7 @@ mod frameless_thumbnails;
 mod frames_build;
 mod frames_damaged;
 mod frames_draw;
+mod frames_export;
 mod frames_fetch;
 mod frames_fonts;
 mod frames_hiding;

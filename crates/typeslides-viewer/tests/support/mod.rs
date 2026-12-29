@@ -1,7 +1,8 @@
 //! What the viewer's integration tests share: scratch folders, the canvas's test deck as a
 //! folder and as a PPTX file, a viewer whose app data is in a scratch folder, the parts of the
 //! status bar's right group as a frame draws them ([`status_right`]), what the PDF export's
-//! tests share ([`export`]) and a finger on a harness ([`touch`]).
+//! tests share ([`export`]), faces a test installs ([`faces`]) and a finger on a harness
+//! ([`touch`]).
 #![allow(dead_code)]
 
 use jiff::tz::TimeZone;
@@ -23,6 +24,7 @@ pub(crate) use crate::common;
 pub mod draw;
 mod drawn;
 pub mod export;
+pub mod faces;
 pub mod link_deck;
 pub mod live;
 pub mod media;

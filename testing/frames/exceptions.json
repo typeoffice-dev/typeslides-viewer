@@ -305,25 +305,10 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "desktop/two-displays"
   },
-  "뷰어 · PDF로 내보내기": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/pdf-export"
-  },
-  "뷰어 · PDF로 내보내기 · 문서 변형": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/variants"
-  },
   "뷰어 · PDF 일부 내용을 빼고 저장": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "desktop/pdf-partly"
-  },
-  "뷰어 · PDF 덮어쓰기 확인": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/pdf-export"
   },
   "뷰어 · PDF 내보내는 중과 완료": {
    "kind": "e2e",

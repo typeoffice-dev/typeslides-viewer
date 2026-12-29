@@ -11,6 +11,7 @@ use egui::{Grid, Ui, Widget, vec2};
 use typecore_apphost::paper::PaperSize;
 use typecore_l10n::{Args, Key, Localizer, ScreenText};
 use typecore_look::Look;
+use typecore_look::tokens::dialog::{COLUMN_GAP, HINT_TEXT, LABEL_WIDTH, ROW_GAP};
 use typecore_look::widgets::{
     Checkbox, DialogButton, DialogKind, DialogSpec, Dropdown, Label, TextField, Tone,
 };
@@ -33,7 +34,6 @@ use crate::keys::{
     VIEWER_PRINT_TURN, VIEWER_PRINT_TURN_UPRIGHT, VIEWER_PRINT_TURN_WIDE,
 };
 use crate::list::shown_in_show;
-use crate::tokens::print::{COLUMN_GAP, LABEL_WIDTH, NOTE_TEXT, ROW_GAP};
 
 /// Which slides a print takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -384,7 +384,7 @@ pub fn print_body(
     ui.add(
         Label::new(note)
             .tone(Tone::Secondary)
-            .size(NOTE_TEXT)
+            .size(HINT_TEXT)
             .wrap(),
     );
 }

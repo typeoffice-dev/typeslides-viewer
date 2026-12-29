@@ -3,10 +3,10 @@
 // 유인물」 and 「English」 builds the presentation in them for this window, leaves its files as
 // written, and the PDF export says it exports the variant viewed and writes portrait A4 pages.
 
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pick } from "./settings.mjs";
-import { DECK_NAME, check, dialogRect, label, settle, start, toFrameSlide, using } from "./helpers.mjs";
+import { BEHIND_DIALOG, DECK_NAME, check, dialogRect, label, settle, start, toFrameSlide, using } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
@@ -54,7 +54,14 @@ export const variantsScenarios = [
       const before = written(deck);
       const axis = (key, value) => ctx.t("viewer-variants-axis-label", { axis: ctx.t(key), value });
       const deflt = ctx.t("app-variants-default");
-      await using(await start(ctx, { args: [deck] }), async (app) => {
+      // The frames' slides are laid out in fonts of the presentation and the app, while this
+      // presentation's bullets name Arial, which macOS installs: 설정 › 글꼴 leaves the installed
+      // fonts out, so the export has none to tell of.
+      const home = ctx.folder("home-variants");
+      const data = join(home, "Library", "Application Support", "TypeSlides");
+      mkdirSync(data, { recursive: true });
+      writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "light", installed_fonts: false }));
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
         await toFrameSlide(ctx, app);
         // The axes with options, each at its default; the audience axis has none.
         await app.waitFor({ role: "AXPopUpButton", contains: axis("viewer-variants-axis-size", deflt) }, "「크기: 기본」");
@@ -89,7 +96,7 @@ export const variantsScenarios = [
         shot = await app.capture(join(ctx.evidence, "desktop-variants-export.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · PDF로 내보내기 · 문서 변형", {
           regions: [BARS[0], await dialogRect(app)],
-          ignore: [/^보는 문서 변형/, /^언어: /, /^크기: /],
+          ignore: [...BEHIND_DIALOG, /^보는 문서 변형/, /^언어: /, /^크기: /],
           reason: `${TEXT_REASON}; the toolbar and the dialog only; the frame names one variant (English), this run two`,
         });
         const saved = `${DECK_NAME}.pdf`;
