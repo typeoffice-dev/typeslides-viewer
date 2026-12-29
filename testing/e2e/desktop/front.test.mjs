@@ -35,6 +35,14 @@ test("another app in front fails the step by its name and is not asked for the f
   assert.deepEqual(a.asked, ["front"]);
 });
 
+// The chrome of a window behind another is drawn darker and its names faded, so a picture held to
+// the mockup is of the window in front.
+test("a window behind another app's is not captured", async () => {
+  const a = app(other);
+  await assert.rejects(a.capture("behind.png"), /capture: Orca is in front, not the viewer/);
+  assert.deepEqual(a.asked, ["front"]);
+});
+
 test("an app the scenario allowed is left in front", async () => {
   const a = app({ pid: 9, name: "QuickTime Player" });
   a.allowFront("QuickTime Player");
