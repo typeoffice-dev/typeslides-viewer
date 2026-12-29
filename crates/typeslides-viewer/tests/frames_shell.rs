@@ -446,8 +446,8 @@ fn open_more(h: &mut Harness<'static, State>, language: Language, width: f32) {
     h.run();
 }
 
-/// The find field in its popup takes a query: Return finds it, the popup stays open with the
-/// count, and Escape closes it.
+/// The press on the find field's button opens its popup with the keyboard in the field: Return
+/// finds the query typed next, the popup stays open with the count, and Escape closes it.
 #[test]
 fn the_find_popup_finds_on_return_and_closes_on_escape() {
     let width = width_of(&stage_widths(Language::Korean), Stage::FindButton);
@@ -461,11 +461,6 @@ fn the_find_popup_finds_on_return_and_closes_on_escape() {
     assert!(!field(&h), "the popup is closed until pressed");
     open_find_popup(&mut h, Language::Korean, width);
     assert!(field(&h), "the button opens the field");
-    h.query_all_by_label(&find)
-        .find(|n| n.accesskit_node().role() == Role::TextInput)
-        .expect("the field")
-        .focus();
-    h.run();
     h.get_by_role(Role::TextInput).type_text("Sales");
     h.run();
     assert!(

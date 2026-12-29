@@ -360,6 +360,29 @@ fn touch_find_wide_keyboard_snapshot() {
     h.snapshot("touch_find_wide_keyboard");
 }
 
+/// The press that opens the find gives its field the keyboard: the letters typed next stand in
+/// it, under its icon on a tablet, under 「더 보기」 where a half screen keeps the find there, and
+/// in the phone's find bar.
+#[test]
+fn letters_typed_after_the_find_button_stand_in_its_field() {
+    let find = "슬라이드에서 찾기";
+    for size in [TABLET_UPRIGHT, TABLET_HALF, PHONE_UPRIGHT] {
+        let mut h = drawn(touch_viewer(&format!("find-typed-{}", size.0)), size);
+        assert!(h.query_by_role(Role::TextInput).is_none(), "{size:?}");
+        if h.query_by_label(find).is_none() {
+            let more = centre(&h, "더 보기");
+            tap(&mut h, more);
+        }
+        let at = centre(&h, find);
+        tap(&mut h, at);
+        assert!(h.get_by_role(Role::TextInput).is_focused(), "{size:?}");
+        h.event(Event::Text("매출".to_owned()));
+        h.run();
+        let typed = h.get_by_role(Role::TextInput).value();
+        assert_eq!(typed.as_deref(), Some("매출"), "{size:?}");
+    }
+}
+
 /// The web page's dialog of 「PDF로 내보내기」 as frame `frame` draws it: every line where the frame
 /// has it, the name of the file's field beside the field. The browser saves the file, so no line
 /// names a folder.
@@ -431,6 +454,48 @@ fn touch_settings_narrow_snapshot() {
 fn touch_settings_about_snapshot() {
     let mut h = settings("touch_settings_about", TABLET_WIDE, Some("정보"));
     h.snapshot("touch_settings_about");
+}
+
+/// The settings the page shows, by name from its top: a row with a value is a group, one without
+/// a check box.
+fn setting_rows(h: &Harness<'static, Framed>) -> Vec<(String, Rect)> {
+    let mut rows: Vec<_> = [Role::Group, Role::CheckBox]
+        .into_iter()
+        .flat_map(|role| h.query_all_by_role(role))
+        .filter_map(|n| Some((n.accesskit_node().label()?, n.rect())))
+        .collect();
+    rows.sort_by(|(_, a), (_, b)| a.top().total_cmp(&b.top()));
+    rows
+}
+
+/// A narrow page holds every setting of the wide one, each whole: those past the window's lower
+/// edge once the page scrolls to them.
+#[test]
+fn every_setting_of_a_narrow_page_stands_on_it() {
+    for (n, section) in ["일반", "슬라이드 쇼"].into_iter().enumerate() {
+        let names = |h: &Harness<'static, Framed>| -> Vec<String> {
+            setting_rows(h).into_iter().map(|(name, _)| name).collect()
+        };
+        let wide = names(&settings(&format!("rows-{n}"), TABLET_WIDE, Some(section)));
+        assert!(wide.len() > 3, "{section}: {wide:?}");
+        for size in [PHONE_UPRIGHT, TABLET_HALF] {
+            let mut h = settings(&format!("rows-{n}-{}", size.0), size, Some(section));
+            assert_eq!(names(&h), wide, "{section}, {size:?}");
+            let window = h.ctx.content_rect();
+            for (place, name) in wide.iter().enumerate() {
+                h.query_all_by_label(name)
+                    .find(|n| [Role::Group, Role::CheckBox].contains(&n.accesskit_node().role()))
+                    .expect("a setting")
+                    .scroll_to_me();
+                h.run();
+                let row = setting_rows(&h)[place].1;
+                assert!(
+                    window.contains_rect(row),
+                    "{name} at {row:?}, {section}, {size:?}"
+                );
+            }
+        }
+    }
 }
 
 fn refused(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
