@@ -18,6 +18,9 @@
 //! | 「뷰어 · 새 버전의 설정」 | `settings_newer` |
 //! | 「뷰어 · 설정을 저장하지 못함」 | `settings_unsaved` |
 //!
+//! The lines of the 「일반」 frames, 「뷰어 · 설정 · 표시 언어를 바꿈」 among them, are held to the
+//! frame's own distances too.
+//!
 //! The settings menu of a frame lists the sections whose values something reads (일반, 보기, PDF
 //! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete.
 
@@ -30,7 +33,7 @@ use egui::accesskit::Role;
 use egui::{Context, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use support::{Framed, KITTEST_MARGIN, framed, scratch};
+use support::{Framed, KITTEST_MARGIN, board, framed, scratch};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::dispatch::Page;
@@ -50,6 +53,7 @@ use typecore_look::about::LicenseGroup;
 use typecore_look::about::Use;
 use typecore_look::about::UsedBy;
 use typecore_look::keys::ABOUT_COPY_INFO;
+use typecore_look::tokens::backstage::MENU_WIDTH;
 use typecore_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use typecore_look::widgets::MessageKind;
 use typecore_session::Session;
@@ -329,15 +333,19 @@ fn general() {
 }
 
 /// The 「일반」 page in the dark theme the system draws, 「어둡게 모드 끄기」 off.
-#[test]
-fn general_dark() {
-    let dir = scratch("frame-settings-general-dark");
-    let mut v = viewer_with_about(&dir, &[]);
+fn general_in_the_dark(dir: &str, size: (f32, f32)) -> Harness<'static, Framed> {
+    let mut v = viewer_with_about(&scratch(dir), &["ko-KR"]);
     v.open_page(Page::Settings(Section::General));
-    let mut h = framed(v, Language::Korean, WINDOW);
+    let mut h = framed(v, Language::Korean, size);
     h.input_mut().system_theme = Some(Theme::Dark);
     h.run();
     assert_eq!(h.ctx.theme(), Theme::Dark);
+    h
+}
+
+#[test]
+fn general_dark() {
+    let mut h = general_in_the_dark("frame-settings-general-dark", WINDOW);
     h.get_by_label("어둡게 모드 끄기");
     h.snapshot("settings_general_dark");
 }
@@ -479,6 +487,59 @@ fn unsaved() {
     let mut h = frame("settings_unsaved");
     assert_eq!(bar_kind(&h), Some(MessageKind::Warning));
     h.snapshot("settings_unsaved");
+}
+
+/// The page beside the settings menu, under the title bar: the frames' menu lists the sections
+/// this viewer has nothing to set in, and their title names a presentation.
+fn beside_the_menu() -> board::Options {
+    board::Options::new().region(
+        MENU_WIDTH,
+        TITLE_BAR_HEIGHT,
+        WINDOW.0 - MENU_WIDTH,
+        WINDOW.1 - TITLE_BAR_HEIGHT,
+    )
+}
+
+/// The lines of 「일반」 stand as far apart as in its frames, in each state the frames show: a row
+/// whose check box is written smaller than a row's name is lower, and brings the next group
+/// nearer.
+#[test]
+fn the_lines_of_the_general_page_stand_as_far_apart_as_in_its_frames() {
+    let page = beside_the_menu();
+    let window = board::window("뷰어 · 설정 · 일반");
+    let state = |make: MakeFrame, dir: &str| {
+        make(&scratch(&format!("lines-{dir}")), Language::Korean, window)
+    };
+    let mut h = state(general_page, "general");
+    board::hold(&mut h, "뷰어 · 설정 · 일반", &page);
+    board::hold_spacing(&h, "뷰어 · 설정 · 일반", &page);
+    let mut h = state(language_list_state, "language-list");
+    board::hold(&mut h, "뷰어 · 설정 · 표시 언어 목록", &page);
+    board::hold_spacing(&h, "뷰어 · 설정 · 표시 언어 목록", &page);
+    let mut h = state(unsaved_state, "unsaved");
+    board::hold(&mut h, "뷰어 · 설정을 저장하지 못함", &page);
+    board::hold_spacing(&h, "뷰어 · 설정을 저장하지 못함", &page);
+    let mut h = general_in_the_dark("lines-general-dark", window);
+    board::hold(&mut h, "뷰어 · 어둡게 · 설정 · 일반", &page);
+    board::hold_spacing(&h, "뷰어 · 어둡게 · 설정 · 일반", &page);
+}
+
+/// On macOS a language picked while the app runs brings a bar about the system's dialogs, and the
+/// lines of the page under it stand as far apart as in the frame.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_lines_after_a_change_of_language_stand_as_far_apart_as_in_its_frame() {
+    let frame = "뷰어 · 설정 · 표시 언어를 바꿈";
+    let dir = scratch("lines-language-changed");
+    write_stored(&dir, "language.json", r#"{"schema": 1, "language": "en"}"#);
+    let mut v = viewer_with_about(&dir, &["ko-KR"]);
+    assert_eq!(v.chosen_language(), Some(Language::English));
+    v.open_page(Page::Settings(Section::General));
+    v.choose_language(None);
+    let mut h = framed(v, Language::Korean, board::window(frame));
+    assert_eq!(bar_kind(&h), Some(MessageKind::Info));
+    board::hold(&mut h, frame, &beside_the_menu());
+    board::hold_spacing(&h, frame, &beside_the_menu());
 }
 
 /// Every settings frame fits in the pseudo language, Korean and English, in every window: no

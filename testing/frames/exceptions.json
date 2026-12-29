@@ -10,11 +10,6 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "desktop/settings-theme"
   },
-  "뷰어 · 어둡게 · 설정 · 일반": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/settings-theme"
-  },
   "뷰어 · 좁은 창": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
@@ -405,11 +400,6 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "desktop/shortcut-sheet"
   },
-  "뷰어 · 설정 · 일반": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/settings-language"
-  },
   "뷰어 · 설정 · 보기": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
@@ -545,11 +535,6 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/keyboard"
   },
-  "뷰어 · 설정 · 표시 언어 목록": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/settings-language"
-  },
   "뷰어 · 설정 · 라이선스 전문": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
@@ -564,16 +549,6 @@
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "desktop/app-data-refused"
-  },
-  "뷰어 · 설정을 저장하지 못함": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/app-data-refused"
-  },
-  "뷰어 · 설정 · 표시 언어를 바꿈": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "desktop/settings-language"
   },
   "뷰어 · 설정 · 정보 · 버전 정보를 복사함": {
    "kind": "e2e",

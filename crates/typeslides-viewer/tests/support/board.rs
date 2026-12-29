@@ -301,8 +301,8 @@ impl Difference {
     }
 }
 
-/// Compares `actual` with the texts of frame `name`.
-pub fn compare(name: &str, actual: &[Text], options: &Options, tolerance: f32) -> Difference {
+/// The texts of frame `name` that `options` keeps.
+fn considered(name: &str, options: &Options) -> Vec<&'static Text> {
     let inside = |rect: &Rect, regions: &[Rect]| regions.iter().any(|r| r.contains(rect.center()));
     let kept = |t: &&Text| {
         (options.regions.is_empty() || inside(&t.rect, &options.regions))
@@ -315,7 +315,12 @@ pub fn compare(name: &str, actual: &[Text], options: &Options, tolerance: f32) -
                 None => t.text == *i,
             })
     };
-    let considered: Vec<&Text> = frame(name).texts.iter().filter(kept).collect();
+    frame(name).texts.iter().filter(kept).collect()
+}
+
+/// Compares `actual` with the texts of frame `name`.
+pub fn compare(name: &str, actual: &[Text], options: &Options, tolerance: f32) -> Difference {
+    let considered = considered(name, options);
     let mut missing = Vec::new();
     let mut moved = Vec::new();
     for want in &considered {
@@ -442,6 +447,53 @@ pub fn hold_dialog<S>(h: &Harness<'_, S>, name: &str) {
         "「{name}」: the screen lacks {:?} and puts elsewhere {:?}",
         found.missing,
         found.moved
+    );
+}
+
+/// Holds the lines of frame `name` that stand in one column as far apart as the frame has them,
+/// within a point and a half, by the end-to-end lane's own rule (`spacing` of
+/// `testing/e2e/lib/layout.mjs`): each line against the next one below it that starts at the
+/// same left edge. A line the screen publishes on a node of another height than the frame's
+/// line, as a row with its padding is, has its middle elsewhere than its words and is passed
+/// over.
+pub fn hold_spacing<S>(h: &Harness<'_, S>, name: &str, options: &Options) {
+    let actual = published(h);
+    let mut lines: Vec<(&Text, Rect)> = considered(name, options)
+        .into_iter()
+        .filter_map(|want| {
+            let mut exact = actual.iter().filter(|got| got.text == want.text);
+            match (exact.next(), exact.next()) {
+                (Some(got), None) => Some((want, got.rect)),
+                _ => None,
+            }
+        })
+        .collect();
+    lines.sort_by(|(a, _), (b, _)| a.rect.center().y.total_cmp(&b.rect.center().y));
+    let fits = |(want, got): &(&Text, Rect)| (got.height() - want.rect.height()).abs() <= 4.0;
+    let mut measured = 0;
+    let mut apart = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let below = lines[i + 1..].iter().find(|next| {
+            (next.0.rect.left() - line.0.rect.left()).abs() <= 2.0
+                && next.0.rect.center().y - line.0.rect.center().y > 4.0
+        });
+        let Some(next) = below.filter(|next| next.1 != line.1 && fits(line) && fits(next)) else {
+            continue;
+        };
+        measured += 1;
+        let framed = next.0.rect.center().y - line.0.rect.center().y;
+        let drawn = next.1.center().y - line.1.center().y;
+        if (drawn - framed).abs() > 1.5 {
+            apart.push(format!(
+                "{} → {} ({framed:.1} in the frame, {drawn:.1} on the screen)",
+                line.0.text, next.0.text
+            ));
+        }
+    }
+    assert!(measured > 0, "「{name}」: no two lines to measure");
+    assert!(
+        apart.is_empty(),
+        "「{name}」: lines stand apart otherwise {apart:?}"
     );
 }
 
