@@ -286,8 +286,6 @@ export class App {
     return false;
   }
 
-  /// Fails when the viewer is no longer the frontmost app: its window may be covered, and a
-  /// covered window draws and publishes nothing.
   /// Lets the app named `name` take the front from the viewer from now on: the system's media
   /// player, which comes to the front for a video.
   allowFront(name) {
@@ -304,6 +302,8 @@ export class App {
     throw new StepError(`${step}: ${now.name} is in front, not the viewer: nothing was posted`);
   }
 
+  /// Fails when the viewer is no longer the frontmost app: its window may be covered, and a
+  /// covered window draws and publishes nothing.
   async checkFocus(step) {
     const now = await this.driver.ask({ op: "front" });
     if (now.pid !== this.pid && !(this.fronts ?? []).includes(now.name)) {
