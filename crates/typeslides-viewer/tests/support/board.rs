@@ -14,9 +14,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use egui::{Rect, Role, pos2};
-use egui_kittest::Harness;
+use egui::{Rect, Role, pos2, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::{Harness, Node};
 use serde_json::Value;
 
 /// The space kittest leaves around what a harness draws (`support::KITTEST_MARGIN`).
@@ -86,7 +86,7 @@ fn board() -> &'static BTreeMap<String, Frame> {
                             text: t["text"].as_str().expect("words").to_owned(),
                             rect: Rect::from_min_size(
                                 pos2(number(&r[0]), number(&r[1])),
-                                egui::vec2(number(&r[2]), number(&r[3])),
+                                vec2(number(&r[2]), number(&r[3])),
                             ),
                         }
                     })
@@ -151,13 +151,12 @@ impl Options {
 
     pub fn region(mut self, x: f32, y: f32, w: f32, h: f32) -> Self {
         self.regions
-            .push(Rect::from_min_size(pos2(x, y), egui::vec2(w, h)));
+            .push(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         self
     }
 
     pub fn mask(mut self, x: f32, y: f32, w: f32, h: f32) -> Self {
-        self.mask
-            .push(Rect::from_min_size(pos2(x, y), egui::vec2(w, h)));
+        self.mask.push(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         self
     }
 
@@ -230,8 +229,13 @@ fn separator(words: &str) -> bool {
 
 /// What `h` publishes: the words of every node with its rectangle in frame points.
 pub fn published<S>(h: &Harness<'_, S>) -> Vec<Text> {
+    texts(h.root().children_recursive())
+}
+
+/// The words of each of `nodes` with its rectangle in frame points.
+fn texts<'t>(nodes: impl Iterator<Item = Node<'t>>) -> Vec<Text> {
     let mut out = Vec::new();
-    for node in h.root().children_recursive() {
+    for node in nodes {
         let node = node.accesskit_node();
         let Some(bounds) = node.bounding_box() else {
             continue;
@@ -427,16 +431,33 @@ pub fn hold<S>(h: &mut Harness<'_, S>, name: &str, options: &Options) {
 }
 
 /// Holds every line of the dialog `h` shows to where frame `name` has it, within a point and a
-/// half: a row that is higher or lower than the frame's moves all the lines under it.
+/// half: a row that is higher or lower than the frame's moves all the lines under it. A sheet
+/// stands on the lower edge of the screen, which in the harness is kittest's margin under the
+/// frame's, so its lines are held that much higher; what stands behind it is held where it is.
 pub fn hold_dialog<S>(h: &Harness<'_, S>, name: &str) {
-    let at = h.get_by_role(Role::Dialog).rect();
+    let dialog = h.get_by_role(Role::Dialog);
+    let at = dialog.rect();
+    let sheet = at.bottom() >= h.ctx.content_rect().bottom() - 0.5;
+    let up = if sheet { KITTEST_MARGIN } else { 0.0 };
     let options = Options::new().region(
         at.left() - KITTEST_MARGIN,
-        at.top() - KITTEST_MARGIN,
+        at.top() - KITTEST_MARGIN - up,
         at.width(),
         at.height(),
     );
-    let found = compare(name, &published(h), &options, 3.0);
+    let inside: Vec<_> = dialog
+        .children_recursive()
+        .map(|node| node.accesskit_node().id())
+        .collect();
+    let mut actual = texts(dialog.children_recursive());
+    for line in &mut actual {
+        line.rect = line.rect.translate(vec2(0.0, -up));
+    }
+    let behind = h.root().children_recursive();
+    actual.extend(texts(
+        behind.filter(|node| !inside.contains(&node.accesskit_node().id())),
+    ));
+    let found = compare(name, &actual, &options, 3.0);
     assert!(
         found.considered > 4,
         "「{name}」: {} texts",
@@ -450,13 +471,13 @@ pub fn hold_dialog<S>(h: &Harness<'_, S>, name: &str) {
     );
 }
 
-/// Holds the lines of frame `name` that stand in one column as far apart as the frame has them,
-/// within a point and a half, by the end-to-end lane's own rule (`spacing` of
+/// Holds the lines of frame `name` that stand in one column where the frame has them and as far
+/// apart, within a point and a half, the distances by the end-to-end lane's own rule (`spacing` of
 /// `testing/e2e/lib/layout.mjs`): each line against the next one below it that starts at the
 /// same left edge. A line the screen publishes on a node of another height than the frame's
 /// line, as a row with its padding is, has its middle elsewhere than its words and is passed
 /// over.
-pub fn hold_spacing<S>(h: &Harness<'_, S>, name: &str, options: &Options) {
+pub fn hold_lines<S>(h: &Harness<'_, S>, name: &str, options: &Options) {
     let actual = published(h);
     let mut lines: Vec<(&Text, Rect)> = considered(name, options)
         .into_iter()
@@ -471,7 +492,7 @@ pub fn hold_spacing<S>(h: &Harness<'_, S>, name: &str, options: &Options) {
     lines.sort_by(|(a, _), (b, _)| a.rect.center().y.total_cmp(&b.rect.center().y));
     let fits = |(want, got): &(&Text, Rect)| (got.height() - want.rect.height()).abs() <= 4.0;
     let mut measured = 0;
-    let mut apart = Vec::new();
+    let mut elsewhere = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let below = lines[i + 1..].iter().find(|next| {
             (next.0.rect.left() - line.0.rect.left()).abs() <= 2.0
@@ -481,19 +502,26 @@ pub fn hold_spacing<S>(h: &Harness<'_, S>, name: &str, options: &Options) {
             continue;
         };
         measured += 1;
-        let framed = next.0.rect.center().y - line.0.rect.center().y;
-        let drawn = next.1.center().y - line.1.center().y;
+        let (above, under) = (line.0.rect.center().y, next.0.rect.center().y);
+        let (drawn_above, drawn_under) = (line.1.center().y, next.1.center().y);
+        if (drawn_above - above).abs() > 1.5 {
+            elsewhere.push(format!(
+                "{} at {above:.1} in the frame, {drawn_above:.1} on the screen",
+                line.0.text
+            ));
+        }
+        let (framed, drawn) = (under - above, drawn_under - drawn_above);
         if (drawn - framed).abs() > 1.5 {
-            apart.push(format!(
-                "{} → {} ({framed:.1} in the frame, {drawn:.1} on the screen)",
+            elsewhere.push(format!(
+                "{} → {} {framed:.1} apart in the frame, {drawn:.1} on the screen",
                 line.0.text, next.0.text
             ));
         }
     }
     assert!(measured > 0, "「{name}」: no two lines to measure");
     assert!(
-        apart.is_empty(),
-        "「{name}」: lines stand apart otherwise {apart:?}"
+        elsewhere.is_empty(),
+        "「{name}」: lines stand elsewhere {elsewhere:#?}"
     );
 }
 

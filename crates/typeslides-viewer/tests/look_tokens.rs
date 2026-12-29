@@ -257,6 +257,14 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "메시지 막대 아래의 쪽"],
+            vec![
+                format!("막대 아래끝에서 {} 아래", number(message::PAGE_GAP)),
+                format!("막대 높이가 {}이면", number(message::HEIGHT)),
+                format!("{} 아래다", number(message::HEIGHT + message::PAGE_GAP)),
+            ],
+        ),
+        (
             &["창", "밝은 메뉴의 아이콘"],
             vec![
                 format!("왼쪽 여백 {}", number(menu::LIGHT_PADDING.0)),

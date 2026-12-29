@@ -512,16 +512,16 @@ fn the_lines_of_the_general_page_stand_as_far_apart_as_in_its_frames() {
     };
     let mut h = state(general_page, "general");
     board::hold(&mut h, "뷰어 · 설정 · 일반", &page);
-    board::hold_spacing(&h, "뷰어 · 설정 · 일반", &page);
+    board::hold_lines(&h, "뷰어 · 설정 · 일반", &page);
     let mut h = state(language_list_state, "language-list");
     board::hold(&mut h, "뷰어 · 설정 · 표시 언어 목록", &page);
-    board::hold_spacing(&h, "뷰어 · 설정 · 표시 언어 목록", &page);
+    board::hold_lines(&h, "뷰어 · 설정 · 표시 언어 목록", &page);
     let mut h = state(unsaved_state, "unsaved");
     board::hold(&mut h, "뷰어 · 설정을 저장하지 못함", &page);
-    board::hold_spacing(&h, "뷰어 · 설정을 저장하지 못함", &page);
+    board::hold_lines(&h, "뷰어 · 설정을 저장하지 못함", &page);
     let mut h = general_in_the_dark("lines-general-dark", window);
     board::hold(&mut h, "뷰어 · 어둡게 · 설정 · 일반", &page);
-    board::hold_spacing(&h, "뷰어 · 어둡게 · 설정 · 일반", &page);
+    board::hold_lines(&h, "뷰어 · 어둡게 · 설정 · 일반", &page);
 }
 
 /// On macOS a language picked while the app runs brings a bar about the system's dialogs, and the
@@ -539,7 +539,7 @@ fn the_lines_after_a_change_of_language_stand_as_far_apart_as_in_its_frame() {
     let mut h = framed(v, Language::Korean, board::window(frame));
     assert_eq!(bar_kind(&h), Some(MessageKind::Info));
     board::hold(&mut h, frame, &beside_the_menu());
-    board::hold_spacing(&h, frame, &beside_the_menu());
+    board::hold_lines(&h, frame, &beside_the_menu());
 }
 
 /// Every settings frame fits in the pseudo language, Korean and English, in every window: no
