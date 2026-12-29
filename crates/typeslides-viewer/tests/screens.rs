@@ -384,7 +384,7 @@ fn the_presenter_tips_snapshot() {
     support::settle(&mut h, |v| v);
     h.state_mut().end_show();
     h.state_mut().set_view(View::Presenter);
-    h.run();
+    support::settle(&mut h, |v| v);
     // The timer at zero, whatever number of frames the run took.
     let ctx = h.ctx.clone();
     h.state_mut()
