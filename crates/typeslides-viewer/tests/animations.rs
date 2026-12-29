@@ -7,23 +7,25 @@
 use crate::support;
 use typecore_look::fit as pseudo;
 
+use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use support::motion::MotionDeck;
-use support::{Framed, common, framed, scratch, settle};
+use support::{Framed, common, framed, scratch, settle, status_bar};
 use typecore_app::AppCore;
 use typecore_app::dispatch::DispatchCore;
 use typecore_app::opening::OpeningCore;
 use typecore_l10n::{Language, Localizer};
 use typecore_session::Session;
 use typeslides_doc::{DeckModel, ENTRY};
-use typeslides_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
+use typeslides_panels::keys::{VIEWER_ANIMATIONS_TAG_AUTO, VIEWER_SLIDES_STATE_MOTION};
 use typeslides_session::SlidesSession;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
 use typeslides_viewer::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_PANE_NAME,
-    VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_COMMAND_ANIMATIONS, VIEWER_SETTINGS_OPEN_ANIMATIONS,
+    VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_COMMAND_ANIMATIONS, VIEWER_COMMAND_ANIMATIONS__STATUS,
+    VIEWER_SETTINGS_OPEN_ANIMATIONS,
 };
 use typeslides_viewer::{Viewer, resources};
 
@@ -94,6 +96,67 @@ fn a_slide_without_animations_says_so_and_carries_no_tag() {
             .next()
             .is_none()
     );
+}
+
+/// Slide 4 of the motion deck with nothing but an effect that a press on its `button` starts.
+const PRESSED: &str = r#"import { Animate, Fade, Shape, Slide, Title } from "@typeslides/components";
+
+export default function Last() {
+  return (
+    <Slide layout="title-content" key="last">
+      <Title>Last</Title>
+      <Shape key="button" frame={{ x: "2cm", y: "5cm", width: "6cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent5" }} />
+      <Shape key="shown" frame={{ x: "12cm", y: "5cm", width: "6cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent2" }} />
+      <Animate>
+        <Fade target="shown" trigger="button" />
+      </Animate>
+    </Slide>
+  );
+}
+"#;
+
+/// The star beside a slide of the list tells of what the show plays as it goes from slide to
+/// slide: a transition and the effects of the slide's own order. The status bar's 「애니메이션」
+/// opens the pane, so it stands where the pane has an effect to list, whatever starts the
+/// effect, and a transition alone brings none (viewer.md 「애니메이션 표시」).
+#[test]
+fn a_transition_alone_has_the_star_and_an_effect_a_press_starts_the_status_bars_item() {
+    let dir = scratch("animations-star-and-item");
+    let root = MotionDeck::default().write(&dir, "motion");
+    std::fs::write(root.join("slides/last.tsx"), PRESSED).unwrap();
+    let files = typeslides_doc::read_folder(&root).unwrap();
+    let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
+    support::opened(&mut v);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let motion = l10n.text(VIEWER_SLIDES_STATE_MOTION).as_str().to_owned();
+    let mut tiles: Vec<_> = h
+        .query_all_by_role(Role::ListItem)
+        .map(|n| {
+            (
+                n.rect().top(),
+                n.accesskit_node().label().unwrap_or_default(),
+            )
+        })
+        .collect();
+    tiles.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let stars: Vec<bool> = tiles.iter().map(|(_, l)| l.contains(&motion)).collect();
+    let item = l10n.text(VIEWER_COMMAND_ANIMATIONS__STATUS);
+    let item = item.as_str();
+    let items: Vec<bool> = (0..4)
+        .map(|slide| {
+            h.state_mut().viewer.go_to(slide);
+            h.run();
+            settle(&mut h, |s| &s.viewer);
+            let bar = status_bar(h.ctx.content_rect());
+            h.query_all_by_label(item)
+                .any(|n| bar.contains(n.rect().center()))
+        })
+        .collect();
+    // Nothing, a transition with two effects, a transition, an effect a press starts.
+    assert_eq!(stars, [false, true, true, false], "the stars");
+    assert_eq!(items, [false, true, false, true], "the item");
 }
 
 #[test]
