@@ -7,6 +7,8 @@
     reason = "shared by several test files, each of which uses part of it"
 )]
 
+use std::ops::RangeInclusive;
+
 use typecore_l10n::Language;
 
 /// Product names of other vendors. A screen text never names one.
@@ -128,8 +130,11 @@ pub fn violations(language: Language, text: &str, ignore: &[&str]) -> Vec<String
     found
 }
 
+/// The Hangul syllables, in the order of their initial, vowel and final sound.
+const SYLLABLES: RangeInclusive<char> = '\u{ac00}'..='\u{d7a3}';
+
 fn is_hangul(c: char) -> bool {
-    ('\u{ac00}'..='\u{d7a3}').contains(&c) || ('\u{1100}'..='\u{11ff}').contains(&c)
+    SYLLABLES.contains(&c) || ('\u{1100}'..='\u{11ff}').contains(&c)
 }
 
 fn is_emoji(c: char) -> bool {
@@ -225,7 +230,8 @@ fn is_code_name(token: &str) -> bool {
 /// A particle that varies with the value is the result of `JOSA`, which reads a number's
 /// spoken final sound (`{ $number }{ JOSA($number, "을") }`); Fluent cannot choose it by the
 /// last syllable of a name, so a name is followed by a fixed noun (「{ $file }」 파일을) or by a
-/// particle that does not vary (에, 에서, 의, 도, 까지).
+/// particle that does not vary (에, 에서, 의, 도, 까지). A name in brackets right behind a noun
+/// leaves the particle to that noun, whose last syllable it agrees with (글꼴({ $name })로).
 #[must_use]
 pub fn particle_after_placeable(source: &str) -> Vec<String> {
     const PARTICLES: [&str; 10] = ["으로", "은", "는", "이", "가", "을", "를", "과", "와", "로"];
@@ -234,14 +240,19 @@ pub fn particle_after_placeable(source: &str) -> Vec<String> {
         let mut rest = line;
         while let Some(at) = rest.find('}') {
             let mut after = &rest[at + 1..];
-            if let Some(stripped) = after.strip_prefix('」').or_else(|| after.strip_prefix(')')) {
+            let mut noun = None;
+            if let Some(stripped) = after.strip_prefix('」') {
                 after = stripped;
+            } else if let Some(stripped) = after.strip_prefix(')') {
+                after = stripped;
+                noun = before_the_bracket(&line[..line.len() - rest.len() + at]);
             }
             if let Some(particle) = PARTICLES.iter().find(|p| after.starts_with(**p)) {
                 // A particle that begins a longer word (「이 필요」 has a space, 「가능」 and
                 // 「로그」 do not follow a variable) is not one.
                 let next = after[particle.len()..].chars().next();
-                if next.is_none_or(|c| !is_hangul(c)) {
+                let stands = next.is_none_or(|c| !is_hangul(c));
+                if stands && !noun.is_some_and(|last| agrees(particle, last)) {
                     found.push(format!("particle {particle:?} after a placeable: {line}"));
                 }
             }
@@ -249,6 +260,28 @@ pub fn particle_after_placeable(source: &str) -> Vec<String> {
         }
     }
     found
+}
+
+/// The last syllable of the noun right before the bracket that `text` leaves open; none where no
+/// Hangul syllable stands there.
+fn before_the_bracket(text: &str) -> Option<char> {
+    let (before, _) = text.rsplit_once('(')?;
+    before.chars().next_back().filter(|c| SYLLABLES.contains(c))
+}
+
+/// Whether `particle` is the member of its pair that follows a word ending in `last`: 으로 after a
+/// final consonant other than ㄹ and 로 after any other sound, the rest by whether there is one.
+fn agrees(particle: &str, last: char) -> bool {
+    const FINALS: u32 = 28;
+    const RIEUL: u32 = 8;
+    let last = (u32::from(last) - u32::from(*SYLLABLES.start())) % FINALS;
+    match particle {
+        "은" | "이" | "을" | "과" => last != 0,
+        "는" | "가" | "를" | "와" => last == 0,
+        "으로" => last != 0 && last != RIEUL,
+        "로" => last == 0 || last == RIEUL,
+        _ => false,
+    }
 }
 
 /// The pairs `JOSA` takes, by their first member.

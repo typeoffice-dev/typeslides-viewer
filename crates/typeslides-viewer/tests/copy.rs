@@ -360,13 +360,17 @@ fn each_language_folder_is_written_in_its_language() {
     }
 }
 
-/// The two checks refuse what they guard: a particle after a placeable with no `JOSA`, a
-/// `JOSA` that is not behind its value or names no pair; and let the right form pass.
+/// The two checks refuse what they guard: a particle after a placeable with no `JOSA`, one after a
+/// name in brackets that does not agree with the noun before them, a `JOSA` that is not behind its
+/// value or names no pair; and let the right form pass.
 #[test]
 fn the_particle_checks_refuse_what_they_guard() {
     let bad = [
         "a = 슬라이드 { $number }을 고칩니다.",
         "a = { $file }」를 고칩니다.",
+        "a = 글꼴({ $name })으로 배치했습니다.",
+        "a = 파일({ $name })를 엽니다.",
+        "a = { $kind }({ $name })로 배치했습니다.",
         "a = 슬라이드 { $number }{ JOSA($count, \"을\") } 고칩니다.",
         "a = 슬라이드 { $number } { JOSA($number, \"을\") } 고칩니다.",
         "a = 슬라이드 { $number }{ JOSA($number, \"에\") } 고칩니다.",
@@ -384,6 +388,8 @@ fn the_particle_checks_refuse_what_they_guard() {
         "a = 슬라이드 { $slides }{ JOSA($slides, \"으로\") } 이동합니다.",
         "a = 「{ $file }」 파일을 열 수 없습니다.",
         "a = { $number }번 슬라이드에서 고칩니다.",
+        "a = 글꼴({ $name })로 배치했습니다.",
+        "a = 파일({ $name })을 엽니다.",
     ];
     for line in good {
         let found: Vec<String> = copy_rules::particle_after_placeable(line)
