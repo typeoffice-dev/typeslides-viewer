@@ -355,6 +355,80 @@ fn a_refused_edit_is_taken_back_with_the_edits_and_the_caret_after_it() {
     assert!(h.state().overlay.caret.is_some());
 }
 
+/// The free box's words with the three characters after the fifth selected by ⇧→, the caret at
+/// their end.
+fn three_selected() -> Harness<'static, State> {
+    let mut h = harness_of(state_with(0));
+    enter(&mut h, &free(), 0, 5);
+    for _ in 0..3 {
+        h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowRight);
+    }
+    h.run();
+    assert_eq!(selected(&h), (at(0, 5), at(0, 8)));
+    h
+}
+
+/// The selection's other end and the caret.
+fn selected(h: &Harness<'static, State>) -> (TextPos, TextPos) {
+    let words = h.state().canvas.edit.editing.as_ref().unwrap();
+    (words.anchor, words.cursor.pos)
+}
+
+/// The owner refuses the oldest edit handed out; the next one, handed out in its turn.
+fn refuse(h: &mut Harness<'static, State>) -> Option<(TextSpan, String)> {
+    let next = h.state_mut().canvas.edit.settle(Settled::Refused);
+    h.run();
+    match next {
+        Some(Intent::Replace { range, text, .. }) => Some((range, text)),
+        None => None,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What a refused letter was typed over is selected again and drawn so, and the letters typed
+/// before the answer came are typed over it too, each refused in its turn.
+#[test]
+fn what_a_refused_letter_was_typed_over_is_selected_again() {
+    let mut h = three_selected();
+    let marked = h.state().overlay.selection.clone();
+    assert!(!marked.is_empty());
+    let over = span(at(0, 5), at(0, 8));
+    for letter in ["a", "b"] {
+        h.event(Event::Text(letter.into()));
+        h.run();
+    }
+    assert_eq!(replaces(&h), [(over, "a".to_string())]);
+    assert!(h.state().overlay.selection.is_empty());
+    assert_eq!(refuse(&mut h), Some((over, "b".to_string())));
+    assert_eq!(selected(&h), (at(0, 6), at(0, 6)));
+    assert_eq!(refuse(&mut h), None);
+    assert_eq!(selected(&h), (at(0, 5), at(0, 8)));
+    assert_eq!(h.state().overlay.selection, marked);
+}
+
+/// A syllable committed over selected words and refused while the next one is composed: the
+/// words are selected again and the next syllable stands over them.
+#[test]
+fn a_refused_syllable_leaves_the_next_one_composed_over_what_it_was_typed_over() {
+    let mut h = three_selected();
+    let over = span(at(0, 5), at(0, 8));
+    for text in ["ㅎ", "하", "한"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "한");
+    preedit(&mut h, "ㄱ", None);
+    assert_eq!(replaces(&h), [(over, "한".to_string())]);
+    assert_eq!(refuse(&mut h), None);
+    assert_eq!(selected(&h), (at(0, 5), at(0, 8)));
+    let words = h.state().canvas.edit.editing.clone().unwrap();
+    assert_eq!(words.composition.map(|c| c.text), Some("ㄱ".to_string()));
+    preedit(&mut h, "글", None);
+    commit(&mut h, "글");
+    assert_eq!(replaces(&h)[1..], [(over, "글".to_string())]);
+    assert_eq!(refuse(&mut h), None);
+    assert_eq!(selected(&h), (at(0, 5), at(0, 8)));
+}
+
 #[test]
 fn a_build_of_the_same_slide_that_does_not_hold_the_edit_keeps_it_drawn() {
     let mut h = harness_of(state_with(0));

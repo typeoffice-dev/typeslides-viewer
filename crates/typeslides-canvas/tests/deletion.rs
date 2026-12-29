@@ -15,7 +15,7 @@ use egui_kittest::kittest::Queryable as _;
 use harness::{State, click, harness_of, state, state_edited};
 use typecore_canvas::Answers;
 use typecore_canvas::OverlayStyle;
-use typecore_canvas::{ChangedText, Intent, LinkKind, LinkedText, Mode};
+use typecore_canvas::{ChangedText, Intent, LinkKind, LinkedText, Mode, Settled};
 use typecore_draw::NodeKey;
 use typecore_text::editing::{TextPos, TextSpan};
 use typeslides_canvas::SlideCache;
@@ -157,11 +157,18 @@ fn the_caret_steps_over_linked_text_and_a_deletion_into_it_takes_it_whole() {
     h.key_press(Key::ArrowRight);
     h.run();
     assert_eq!(caret(&h), TextPos::new(1, 5));
-    // Backspace at its end asks for the whole run, which the owner refuses with its reason.
+    // Backspace at its end asks for the whole run, which the owner refuses with its reason: the
+    // caret stands at its end again, as before the key.
     assert_eq!(
         deleted(&mut h, Key::Backspace, Modifiers::NONE),
         Some((0, 5))
     );
+    assert_eq!(caret(&h), TextPos::new(1, 0));
+    assert_eq!(h.state_mut().canvas.edit.settle(Settled::Refused), None);
+    h.run();
+    assert_eq!(caret(&h), TextPos::new(1, 5));
+    let words = h.state().canvas.edit.editing.as_ref().unwrap();
+    assert!(words.selection().is_empty());
 }
 
 #[test]
