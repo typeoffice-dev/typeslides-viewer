@@ -30,7 +30,7 @@ use typecore_desktop::host;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::seams::ViewerDesktop;
 #[cfg(target_os = "macos")]
-use typecore_desktop::{click_counts, dialog_language, open_documents};
+use typecore_desktop::{click_counts, dialog_language, open_documents, window_moves};
 
 #[cfg(not(target_arch = "wasm32"))]
 use typecore_app::opening::OpeningCore;
@@ -98,6 +98,8 @@ fn main() -> RunResult {
             if !click_counts::install() {
                 log::warn!("the system's click counts are not received");
             }
+            #[cfg(target_os = "macos")]
+            window_moves::install(&creation.egui_ctx);
             let ctx = &creation.egui_ctx;
             host::install(host::Host::with_seams(
                 ctx,
