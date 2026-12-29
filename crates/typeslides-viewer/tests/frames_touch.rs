@@ -360,19 +360,24 @@ fn touch_find_wide_keyboard_snapshot() {
     h.snapshot("touch_find_wide_keyboard");
 }
 
-fn exporting(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
-    let mut v = touch_viewer(name);
+/// The web page's dialog of 「PDF로 내보내기」 as frame `frame` draws it: every line where the frame
+/// has it, the name of the file's field beside the field. The browser saves the file, so no line
+/// names a folder.
+fn exporting(name: &str, frame: &str) -> Harness<'static, Framed> {
+    let mut v = touch_viewer_frame(name);
     let ctx = Context::default();
     assert!(v.run(&ctx, Command::Core(CoreCommand::ExportPdf)));
-    drawn(v, size)
+    let mut h = drawn(v, page(frame));
+    support::board::hold(&mut h, frame, &support::board::Options::new());
+    support::board::hold_dialog(&h, frame);
+    assert!(h.query_by_label("위치").is_none());
+    h
 }
 
 #[test]
 fn touch_export_snapshot() {
-    let mut h = exporting("touch_export", TABLET_UPRIGHT);
-    // The browser saves the file: no location row.
-    assert!(h.query_by_label("위치").is_none());
-    h.get_by_label("내보내기");
+    let frame = "뷰어 태블릿 · PDF로 내보내기";
+    let mut h = exporting("touch_export", frame);
     h.snapshot("touch_export");
 }
 
@@ -547,7 +552,8 @@ fn phone_find_snapshot() {
 
 #[test]
 fn phone_export_snapshot() {
-    let mut h = exporting("phone_export", PHONE_UPRIGHT);
+    let frame = "뷰어 휴대폰 · PDF로 내보내기";
+    let mut h = exporting("phone_export", frame);
     h.snapshot("phone_export");
 }
 

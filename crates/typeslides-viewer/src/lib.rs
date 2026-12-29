@@ -62,6 +62,7 @@ mod download;
 mod draw;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
+mod export_form;
 #[cfg(not(target_arch = "wasm32"))]
 mod export_ui;
 mod find;

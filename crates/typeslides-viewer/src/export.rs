@@ -63,12 +63,6 @@ impl Viewer {
     pub fn pdf_export_available(&self) -> bool {
         self.slide_count() > 0 && !matches!(self.app.export().stage, Stage::Running(_))
     }
-
-    /// How many slides the dialog's check box would add, and how many pages the export has
-    /// with and without them: `(hidden, shown)`.
-    pub(crate) fn export_counts(&self) -> (usize, usize) {
-        self.slide_counts()
-    }
 }
 
 impl Viewer {

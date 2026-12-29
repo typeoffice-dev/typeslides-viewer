@@ -715,11 +715,6 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/touch-tablet-find"
   },
-  "뷰어 태블릿 · PDF로 내보내기": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "web/touch-tablet-export"
-  },
   "뷰어 태블릿 · 설정 · 일반": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
@@ -811,11 +806,6 @@
    "scenario": "web/touch-phone-views"
   },
   "뷰어 휴대폰 · 찾기 · 화상 키보드": {
-   "kind": "e2e",
-   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
-   "scenario": "web/touch-phone-pages"
-  },
-  "뷰어 휴대폰 · PDF로 내보내기": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/touch-phone-pages"
