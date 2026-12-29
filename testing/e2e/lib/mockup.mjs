@@ -148,13 +148,19 @@ export class Mockup {
       // A touch frame stands its page in a device beside a legend: `part` names the page.
       const win = page.locator(part ? `.stage .scaler ${part}` : ".stage .scaler > *").first();
       await win.waitFor();
-      // The lines that tell of a frame are no whole number of points high, and under them its window
-      // would be drawn up to a point lower than it is: it stands at a whole point of the page.
+      // The lines that tell of a frame are no whole number of points high, and the page stands a frame
+      // in the middle of its room. Its window would be drawn up to a point lower and further right than
+      // it is: it stands at a whole point of the page, down and across.
       await win.evaluate((el) => {
         const { style } = el.closest(".stage");
         style.paddingTop = "0px";
-        const top = el.getBoundingClientRect().top + window.scrollY;
-        style.paddingTop = `${Math.ceil(top) - top}px`;
+        const { top, left } = el.getBoundingClientRect();
+        style.paddingTop = `${Math.ceil(top + window.scrollY) - top - window.scrollY}px`;
+        // `show` sets this margin anew for every frame.
+        const scaler = el.closest(".scaler");
+        scaler.style.marginLeft = "0px";
+        const bare = el.getBoundingClientRect().left;
+        scaler.style.marginLeft = `${Math.ceil(left + window.scrollX) - bare - window.scrollX}px`;
       });
       const box = await win.evaluate((el) => {
         const r = el.getBoundingClientRect();
