@@ -259,7 +259,8 @@ export const settingsScenarios = [
           await pick(app, ctx.t("app-settings-pdf-folder"), ctx.t(key));
           await app.press({ role: "AXRadioButton", name: ctx.t("app-settings-back") });
           await app.press({ role: "AXButton", name: label(ctx, "export-pdf") });
-          await app.waitFor({ role: "AXButton", name: folder }, `the dialog's location 「${folder}」 for 「${ctx.t(key)}」`);
+          const location = `${ctx.t("viewer-pdf-location")}: ${folder}`;
+          await app.waitFor({ role: "AXButton", name: location }, `the dialog's location 「${folder}」 for 「${ctx.t(key)}」`);
           await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-cancel") });
           await openSettings(ctx, app, "viewer-settings-section-pdf");
         }
