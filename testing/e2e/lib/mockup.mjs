@@ -4,8 +4,8 @@
 //
 // The page is large, so it is loaded once per browser and density and shows one frame after
 // another. A picture may be kept in a folder under a key of what draws that frame (its markup
-// as built, the page's style sheets with their fonts, the density and the size), so a change of
-// the mockup redraws only the frames it changes.
+// as built, the page's style sheets with their fonts, the density, the size and how the picture
+// is taken), so a change of the mockup redraws only the frames it changes.
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
@@ -18,6 +18,9 @@ import { readPng } from "./png.mjs";
 const MOCKUP_LOAD_MS = 120000;
 
 const VIEW = { width: 1900, height: 1300 };
+
+/// How a picture is taken, in its key: the window stands at a whole point of the page.
+const TAKEN = "at a whole point";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -145,6 +148,14 @@ export class Mockup {
       // A touch frame stands its page in a device beside a legend: `part` names the page.
       const win = page.locator(part ? `.stage .scaler ${part}` : ".stage .scaler > *").first();
       await win.waitFor();
+      // The lines that tell of a frame are no whole number of points high, and under them its window
+      // would be drawn up to a point lower than it is: it stands at a whole point of the page.
+      await win.evaluate((el) => {
+        const { style } = el.closest(".stage");
+        style.paddingTop = "0px";
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        style.paddingTop = `${Math.ceil(top) - top}px`;
+      });
       const box = await win.evaluate((el) => {
         const r = el.getBoundingClientRect();
         return { width: r.width, height: r.height, right: Math.ceil(r.right + window.scrollX), bottom: Math.ceil(r.bottom + window.scrollY) };
@@ -185,6 +196,6 @@ export class Mockup {
       const scrolled = [...stage.querySelectorAll("*")].map((el, i) => [i, el.scrollLeft, el.scrollTop]).filter(([, x, y]) => x || y);
       return [stage.outerHTML, scrolled];
     });
-    return sha256(JSON.stringify([this.browser.version(), kept.styles, scale, part ?? null, box.width, box.height, ...built]));
+    return sha256(JSON.stringify([this.browser.version(), TAKEN, kept.styles, scale, part ?? null, box.width, box.height, ...built]));
   }
 }

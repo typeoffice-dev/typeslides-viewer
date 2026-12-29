@@ -90,7 +90,8 @@ signed scratch bundle, the background launch, the accessibility driver, the pid 
 sweep), the mockup comparisons (`compareTexts`, `compareBlocks`, `Mockup`), the feature list's
 readers (`mockupFrames`, `planTasks`), the shipped text (`readStrings`, `text`, `prefix`) and the
 text recogniser a page without a tree is read with (`readLines`, `holds`). Nothing in it imports
-Playwright: the caller hands in its browser.
+Playwright: the caller hands in its browser. `node --test testing/e2e/lib/mockup.test.mjs` checks
+that the picture of a frame holds the frame's window alone, wherever its page stands it.
 
 A lane names its app by an identity (`desktop/identity.mjs`): the scratch bundle's name,
 identifier and executable, the app data folder, the folder its pids are recorded in and the
