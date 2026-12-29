@@ -11,13 +11,14 @@ use crate::support;
 use crate::tables::{expect, number, section};
 use crate::viewer_md::viewer_md;
 
-use egui::{Role, vec2};
+use egui::{Pos2, Rect, Role, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use support::{KITTEST_MARGIN, board, common};
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Language, Localizer};
 use typecore_look::Look;
+use typecore_look::fit::{assert_fits, every_language};
 use typecore_look::keys::LOOK_TOOLBAR_MORE;
 use typecore_look::widgets::{FindField, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout};
 use typeslides_viewer::commands::{Command, Slot, TOOLBAR, ViewerCommands, pinned};
@@ -28,6 +29,14 @@ use typeslides_viewer::resources;
 /// step it goes down by (viewer.md 「창 구성」 좁은 창: every 10 points).
 const WIDEST: f32 = 1584.0;
 const STEP: f32 = 10.0;
+
+/// The page the narrowing ends at: the row is past its last stage there.
+const NARROWEST: f32 = 304.0;
+
+/// The window a page `width` wide is drawn in.
+fn window(width: f32) -> Vec2 {
+    vec2(width + 2.0 * KITTEST_MARGIN, 120.0)
+}
 
 struct Page {
     look: Look,
@@ -64,24 +73,22 @@ fn items<'a>(l10n: &Localizer, query: &'a mut String) -> Vec<ToolbarItem<'a, Com
 
 /// The row in a page of the widest width, in `language`.
 fn page(language: Language) -> Harness<'static, Page> {
-    let mut h = Harness::builder()
-        .with_size(vec2(WIDEST + 2.0 * KITTEST_MARGIN, 120.0))
-        .build_ui_state(
-            |ui, s: &mut Page| {
-                if s.look.fonts().is_none() {
-                    let language = s.l10n.language();
-                    s.look.set_fonts(ui.ctx(), &common::app_fonts(), language);
-                }
-                s.look.apply_once(ui.ctx());
-                let items = items(&s.l10n, &mut s.query);
-                WindowLayout::new(ui, "web page").toolbar(Toolbar::new(&s.look, &s.l10n, items));
-            },
-            Page {
-                look: Look::new(),
-                l10n: Localizer::new(language, &resources()),
-                query: String::new(),
-            },
-        );
+    let mut h = Harness::builder().with_size(window(WIDEST)).build_ui_state(
+        |ui, s: &mut Page| {
+            if s.look.fonts().is_none() {
+                let language = s.l10n.language();
+                s.look.set_fonts(ui.ctx(), &common::app_fonts(), language);
+            }
+            s.look.apply_once(ui.ctx());
+            let items = items(&s.l10n, &mut s.query);
+            WindowLayout::new(ui, "web page").toolbar(Toolbar::new(&s.look, &s.l10n, items));
+        },
+        Page {
+            look: Look::new(),
+            l10n: Localizer::new(language, &resources()),
+            query: String::new(),
+        },
+    );
     h.run();
     h
 }
@@ -96,10 +103,16 @@ struct Row {
     export: bool,
 }
 
+/// Draws the row in a page `width` wide, where every text of it fits, and reads it.
 fn row(h: &mut Harness<'static, Page>, width: f32) -> Row {
-    h.set_size(vec2(width + 2.0 * KITTEST_MARGIN, 120.0));
+    h.set_size(window(width));
     h.run();
     let l10n = &h.state().l10n;
+    assert_fits(
+        h.output(),
+        Rect::from_min_size(Pos2::ZERO, window(width)),
+        &format!("a page {width} wide, {:?}", l10n.language()),
+    );
     let words = |key| l10n.text(key).as_str().to_owned();
     let find = words(VIEWER_COMMAND_FIND);
     let shown = |role: Role, name: &str| {
@@ -133,7 +146,7 @@ fn stages(language: Language) -> [f32; 3] {
         while !holds(&row(&mut h, width), full) {
             width -= STEP;
             assert!(
-                width > 300.0,
+                width >= NARROWEST,
                 "{language:?}: the row never reaches the stage"
             );
         }
@@ -163,6 +176,20 @@ fn the_web_frames_stand_at_the_widths_of_their_stages() {
         &[format!("페이지 너비 {narrow}, {button}, {more}")],
     );
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Whatever the width of the page, the row cuts none of its texts, in any language: a name that
+/// does not fit is hidden whole.
+#[test]
+fn every_text_of_the_web_row_fits_at_every_width() {
+    every_language(|language| {
+        let mut h = page(language);
+        let mut width = WIDEST;
+        while width >= NARROWEST {
+            row(&mut h, width);
+            width -= STEP;
+        }
+    });
 }
 
 /// Past the first stage of 「더 보기」 the row holds 「PDF로 내보내기」 down to a page 400 wide: ten
