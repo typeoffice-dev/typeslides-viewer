@@ -759,6 +759,11 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("아이콘 {}", IconSize::S20.points()),
                 format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
+                format!(
+                    "너비 {}(아이콘 좌우 {})",
+                    number(f32::from(IconSize::S20.points()) + toolbar::PADDING * 2.0),
+                    number(toolbar::PADDING)
+                ),
                 hex(LIGHT.on),
             ],
         ),
