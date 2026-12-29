@@ -64,7 +64,9 @@ export const windowScenarios = [
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await waitPosition(ctx, app, 1);
         await settle(800);
-        const area = [252, 73, 1348, 900];
+        // The page and the notes under it, without the row above them, where the bar that tells of the
+        // changed file comes a few frames before the page is drawn again.
+        const area = [252, 110, 1348, 863];
         const thumbs = (await app.all({ role: "AXGroup" })).filter((g) => /^\d+$/.test(g.title ?? ""));
         const w = (await app.window()).frame;
         const thumb = (n) => {
