@@ -89,7 +89,6 @@ libm = "0.2.16"
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 icu_calendar = "2.3.0"
 sys-locale = "0.3.2"
-rfd = "0.17.2"
 libc = "0.2.191"
 cpu-time = "1.0.0"
 getrandom = "0.4.3"
