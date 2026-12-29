@@ -427,6 +427,8 @@ mod web {
                 .close_behavior(PopupCloseBehavior::CloseOnClick)
                 .frame(menu_frame(MenuKind::Light, colors(ui)))
                 .show(|ui| {
+                    // Rows stand one under the next with no gap, as the mockup's menus draw them.
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     let folder =
                         MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FOLDER))
                             .icon(Icon::Folder);

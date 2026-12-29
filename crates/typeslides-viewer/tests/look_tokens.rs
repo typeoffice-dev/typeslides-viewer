@@ -20,8 +20,9 @@ use typecore_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
     SIDE_GAP, SIDE_WIDTH, about, backstage, behind, button, dark, dark_menu, dialog, dropdown,
     errors, field, icon, keys, list, menu, message, page, picker, popover, preview, progress,
-    recent, settings, status, swatch, table, text, toolbar, unshown, window, zoom,
+    recent, settings, status, swatch, table, text, toolbar, touch, unshown, window, zoom,
 };
+use typeslides_panels::tokens::touch as strip;
 use viewer_md::viewer_md;
 
 /// The palette fields each row of 「색」 gives, in the order the row writes its values: of the
@@ -492,6 +493,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("로고 {}", number(about::LOGO)),
                 format!("글 사이 {}", number(about::GAP)),
+                format!("로고 아래 {}", number(about::PHONE_GAP)),
                 format!(
                     "이름 {}(위 {}, 아래 {})",
                     number(about::NAME),
@@ -849,6 +851,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("설명 상한 {}", number(PROSE_WIDTH)),
                 format!("값 열 {}", number(settings::SETTING_VALUE_WIDTH)),
+                format!("설명과 값 사이가 {}", number(settings::STACKED_GAP)),
             ],
         ),
     ];
@@ -861,4 +864,74 @@ fn the_size_tokens_are_viewer_mds() {
         );
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The sizes of touch input against the first table of 「터치 치수」: every row gives a token.
+#[test]
+fn the_touch_size_tokens_are_viewer_mds() {
+    let doc = viewer_md();
+    let mut failures = Vec::new();
+    let sizes = &tables(&doc, "### 터치 치수")[0];
+    let points = |v: f32| format!("{} pt", number(v));
+    let [low, standard, high] = touch::STATUS_HEIGHTS.map(points);
+    let checks: Vec<(&str, Vec<String>)> = vec![
+        ("터치 목표", vec![points(touch::TARGET)]),
+        ("목표 간격", vec![points(touch::GAP)]),
+        (
+            "터치 확인란",
+            vec![
+                points(touch::CHECK),
+                format!("둥근 모서리 {}", touch::CHECK_RADIUS),
+                format!("켠 표시의 아이콘 {}", IconSize::S16.points()),
+                format!("상자 뒤 {}", number(touch::CHECK_GAP)),
+                format!("너비 {}인 열", number(touch::TARGET)),
+                format!("그 열 뒤 {}", number(settings::COLUMN_GAP)),
+            ],
+        ),
+        ("터치 도구 막대", vec![points(touch::BAR)]),
+        (
+            "터치 상태 표시줄",
+            vec![
+                format!("{standard}(보통)"),
+                format!("작게 {low}"),
+                format!("크게 {high}"),
+            ],
+        ),
+        (
+            "슬라이드 띠",
+            vec![
+                points(strip::STRIP),
+                format!(
+                    "미리 보기 {} × {}",
+                    number(strip::STRIP_PREVIEW.x),
+                    number(strip::STRIP_PREVIEW.y)
+                ),
+                format!("미리 보기 사이 {}", number(strip::STRIP_GAP)),
+                format!(
+                    "안쪽 여백 {} × {}",
+                    number(strip::STRIP_INSET.y),
+                    number(strip::STRIP_INSET.x)
+                ),
+            ],
+        ),
+        (
+            "가장자리 여백",
+            vec![
+                points(touch::MARGIN),
+                format!("위는 {}", page::NARROW_PAGE_MARGIN.top),
+                format!("아래는 {}", page::NARROW_PAGE_MARGIN.bottom),
+            ],
+        ),
+        (
+            "휴대폰 슬라이드 여백",
+            vec![points(touch::PHONE_PAGE_MARGIN)],
+        ),
+    ];
+    for (name, values) in &checks {
+        expect(&mut failures, name, &row(sizes, &[name]), values);
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    let rows: Vec<&str> = sizes.iter().map(|r| r[0].as_str()).collect();
+    let tokens: Vec<&str> = checks.iter().map(|(name, _)| *name).collect();
+    assert_eq!(rows, tokens, "the table's rows and the tokens");
 }

@@ -17,7 +17,6 @@
 use egui::Ui;
 use typecore_l10n::{Args, Localizer, ScreenText};
 use typecore_look::Look;
-use typecore_look::tokens::settings::SETTING_VALUE_WIDTH;
 use typecore_look::widgets::{Dropdown, SettingGroup, SettingRow, Swatches};
 
 use super::ShowPrefs;
@@ -153,7 +152,14 @@ impl<'a> ShowSettings<'a> {
         let (_, picked) = SettingRow::new(name.clone())
             .description(l10n.text(VIEWER_SETTINGS_SHOW_DISPLAY__DESCRIPTION))
             .show(ui, |ui| {
-                Dropdown::new(self.look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                Dropdown::new(
+                    self.look,
+                    name,
+                    options,
+                    chosen,
+                    SettingRow::value_width(ui),
+                )
+                .show(ui)
             });
         if let Some(display) = picked {
             prefs.show_display = display;
@@ -185,7 +191,7 @@ impl<'a> ShowSettings<'a> {
                 .position(|(tools, _)| *tools == prefs.show_tools)
                 .unwrap_or(0);
             let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
-                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                Dropdown::new(look, name, options, chosen, SettingRow::value_width(ui)).show(ui)
             });
             if let Some(tools) = picked {
                 prefs.show_tools = tools;
@@ -211,7 +217,14 @@ impl<'a> ShowSettings<'a> {
                 false => VIEWER_SETTINGS_BAR_SIZE_SHOW_ALONE,
             }))
             .show(ui, |ui| {
-                Dropdown::new(look, name, options, size.index(), SETTING_VALUE_WIDTH).show(ui)
+                Dropdown::new(
+                    look,
+                    name,
+                    options,
+                    size.index(),
+                    SettingRow::value_width(ui),
+                )
+                .show(ui)
             });
         if let Some(size) = picked {
             prefs.show_bars.size = Some(size);
@@ -239,8 +252,8 @@ impl<'a> ShowSettings<'a> {
         let chosen = LaserColour::ALL
             .iter()
             .position(|colour| *colour == prefs.laser_colour);
-        let (_, picked) = SettingRow::new(l10n.text(VIEWER_SETTINGS_LASER_COLOR))
-            .show(ui, |ui| Swatches::new(&laser, chosen).show(ui));
+        let picked = SettingRow::new(l10n.text(VIEWER_SETTINGS_LASER_COLOR))
+            .swatches(ui, Swatches::new(&laser, chosen));
         if let Some(place) = picked {
             prefs.laser_colour = LaserColour::ALL[place];
         }
@@ -259,9 +272,9 @@ impl<'a> ShowSettings<'a> {
         let chosen = InkColour::ALL
             .iter()
             .position(|colour| *colour == prefs.pen_colour);
-        let (_, picked) = SettingRow::new(l10n.text(VIEWER_SETTINGS_PEN_COLOR))
+        let picked = SettingRow::new(l10n.text(VIEWER_SETTINGS_PEN_COLOR))
             .description(l10n.text(VIEWER_SETTINGS_PEN_COLOR__DESCRIPTION))
-            .show(ui, |ui| Swatches::new(&pen, chosen).show(ui));
+            .swatches(ui, Swatches::new(&pen, chosen));
         if let Some(place) = picked {
             prefs.pen_colour = InkColour::ALL[place];
         }

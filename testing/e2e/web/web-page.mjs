@@ -111,7 +111,6 @@ export function pageScenarios() {
           await ctx.compare(ctx.rec, menu, "뷰어 웹 · 열기", {
             shift: [-2, -42],
             regions: [[14, 80, 165, 56]],
-            tolerance: 0.15,
             reason: `${TEXT_REASON}; the menu only: the frame draws a browser's address bar above the page and no toolbar below the page bar`,
           });
           await web.press("Escape");

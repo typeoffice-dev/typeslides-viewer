@@ -27,18 +27,31 @@ function tool() {
   return binary;
 }
 
-/// The lines of text in the PNG file `file`, read at `scale` times its size.
-export function readLines(file, scale = 3) {
+/// The lines of text in the PNG file `file`, read at `scale` times its size, and where each
+/// stands in the image: `{ text, x, y, width, height }` in its pixels.
+export function readPlaces(file, scale = 3) {
   return execFileSync(tool(), [file, String(scale)], { encoding: "utf8", timeout: 60000 })
     .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((line) => {
+      const [place, text] = line.split("\t");
+      const [x, y, width, height] = place.split(" ").map(Number);
+      return { text: text.trim(), x, y, width, height };
+    })
+    .filter((l) => l.text);
 }
 
-/// Whether the text read from `file` holds every one of `words` (spaces and the page's
-/// quotation marks are not compared: the recogniser reads them loosely).
+/// The lines of text in the PNG file `file`, read at `scale` times its size.
+export function readLines(file, scale = 3) {
+  return readPlaces(file, scale).map((l) => l.text);
+}
+
+/// `text` as two readings of it are compared: without spaces and the page's quotation marks, which
+/// the recogniser reads loosely.
+export const flat = (text) => text.replace(/[\s「」'"“”‘’]/g, "");
+
+/// Whether the text read from `file` holds every one of `words`, compared `flat`.
 export function holds(file, words, scale = 3) {
-  const flat = (s) => s.replace(/[\s「」'"“”‘’]/g, "");
   const text = flat(readLines(file, scale).join(" "));
   const missing = words.filter((w) => !text.includes(flat(w)));
   return { missing, text };

@@ -56,7 +56,6 @@ use crate::keys::{
     VIEWER_SETTINGS_TOUCH_DRAW__DESCRIPTION,
 };
 use egui::Ui;
-use typecore_look::tokens::settings::SETTING_VALUE_WIDTH;
 use typecore_look::widgets::{Dropdown, SettingRow};
 
 impl Viewer {
@@ -77,7 +76,7 @@ impl Viewer {
                 .position(|(v, _)| *v == s.open_view)
                 .unwrap_or(0);
             let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
-                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                Dropdown::new(look, name, options, chosen, SettingRow::value_width(ui)).show(ui)
             });
             intents.extend(picked.map(ViewIntent::OpenView));
             let name = l10n.text(VIEWER_SETTINGS_ON_OPEN_ZOOM);
@@ -90,7 +89,7 @@ impl Viewer {
                 .position(|(z, _)| *z == s.open_zoom)
                 .unwrap_or(0);
             let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
-                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                Dropdown::new(look, name, options, chosen, SettingRow::value_width(ui)).show(ui)
             });
             intents.extend(picked.map(ViewIntent::OpenZoom));
             let mut notes = s.show_notes;
@@ -166,7 +165,7 @@ impl Viewer {
             let (_, picked) = SettingRow::new(name.clone())
                 .description(l10n.text(VIEWER_SETTINGS_STATUS_BAR__DESCRIPTION))
                 .show(ui, |ui| {
-                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                    Dropdown::new(look, name, options, chosen, SettingRow::value_width(ui)).show(ui)
                 });
             intents.extend(picked.map(ViewIntent::StatusBar));
         });

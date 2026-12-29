@@ -11,7 +11,7 @@ import { MENU_PROBE, MENU_ROWS, OPEN_BUTTON, SETTLED, menuOpen } from "../../web
 
 /// The pickers' menu at the touch sizes: its 44 point rows under the primary button, and a
 /// point inside it that is the menu's white while it is open.
-const TOUCH_MENU_ROWS = { folder: { x: 70, y: 77 }, file: { x: 70, y: 123 } };
+const TOUCH_MENU_ROWS = { folder: { x: 70, y: 77 }, file: { x: 70, y: 121 } };
 const TOUCH_MENU_PROBE = { x: 170, y: 60, width: 1, height: 1 };
 
 /// The CSS size the page is opened at: the viewer.md window.

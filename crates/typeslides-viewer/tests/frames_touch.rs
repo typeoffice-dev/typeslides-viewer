@@ -54,6 +54,11 @@ use typecore_look::fit as pseudo;
 use std::path::PathBuf;
 use typeslides_panels::keys::VIEWER_SLIDE_POSITION;
 
+#[allow(
+    clippy::disallowed_types,
+    reason = "reads the rectangles a frame draws to find a page's scroll bar; it draws nothing"
+)]
+use egui::Shape;
 use egui::epaint::MarginF32;
 use egui::{
     Context, Event, Pos2, Rect, Role, SafeAreaInsets, TouchDeviceId, TouchId, TouchPhase, pos2,
@@ -66,12 +71,14 @@ use support::{
     Framed, KITTEST_MARGIN, deck_in, framed, framed_stepping, scratch, settle, viewer_in,
 };
 use typecore_app::AppCore;
-use typecore_app::dispatch::DispatchCore;
+use typecore_app::dispatch::{DispatchCore, Page};
 use typecore_app::opening::OpeningCore;
 use typecore_commands::CoreCommand;
 use typecore_l10n::{Args, Language, Localizer, Message};
 use typecore_look::about::AboutInfo;
 use typecore_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
+use typecore_look::tokens::backstage::MENU_WIDTH;
+use typecore_look::tokens::scroll;
 use typeslides_viewer::commands::Command;
 use typeslides_viewer::commands::ViewerCommand;
 use typeslides_viewer::keys::VIEWER_PDF_DOWNLOADED;
@@ -498,6 +505,101 @@ fn every_setting_of_a_narrow_page_stands_on_it() {
     }
 }
 
+/// Lets the finger that pressed last go, as a host reports it: no pointer is left on the window.
+fn let_go(h: &mut Harness<'static, Framed>) {
+    h.event(Event::PointerGone);
+    h.run();
+}
+
+/// The bar of a page that is scrolled, where one is drawn.
+fn bar(h: &Harness<'static, Framed>) -> Option<Rect> {
+    h.output().shapes.iter().find_map(|s| match &s.shape {
+        Shape::Rect(r) if (r.rect.width() - scroll::WIDTH).abs() < 0.1 && r.fill.a() > 0 => {
+            Some(r.rect)
+        }
+        _ => None,
+    })
+}
+
+/// A value of a narrow page is as wide as its row, so the page's bar stands over its end: a finger
+/// presses the value there, and sees the bar only while it pushes the page (viewer.md 「포인터
+/// 없이」). A pointer has its bar at rest.
+#[test]
+fn a_finger_opens_the_list_under_the_bar_of_a_settings_page() {
+    let mut h = settings("bar-list", PHONE_UPRIGHT, Some("일반"));
+    let_go(&mut h);
+    assert_eq!(bar(&h), None, "at rest");
+    // The value of 「표시 언어」, the page's first.
+    let value = |h: &Harness<'static, Framed>| {
+        let mut values = h.get_all_by_role(Role::ComboBox);
+        values.next().expect("a value to choose").rect()
+    };
+    let list = |h: &Harness<'static, Framed>| h.query_by_label("English").is_some();
+    let place = value(&h);
+    let arrow = pos2(
+        place.right() - scroll::MARGIN - scroll::WIDTH / 2.0,
+        place.center().y,
+    );
+    assert!(!list(&h));
+    finger(&mut h, arrow, TouchPhase::Start);
+    h.step();
+    assert_eq!(bar(&h), None, "under a finger that presses");
+    finger(&mut h, arrow, TouchPhase::End);
+    let_go(&mut h);
+    assert!(list(&h), "a press at {arrow:?} opens the list of {place:?}");
+    assert_eq!(value(&h), place, "the page stands still");
+
+    let mut h = settings("bar-push", PHONE_UPRIGHT, Some("일반"));
+    let_go(&mut h);
+    let from = value(&h);
+    finger(&mut h, arrow, TouchPhase::Start);
+    h.step();
+    for step in 1..=4 {
+        let at = arrow - vec2(0.0, 12.0 * step as f32);
+        finger(&mut h, at, TouchPhase::Move);
+        h.step();
+    }
+    // The tree says one frame later where the page stands.
+    h.step();
+    let pushed = value(&h);
+    assert!(
+        (from.top() - pushed.top() - 48.0).abs() < 1.0,
+        "the page follows the finger from {from:?} to {pushed:?}"
+    );
+    let drawn = bar(&h).expect("the bar of a page that is pushed");
+    finger(&mut h, arrow - vec2(0.0, 48.0), TouchPhase::End);
+    let_go(&mut h);
+    assert_eq!(bar(&h), None, "at rest again");
+
+    // The window goes over to a pointer: its next frame draws the bar at rest.
+    h.state_mut().viewer.set_touch_input(false);
+    h.step();
+    let rest = bar(&h).expect("a pointer's bar at rest");
+    assert_eq!(rest.width(), drawn.width());
+    h.state_mut().viewer.set_touch_input(true);
+    h.step();
+    assert_eq!(bar(&h), None, "and back to the finger");
+}
+
+/// The licences stand alone in the narrow layout, as its settings pages do, from the window's own
+/// margin: the path over them leads back. A wide window keeps the settings' menu beside them.
+#[test]
+fn a_narrow_licences_page_has_no_menu_beside_it() {
+    for size in [PHONE_UPRIGHT, TABLET_HALF, TABLET_WIDE] {
+        let mut v = touch_viewer(&format!("licences-{}", size.0));
+        v.open_page(Page::Licenses);
+        let mut h = drawn(v, size);
+        let narrow = size != TABLET_WIDE;
+        assert_eq!(h.query_by_label("돌아가기").is_none(), narrow, "{size:?}");
+        let back = h.get_by_role_and_label(Role::Link, "정보").rect();
+        let kept = back.left() - h.ctx.content_rect().left();
+        assert_eq!(kept < MENU_WIDTH, narrow, "{size:?}: {back:?}");
+        tap(&mut h, back.center());
+        let path = h.query_by_role_and_label(Role::Link, "정보");
+        assert!(path.is_none(), "{size:?}: the path leads back to 「정보」");
+    }
+}
+
 fn refused(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     let (mut v, dir) = opened(name);
     let bad = dir.join("깨진 파일.pptx");
@@ -643,10 +745,30 @@ fn phone_settings_general_snapshot() {
     h.snapshot("phone_settings_general");
 }
 
+/// The path names the page; the logo begins it, and the app's name stands under the logo.
 #[test]
 fn phone_settings_about_snapshot() {
     let mut h = settings("phone_settings_about", PHONE_UPRIGHT, Some("정보"));
+    assert_eq!(
+        h.query_all_by_label("정보").count(),
+        1,
+        "the path alone names the page"
+    );
+    let path = h.get_by_role_and_label(Role::Link, "설정").rect();
+    let logo = h.get_by_role(Role::Image).rect();
+    let kept = logo.top() - path.bottom();
+    assert!((kept - 10.0).abs() < 0.6, "{logo:?} under {path:?}");
+    let_go(&mut h);
     h.snapshot("phone_settings_about");
+}
+
+/// Where there is room the title stays: a tablet's half screen has no frame without it.
+#[test]
+fn a_tablets_about_page_keeps_its_title() {
+    for size in [TABLET_HALF, TABLET_WIDE] {
+        let h = settings(&format!("about-{}", size.0), size, Some("정보"));
+        assert_eq!(h.query_all_by_label("정보").count(), 2, "{size:?}");
+    }
 }
 
 #[test]

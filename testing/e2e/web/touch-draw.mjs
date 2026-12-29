@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { check } from "../desktop/helpers.mjs";
 import { holds as readsWords } from "../lib/ocr.mjs";
-import { changedFrom, fromRight, holds, openDeck, settled, touchPage, using } from "./touch.mjs";
+import { changedFrom, fromRight, holds, openDeck, openSection, settled, touchPage, using } from "./touch.mjs";
 
 /// The ink tools bar's grip and 「더 보기」 in the narrow tablet class's page (590 points wide), on the
 /// bar's row 80 points under the page's top.
@@ -71,10 +71,7 @@ export const touchDrawScenarios = [
       await using(await touchPage(ctx, "P"), async (t) => {
         await openDeck(t);
         await t.page.touchscreen.tap(fromRight(t.size, 0).x, fromRight(t.size, 0).y);
-        const general = await settled(t.page);
-        // 「보기」 is the second row of the side menu.
-        await t.page.touchscreen.tap(100, 137);
-        await changedFrom(t.page, general, "a tap on 「보기」");
+        await openSection(t, "viewer-settings-section-view");
         await reads(t, "settings-view", [ctx.t("viewer-draw-touch")], 700);
         await holds(t, "뷰어 태블릿 · 설정 · 보기");
       });

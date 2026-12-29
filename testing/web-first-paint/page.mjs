@@ -62,7 +62,7 @@ export const DEFAULT_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Go
 /** Where the page bar's open button stands in a 1280 x 800 page, and the rows of the menu it
  * opens: 「폴더 열기…」 and 「파일 열기…」. */
 export const OPEN_BUTTON = { x: 50, y: 14 };
-export const MENU_ROWS = { folder: { x: 70, y: 53 }, file: { x: 70, y: 83 } };
+export const MENU_ROWS = { folder: { x: 70, y: 51 }, file: { x: 70, y: 75 } };
 
 /** A page expression that settles once the page has drawn a few more frames and a tenth of a
  * second has passed, so a click sent before it has been handled by the app. */

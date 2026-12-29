@@ -4,9 +4,9 @@
 // 「뷰어 태블릿」 and 「뷰어 휴대폰」 groups draws under its browser's bars, and the frame deck
 // exported to PPTX picked as a touch browser picks it (a tap on 「열기」 opens the file picker).
 // The page publishes no tree: buttons are tapped where the touch sizes put them (toolbar 52
-// high, targets 44 a gap of 8 apart, the right group at the toolbar's right end), commands
-// with no touch target here are given from the keyboard, and what is drawn is held to the
-// frame's page part by its pixels.
+// high, targets 44 a gap of 8 apart, the right group at the toolbar's right end), the rows of the
+// settings where the page shows their words, commands with no touch target here are given from the
+// keyboard, and what is drawn is held to the frame's page part by its pixels.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,6 +14,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { devices, webkit } from "playwright-core";
+import { flat, readPlaces } from "../lib/ocr.mjs";
 import { readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
 import { check } from "../desktop/helpers.mjs";
@@ -26,9 +27,6 @@ const REASON =
 /// (「슬라이드 3/5」, 「86%」) and none of the indicators this run's deck raises (the web's
 /// snapshot, the fonts it substitutes), which take a tenth of their blocks.
 const TOLERANCE = 0.2;
-/// A page the frame draws whole, words and layout alike (settings, the empty page): egui's
-/// glyphs and the mockup's differ over more of it.
-const WHOLE = 0.2;
 
 /// The toolbar and the status bar of a page `size`.
 export function bars(size) {
@@ -212,7 +210,38 @@ export async function openDeck(t, file) {
   return settled(t.page);
 }
 
-/// Holds the page now to touch frame `frame` (its page part).
+/// Taps the line of text for which `wanted` holds, the leftmost of several, at the point `across`
+/// answers along it, and waits for the page that opens; `name` is what the line says.
+async function tapLine(t, name, wanted, across) {
+  const before = await settled(t.page);
+  const file = join(t.ctx.evidence, "web-touch-settings-lines.png");
+  await t.page.screenshot({ path: file });
+  const scale = readPng(file).width / t.size.width;
+  const [line] = readPlaces(file, 1)
+    .filter((l) => wanted(flat(l.text)))
+    .sort((a, b) => a.x - b.x);
+  check(line, `the page shows no 「${name}」`);
+  await t.page.touchscreen.tap(across(line) / scale, (line.y + line.height / 2) / scale);
+  await changedFrom(t.page, before, `a tap on 「${name}」`);
+}
+
+/// Opens the section `id` names from the settings' menu: the row's line ends with its name, after
+/// its icon.
+export async function openSection(t, id) {
+  const name = t.ctx.t(id);
+  await tapLine(t, name, (text) => text.endsWith(flat(name)), (l) => l.x + l.width / 2);
+}
+
+/// Goes back from a section's page in the narrow layout to the settings' menu, which the crumb over
+/// the page's title names first.
+async function backToSections(t) {
+  const name = t.ctx.t("viewer-command-settings");
+  await tapLine(t, name, (text) => text.startsWith(flat(name)), (l) => l.x + l.height);
+}
+
+/// Holds the page now to touch frame `frame` (its page part): `regions` of it under `tolerance`, or
+/// the whole page, words and layout alike, under a whole window's limit (`compare` in
+/// lib/context.mjs).
 export async function holds(t, frame, what, regions, tolerance) {
   const file = join(t.ctx.evidence, `web-touch-${frame.replace(/[^\p{L}\p{N}]+/gu, "-")}.png`);
   await t.page.screenshot({ path: file });
@@ -221,7 +250,7 @@ export async function holds(t, frame, what, regions, tolerance) {
     size: [t.size.width, t.size.height],
     part: ".vk-page",
     regions,
-    tolerance: tolerance ?? (regions ? TOLERANCE : WHOLE),
+    tolerance: tolerance ?? (regions ? TOLERANCE : undefined),
     reason: `${REASON}${what ? `; ${what}` : ""}`,
   });
 }
@@ -495,18 +524,13 @@ export const touchScenarios = [
       await using(await touchPage(ctx, "C"), async (t) => {
         await openDeck(t);
         await t.page.touchscreen.tap(fromRight(t.size, 0).x, fromRight(t.size, 0).y);
-        await settled(t.page);
-        // The menu page: 「슬라이드 쇼」 is its fourth row under 「돌아가기」.
-        await t.page.touchscreen.tap(100, 30 + 44 * 4 + 22);
-        await settled(t.page);
+        await openSection(t, "viewer-settings-section-show");
         await holds(t, "뷰어 태블릿 · 설정 · 좁은 폭");
       });
       await using(await touchPage(ctx, "L"), async (t) => {
         await openDeck(t);
         await t.page.touchscreen.tap(fromRight(t.size, 0).x, fromRight(t.size, 0).y);
-        await settled(t.page);
-        await t.page.touchscreen.tap(100, t.size.height - 60);
-        await settled(t.page);
+        await openSection(t, "app-settings-section-about");
         await holds(t, "뷰어 태블릿 · 설정 · 정보");
       });
     },
@@ -739,15 +763,17 @@ export const touchScenarios = [
       await using(await touchPage(ctx, "I"), async (t) => {
         await openDeck(t);
         await t.page.touchscreen.tap(fromRight(t.size, 0).x, fromRight(t.size, 0).y);
-        await settled(t.page);
-        await holds(t, "뷰어 휴대폰 · 설정");
-        await t.page.touchscreen.tap(100, 44 + 22);
-        await settled(t.page);
+        await openSection(t, "app-settings-section-general");
         await holds(t, "뷰어 휴대폰 · 설정 · 일반");
-        await t.page.touchscreen.tap(40, 30);
-        await settled(t.page);
-        await t.page.touchscreen.tap(100, t.size.height - 60);
-        await settled(t.page);
+      });
+      // The menu, reached back over a section's crumb, and the about page.
+      await using(await touchPage(ctx, "A"), async (t) => {
+        await openDeck(t);
+        await t.page.touchscreen.tap(fromRight(t.size, 0).x, fromRight(t.size, 0).y);
+        await openSection(t, "app-settings-section-general");
+        await backToSections(t);
+        await holds(t, "뷰어 휴대폰 · 설정");
+        await openSection(t, "app-settings-section-about");
         await holds(t, "뷰어 휴대폰 · 설정 · 정보");
       });
       await using(await touchPage(ctx, "I"), async (t) => {
