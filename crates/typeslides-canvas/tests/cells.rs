@@ -42,13 +42,22 @@ fn selected() -> Harness<'static, State> {
     h
 }
 
-/// The screen point at `across` and `down` of the cell over `at`, each from 0 to 1.
-fn point_in(h: &Harness<'static, State>, at: (usize, usize), (across, down): (f64, f64)) -> Pos2 {
+/// The slide point at `across` and `down` of the cell over `at`, each from 0 to 1.
+fn place_in(
+    h: &Harness<'static, State>,
+    at: (usize, usize),
+    (across, down): (f64, f64),
+) -> (f64, f64) {
     let drawn = edit_drawing(h.state());
     let e = drawn.element(&table()).unwrap();
     let [from, _, to, _] = e.cell_corners(e.cell_over(at).unwrap());
     let along = |a: f64, b: f64, t: f64| a + (b - a) * t;
-    let (x, y) = (along(from.x, to.x, across), along(from.y, to.y, down));
+    (along(from.x, to.x, across), along(from.y, to.y, down))
+}
+
+/// The screen point at `within` of the cell over `at` ([`place_in`]).
+fn point_in(h: &Harness<'static, State>, at: (usize, usize), within: (f64, f64)) -> Pos2 {
+    let (x, y) = place_in(h, at, within);
     h.state().transform.unwrap().to_screen(x, y)
 }
 
@@ -577,6 +586,54 @@ fn a_press_at_the_start_of_a_cell_selects_all_of_its_words() {
     button(&mut h, from, true, Modifiers::NONE);
     button(&mut h, from, false, Modifiers::NONE);
     assert_eq!(edited_at(&h), Some((EIGHT, span(0, 5))));
+}
+
+/// A press in a cell puts the caret there with nothing selected before, where it draws no
+/// character too: right of its words, under them and in its corner (PowerPoint 16.114, measured).
+/// A drag from there chooses cells and leaves the table where it is; Escape takes the table.
+#[test]
+fn the_first_press_in_a_cell_enters_it_where_it_draws_no_character() {
+    for within in [(0.8, 0.25), (0.25, 0.85), (0.9, 0.85)] {
+        let mut h = unselected();
+        let (x, y) = place_in(&h, SEVEN, within);
+        let scale = f64::from(h.state().transform.unwrap().scale);
+        let target = edit_drawing(h.state()).target(x, y, scale).unwrap();
+        assert_eq!(
+            (target.glyph, target.cell),
+            (false, Some(SEVEN)),
+            "{within:?}"
+        );
+        let at = point_in(&h, SEVEN, within);
+        button(&mut h, at, true, Modifiers::NONE);
+        button(&mut h, at, false, Modifiers::NONE);
+        assert_eq!(
+            told(&mut h),
+            [Intent::Select(vec![table()]), words(SEVEN)],
+            "{within:?}"
+        );
+        assert_eq!(edited(&h), Some(SEVEN), "{within:?}");
+        press_key(&mut h, Key::Escape, Modifiers::NONE);
+        assert_eq!(edited(&h), None);
+        assert_eq!(h.state().canvas.edit.selected, [table()]);
+    }
+
+    let mut h = unselected();
+    let from = point_in(&h, SEVEN, (0.9, 0.85));
+    button(&mut h, from, true, Modifiers::NONE);
+    let to = point_in(&h, SIX, (0.9, 0.85));
+    drag_to(&mut h, to);
+    button(&mut h, to, false, Modifiers::NONE);
+    let cells = range((3, 4), (1, 3));
+    assert_eq!(chosen(&h), Some(cells.clone()));
+    assert_eq!(
+        told(&mut h),
+        [
+            Intent::Select(vec![table()]),
+            words(SEVEN),
+            Intent::Text(None),
+            Intent::Cells(Some(cells))
+        ]
+    );
 }
 
 /// The pointer shows what a press takes: the row or the column beside it, or the words of the
