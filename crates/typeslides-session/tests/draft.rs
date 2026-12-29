@@ -4,6 +4,7 @@
 use crate::common;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use common::{compare, deck_copy, session};
 use typecore_session::Session;
@@ -92,6 +93,28 @@ fn a_draft_answers_what_its_files_held_before_its_first_step() {
     }
     assert!(s.keep_draft().unwrap());
     assert!(s.before_draft(FILE).is_none());
+}
+
+#[test]
+fn a_draft_answers_the_model_it_was_opened_over_until_it_ends() {
+    let mut s = session();
+    assert!(s.model_before_draft().is_none(), "no draft is open");
+    let model = |s: &Session| Arc::clone(&s.built().unwrap().model);
+    let before = model(&s);
+    for (from, to) in [("매출 증가", "매출 감소"), ("매출 감소", "매출 유지")] {
+        let change = replace(&s, from, to);
+        s.draft(&[change]).unwrap();
+        assert!(Arc::ptr_eq(s.model_before_draft().unwrap(), &before));
+        assert!(!Arc::ptr_eq(&model(&s), &before));
+    }
+    assert!(s.keep_draft().unwrap());
+    assert!(s.model_before_draft().is_none());
+    let kept = model(&s);
+    let change = replace(&s, "매출 유지", "매출 증가");
+    s.draft(&[change]).unwrap();
+    assert!(Arc::ptr_eq(s.model_before_draft().unwrap(), &kept));
+    assert!(s.drop_draft().unwrap());
+    assert!(s.model_before_draft().is_none());
 }
 
 #[test]
