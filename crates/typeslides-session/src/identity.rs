@@ -38,6 +38,25 @@ pub const PPTX_EXTENSIONS: [&str; 9] = [
     "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot",
 ];
 
+/// Whether `extension` is one of a presentation file ([`PPTX_EXTENSIONS`]), in either case.
+#[must_use]
+pub fn is_pptx_extension(extension: &str) -> bool {
+    PPTX_EXTENSIONS
+        .iter()
+        .any(|e| extension.eq_ignore_ascii_case(e))
+}
+
+/// The file types a browser's file picker offers for a presentation file: [`PPTX_EXTENSIONS`],
+/// and the media type of each, since iOS greys out a file that matches neither.
+pub const PPTX_TYPES: &str = ".pptx,.pptm,.ppsx,.ppsm,.potx,.potm,.ppt,.pps,.pot,\
+    application/vnd.ms-powerpoint,\
+    application/vnd.openxmlformats-officedocument.presentationml.presentation,\
+    application/vnd.ms-powerpoint.presentation.macroEnabled.12,\
+    application/vnd.openxmlformats-officedocument.presentationml.slideshow,\
+    application/vnd.ms-powerpoint.slideshow.macroEnabled.12,\
+    application/vnd.openxmlformats-officedocument.presentationml.template,\
+    application/vnd.ms-powerpoint.template.macroEnabled.12";
+
 /// The extension a PPTX file name ends in.
 pub const PPTX_EXTENSION: &str = ".pptx";
 
@@ -89,5 +108,20 @@ mod tests {
         assert_eq!(pdf_file_name("a/b"), "a_b.pdf");
         assert_eq!(pdf_file_name(""), "deck.pdf");
         assert_eq!(pptx_file_name("..."), "deck.pptx");
+    }
+
+    #[test]
+    fn a_browser_is_offered_the_extensions_the_apps_open() {
+        let offered: Vec<&str> = PPTX_TYPES
+            .split(',')
+            .filter_map(|kind| kind.strip_prefix('.'))
+            .collect();
+        assert_eq!(offered, PPTX_EXTENSIONS);
+    }
+
+    #[test]
+    fn a_presentation_file_is_known_by_its_extension_in_either_case() {
+        assert!(["pptx", "PPTM", "Pot"].into_iter().all(is_pptx_extension));
+        assert!(!["docx", "", "pptx2"].into_iter().any(is_pptx_extension));
     }
 }

@@ -12,7 +12,6 @@ use crate::commands::Command;
 use crate::commands::{ViewerCommand, ViewerCommands};
 use crate::reason;
 use crate::refusal::SlidesRefusal;
-use crate::refusal::is_pptx_extension;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,6 +33,7 @@ use typeslides_session::FOLDER;
 use typeslides_session::Opening as OpenTarget;
 use typeslides_session::PPTX;
 use typeslides_session::SlidesSession;
+use typeslides_session::is_pptx_extension;
 
 impl Viewer {
     /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does

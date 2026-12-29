@@ -250,7 +250,6 @@ pub use links::LinkHost;
 pub use pdf::PdfExportError;
 pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
 pub use refusal::SlidesRefusal;
-pub use refusal::is_pptx_extension;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use typecore_canvas::AheadLimits;
 pub use typecore_canvas::IMAGE_BUDGET;
@@ -258,6 +257,7 @@ pub use typecore_session::{BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS
 pub use typeslides_canvas::ImageCache;
 pub use typeslides_panels::THUMBNAIL_WIDTH;
 pub use typeslides_panels::show::{clock, give_hidden_frames};
+pub use typeslides_session::is_pptx_extension;
 
 /// The screen text the viewer shows: `typecore-l10n`'s (units), `typecore-look`'s (the
 /// start page, the recent list and the widgets), `typecore-panels`'s and `typeslides-panels`'s

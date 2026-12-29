@@ -78,7 +78,7 @@ mod web {
         startup_failed,
     };
     use typecore_web::print::{Printout, print};
-    use typeslides_session::{FOLDER, PPTX};
+    use typeslides_session::{FOLDER, PPTX, PPTX_TYPES};
     use typeslides_viewer::AheadLimits;
     use typeslides_viewer::VIEWER;
     use typeslides_viewer::View;
@@ -596,16 +596,4 @@ mod web {
             }
         });
     }
-
-    /// The file types the file picker offers: the presentation packages the viewer opens
-    /// (`PPTX_EXTENSIONS`), each by its extension and its media type, since iOS greys out a
-    /// file that matches neither.
-    const PPTX_TYPES: &str = ".pptx,.pptm,.ppsx,.ppsm,.potx,.potm,.ppt,.pps,.pot,\
-        application/vnd.ms-powerpoint,\
-        application/vnd.openxmlformats-officedocument.presentationml.presentation,\
-        application/vnd.ms-powerpoint.presentation.macroEnabled.12,\
-        application/vnd.openxmlformats-officedocument.presentationml.slideshow,\
-        application/vnd.ms-powerpoint.slideshow.macroEnabled.12,\
-        application/vnd.openxmlformats-officedocument.presentationml.template,\
-        application/vnd.ms-powerpoint.template.macroEnabled.12";
 }

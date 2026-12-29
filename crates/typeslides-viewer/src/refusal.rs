@@ -19,8 +19,8 @@ use typecore_package::deferred::PackageOrigin;
 use typecore_registry::BuildProgress;
 use typecore_session::Session;
 use typeslides_doc::ENTRY;
-use typeslides_session::PPTX_EXTENSIONS;
 use typeslides_session::SlidesSession;
+use typeslides_session::is_pptx_extension;
 use typeslides_session::pdf_file_name;
 
 /// How the presentation makes its session from a package or files.
@@ -105,14 +105,6 @@ impl Viewer {
         }
         self.app.named().as_deref().map(pdf_file_name)
     }
-}
-
-/// Whether `extension` is one of a presentation package ([`PPTX_EXTENSIONS`]).
-#[must_use]
-pub fn is_pptx_extension(extension: &str) -> bool {
-    PPTX_EXTENSIONS
-        .iter()
-        .any(|e| extension.eq_ignore_ascii_case(e))
 }
 
 /// Whether a file named `name` is a PPTX package, by its extension.
