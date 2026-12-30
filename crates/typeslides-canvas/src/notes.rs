@@ -6,12 +6,12 @@
 //! drawn by `typeslides_render::render_notes_pane_composing`.
 //!
 //! One edit: a slide a build changed loses its notes drawing alone (the cache keeps them by
-//! their slide's key, `PageCache::invalidate`); a pane set otherwise (another width or ink) or a
-//! notes master other than the one the notes were drawn under drops every drawing
-//! ([`NotesCache::follow`]). The pane options are compared at each drawing, the notes master once
-//! a build, whatever the deck's length. A letter typed into the pane draws the notes' body alone
-//! with the letter until its build lands, and the pane is as tall as the body with it
-//! (`PageDrawer::compose_page`).
+//! their slide's key, `PageCache::invalidate`); a pane set otherwise (another width or ink), a
+//! notes master other than the one the notes were drawn under or a file it names given other
+//! contents drops every drawing ([`NotesCache::follow`]). The pane options are compared at each
+//! drawing, the notes master and its files once a build, whatever the deck's length. A letter
+//! typed into the pane draws the notes' body alone with the letter until its build lands, and
+//! the pane is as tall as the body with it (`PageDrawer::compose_page`).
 //!
 //! Bound: the picture cache's (`typecore_canvas::drawn::DRAWN_LIMIT` drawings, its picture
 //! budget).
@@ -30,12 +30,13 @@ use typecore_canvas::transform::{Arrangement, PageBox};
 use typecore_registry::part::PartChanges;
 use typecore_render::boxes::text::SlideText;
 use typecore_render::element_style::Composing;
-use typeslides_model::deck::{Deck, NotesMaster};
+use typeslides_model::deck::Deck;
 use typeslides_render::{
     NotesPaneOptions, RenderOptions, Rendered, notes_text, render_notes_pane,
     render_notes_pane_composing,
 };
 
+use crate::page_master::NotesMasterDrawn;
 use crate::slide_drawn::{DrawnSlide, composed_as, drawn_for, drawn_page};
 
 /// The notes pane over the notes a [`NotesPaneDrawer`] draws, kept in a [`NotesCache`].
@@ -196,25 +197,23 @@ impl PageDrawer for NotesPaneDrawer<'_> {
 pub struct NotesCache {
     pages: PageCache<DrawnSlide>,
     pane: Option<NotesPaneOptions>,
-    master: Option<NotesMaster>,
+    master: NotesMasterDrawn,
     followed: Weak<Deck>,
 }
 
 impl NotesCache {
     /// Drops every drawing when the pane is set otherwise than `pane`, or `deck`'s notes master
-    /// is not the one the drawings were made under; the pane calls it before it draws. The
-    /// masters are compared, each as large as its part, when `deck` is another build than the one
-    /// followed last: a build's deck never changes while it is held, and the weak hold keeps its
-    /// place from a later build.
+    /// or the contents of a file it names is not the one the drawings were made under; the pane
+    /// calls it before it draws. The masters are compared, each as large as its part, when `deck`
+    /// is another build than the one followed last: a build's deck never changes while it is
+    /// held, and the weak hold keeps its place from a later build.
     pub fn follow(&mut self, deck: &Arc<Deck>, pane: &NotesPaneOptions) {
         let built = Arc::downgrade(deck);
-        let other_master =
-            !Weak::ptr_eq(&self.followed, &built) && self.master != deck.notes_master;
+        let other_master = !Weak::ptr_eq(&self.followed, &built) && self.master.follow(deck);
         self.followed = built;
         if self.pane.as_ref() != Some(pane) || other_master {
             self.pages.invalidate(&PartChanges::everything());
             self.pane = Some(pane.clone());
-            self.master.clone_from(&deck.notes_master);
         }
     }
 

@@ -7,9 +7,10 @@
 //!
 //! One edit: a slide a build changed loses its page alone (the cache keeps pages by their
 //! slide's key, `PageCache::invalidate`); a notes master other than the one the pages were
-//! drawn under, or another size of the notes pages, drops every page ([`NotesPageCache::follow`]),
-//! which costs one comparison of the master, whatever the deck's length. A letter typed into the
-//! page's body draws the body alone with the letter until its build lands.
+//! drawn under, a file it names given other contents, or another size of the notes pages drops
+//! every page ([`NotesPageCache::follow`]), which costs one comparison of the master and its
+//! files, whatever the deck's length. A letter typed into the page's body draws the body alone
+//! with the letter until its build lands.
 
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
@@ -23,11 +24,12 @@ use typecore_canvas::surface::Surface;
 use typecore_canvas::transform::{Arrangement, PageBox};
 use typecore_registry::part::PartChanges;
 use typecore_render::element_style::Composing;
-use typeslides_model::deck::{Deck, NotesMaster};
+use typeslides_model::deck::Deck;
 use typeslides_render::{
     RenderOptions, Rendered, notes_size, notes_text, render_notes_composing, render_notes_view,
 };
 
+use crate::page_master::NotesMasterDrawn;
 use crate::slide_drawn::{DrawnSlide, drawn_for, drawn_page};
 
 /// The notes page view over the notes pages a [`NotesPageDrawer`] draws, kept in a
@@ -128,20 +130,21 @@ impl PageDrawer for NotesPageDrawer<'_> {
 #[derive(Default)]
 pub struct NotesPageCache {
     pages: PageCache<DrawnSlide>,
-    master: Option<NotesMaster>,
+    master: NotesMasterDrawn,
     /// The width and height the presentation gives its notes pages, px; none before the first
     /// page is drawn.
     size: Option<(f64, f64)>,
 }
 
 impl NotesPageCache {
-    /// Drops every page when `deck`'s notes master or the size it gives its notes pages is not
-    /// the one the pages were drawn under; the view calls it before it draws.
+    /// Drops every page when `deck`'s notes master, the contents of a file it names or the size
+    /// it gives its notes pages is not the one the pages were drawn under; the view calls it
+    /// before it draws.
     pub fn follow(&mut self, deck: &Deck) {
         let size = Some(notes_size(deck));
-        if self.size != size || self.master != deck.notes_master {
+        let other_master = self.master.follow(deck);
+        if self.size != size || other_master {
             self.pages.invalidate(&PartChanges::everything());
-            self.master.clone_from(&deck.notes_master);
             self.size = size;
         }
     }

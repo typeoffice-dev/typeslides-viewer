@@ -23,10 +23,11 @@ use typecore_canvas::page::{DrawnFor, PageDrawer};
 use typecore_canvas::reading::Reading;
 use typecore_canvas::surface::Surface;
 use typecore_canvas::transform::{Arrangement, PageBox};
+use typecore_model::assets::AssetId;
 use typecore_model::relationship::Relationship;
 use typecore_registry::part::PartChanges;
 use typecore_render::element_style::Composing;
-use typeslides_model::deck::Deck;
+use typeslides_model::deck::{Deck, NotesMaster};
 use typeslides_registry::kinds::{PageMaster, SLIDE};
 use typeslides_render::{
     RenderOptions, Rendered, notes_size, render_page_master, render_page_master_composing,
@@ -143,6 +144,31 @@ fn relations(deck: &Deck, master: PageMaster) -> Option<(&[Relationship], &[Rela
             .handout_master
             .as_ref()
             .map(|m| (&m.rels[..], &m.theme_rels[..])),
+    }
+}
+
+/// The notes master the drawings of slides' notes were made under, with the contents of the
+/// files it and its theme name.
+#[derive(Default)]
+pub(crate) struct NotesMasterDrawn {
+    master: Option<NotesMaster>,
+    files: Vec<Option<AssetId>>,
+}
+
+impl NotesMasterDrawn {
+    /// Takes the notes master of `deck` in place of the one held, and says whether it is
+    /// another or names other contents: the master is compared as a whole and each file it
+    /// names looked up, whatever the deck's length.
+    pub(crate) fn follow(&mut self, deck: &Deck) -> bool {
+        let files = relations(deck, PageMaster::Notes)
+            .map(|(own, theme)| contents(deck, own.iter().chain(theme)))
+            .unwrap_or_default();
+        if self.master == deck.notes_master && self.files == files {
+            return false;
+        }
+        self.master.clone_from(&deck.notes_master);
+        self.files = files;
+        true
     }
 }
 

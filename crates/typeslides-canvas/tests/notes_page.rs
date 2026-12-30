@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::common;
+use crate::pictures::png;
 
 use common::app_fonts;
 use typecore_canvas::hit::Answers;
@@ -21,6 +22,8 @@ use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_model::deck::Deck;
 use typeslides_render::RenderOptions;
 use typeslides_session::SlidesSession;
+
+const MARK: &str = "img/mark.png";
 
 fn session() -> Session {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
@@ -127,6 +130,42 @@ fn a_new_notes_master_draws_every_page_again() {
         4,
         "both pages are drawn under the new master"
     );
+}
+
+/// A picture the notes master shows given other bytes under its name draws every page again,
+/// though no slide and no word of the master changed.
+#[test]
+fn a_picture_of_the_notes_master_replaced_under_its_name_draws_every_page_again() {
+    let mut s = session();
+    let mut cache = NotesPageCache::default();
+    s.set_file(MARK, Some(png([200, 30, 30]))).unwrap();
+    insert(
+        &mut s,
+        &mut cache,
+        "deck.tsx",
+        "import { Presentation",
+        ", NotesMaster, Picture",
+    );
+    insert(
+        &mut s,
+        &mut cache,
+        "deck.tsx",
+        "<CorporateMaster />",
+        r#"<NotesMaster><Picture key="mark" src="img/mark.png" geometry="rect" frame={{ x: "0cm", y: "0cm", width: "2cm", height: "2cm" }} /></NotesMaster>"#,
+    );
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    draw(&mut cache, &s, 0);
+    draw(&mut cache, &s, 1);
+    assert_eq!(cache.work().drawn, 2);
+
+    s.set_file(MARK, Some(png([30, 30, 200]))).unwrap();
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    cache.invalidate(&s.take_drawn_changes());
+    draw(&mut cache, &s, 0);
+    draw(&mut cache, &s, 1);
+    assert_eq!(cache.work().drawn, 4, "both pages show the new picture");
+    draw(&mut cache, &s, 0);
+    assert_eq!(cache.work().drawn, 4, "and are kept");
 }
 
 #[test]

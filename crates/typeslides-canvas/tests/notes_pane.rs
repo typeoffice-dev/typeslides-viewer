@@ -158,6 +158,26 @@ fn notes_are_drawn_again_when_a_build_brings_another_notes_master() {
     }
 }
 
+/// A picture the notes master names is part of what the notes are drawn under: other bytes under
+/// its name draw them again, and the same bytes do not.
+#[test]
+fn notes_are_drawn_again_when_a_picture_of_the_notes_master_changes() {
+    let s = session();
+    let mut cache = NotesCache::default();
+    let mut draw = |bytes: &[u8]| {
+        let mut deck = Arc::unwrap_or_clone(mastered(&s, 1));
+        let path = "ppt/media/picture0.png".to_owned();
+        deck.assets.insert(path, bytes.to_vec());
+        cache
+            .drawn(&Arc::new(deck), 0, &pane(600.0), &RenderOptions::default())
+            .unwrap();
+        cache.work()
+    };
+    assert_eq!(draw(b"one"), 1);
+    assert_eq!(draw(b"one"), 1, "the same picture");
+    assert_eq!(draw(b"other"), 2, "another picture under the name");
+}
+
 /// The times of notes drawn already, asked for again in the same build, under a notes master of
 /// 1, 4 and 16 times the size: the master is no part of a frame.
 #[test]
