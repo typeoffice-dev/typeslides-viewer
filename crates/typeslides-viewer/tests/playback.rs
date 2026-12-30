@@ -1033,15 +1033,17 @@ fn a_slide_moves_on_by_its_timing_and_the_frame_is_asked_for_when_it_is_due() {
         Some((2, 0)),
         "the timed slide"
     );
-    // What the slide draws ahead lands and is uploaded first, a frame each at once.
+    // What the slide draws ahead lands and is uploaded first, a frame each at once. A drawing thread
+    // asks for its frame after it has handed its page over, so that can come once the page is shown.
     drawn_by_threads(&ctx, &mut v, ms);
-    for _ in 0..50 {
-        if asked(&frame_at(&ctx, &mut v, ms, Vec::new())) != Some(Duration::ZERO) {
-            break;
+    let drawing = Instant::now() + Duration::from_secs(60);
+    let due = loop {
+        let due = asked(&frame_at(&ctx, &mut v, ms + 1, Vec::new())).expect("the advance is due");
+        if !due.is_zero() || Instant::now() >= drawing {
+            break due;
         }
-    }
-    let out = frame_at(&ctx, &mut v, ms + 1, Vec::new());
-    let due = asked(&out).expect("the advance is due");
+        std::thread::sleep(Duration::from_millis(5));
+    };
     assert!(
         due > Duration::from_millis(u64::from(ADVANCE_MS) - 200)
             && due <= Duration::from_millis(u64::from(ADVANCE_MS)),
