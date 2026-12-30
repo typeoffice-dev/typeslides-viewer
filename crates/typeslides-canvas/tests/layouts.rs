@@ -2,35 +2,29 @@
 //! once per layout and size, kept through an edit of a slide, and drawn again for the layout an
 //! edit changed alone.
 
-use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use crate::common;
+use crate::pictures::png;
 
 use common::app_fonts;
-use image::{ImageFormat, Rgb, RgbImage};
 use typecore_canvas::CanvasError;
+use typecore_model::parts::ThemeOverride;
+use typecore_model::relationship::{RelKind, RelTarget, Relationship};
 use typecore_session::Session;
 use typecore_session::SourcePatch;
 use typeslides_canvas::{DeckFonts, LAYOUT_SIZES_KEPT, SlideCache, SlideError};
 use typeslides_doc::{DeckModel, ENTRY};
 use typeslides_model::deck::Deck;
+use typeslides_render::RenderOptions;
 use typeslides_session::SlidesSession;
 
 const MASTER: &str = "masters/corporate.tsx";
 const OPENING: &str = r#"<Layout id="title-content" name="제목 및 내용" type="obj">"#;
 const WIDTH: usize = 160;
 const MARK: &str = "img/mark.png";
-
-/// A 4 × 4 picture of one colour, as PNG bytes.
-fn png(rgb: [u8; 3]) -> Vec<u8> {
-    let picture = RgbImage::from_pixel(4, 4, Rgb(rgb));
-    let mut bytes = Cursor::new(Vec::new());
-    picture.write_to(&mut bytes, ImageFormat::Png).unwrap();
-    bytes.into_inner()
-}
 
 /// The test deck with a second layout, 「빈 화면」, that draws a band of its own.
 fn session() -> Session {
@@ -247,4 +241,42 @@ fn a_picture_replaced_under_its_name_redraws_its_layout() {
         3,
         "「빈 화면」 drawn again, 「제목 및 내용」 kept"
     );
+}
+
+/// A picture the theme override of a layout names is part of what the layout is drawn from:
+/// other bytes under its name draw the layout again, and the same bytes do not.
+#[test]
+fn a_picture_of_a_theme_override_replaced_under_its_name_redraws_its_layout() {
+    let s = session();
+    let ctx = egui::Context::default();
+    let mut cache = SlideCache::default();
+    let mut drawn = |bytes: &[u8]| {
+        let path = "ppt/media/override.png".to_owned();
+        let mut deck = Arc::unwrap_or_clone(deck(&s));
+        let (master, layout) = at(&deck, "blank");
+        deck.masters[master].layouts[layout].theme_override = Some(ThemeOverride {
+            rels: vec![Relationship {
+                id: "rId1".to_owned(),
+                kind: RelKind::Image,
+                target: RelTarget::Asset(path.clone()),
+            }],
+            ..ThemeOverride::default()
+        });
+        deck.assets.insert(path, bytes.to_vec());
+        let deck = Arc::new(deck);
+        cache
+            .layout_picture(
+                &ctx,
+                &deck,
+                master,
+                layout,
+                WIDTH,
+                &RenderOptions::default(),
+            )
+            .unwrap();
+        cache.layouts().work().drawn
+    };
+    assert_eq!(drawn(b"one"), 1);
+    assert_eq!(drawn(b"one"), 1, "the same picture");
+    assert_eq!(drawn(b"other"), 2, "another picture under the name");
 }

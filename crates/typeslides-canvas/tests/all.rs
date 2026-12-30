@@ -4,6 +4,7 @@
 
 mod common;
 mod harness;
+mod pictures;
 mod screen;
 
 mod accents;

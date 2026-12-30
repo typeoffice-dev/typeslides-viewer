@@ -150,6 +150,7 @@ fn notice(deck: &Deck, index: usize, notices: &Notices) -> Option<Slide> {
         rels: Vec::new(),
         notes: None,
         comments: Vec::new(),
+        comment_rels: Vec::new(),
         legacy_comments: Vec::new(),
         theme_override: None,
         key: stood.key.clone(),

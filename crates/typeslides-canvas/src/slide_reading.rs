@@ -284,6 +284,7 @@ mod tests {
             theme_override: None,
             notes: None,
             comments: Vec::new(),
+            comment_rels: Vec::new(),
             legacy_comments: Vec::new(),
         }
     }

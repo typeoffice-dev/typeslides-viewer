@@ -2,14 +2,13 @@
 //! master and each layout, drawn once, kept through an edit of a slide, and drawn again for the
 //! layout an edit changed alone or for a master and its layouts when the master changed.
 
-use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::common;
+use crate::pictures::png;
 
 use common::app_fonts;
-use image::{ImageFormat, Rgb, RgbImage};
 use typecore_canvas::CanvasError;
 use typecore_canvas::page::{DrawnFor, PageDrawer, PageDrawing};
 use typecore_canvas::surface::Surface;
@@ -30,14 +29,6 @@ const OPENING: &str = r#"<Layout id="title-content" name="제목 및 내용" typ
 const BAND: &str = r#"fill={{ scheme: "accent2" }}"#;
 const WIDTH: usize = 160;
 const MARK: &str = "img/mark.png";
-
-/// A 4 × 4 picture of one colour, as PNG bytes.
-fn png(rgb: [u8; 3]) -> Vec<u8> {
-    let picture = RgbImage::from_pixel(4, 4, Rgb(rgb));
-    let mut bytes = Cursor::new(Vec::new());
-    picture.write_to(&mut bytes, ImageFormat::Png).unwrap();
-    bytes.into_inner()
-}
 
 /// The test deck with a second layout, 「빈 화면」, that draws a band and a picture of its own.
 fn session() -> Session {

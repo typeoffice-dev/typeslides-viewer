@@ -62,17 +62,13 @@ impl<'d> Template<'d> {
         }
     }
 
-    /// The identities of the contents of the files the master, its theme and the layout name,
-    /// in the order they name them: none for a name the deck holds no file at.
+    /// The identities of the contents of the files the master, its theme, the layout and the
+    /// layout's theme override name, in the order they name them: none for a name the deck
+    /// holds no file at.
     fn files(self) -> Vec<Option<AssetId>> {
-        contents(
-            self.deck,
-            self.master
-                .rels
-                .iter()
-                .chain(&self.master.theme_rels)
-                .chain(self.layout.iter().flat_map(|l| &l.rels)),
-        )
+        let layout = self.layout.into_iter().flat_map(Layout::all_rels);
+        let lists = self.master.own_rels().into_iter().chain(layout);
+        contents(self.deck, lists.flatten())
     }
 
     /// Whether a drawing of `self` is a drawing of `other`: the same parts, the same slide
@@ -153,16 +149,8 @@ fn changed_pairs<'d>(old: &'d Deck, new: &Deck) -> Vec<(&'d str, Option<&'d str>
             );
             continue;
         };
-        let files = |deck: &Deck, layout: &Layout| -> Vec<Option<AssetId>> {
-            layout
-                .rels
-                .iter()
-                .filter_map(|r| match &r.target {
-                    RelTarget::Asset(path) => Some(deck.assets.id(path)),
-                    _ => None,
-                })
-                .collect()
-        };
+        let files =
+            |deck: &Deck, layout: &Layout| contents(deck, layout.all_rels().into_iter().flatten());
         for layout in &master.layouts {
             let kept = now
                 .layouts
