@@ -94,11 +94,13 @@ impl Cover {
     }
 
     /// The cells of `warp` as triangles, and its source as the item whose picture they show;
-    /// `None` for one that reads its source past `page`, where a layer's picture ends.
+    /// `None` for one that reads its source past `page`, where a layer's picture ends, and for a
+    /// solid, which has no cells: its planes hide one another.
     pub(crate) fn of_warp(warp: &Warp, page: PageRect) -> Option<(Self, Item)> {
         let area = warp.area();
         let past = |a: f64, b: f64| a > b + NEAR;
-        if past(page.x, area.x)
+        if warp.cells().is_empty()
+            || past(page.x, area.x)
             || past(page.y, area.y)
             || past(area.right(), page.right())
             || past(area.bottom(), page.bottom())

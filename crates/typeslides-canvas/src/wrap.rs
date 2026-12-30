@@ -369,7 +369,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use typecore_color::{ResolvedColor, Rgb};
-    use typecore_draw::{Compose, DisplayList, FillRule, Path, PathEl, PathItem, Warp, WarpCell};
+    use typecore_draw::{
+        Compose, DisplayList, FillRule, Path, PathEl, PathItem, Plane, PlaneOutline, PlanePaint,
+        Sight, Solid, Warp, WarpCell,
+    };
     use typeslides_playback::transition::{Toward, Transition, transition};
     use typeslides_playback::{Frame, TransitionKind};
 
@@ -929,6 +932,21 @@ mod tests {
         };
         assert!(Cover::of_warp(&warp(100.0), page).is_some());
         assert!(Cover::of_warp(&warp(200.0), page).is_none());
+    }
+
+    #[test]
+    fn a_solid_is_drawn_into_the_picture() {
+        let page = PageRect::new(0.0, 0.0, 100.0, 50.0);
+        let front = Plane {
+            outline: PlaneOutline::Quad(page.corners()),
+            sight: Sight::flat(0.0),
+            paint: PlanePaint::Drawing,
+            shading: None,
+            beneath: false,
+        };
+        let solid = Solid::new(vec![front], Vec::new()).unwrap();
+        let warp = Warp::over(Group::new(Vec::new()), page, solid).unwrap();
+        assert!(Cover::of_warp(&warp, page).is_none());
     }
 
     #[test]
