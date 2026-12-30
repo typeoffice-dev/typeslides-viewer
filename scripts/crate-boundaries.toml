@@ -32,6 +32,7 @@ neutral = [
     "typecore-look",
     "typecore-lsp",
     "typecore-model",
+    "typecore-ooxml",
     "typecore-package",
     "typecore-panels",
     "typecore-registry",
